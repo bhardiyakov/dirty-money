@@ -63,11 +63,12 @@ const Bubbles = {
         b.anchor = anchor; b.y = y; b.t0 = performance.now(); b.ms = ms;
         b.el.className = 'bb ' + tone;
         b.el.innerHTML = this._esc(text) + (who ? `<small>${this._esc(who)}</small>` : '');
-        b.el.style.opacity = '0';
+        b.el.style.opacity = '0'; b._op = '0';
         return b;
     },
     clear() { for (const b of this.list.slice()) this._drop(b); },
     _drop(b) { b.el.remove(); this.list.splice(this.list.indexOf(b), 1); },
+    _op(b, o) { if (b._op !== o) { b._op = o; b.el.style.opacity = o; } },          // (só escreve o estilo quando muda)
     _esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
 
     _pos(a) {
@@ -82,25 +83,30 @@ const Bubbles = {
         if (!this.list.length) return;
         const g = window.game, sc = this.scene; if (!g || !sc || !sc.activeCamera) return;
         const now = performance.now(), eng = sc.getEngine(), cam = sc.activeCamera, cv = eng.getRenderingCanvas();
-        const w = eng.getRenderWidth(), h = eng.getRenderHeight(), r = cv.getBoundingClientRect(), M = sc.getTransformMatrix(), vp = cam.viewport.toGlobal(w, h);
+        const w = eng.getRenderWidth(), h = eng.getRenderHeight(), M = sc.getTransformMatrix(), vp = cam.viewport.toGlobal(w, h);
+        // (a caixa da tela é guardada e refeita só a cada 1 s ou quando a tela muda de tamanho: getBoundingClientRect em todo quadro,
+        // logo depois de mexer no estilo dos balões, obrigava o navegador a refazer o layout da página a cada quadro — caro no celular)
+        if (!this._rect || now - this._rectT > 1000 || this._rectW !== w || this._rectH !== h) { this._rect = cv.getBoundingClientRect(); this._rectT = now; this._rectW = w; this._rectH = h; }
+        const r = this._rect;
         const P = g.player && g.player.position, paused = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active);
         for (const b of this.list.slice()) {
             const age = now - b.t0;
             if (age > b.ms) { this._drop(b); continue; }
             const p = this._pos(b.anchor);
             const far = !p || p.hidden || (P && Math.hypot(p.x - P.x, p.z - P.z) > this.RANGE);
-            if (far || paused) { b.el.style.opacity = '0'; continue; }
+            if (far || paused) { this._op(b, '0'); continue; }
             // acima da cabeça: na câmera de cima, para o "cima" da tela (onde o desenho põe a cabeça); na 2,5D, em altura
             const U = typeof CompassCamera !== 'undefined' ? CompassCamera.NORTH_PER_METRE : 0, yaw = U && typeof CompassCamera !== 'undefined' ? CompassCamera.yaw || 0 : 0;
             const up = U ? (b.y * U + this.LIFT) : 0;
             const stand = !U && typeof SpriteActor !== 'undefined' ? SpriteActor.STAND_SCALE : 1;      // (2,5D: o personagem em pé é esticado 1/cos da inclinação)
             const rl = typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0;      // (relevo: a cabeça na altura do chão dali)
             const v = BABYLON.Vector3.Project(this._v.set(p.x + Math.sin(yaw) * up, (U ? b.y : b.y * stand + this.LIFT_Y) + rl, p.z + Math.cos(yaw) * up), this._I, M, vp);
-            if (v.z < 0 || v.z > 1) { b.el.style.opacity = '0'; continue; }
+            if (v.z < 0 || v.z > 1) { this._op(b, '0'); continue; }
             const x = r.left + v.x * r.width / w, yy = r.top + v.y * r.height / h - this.TAIL;
-            b.el.style.transform = `translate(${x.toFixed(1)}px, ${yy.toFixed(1)}px) translate(-50%, -100%)`;
+            const tf = `translate(${x.toFixed(1)}px, ${yy.toFixed(1)}px) translate(-50%, -100%)`;
+            if (tf !== b._tf) { b._tf = tf; b.el.style.transform = tf; }
             const fadeIn = Math.min(1, age / 160), fadeOut = Math.min(1, (b.ms - age) / 300);
-            b.el.style.opacity = String(Math.min(fadeIn, fadeOut));
+            this._op(b, Math.min(fadeIn, fadeOut).toFixed(2));
         }
     },
 };

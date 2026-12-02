@@ -161,7 +161,7 @@ class Minimap {
         if (ringed) ctx.restore();
 
         // Lojas e lugares em que dá para entrar: ícones pequenos por baixo dos blips (carros e polícia ficam por cima).
-        if (this.iconOf) this._drawPlaces(ctx, S, sx, sy);
+        if (this.iconOf) this._drawPlaces(ctx, S, sx, sy, center, k);
 
         // Blips.
         for (const bl of blips) {
@@ -293,16 +293,31 @@ class Minimap {
 
     // Ícones dos lugares à vista (Minimap.places). No celular o CSS encolhe o radar (108 px): os ícones crescem na mesma proporção
     // para continuar legíveis. Lojas coladas umas nas outras viram um ícone só (o primeiro), sem formar um borrão.
-    _drawPlaces(ctx, S, sx, sy) {
-        const shown = this.canvas.clientWidth || S, r = Math.max(7, Math.min(13, 6.5 * S / shown)), gap = r * 2;
+    // (Só os lugares das células de 64 m em volta — a lista da cidade tem centenas, e o laço inteiro a cada redesenho pesava no aparelho
+    // fraco; a largura do radar na tela, uma leitura de layout, é relida 1× por segundo.)
+    _drawPlaces(ctx, S, sx, sy, center, k) {
+        const now = performance.now();
+        if (!this._shownT || now - this._shownT > 1000) { this._shownT = now; this._shown = this.canvas.clientWidth || S; }
+        const shown = this._shown, r = Math.max(7, Math.min(13, 6.5 * S / shown)), gap = r * 2;
         const drawn = this._drawn || (this._drawn = []);
         drawn.length = 0;
-        for (const p of Minimap.places()) {
+        const all = Minimap.places();
+        if (all !== this._grid0) {                                       // (a lista mudou: refaz as células)
+            this._grid0 = all; const G = this._grid = new Map();
+            all.forEach((p, i) => { const key = Math.floor(p.x / 64) + ',' + Math.floor(p.z / 64); let L = G.get(key); if (!L) G.set(key, (L = [])); L.push(i); });
+        }
+        const R = (S * Math.SQRT1_2 + r) / k, c0 = Math.floor((center.x - R) / 64), c1 = Math.floor((center.x + R) / 64), r0 = Math.floor((center.z - R) / 64), r1 = Math.floor((center.z + R) / 64);
+        const near = this._near || (this._near = []);
+        near.length = 0;
+        for (let cx = c0; cx <= c1; cx++) for (let cz = r0; cz <= r1; cz++) { const L = this._grid.get(cx + ',' + cz); if (L) for (const i of L) near.push(i); }
+        if (near.length > 1) near.sort((a, b) => a - b);                 // (a mesma ordem da lista: o 1º de um grupo colado é sempre o mesmo)
+        for (const i of near) {
+            const p = all[i];
             const x = sx(p.x, p.z), y = sy(p.x, p.z);
             if (x < -r || y < -r || x > S + r || y > S + r) continue;
-            let near = false;
-            for (let i = 0; i < drawn.length; i += 2) if (Math.abs(drawn[i] - x) < gap && Math.abs(drawn[i + 1] - y) < gap) { near = true; break; }
-            if (near) continue;
+            let hit = false;
+            for (let j = 0; j < drawn.length; j += 2) if (Math.abs(drawn[j] - x) < gap && Math.abs(drawn[j + 1] - y) < gap) { hit = true; break; }
+            if (hit) continue;
             drawn.push(x, y);
             ctx.drawImage(this.iconOf(p.icon), x - r, y - r, r * 2, r * 2);
         }
@@ -310,7 +325,7 @@ class Minimap {
 
     // Celular: quatro cantinhos de "expandir" no canto inferior direito — tocar no radar abre o mapa grande.
     _drawExpandHint(ctx, S) {
-        const k = S / (this.canvas.clientWidth || S), h = 6 * k, c = S - 15 * k, a = 2.6 * k;
+        const k = S / (this._shown || this.canvas.clientWidth || S), h = 6 * k, c = S - 15 * k, a = 2.6 * k;
         ctx.save();
         ctx.fillStyle = 'rgba(8,10,16,0.62)';
         ctx.beginPath(); ctx.arc(c, c, h + 4 * k, 0, Math.PI * 2); ctx.fill();
