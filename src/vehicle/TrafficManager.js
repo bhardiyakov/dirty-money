@@ -274,6 +274,28 @@ class TrafficManager {
         this._asleepN = asleepN;
         this._recycle(dt, pp);
         this._rainCars(dt);
+        this._thin(dt);
+    }
+
+    // MENOS CARROS (qualidade automática com o processador no limite — AutoQuality 'carros'): os carros circulando do trânsito ficam em
+    // thinK do normal; os que sobram saem um por segundo, sempre longe da tela (adormecidos ou fora da bolha acordada), como os extras
+    // da chuva. Nunca: o que você dirige ou mexe, os seus e os de vitrine (keep), ônibus, ambulância, motoboys, motos e bicicletas.
+    _thin(dt) {
+        if (!(this.thinK < 1)) return;
+        this._thT = (this._thT || 0) - dt;
+        if (this._thT > 0) return;
+        this._thT = 1;
+        const L = this.vm.vehicles.filter((c) => c.baseMode === 'drive' && !c.keep && !c.courier && !c.isBike && !c._rainExtra && c instanceof TrafficCar);
+        if (L.length <= Math.round(TrafficManager.scaled(Config.traffic.count) * this.thinK)) return;
+        const pp = this.focus();
+        const c = L.find((q) => !q.controlled && !q.hold && !q.wrecked && !(q.burning > 0) && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
+        if (!c) return;
+        const i = this.vm.vehicles.indexOf(c);
+        if (i >= 0) this.vm.vehicles.splice(i, 1);
+        if (this.game && this.game.doors) this.game.doors.reset(c);
+        if (this.game) this.game.carLights.release(c);
+        c.dispose(this.shadow);
+        this.thinned = (this.thinned || 0) + 1;
     }
 
     // CHUVA = TRÂNSITO PESADO: quem andaria a pé vai de carro — entram carros a mais (até rainExtra × a frota, conforme a força da chuva),

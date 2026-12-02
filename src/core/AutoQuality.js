@@ -50,6 +50,8 @@ class AutoQuality {
 			['dist2', 'distância de visão bem menor'],
 			['pecas', 'menos peças miúdas nas casas e sem pássaros'],
 			['near', 'quem está longe se mexe com menos detalhe'],
+			['carros', 'menos carros na rua'],
+			['gente', 'menos gente na rua'],
 		];
 	}
 
@@ -110,6 +112,10 @@ class AutoQuality {
 			if (this.g.birds) { this.g.birds.enabled = false; if (typeof Animals3D !== 'undefined') Animals3D.clear('ave'); }
 		}
 		else if (id === 'near') { Config.perf.halfFar = true; Config.perf.halfFarR = Math.min(Config.perf.halfFarR || 22, Config.perf.minimal ? 6 : 12); }
+		// (os dois últimos tiram o que mais pesa no processador — IA, física e desenho de cada carro e de cada pessoa —, sempre longe e
+		// fora da tela: 70% dos carros circulando e 75% dos pedestres; quem está à vista, sentado, no ponto ou conversando fica)
+		else if (id === 'carros' && this.g.traffic) this.g.traffic.thinK = 0.7;
+		else if (id === 'gente' && this.g.npcManager) this.g.npcManager.thinK = 0.75;
 	}
 
 	// Chamado todo quadro com o dt REAL em segundos (antes do teto de 50 ms do jogo).

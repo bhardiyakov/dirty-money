@@ -13,6 +13,8 @@
 // FR=1: por quadro, desenhos e malhas ativas dos lentos × os do meio.
 // Outros: Q (URL, padrão gfx=low&celular), CPUL=1 (escada de processador da qualidade automática aplicada), GFX='{"dist":55}'
 // (Ajustes › Gráficos avançados), FAR (distância de visão), LIB (outro checkout, para comparar com o código de antes).
+// AQ=1: a qualidade automática LIGADA, como o jogador a tem (com NOGPU, a placa emulada conta como placa de verdade: a escada de
+// processador vale), e AQWARM segundos (padrão 45) com a CPU já desacelerada antes de medir — o tempo de ela se ajustar.
 // ============================================================================
 const lib = require(process.env.LIB || './lib.cjs');
 const Q = process.env.Q || 'gfx=low&celular', RATE = +(process.env.RATE || 1), N = +(process.env.N || 60);
@@ -27,13 +29,14 @@ const Q = process.env.Q || 'gfx=low&celular', RATE = +(process.env.RATE || 1), N
   if (process.env.LOWRES) await page.evaluate((v) => { window.__LOWRES = v; }, +process.env.LOWRES);
   if (process.env.CF) await page.evaluate((v) => { window.__CF = v; }, +process.env.CF);
   if (process.env.FR) await page.evaluate(() => { window.__FR = 1; });
+  if (process.env.AQ) await page.evaluate(() => { window.__AQ = 1; });
   // NOGPU=1: placa de vídeo "infinitamente rápida" — as chamadas de desenho continuam (validação do WebGL, fila de comandos, tudo o que
   // a CPU paga), mas com 0 primitivas: a placa emulada (SwiftShader, que processa vértices na mesma CPU) não limita mais o ritmo, e o
   // jogo roda no ritmo da CPU — o que vale para um aparelho com placa de verdade, inclusive para o que é medido pelo relógio.
   if (process.env.NOGPU) await page.evaluate(() => { if (typeof SafeMode !== 'undefined') { SafeMode._blank = () => false; SafeMode.watch = () => {}; }      // (a vigia da tela veria só o céu e ligaria o modo seguro: menos trabalho, medição errada)
     const gl = game.gameEngine.engine._gl; for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[f] && gl[f].bind(gl); if (!o) continue; gl[f] = f.startsWith('drawElements') ? (m, c, t, off, n) => o(m, 0, t, off, n) : (m, first, c, n) => o(m, first, 0, n); } });
   await page.evaluate(() => {
-    Tutorial.skip(); Interiors.autoEnter = () => {}; game.player.invulnerable = true; CrimeExposure._witnessSees = () => false; Config.time.cycleSeconds = 1e12; if (game.autoQuality) game.autoQuality.off = true;
+    Tutorial.skip(); Interiors.autoEnter = () => {}; game.player.invulnerable = true; CrimeExposure._witnessSees = () => false; Config.time.cycleSeconds = 1e12; if (game.autoQuality) { if (window.__AQ) game.autoQuality.gpuSteps = true; else game.autoQuality.off = true; }
     if (window.__CF !== undefined) game.renderCuller.filter = window.__CF;
     if (window.__FAR) { Config.camera.chase.far = window.__FAR; Config.camera.chase.near = Math.round(window.__FAR * 0.45); }
     if (window.__CPUL && typeof AutoQuality !== 'undefined' && AutoQuality.CPU_STEPS) for (const [id] of AutoQuality.CPU_STEPS) game.autoQuality._cpuApply(id);
@@ -74,11 +77,13 @@ const Q = process.env.Q || 'gfx=low&celular', RATE = +(process.env.RATE || 1), N
     }, sc);
     await lib.gameWait(page, 2.5, 200000);
     if (RATE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: RATE });
+    if (process.env.AQ) await new Promise((r) => setTimeout(r, 1000 * +(process.env.AQWARM || 45)));
     await page.evaluate(() => { const B = window.__B; B.frames = []; B.sec = {}; B.fn = {}; B.snaps = []; B.on = true; B.t0 = performance.now(); });
     await page.waitForFunction((n) => window.__B.frames.length >= n, N, { polling: 500 });
     const r = await page.evaluate(() => {
       const B = window.__B; B.on = false; const n = B.frames.length, f = B.frames.slice().sort((a, b) => a - b), r1 = (v) => +v.toFixed(2);
-      return { safe: typeof SafeMode !== 'undefined' ? SafeMode.applied.size : -1, n, fps: r1(n / ((performance.now() - B.t0) / 1000)), mean: r1(f.reduce((a, b) => a + b, 0) / n), med: r1(f[n >> 1]), p90: r1(f[Math.floor(n * 0.9)]), dc: game.gameEngine.engine._drawCalls.current, act: game.scene.getActiveMeshes().length,
+      const AQ = game.autoQuality;
+      return { safe: typeof SafeMode !== 'undefined' ? SafeMode.applied.size : -1, aq: AQ ? AQ.level + '/' + AQ.cpuLevel + (AQ.off ? ' (fim)' : '') : '-', n, fps: r1(n / ((performance.now() - B.t0) / 1000)), mean: r1(f.reduce((a, b) => a + b, 0) / n), med: r1(f[n >> 1]), p90: r1(f[Math.floor(n * 0.9)]), dc: game.gameEngine.engine._drawCalls.current, act: game.scene.getActiveMeshes().length,
         sec: Object.fromEntries(Object.entries(B.sec).map(([k, v]) => [k, r1(v / n)]).filter(([, v]) => v > 0.1).sort((a, b) => b[1] - a[1])),
         fn: Object.fromEntries(Object.entries(B.fn).map(([k, v]) => [k, r1(v / n)]).sort((a, b) => b[1] - a[1])), slow: (B.snaps || []).slice().sort((a, b) => b[0] - a[0]).slice(0, 6), band: (() => { const S = (B.snaps || []).slice().sort((a, b) => b[0] - a[0]); const avg = {}; const pick = S.slice(2, Math.ceil(S.length * 0.12)); for (const [, sn] of pick) { for (const [k, v] of Object.entries(sn)) { if (k === '__fn') { for (const [f, w] of Object.entries(v)) avg['fn:' + f] = (avg['fn:' + f] || 0) + w / pick.length; } else avg[k] = (avg[k] || 0) + v / pick.length; } } const all = {}; for (const [, sn] of S) { for (const [k, v] of Object.entries(sn)) { if (k === '__fn') { for (const [f, w] of Object.entries(v)) all['fn:' + f] = (all['fn:' + f] || 0) + w / S.length; } else all[k] = (all[k] || 0) + v / S.length; } } return Object.entries(avg).map(([k, v]) => [k, +v.toFixed(2), +((all[k] || 0)).toFixed(2)]).sort((a, b) => (b[1] - b[2]) - (a[1] - a[2])).slice(0, 14); })() };
     });
