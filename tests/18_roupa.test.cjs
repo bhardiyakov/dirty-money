@@ -22,13 +22,13 @@ module.exports = {
         await page.waitForFunction((m0) => { const P = game.player.char3d; return !!(P && P.model && P.model.mid !== m0 && P.model.ready && P.model === Char3D._pNext); }, s0.model, { timeout: 90000 }).catch(() => {});
         const dt = (Date.now() - t0) / 1000, s1 = await st();
         c.note(`roupa nova no personagem em ${dt.toFixed(1)} s`);
-        c.ok(s1.model !== s0.model && s1.ready && s1.shown && s1.sig !== s0.sig && dt < 30, `com a roupa nova em ${dt.toFixed(1)} s (modelo ${s0.model} → ${s1.model})`);
+        c.ok(s1.model !== s0.model && s1.ready && s1.shown && s1.sig !== s0.sig && dt < 30, `com a roupa nova em ${dt.toFixed(1)} s (modelo ${s0.model} → ${s1.model}, pronto ${s1.ready}, à mostra ${s1.shown}, ficha ${s1.sig !== s0.sig ? 'nova' : 'igual'})`);
         c.ok(!s1.live && !s1.want && s1.pages === 0 && !s1.liveAtlas, 'nenhum desenho 2,5D: sem atlas ao vivo, sem páginas, nada para o guarda-roupa desenhar');
         // trocou de novo: entra o modelo mais novo
         await page.evaluate(() => { Outfit.owned.add('moletom_capuz'); Outfit.wear('moletom_capuz'); });
         await page.waitForFunction((m1) => { const P = game.player.char3d; return !!(P && P.model && P.model.mid !== m1 && P.model.ready && P.model === Char3D._pNext); }, s1.model, { timeout: 90000 }).catch(() => {});
         const s2 = await st();
-        c.ok(s2.model !== s1.model && s2.ready && s2.shown, `trocar de novo entra o modelo mais novo (${s1.model} → ${s2.model})`);
+        c.ok(s2.model !== s1.model && s2.ready && s2.shown, `trocar de novo entra o modelo mais novo (${s1.model} → ${s2.model}, pronto ${s2.ready}, à mostra ${s2.shown})`);
         // de volta à roupa de sempre
         await page.evaluate(() => Outfit.wear('camiseta_branca'));
         await page.waitForFunction((m2) => { const P = game.player.char3d; return !!(P && P.model && P.model.mid !== m2 && P.model.ready); }, s2.model, { timeout: 90000 }).catch(() => {});

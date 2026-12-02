@@ -507,8 +507,23 @@ const Char3D = {
 		if (!force && sig === this._pSig) return;
 		this._pSig = sig;
 		const M = new Char3DModel(this._scene, { spec, spacing: this.C.spacing || 1.0, kind: 'player', level: 'hero' });
-		M.onReady = () => { const old = P.model; P.setModel(M); if (old && old !== M) old.dispose(); };
+		M.onReady = () => { if (M !== this._pNext) { M.dispose(); return; } this._pWait = M; this._pWaitT = 0; };      // (a troca é no _playerSwap, com a pose já chegada)
 		this._pNext = M;
+	},
+	// TROCA DO MODELO DO JOGADOR (roupa nova): o modelo novo só entra quando a pose parada e a do clipe de agora já chegaram do Worker —
+	// trocado assim que o corpo chegava, o boneco sumia alguns quadros até o primeiro clipe (piscava na troca de roupa). Um modelo que
+	// ficou para trás (outra troca no meio) é descartado sem aparecer; clipe que não chega em 3 s não segura a troca.
+	_playerSwap(dt) {
+		const M = this._pWait, P = this._game.player.char3d;
+		if (!M || !P) return;
+		if (M !== this._pNext) { this._pWait = null; if (M !== P.model) M.dispose(); return; }
+		const c = P.actor && P.actor.clip, key = c ? c.name + ':' + (c.weapon || 'none') : 'idle:none';
+		const has = (k) => { const K = M.clip(k); return K === 'fail' || (!!K && typeof K === 'object'); };
+		if (!(has('idle:none') && has(key)) && (this._pWaitT += dt) < 3) return;
+		this._pWait = null;
+		const old = P.model;
+		P.setModel(M);
+		if (old && old !== M) old.dispose();
 	},
 	tick() {
 		const sc = this._scene, cam = sc.activeCamera, dt = sc.getEngine().getDeltaTime() / 1000, V = this._view;
@@ -524,6 +539,7 @@ const Char3D = {
 		const pl = this._game.player;
 		if (pl.char3d) {
 			if ((this._chk = (this._chk || 0) - dt) <= 0) { this._chk = 1; this._playerSpec(false); }
+			this._playerSwap(dt);
 			pl.char3d.update();
 		}
 		if (this.npcOn) {
