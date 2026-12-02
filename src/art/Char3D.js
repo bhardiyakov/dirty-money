@@ -67,6 +67,13 @@ const Char3D = {
 		const m = typeof location !== 'undefined' && /[?&]estilo3d=(\w+)/.exec(location.search);
 		return (m && m[1]) || this.C.style || 'real';
 	},
+	// O MODELO do corpo: 'base' (o padrão — o modelo low poly de peças de tools/asset_baker/personagem_base: o jogador com 50% mais
+	// polígonos que os NPCs, com olhos, nariz, boca, orelhas e dedos) ou 'realista' (a malha do MakeHuman de antes). Config.art.char3d.modelo;
+	// ?modelo=realista força.
+	get modelo() {
+		const m = typeof location !== 'undefined' && /[?&]modelo=(base|realista)\b/.exec(location.search);
+		return (m && m[1]) || this.C.modelo || 'base';
+	},
 	BONES: 16,
 	// TEXTURAS DE DETALHE do low poly (as do pacote da malha: tecido, mechas), uma por nome, compartilhadas por todos os modelos;
 	// sem textura: 1 pixel branco (o detalhe some, o recorte não corta nada)
@@ -254,7 +261,7 @@ const Char3D = {
 			uniform sampler2D clothTex;  // o detalhe do tecido do pacote (dobras, desgaste e costuras do jeans), em tons de cinza
 			uniform sampler2D hairTex;   // as mechas do cabelo, com o alfa do cartão
 			uniform vec4 face;           // a ficha: cara fechada, feminino, barba (1 cheia, 2 cavanhaque, 3 bigode), óculos
-			uniform vec2 face2;          // máscara (1 touca ninja, 2 bandana), tamanho do rosto (G.TOON.face)
+			uniform vec3 face2;          // máscara (1 touca ninja, 2 bandana), tamanho do rosto (G.TOON.face), rosto MODELADO (1: olhos, sobrancelhas e boca em polígonos — o jogador do modelo base)
 			uniform float expr;          // expressão do quadro (0 = a da ficha, 1–5 = G.FACES)
 			uniform vec4 shirt;          // estampa (1 listras horizontais, 2 verticais, 3 floral, 4 camisa de time, 5 logo), corrente, botões (1 de tecido, 2 de metal), zíper
 			const float M_SKIN = 1.0, M_HAIR = 2.0, M_SHIRT = 3.0, M_EYE = 12.0, M_EYEW = 13.0, M_MOUTH = 14.0, M_CHROME = 17.0, M_BROW = 18.0, M_HAT = 21.0, M_ACC = 22.0, M_BEARD = 23.0, M_GOLD = 24.0, M_LENS = 25.0, M_ACC2 = 29.0;
@@ -269,7 +276,10 @@ const Char3D = {
 				bool angry = isM(ey, 1.0), mouth = false;
 				float ex = 5.4, ez = 10.2, rx = 3.0 * fk, rz = (angry ? 2.0 : 1.8) * fk, slope = angry ? 0.42 : 0.1, bw0 = (female ? 0.42 : 0.55) * fk * fk;
 				float ox = ax - ex, oz = z - ez;
-				if (skin && front && y > 6.0) {
+				// (rosto modelado: os olhos, as sobrancelhas e a boca são polígonos — não pinta outros por cima; olhos fechados e dor fecham a
+				// pálpebra: o olho modelado vira pele)
+				if (face2.z > 0.5 && (isM(ey, 4.0) || isM(ey, 5.0)) && (isM(m, M_EYE) || isM(m, M_EYEW))) m = M_SKIN;
+				if (skin && front && y > 6.0 && face2.z < 0.5) {
 					if (isM(ey, 3.0)) {
 						if (ox * ox + oz * oz < sq(2.5 * fk)) m = sq(ox + 0.25) + sq(oz + 0.1) < sq(1.05 * fk) ? M_EYE : M_EYEW;
 						if (abs(z - (ez + 3.5 * fk - 0.32 * ox)) < bw0 && ax > 2.2 && ax < 7.8) m = M_BROW;
@@ -497,8 +507,23 @@ const Char3D = {
 		if (!force && sig === this._pSig) return;
 		this._pSig = sig;
 		const M = new Char3DModel(this._scene, { spec, spacing: this.C.spacing || 1.0, kind: 'player', level: 'hero' });
-		M.onReady = () => { const old = P.model; P.setModel(M); if (old && old !== M) old.dispose(); };
+		M.onReady = () => { if (M !== this._pNext) { M.dispose(); return; } this._pWait = M; this._pWaitT = 0; };      // (a troca é no _playerSwap, com a pose já chegada)
 		this._pNext = M;
+	},
+	// TROCA DO MODELO DO JOGADOR (roupa nova): o modelo novo só entra quando a pose parada e a do clipe de agora já chegaram do Worker —
+	// trocado assim que o corpo chegava, o boneco sumia alguns quadros até o primeiro clipe (piscava na troca de roupa). Um modelo que
+	// ficou para trás (outra troca no meio) é descartado sem aparecer; clipe que não chega em 3 s não segura a troca.
+	_playerSwap(dt) {
+		const M = this._pWait, P = this._game.player.char3d;
+		if (!M || !P) return;
+		if (M !== this._pNext) { this._pWait = null; if (M !== P.model) M.dispose(); return; }
+		const c = P.actor && P.actor.clip, key = c ? c.name + ':' + (c.weapon || 'none') : 'idle:none';
+		const has = (k) => { const K = M.clip(k); return K === 'fail' || (!!K && typeof K === 'object'); };
+		if (!(has('idle:none') && has(key)) && (this._pWaitT += dt) < 3) return;
+		this._pWait = null;
+		const old = P.model;
+		P.setModel(M);
+		if (old && old !== M) old.dispose();
 	},
 	tick() {
 		const sc = this._scene, cam = sc.activeCamera, dt = sc.getEngine().getDeltaTime() / 1000, V = this._view;
@@ -514,6 +539,7 @@ const Char3D = {
 		const pl = this._game.player;
 		if (pl.char3d) {
 			if ((this._chk = (this._chk || 0) - dt) <= 0) { this._chk = 1; this._playerSpec(false); }
+			this._playerSwap(dt);
 			pl.char3d.update();
 		}
 		if (this.npcOn) {
@@ -699,8 +725,9 @@ class Char3DModel {
 		let slot = '';
 		if (kind === 'npc' && npc) { let h = 0; for (let i = 0; i < npc.length; i++) h = (h * 31 + npc.charCodeAt(i)) | 0; slot = (h >>> 0) % 2 ? '_b' : ''; }
 		this.w = Char3D.worker(kind + slot);
-		// (low poly: o NÍVEL da malha — 'hero' o jogador, ~5 mil triângulos; 'npc' perto, ~2,5 mil; 'far' longe, ~1 mil)
-		this.w.postMessage({ type: 'char3d', job: 1, mid: this.mid, spec, npc, dmg, spacing, poly: Char3D.polyOn, style: Char3D.polyOn ? Char3D.style3d : undefined, level });
+		// (low poly: o NÍVEL da malha — 'hero' o jogador, ~1,6 mil triângulos no modelo base (+50% que o NPC, com olhos, nariz, boca e orelhas);
+		// 'npc' perto, ~750–1.100; 'mid', 'far' e 'tiny' mais leves. Na malha realista, ~5 mil, ~2,5 mil e ~1 mil)
+		this.w.postMessage({ type: 'char3d', job: 1, mid: this.mid, spec, npc, dmg, spacing, poly: Char3D.polyOn, style: Char3D.polyOn ? Char3D.style3d : undefined, modelo: Char3D.polyOn ? Char3D.modelo : undefined, level });
 	}
 	_msg(m) {
 		if (m.error) {
@@ -786,6 +813,8 @@ class Char3DModel {
 			this.ramps.wrapU = this.ramps.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 		}
 		this.n = c.n;
+		// (o que veio do gerador: o modelo do corpo, o nível de detalhe e os triângulos — o teste e o painel de desempenho leem)
+		if (c.poly) { this.tris = c.poly.n / 3; this.modelo = c.poly.modelo || 'realista'; this.nivel = c.poly.nivel || null; }
 		if (c.n > 0) {                                                                   // (low poly: os pontos são só os acessórios — pode não ter nenhum)
 			if (this.thin < 1) this._shuffle(c);
 			this.body = this._points('c3d_corpo' + this.mid, c.n, c.p1, c.n1, c.p2, c.n2, c.sk, c.mt, c.fa, c.fb);
@@ -983,7 +1012,7 @@ class Char3DActor {
 		m.setColor3('tint', typeof SpriteMaterial !== 'undefined' ? SpriteMaterial.sharedTint() : BABYLON.Color3.White());
 		if (poly) {                                                                       // (o rosto e a estampa da ficha: G.lowBody → faceOf)
 			const f = this.model.face || [0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
-			m.setVector4('face', new BABYLON.Vector4(f[0], f[1], f[2], f[3])); m.setVector2('face2', new BABYLON.Vector2(f[4], f[5])); m.setVector4('shirt', new BABYLON.Vector4(f[6] || 0, f[7] || 0, f[8] || 0, f[9] || 0));
+			m.setVector4('face', new BABYLON.Vector4(f[0], f[1], f[2], f[3])); m.setVector3('face2', new BABYLON.Vector3(f[4], f[5], f[10] || 0)); m.setVector4('shirt', new BABYLON.Vector4(f[6] || 0, f[7] || 0, f[8] || 0, f[9] || 0));
 			const T = this.model.texs || {};
 			m.setTexture('clothTex', Char3D.tex(this.scene, T[1])); m.setTexture('hairTex', Char3D.tex(this.scene, T[2]));
 		}

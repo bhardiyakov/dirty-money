@@ -1054,3 +1054,26 @@ baixa), a distância de visão −15% (duas vezes, até 50 m), as peças miúdas
 telhados nem pássaros) e a lógica de quem está longe já a partir de 12 m. Desce também quando a média cabe mas ~1 quadro em 8 perde a
 vez por 3 s seguidos com a CPU como gargalo (os picos de quem está no limite) — a regra antiga só agia com a maioria dos quadros lentos. O degrau alcançado fica guardado como os outros (`autoQuality.cpu`). Só em
 placa de vídeo de verdade (no rasterizador por software dos testes nada disso dispara). Desliga em Ajustes › Gráficos avançados.
+
+**Os dois últimos degraus (dezembro/2026): menos carros e menos gente.** No Mínimo a escada quase não tinha o que cortar (a pose de
+longe, a vida da cidade, as peças e a lógica de longe já vêm cortadas): sobrava só a distância de visão. Agora ela termina em
+`carros` (os carros circulando do trânsito ficam em 70%: `TrafficManager._thin`) e `gente` (os pedestres em 75% da população de
+partida, nunca menos de 12: `NPCManager._thin`). Quem sai, sai um por segundo, longe e fora da tela — como os extras da chuva —, e
+nunca: o carro que você dirige ou mexe, os seus e os de vitrine, ônibus, ambulância, motoboys, motos e bicicletas; o pedestre sentado,
+no ponto de ônibus, numa conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento. Teste: `tests/85_minimo.test.cjs`
+(a escada termina nos dois, a população cai e ninguém à vista some).
+
+**Cortes por quadro (dezembro/2026)**, achados no perfil de CPU da favela no Mínimo: os balões de fala liam `getBoundingClientRect`
+do canvas a cada quadro logo depois de mexer no estilo (o navegador refazia o layout da página a cada quadro) — agora a caixa é relida
+1× por segundo e o estilo só é escrito quando muda; o `PadNav` (menus no controle) tinha um segundo `requestAnimationFrame` por quadro
+só para perguntar se havia controle — sem controle, dorme num temporizador de 0,5 s (`gamepadconnected` acorda); os ícones de lugares
+do minimapa vêm das células de 64 m em volta, não da lista da cidade inteira. Antes × depois intercalados (Mínimo, ×4, `NOGPU`):
+mediana do quadro 36–37 → 29,5–33 ms na favela e 29–30 → 24–25 ms no centro.
+
+**Medir com a qualidade automática ligada (`AQ=1`).** O `tests/fraco.cjs` desligava a qualidade automática para medir o nível puro; com
+`AQ=1` ela fica ligada, como o jogador a tem (a placa emulada do `NOGPU` conta como placa de verdade, para a escada de processador
+valer), e a cena roda `AQWARM` segundos (padrão 45) já com a CPU desacelerada antes de medir. O resultado mostra o degrau alcançado
+(`aq: "placa/processador"`). Numa rodada (Mínimo, ×4): favela com 4 degraus de processador — média 22 ms, mediana 21, p90 31 (29,2
+FPS); centro com a escada inteira (6, antes dos dois novos) — média 26 ms, p90 36. **Atenção:** a velocidade da máquina dos testes
+variou muito no mesmo dia (o mesmo código antigo foi de 21 a 40 ms por quadro na favela), então só comparações intercaladas na mesma
+rodada valem; a prova dos 30 FPS é no aparelho de verdade, com `?gfx=min&devicetest`.

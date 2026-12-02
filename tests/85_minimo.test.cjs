@@ -66,6 +66,18 @@ module.exports = {
 		// (interface no aparelho fraco: um módulo por quadro, em rodízio — nenhum fica para trás)
 		const ui = await page.evaluate(() => { const U = game.uiLoop, ran = {}; for (const [k, t] of U.tasks) { const f = t.fn; t.fn = (e) => { ran[k] = (ran[k] || 0) + 1; return f(e); }; } let most = 0; for (let i = 0; i < 90; i++) { U.advance(1 / 30, Game.UI_WORLD); most = Math.max(most, U.flush(Config.perf.halfFar ? 1 : Infinity)); } return { most, ran }; });
 		c.ok(ui.most === 1 && Object.keys(ui.ran).length >= 4, `interface: no máximo 1 módulo por quadro, todos em dia (${JSON.stringify(ui.ran)})`);
+		// (os dois últimos degraus da escada de processador: menos carros e menos gente — só quem está longe e fora da tela sai)
+		const th0 = await page.evaluate(() => {
+			const q = game.autoQuality, M = game.npcManager;
+			while (q.cpuLevel < AutoQuality.CPU_STEPS.length) q._cpuDown();
+			const rm = M.removeNpc.bind(M); window.__rmVis = 0;
+			M.removeNpc = (n) => { if (M._inView(n.position.x, n.position.z)) window.__rmVis++; return rm(n); };      // (na hora de sair: estava à vista?)
+			return { tk: game.traffic.thinK, nk: M.thinK, n: M.npcs.length, steps: AutoQuality.CPU_STEPS.map((x) => x[0]).join(',') };
+		});
+		await gameWait(page, 10, 240000);
+		const th1 = await page.evaluate(() => { const M = game.npcManager; return { n: M.npcs.length, gone: M.thinned | 0, cars: game.traffic.thinned | 0, visGone: window.__rmVis }; });
+		c.ok(th0.tk === 0.7 && th0.nk === 0.75 && /carros,gente$/.test(th0.steps), `escada de processador termina em menos carros (${th0.tk}) e menos gente (${th0.nk})`);
+		c.ok(th1.gone > 0 && th1.n < th0.n && th1.visGone === 0, `menos gente: ${th0.n} → ${th1.n} pedestres (${th1.gone} saíram longe e fora da tela; ${th1.cars} carros), ninguém à vista sumiu`);
 		const lbl = await page.evaluate(() => ({ l: Graphics.label('min'), ch: Graphics.CHOICES.includes('min') }));
 		c.ok(lbl.ch && lbl.l === 'Mínimo', 'Ajustes › Gráficos oferece o Mínimo');
 		c.noErrors(errors, 'Mínimo');

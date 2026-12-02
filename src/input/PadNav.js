@@ -141,8 +141,16 @@ const PadNav = {
 
     init(game) {
         this.game = game;
-        let last = performance.now();
-        const loop = (t) => { const dt = Math.min(0.1, (t - last) / 1000); last = t; try { this._tick(dt); } catch (e) { console.warn('[PadNav]', e); } requestAnimationFrame(loop); };
+        let last = performance.now(), sleep = null;
+        // (sem controle ligado, o laço dorme: acorda a cada 0,5 s num temporizador, fora dos quadros — um segundo requestAnimationFrame
+        // por quadro só para perguntar se há controle custava ~1,5% do processador; ligar um controle acorda na hora)
+        const loop = (t) => {
+            const dt = Math.min(0.1, (t - last) / 1000); last = t;
+            try { this._tick(dt); } catch (e) { console.warn('[PadNav]', e); }
+            if (this._idle > 0) sleep = setTimeout(() => { sleep = null; this._idle = 0; requestAnimationFrame(loop); }, 500);
+            else requestAnimationFrame(loop);
+        };
+        window.addEventListener('gamepadconnected', () => { this._idle = 0; if (sleep) { clearTimeout(sleep); sleep = null; last = performance.now(); requestAnimationFrame(loop); } });
         requestAnimationFrame(loop);
     },
 
@@ -184,8 +192,11 @@ const PadNav = {
     releaseAll() { for (const k of Object.keys(this._held)) if (this._held[k]) this.hold(k, false); },
 
     _tick(dt) {
+        // SEM CONTROLE: a lista do navegador é consultada só a cada 0,5 s (ligar um controle acorda na hora: gamepadconnected) —
+        // getGamepads em todo quadro, num segundo laço de requestAnimationFrame, custava ~1,5% do processador sem controle nenhum
         const p = this.pad();
-        if (!p) { this.releaseAll(); this._prev = []; return; }
+        if (!p) { this.releaseAll(); if (this._prev.length) this._prev = []; this._idle = 0.5; return; }
+        this._idle = 0;
         const g = this.game, prev = this._prev, edge = this.edges(p, prev);
         const btn = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
         const any = p.buttons.some((x) => x && x.pressed);

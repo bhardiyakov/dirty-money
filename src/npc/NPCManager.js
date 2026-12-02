@@ -81,6 +81,7 @@ class NPCManager {
     }
 
     spawn(count = Config.npc.count) {
+        this._spawned = (this._spawned || 0) + count;
         for (let i = 0; i < count; i++) {
             const { pos, role } = this._place(this._roleFor(i / count), 0, Config.npc.placeMax);
             const npc = new NPC(this.scene, this.nav, pos, i, this.sprites, this.ctx, role);
@@ -257,8 +258,29 @@ class NPCManager {
             if (npc._lodDt) { npc.update(npc._lodDt + dt); npc._lodDt = 0; } else npc.update(dt);
         }
         this._recycle(dt);
+        this._thin(dt);
         this._fillView(dt);
         if (env) this._perceive(dt, env);
+    }
+    // MENOS GENTE (qualidade automática com o processador no limite — AutoQuality 'gente'): a população fica em thinK da de partida
+    // (nunca menos de 12); quem sobra sai um por segundo, longe (além de metade do raio) e FORA da tela, e só quem está só andando —
+    // nunca no banco, no ponto de ônibus, numa conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento.
+    _thin(dt) {
+        if (!(this.thinK < 1)) return;
+        this._thT = (this._thT || 0) - dt;
+        if (this._thT > 0) return;
+        this._thT = 1;
+        const want = Math.max(12, Math.round((this._spawned || this.npcs.length) * this.thinK));
+        if (this.npcs.length <= want) return;
+        const f = this.nav.focus, V = this._viewer(), R2 = (Config.npc.recycleDist * 0.5) ** 2;
+        for (const n of this.npcs) {
+            if (!this._calm(n) || n.beggar || n.mugger || n.thief || !/^(WANDER|IDLE|JOG)$/.test(n.state)) continue;
+            const dx = n.position.x - f.x, dz = n.position.z - f.z;
+            if (dx * dx + dz * dz < R2 || this._inView(n.position.x, n.position.z, V)) continue;
+            this.removeNpc(n);
+            this.thinned = (this.thinned || 0) + 1;
+            return;
+        }
     }
 
     // Um pedestre do pool vira OUTRA pessoa por um tempo (o motorista de uma briga de trânsito — RoadRage): o mais longe do jogador (fora

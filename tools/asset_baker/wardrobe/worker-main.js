@@ -204,11 +204,15 @@ function c3Poly(M, BI, level) {
 		tex[name] = { w: t.w, h: t.h, d };
 		C3.texSent.add(name);
 	}
-	return { n, p1: L.p1, p2: L.p2, n1: L.nr1, n2: L.nr2, sk, mt, fp: L.fp, ux: L.ux, texs: L.texs, tex, face: L.face };
+	return { n, p1: L.p1, p2: L.p2, n1: L.nr1, n2: L.nr2, sk, mt, fp: L.fp, ux: L.ux, texs: L.texs, tex, face: L.face, modelo: L.modelo, nivel: L.nivel };
 }
 // O ESTILO do boneco 3D (m.style — Config.art.char3d.style): 'real' (o padrão: proporções de gente, rosto sem o tamanho de desenho) ou
 // 'igual3d' (o mesmo dos desenhos 2,5D). Estes Workers só montam bonecos 3D: o estilo vale para todos os modelos deles; troca antes do 1º.
-function c3Style(m) { if (m.style && G.STYLES[m.style] && G.STYLE !== m.style) { G.setStyle(m.style); C3.models.clear(); } }
+function c3Style(m) {
+	if (m.style && G.STYLES[m.style] && G.STYLE !== m.style) { G.setStyle(m.style); C3.models.clear(); }
+	// o MODELO do corpo (m.modelo — Char3D.modelo): 'base' (o padrão: generator/modelo_base.js, o low poly de peças) ou 'realista' (o MakeHuman)
+	if (m.modelo && G.MODELO !== m.modelo) { G.MODELO = m.modelo; C3.models.clear(); }
+}
 function c3Body(m) {
 	c3Style(m);
 	const M = c3Model(m), s = G.fullSpec(M.spec), BI = {};
