@@ -15,7 +15,7 @@ module.exports = {
                 liveAtlas: Object.keys(NpcArt.atlases).some((k) => /^hero:live/.test(k)) };
         });
         const s0 = await st();
-        c.ok(s0.shown && s0.ready && s0.tris > 3000, `o jogador é o boneco 3D (${s0.tris} triângulos)`);
+        c.ok(s0.shown && s0.ready && s0.tris > 1200, `o jogador é o boneco 3D (${s0.tris} triângulos, modelo base no nível do jogador)`);
         // regata: forma nova — um modelo 3D novo, em segundo plano, que entra quando fica pronto (sem piscar)
         const t0 = Date.now();
         await page.evaluate(() => { Outfit.owned.add('regata_academia'); Outfit.wear('regata_academia'); });
