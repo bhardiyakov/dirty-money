@@ -22,7 +22,7 @@ module.exports = {
         const polyVS = (src.match(/char3dPolyVertexShader = `([\s\S]*?)`;/) || [])[1] || '';
         c.ok(polyVS && !/gl_Position\s*=\s*vec4\(2\.0/.test(polyVS), 'shader low poly: nenhum vértice jogado para fora da tela (o raio-X corta os pés por pixel)');
 
-        // ---- o gerador (Node)
+        // ---- o gerador (Node) — na malha do MakeHuman (G.MODELO = 'realista': sem o modelo_base.js carregado); o modelo base, no teste 86
         const G = gen();
         const info = (t, spec) => {
             const s = spec || G.variantSpec(t, 0), L = G.lowBody(s), A = G.lowBody(s, undefined, false), M = new Set(L.mt);
@@ -61,7 +61,7 @@ module.exports = {
         const st = await page.evaluate(() => {
             const P = game.player.char3d, N = [...Char3D.npcs.values()].filter((C) => C.shown), T = [...Char3D._types.keys()];
             return {
-                poly: Char3D.polyOn, player: !!(P && P.shown && P.polyMesh), ptris: P && P.model && P.model.tris, ppts: P && P.model && P.model.n,
+                poly: Char3D.polyOn, player: !!(P && P.shown && P.polyMesh), ptris: P && P.model && P.model.tris, ppts: P && P.model && P.model.n, pnivel: P && P.model && P.model.nivel,
                 npcs: N.length, npoly: N.filter((C) => C.polyMesh && !C.body).length, lods: T.filter((k) => !/\|[0-3]$/.test(k)).length, types: T.length,
                 byLod: [0, 1, 2, 3].map((l) => [...Char3D._types.entries()].filter(([k, M]) => k.endsWith('|' + l) && M.ready).map(([, M]) => M.tris)),
                 no2d: Char3D.no2d, managed: Char3D.npcs.size, pages: Object.values(NpcArt.atlases).reduce((n, A) => n + A.pages.filter((P) => P.tex || P.st === 'queued' || P.st === 'loading').length, 0),
@@ -69,7 +69,8 @@ module.exports = {
                 tris: N.map((C) => C.model.tris),
             };
         });
-        c.ok(st.poly && st.player && st.ptris > 3000 && !st.ppts, `jogador em triângulos, no nível mais detalhado (${st.ptris}), sem pontos`);
+        // (o modelo base: o jogador no nível hero, ~1,6 mil triângulos com os acessórios — tests/86_modelo_base.test.cjs)
+        c.ok(st.poly && st.player && st.ptris > 1200 && st.pnivel === 'hero' && !st.ppts, `jogador em triângulos, no nível mais detalhado (${st.pnivel}, ${st.ptris}), sem pontos`);
         c.ok(st.npcs > 0 && st.npoly === st.npcs, `NPCs 3D em triângulos, sem pontos: ${st.npoly}/${st.npcs} (${st.tris.join(', ')})`);
         c.ok(st.types > 0 && st.lods === 0, `só os 4 níveis do low poly por tipo (L0 a L3): ${st.types} modelos`);
         const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), lv = st.byLod.map(avg).map(Math.round), got = lv.map((v, i) => [i, v]).filter(([, v]) => v > 0);

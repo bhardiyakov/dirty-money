@@ -96,6 +96,8 @@ O boneco em **triângulos** no lugar da nuvem de pontos. `Config.art.char3d.poly
 - **Níveis de detalhe**, como nos motores atuais: o jogador no mais detalhado e os NPCs em 4 níveis escolhidos pelo **tamanho na
   tela** (a altura do boneco sobre a altura da tela, pela distância à câmera — `Char3D.LOD_SCREEN`), não pela distância ao jogador:
 
+  Na malha realista (`?modelo=realista`; o padrão agora é o **modelo base**, abaixo, com os mesmos níveis e bem menos triângulos):
+
   | Nível | Quem | Triângulos (mediana / máx, com acessórios) |
   | --- | --- | --- |
   | `hero` | o jogador | 4.300 / 5.200 |
@@ -156,3 +158,52 @@ O boneco em **triângulos** no lugar da nuvem de pontos. `Config.art.char3d.poly
 **Calçado** (vale para os dois modos e o 2,5D): a parte do calçado que segue a canela (cano, tornozelo) media a altura da sola no espaço
 da canela e virava "sola" — o chinelo ganhava meia preta até o meio da canela. Agora a altura é medida no espaço do pé. Os atlas 2,5D
 pegam a correção quando forem renderizados de novo.
+
+## Modelo base (o 'motor' novo dos personagens, dezembro/2026)
+
+O corpo do jogador e dos NPCs vem de um **modelo base low poly de face chapada** gerado por código
+(`tools/asset_baker/personagem_base/build_character.py`), no lugar da malha do MakeHuman. Só a **malha** muda: o boneco continua
+no esqueleto do gerador (16 ossos), com os ~100 clipes dele, as roupas e as cores da variante, as paletas, os acessórios, as
+expressões e os níveis de detalhe. `Config.art.char3d.modelo` = `'base'` (padrão); `?modelo=realista` na URL volta à malha antiga.
+Testes: `tests/86_modelo_base.test.cjs` (e o `76_low_poly`, que segue conferindo a malha realista no gerador).
+
+**O jogador tem ~50% mais polígonos que o NPC mais detalhado**, e o detalhe vai para o rosto e as mãos:
+
+| Nível | Quem | Corpo + cabelo (homem / mulher) | No jogo, com roupa e acessórios |
+| --- | --- | --- | --- |
+| `hero` | o jogador | 1.128 / 1.168 (+51% / +48%) | ~1.600 |
+| `npc` (L0) | NPC grande na tela | 748 / 788 | 750–1.100 |
+| `mid` (L1) | | 484 / 516 | 480–820 |
+| `far` (L2) | | 300 / 324 | 300–600 |
+| `tiny` (L3) | | 180 / 180 | 170–380 |
+
+- **Só no jogador** (`hero_head` e os dedos em `build_parts`): crânio arredondado (3 anéis de 8 lados) no lugar da caixa, queixo,
+  olhos modelados (branco, íris e pálpebra), sobrancelhas, nariz (ponte, ponta e narinas), lábios de cima e de baixo, orelhas (aba,
+  concha e lóbulo), 4 dedos em cada mão e mais mechas no cabelo. A cabeça do jogador tem 464 triângulos (a do NPC, 180) e as mãos 144
+  (48); o resto do corpo é o mesmo do NPC L0.
+- **O rosto modelado não é pintado por cima**: a ficha do rosto ganha um 11º número (`face2.z` no shader = 1 no jogador); com ele, o
+  shader não desenha olhos, sobrancelhas e boca por pixel (barba, óculos, máscara e a estampa do peito continuam). Nos NPCs o rosto
+  continua pintado por pixel na caixa da cabeça, como antes — a expressão do clipe aparece igual.
+- **Mulher**: quadril e cintura mais largos, busto, braços mais finos (o mesmo modelo, `body='f'`).
+- **Tipos de corpo** do gerador (magro, pesado, musculoso): o encaixe escala peito, bacia e membros (`BASE_BODY` em `NpcGenMesh.js`).
+- **Cabelo**: o curto espetado do modelo vale para os cabelos curtos (`short`, `side`, `quiff`); os outros cabelos e os chapéus
+  seguem geométricos, como antes. **Mochila**: a do modelo (com saco de dormir e alças) no lugar da geométrica quando a ficha tem
+  `bag: 'backpack'`.
+- **Cores**: cada peça do modelo vira um tipo de material do gerador (`game_kind` no script) — pele, camisa, jeans, calçado, cabelo,
+  ou um material fixo (`m:eyew`, `m:eye`, `m:mouth`, `m:brow`, `m:bag`, `m:strap`, `m:metal`) — e as regras de roupa da ficha
+  decidem o resto (manga curta, bermuda, regata, etc.). Assim todas as variantes de cor e de roupa continuam valendo.
+
+**Como é montado**: `python3 build_character.py --tudo` grava `assets/personagens/character_base.glb` (o NPC) e
+`character_hero.glb` (o jogador), em glTF com 18 ossos e os clipes Idle/Walk/Run do próprio script, e
+`tools/asset_baker/generator/modelo_base.js` (as peças de cada nível em posições de 16 bits, normais de 8 bits, nas coordenadas do
+gerador, com as juntas para o encaixe — ~470 KB). Sem `--tudo`, o script grava só o `character_base.glb` original, byte a byte.
+Depois, `node tools/asset_baker/bake.cjs --data` refaz o Worker do gerador (`assets/baked/wardrobe.worker.js`), que leva o
+`modelo_base.js`. O encaixe (`fitFor(key, 'base')`) usa as juntas do modelo (ombro, cotovelo, punho, quadril, joelho, tornozelo,
+olhos) como usava as do MakeHuman, então o modelo segue os ossos e as proporções de cada ficha.
+
+**Por que não carregar o GLB direto** (o `CharacterFactory.ts`, guardado em `tools/asset_baker/personagem_base/` como referência):
+ele monta o personagem com o carregador glTF do Babylon, o esqueleto do arquivo e só 3 animações, com física própria em cápsula. O jogo
+já tem o esqueleto, os ~100 clipes (armas, briga, carro, gestos, expressões), as cores por ficha, os níveis de detalhe e a animação em
+textura com instâncias; carregar o GLB por personagem perderia tudo isso e custaria uma malha com esqueleto por NPC. Os GLBs ficam como
+o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma geometria.
+
