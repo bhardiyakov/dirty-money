@@ -39,7 +39,7 @@ module.exports = {
         c.ok(bp.acc > 100 && bp.mats.has(G.M.hair), `cabelo geométrico (black power) em triângulos (+${bp.acc})`);
         c.ok(tr.acc === 0, 'sem acessório: só a malha');
         c.ok(pm.head > 50 && pm.chest > 50, `faces da cabeça (${pm.head}) e do peito (${pm.chest}) levam a posição para o rosto e a estampa por pixel`);
-        c.ok(info('trafic_pistola').face.join() === '1,0,0,1,0,1.4,4,1,0,0', `a ficha do rosto e da estampa vai ao shader (traficante: cara fechada, óculos, camisa de time, corrente)`);
+        c.ok(info('trafic_pistola').face.join() === '1,0,0,1,0,1.4,4,1,0,0,0', `a ficha do rosto e da estampa vai ao shader (traficante: cara fechada, óculos, camisa de time, corrente; rosto pintado, não modelado)`);
         const hurt = info('civil_trabalhador', Object.assign({}, G.variantSpec('civil_trabalhador', 0), { dmg: 3 }));
         c.ok(hurt.mats.has(G.M.flesh), 'machucado (dano 3): sangue nas faces');
         const hat = G.lowBody(G.variantSpec('civil_turista', 0)), bare = G.lowBody(Object.assign({}, G.variantSpec('civil_turista', 0), { head: null }));
