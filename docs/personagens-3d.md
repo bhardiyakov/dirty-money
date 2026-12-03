@@ -96,7 +96,7 @@ O boneco em **triângulos** no lugar da nuvem de pontos. `Config.art.char3d.poly
 - **Níveis de detalhe**, como nos motores atuais: o jogador no mais detalhado e os NPCs em 4 níveis escolhidos pelo **tamanho na
   tela** (a altura do boneco sobre a altura da tela, pela distância à câmera — `Char3D.LOD_SCREEN`), não pela distância ao jogador:
 
-  Na malha realista (`?modelo=realista`; o padrão agora é o **modelo base**, abaixo, com os mesmos níveis e bem menos triângulos):
+  Na malha realista (`?modelo=realista`; o padrão agora é o **modelo base**, abaixo, com os mesmos níveis e contagens parecidas):
 
   | Nível | Quem | Triângulos (mediana / máx, com acessórios) |
   | --- | --- | --- |
@@ -159,47 +159,80 @@ O boneco em **triângulos** no lugar da nuvem de pontos. `Config.art.char3d.poly
 da canela e virava "sola" — o chinelo ganhava meia preta até o meio da canela. Agora a altura é medida no espaço do pé. Os atlas 2,5D
 pegam a correção quando forem renderizados de novo.
 
-## Modelo base (o 'motor' novo dos personagens, dezembro/2026)
+## Modelo base (o 'motor' dos personagens, dezembro/2026) — visual de GTA San Andreas
 
-O corpo do jogador e dos NPCs vem de um **modelo base low poly de face chapada** gerado por código
-(`tools/asset_baker/personagem_base/build_character.py`), no lugar da malha do MakeHuman. Só a **malha** muda: o boneco continua
-no esqueleto do gerador (16 ossos), com os ~100 clipes dele, as roupas e as cores da variante, as paletas, os acessórios, as
-expressões e os níveis de detalhe. `Config.art.char3d.modelo` = `'base'` (padrão); `?modelo=realista` na URL volta à malha antiga.
-Testes: `tests/86_modelo_base.test.cjs` (e o `76_low_poly`, que segue conferindo a malha realista no gerador).
+O corpo do jogador e dos NPCs vem de um **modelo base arredondado de poucos lados**, no visual dos personagens de GTA San Andreas,
+gerado por código (`tools/asset_baker/personagem_base/build_character.py`), no lugar da malha do MakeHuman. Cada peça (cabeça,
+tronco, braços, pernas, mãos, pés, roupa) é um tubo de seção **superelíptica** (o "quadrado arredondado" dos modelos de PS2) varrido
+ao longo de uma curva, com **normais suaves** (a luz desliza, sem facetas), **pesos de 2 ossos** nas juntas (cotovelo, joelho, ombro e
+quadril dobram sem quebrar) e a **oclusão de ambiente assada por vértice** (axilas, entre as pernas, debaixo do queixo e do cinto).
+Só a **malha** muda: o boneco continua no esqueleto do gerador (16 ossos), com os ~100 clipes dele, as roupas e as cores da variante,
+as paletas, os acessórios, as expressões e os níveis de detalhe. `Config.art.char3d.modelo` = `'base'` (padrão); `?modelo=realista`
+na URL volta à malha antiga. Testes: `tests/86_modelo_base.test.cjs` (e o `76_low_poly`, que segue conferindo a malha realista).
 
-**O jogador tem ~50% mais polígonos que o NPC mais detalhado**, e o detalhe vai para o rosto e as mãos:
+**O jogador tem ~50% mais polígonos que o NPC mais detalhado** (o detalhe vai para o rosto, as mãos e as curvas):
 
-| Nível | Quem | Corpo + cabelo (homem / mulher) | No jogo, com roupa e acessórios |
+| Nível | Quem | Corpo + cabelo (camiseta e calça) | No jogo, com roupa e acessórios |
 | --- | --- | --- | --- |
-| `hero` | o jogador | 1.128 / 1.168 (+51% / +48%) | ~1.600 |
-| `npc` (L0) | NPC grande na tela | 748 / 788 | 750–1.100 |
-| `mid` (L1) | | 484 / 516 | 480–820 |
-| `far` (L2) | | 300 / 324 | 300–600 |
-| `tiny` (L3) | | 180 / 180 | 170–380 |
+| `hero` | o jogador | 4.106 (+51%) | ~4.100–5.000 |
+| `npc` (L0) | NPC grande na tela | 2.716 | ~2.500–3.300 |
+| `mid` (L1) | | 1.635 | |
+| `far` (L2) | | 832 | |
+| `tiny` (L3) | | 442 | ~450–520 |
 
-- **Só no jogador** (`hero_head` e os dedos em `build_parts`): crânio arredondado (3 anéis de 8 lados) no lugar da caixa, queixo,
-  olhos modelados (branco, íris e pálpebra), sobrancelhas, nariz (ponte, ponta e narinas), lábios de cima e de baixo, orelhas (aba,
-  concha e lóbulo), 4 dedos em cada mão e mais mechas no cabelo. A cabeça do jogador tem 464 triângulos (a do NPC, 180) e as mãos 144
-  (48); o resto do corpo é o mesmo do NPC L0.
+Homem e mulher têm o mesmo número de faces (a mulher é o mesmo modelo deformado). A mochila: 840 (hero), 608 (npc) … 48 (tiny).
+
+- **Só no jogador**: olhos modelados (branco e íris), sobrancelhas e lábios, e mais anéis e lados em todas as peças. Os NPCs grandes
+  (npc, mid) têm os globos dos olhos, em que o shader pinta o olho do desenho.
 - **O rosto modelado não é pintado por cima**: a ficha do rosto ganha um 11º número (`face2.z` no shader = 1 no jogador); com ele, o
   shader não desenha olhos, sobrancelhas e boca por pixel (barba, óculos, máscara e a estampa do peito continuam). Nos NPCs o rosto
-  continua pintado por pixel na caixa da cabeça, como antes — a expressão do clipe aparece igual.
-- **Mulher**: quadril e cintura mais largos, busto, braços mais finos (o mesmo modelo, `body='f'`).
+  continua pintado por pixel, como antes — a expressão do clipe aparece igual.
+- **Mulher** (`body='f'`): ombros e cintura mais estreitos, quadril mais largo, braços e pernas mais finos, e o busto como um
+  deslocamento do próprio tronco (sem peça à parte, sem costura). As peças que vestem o tronco (colete e lapelas do paletó) são
+  **encostadas por fora** dele (`cover` no script): com resoluções diferentes, as faces retas de cada uma cortavam a curva em lugares
+  diferentes e o tronco furava o colete.
+- **As roupas da ficha** escolhem peças do modelo (cada peça marcada com `only`; `outfitOf` em `NpcGenMesh.js`): **calça** (`p`) ou
+  **bermuda** (`s`: barra dobrada e a perna de fora, com meia perto do tênis); **bota/cano alto** (`b`: o cano na canela) ou **tênis,
+  sapato e chinelo** (`n`); **camiseta** (`t`) ou **paletó aberto** (`j`: colete e camisa por dentro na cor de destaque, lapelas); **manga
+  longa** (`L`), **curta** (`S`, com o braço de fora `a`) ou **regata** (`a` e o ombro de pele `r`: na manga curta o ombro do braço
+  ficaria por baixo do pano e, com o tronco no espaço do peito e o braço no do braço, furava a camisa no alto do ombro). Os grupos e a
+  roupa padrão vão no próprio `modelo_base.js` (`outfit`). As outras regras de roupa (luva, relógio, estampas) continuam como antes.
+- **As bordas das roupas são peças do modelo**, não trocas de cor por face (que, com faces grandes, viravam serrilhados): a **sola** é
+  a faixa de baixo do tubo do pé (tipo `sole`; as colunas giradas para a borda cair reta a ~1/4 da lateral, como num tênis), a **meia**
+  é um anel à parte da canela de fora (tipo `sock`, pele no chinelo) e a perna de fora é o tipo `leg`. O **cano da bota** é encostado
+  por fora da calça (`cover(..., uniform=True)`); a **barra da camiseta** fica por baixo do cinto e o **cinto** é encostado por fora do
+  tronco. Por isso, no modelo base, `matFor` não pinta sola, cano de bota nem manga longa por altura/osso (essas regras são da malha
+  antiga); na regata, a borda do ombro do tronco continua pano.
+- **Pesos**: a **manga longa** acaba no antebraço (`sleeve_weights`: com o peso da mão, a dobra do pulso puxava a borda da manga numa
+  ponta sobre a mão); no **ombro**, a borda de fora do tronco segue o braço como a manga (`torso_weights`, avaliado por ponto —
+  `per_vertex` — e não pelo centro do anel), para o canto do ombro não aparecer como degrau quando o braço desce.
+- **Proporções**: o encaixe põe as juntas do modelo nas do esqueleto adulto do gerador. Tronco e bacia seguem a largura das formas
+  do gerador, mas a **profundidade** é a do modelo (pela caixa das formas, a bacia virava uma fralda e o peito um barril); os acessórios
+  geométricos que vestem esses ossos (colete, mochila, alças) são levados para a mesma profundidade (`accY` em `fitFor`). **Braços e
+  pernas** usam a escala do comprimento também na seção, então mantêm a grossura do modelo — antes o encaixe pela caixa das formas
+  deixava braço e canela ~45% mais grossos; a **mão** tem escala única pela grossura do antebraço e o **pé** pela altura da sola da
+  forma (a mão deixou de ser um cubo, o pé de afundar no chão). As caixas das formas são as **justas** (`tightBox`: onde a forma é
+  sólida), não o `bounds()` folgado (que punha a sola do pé ~8 abaixo da do tênis e a mão com o dobro da largura).
+- **Luz**: o shader `char3dPoly` no estilo `real` (o padrão) usa a normal do vértice (luz suave de PS2) e a oclusão assada. Os tons
+  por face que as formas do gerador desenham (dobras, bainha, sulcos dos dedos) não entram no modelo base — nas faces grandes e lisas
+  eles viravam triângulos escuros; só as trocas de material (cadarço, botões, relógio) e as marcas de dano continuam.
 - **Tipos de corpo** do gerador (magro, pesado, musculoso): o encaixe escala peito, bacia e membros (`BASE_BODY` em `NpcGenMesh.js`).
 - **Cabelo**: o curto espetado do modelo vale para os cabelos curtos (`short`, `side`, `quiff`); os outros cabelos e os chapéus
-  seguem geométricos, como antes. **Mochila**: a do modelo (com saco de dormir e alças) no lugar da geométrica quando a ficha tem
+  seguem geométricos. **Mochila**: a do modelo (com saco de dormir, bolso e alças) no lugar da geométrica quando a ficha tem
   `bag: 'backpack'`.
-- **Cores**: cada peça do modelo vira um tipo de material do gerador (`game_kind` no script) — pele, camisa, jeans, calçado, cabelo,
-  ou um material fixo (`m:eyew`, `m:eye`, `m:mouth`, `m:brow`, `m:bag`, `m:strap`, `m:metal`) — e as regras de roupa da ficha
-  decidem o resto (manga curta, bermuda, regata, etc.). Assim todas as variantes de cor e de roupa continuam valendo.
+- **Cores**: cada peça vira um tipo de material do gerador — pele, perna (pele com meia), camisa, jeans, calçado, cabelo, ou um
+  material fixo (`m:eyew`, `m:eye`, `m:mouth`, `m:brow`, `m:accent`, `m:bag`, `m:strap`, `m:metal`) — com um tom (a barra mais escura,
+  a camisa do paletó mais clara). Assim todas as variantes de cor continuam valendo.
 
-**Como é montado**: `python3 build_character.py --tudo` grava `assets/personagens/character_base.glb` (o NPC) e
-`character_hero.glb` (o jogador), em glTF com 18 ossos e os clipes Idle/Walk/Run do próprio script, e
-`tools/asset_baker/generator/modelo_base.js` (as peças de cada nível em posições de 16 bits, normais de 8 bits, nas coordenadas do
-gerador, com as juntas para o encaixe — ~470 KB). Sem `--tudo`, o script grava só o `character_base.glb` original, byte a byte.
-Depois, `node tools/asset_baker/bake.cjs --data` refaz o Worker do gerador (`assets/baked/wardrobe.worker.js`), que leva o
-`modelo_base.js`. O encaixe (`fitFor(key, 'base')`) usa as juntas do modelo (ombro, cotovelo, punho, quadril, joelho, tornozelo,
-olhos) como usava as do MakeHuman, então o modelo segue os ossos e as proporções de cada ficha.
+**Como é montado**: `python3 build_character.py --tudo` (~25 s, quase tudo a oclusão: 24 raios por vértice contra as peças que
+estariam juntas no corpo — o corpo não conta o cabelo nem a mochila, a canela da bermuda não conta a calça) grava
+`assets/personagens/character_base.glb` (o NPC) e `character_hero.glb` (o jogador), em glTF com 18 ossos e os clipes Idle/Walk/Run do
+próprio script, e `tools/asset_baker/generator/modelo_base.js` (as peças de cada nível, indexadas, em posições de 16 bits, normais de 8
+bits, 2 ossos por vértice e a oclusão em 1 byte, nas coordenadas do gerador, com as juntas para o encaixe — ~650 KB). Sem `--tudo`, o
+script grava só o `character_base.glb` (o modelo original, no nível hero, de paletó, bermuda e bota). Depois, `node
+tools/asset_baker/bake.cjs --data` refaz o Worker do gerador (`assets/baked/wardrobe.worker.js`), que leva o `modelo_base.js`. O
+encaixe (`fitFor(key, 'base')`) usa as juntas do modelo (ombro, cotovelo, punho, quadril, joelho, tornozelo, olhos) e só as peças da
+roupa padrão (camiseta, calça, tênis).
 
 **Por que não carregar o GLB direto** (o `CharacterFactory.ts`, guardado em `tools/asset_baker/personagem_base/` como referência):
 ele monta o personagem com o carregador glTF do Babylon, o esqueleto do arquivo e só 3 animações, com física própria em cápsula. O jogo

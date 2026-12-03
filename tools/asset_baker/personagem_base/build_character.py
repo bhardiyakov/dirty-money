@@ -1,33 +1,42 @@
 """
-Procedural low-poly base character for Babylon.js + Havok.
+Procedural rounded low-poly base character (GTA San Andreas style proportions) for Babylon.js + Havok.
 
 Output: character_base.glb
 - Y-up, meters, feet at y=0, facing +Z, T-pose rest
-- 18-bone skeleton, rigid skinning (1 bone per vertex)
+- 18-bone skeleton, smooth skinning (up to 2 bones per vertex, blended at joints)
 - 3 skinned meshes: Body, Hair, Backpack (Hair/Backpack can be hidden or swapped per NPC)
 - One material per role (Skin, Hair, Jacket...) so NPCs can be recolored at runtime
 - Animations: Idle, Walk, Run (in place, looping)
 
 ----------------------------------------------------------------------------------------------------------------------------------
-EXTENSÃO PARA O JOGO (Dirty Money) — o "motor" dos personagens: este modelo é o corpo de TODOS os personagens 3D do jogo.
+EXTENSÃO PARA O JOGO (Dirty Money) — o "motor" dos personagens: este modelo é o corpo de TODOS os personagens 3D do jogo, no visual
+de personagem de GTA San Andreas (peças arredondadas de poucos lados, luz suave, mão de luva com o polegar, proporções de gente).
 
-    python3 build_character.py                      # o character_base.glb de sempre (o NPC: idêntico byte a byte ao original)
+    python3 build_character.py                      # character_base.glb (o modelo como veio: jaqueta, colete, bermuda, bota, mochila)
     python3 build_character.py --tudo               # + character_hero.glb (o jogador) e os dados do jogo:
                                                     #   ../generator/modelo_base.js e ../../../assets/personagens/*.glb
 
 Variantes (build_parts(detail, body)):
-  detail  'npc'  o modelo como veio (L0 dos NPCs: 676 triângulos de corpo + 72 de cabelo)
-          'hero' o JOGADOR: 50% mais polígonos que o NPC (corpo + cabelo), gastos no rosto e nas mãos — olhos (branco, íris e
-                 pálpebra), sobrancelhas, nariz (ponte e ponta), boca (lábios), orelhas (aba, concha e lóbulo), queixo, a cabeça em
-                 3 anéis de 8 lados, 4 dedos em cada mão e mais mechas no cabelo
-          'mid' / 'far' / 'tiny'  os níveis de detalhe dos NPCs de longe (menos lados nos membros, sem as peças miúdas)
+  detail  'hero' o JOGADOR: a resolução do modelo como veio (cabeça de 13 anéis × 16 lados, mangas de 10 × 10…), ~50% mais polígonos
+                 que o NPC, gastos no rosto (olhos com o branco e a íris, sobrancelhas, lábios) e nas mãos
+          'npc'  o NPC grande na tela (L0): os mesmos volumes com menos anéis e lados; o rosto é pintado pelo shader do jogo
+          'mid' / 'far' / 'tiny'  os níveis dos NPCs de longe (menos lados, sem as peças miúdas)
   body    'm' | 'f' (a feminina: ombros e cintura mais estreitos, quadril mais largo, busto, braços mais finos)
 
-No jogo (tools/asset_baker/generator/NpcGenMesh.js, G.lowBody), cada peça entra no osso equivalente do esqueleto do gerador (o mesmo
-das ~100 animações do jogo) e cada material vira um TIPO de peça da ficha do personagem (pele, camisa, calça, calçado, cabelo…): as
-cores vêm da paleta de cada NPC e as regras de roupa continuam valendo (regata mostra o braço, bermuda mostra a canela, luva, bota).
-As animações Idle/Walk/Run deste arquivo ficam no GLB (para uso fora do jogo, com o CharacterFactory.ts); no jogo valem os clipes do
-gerador, no mesmo esqueleto.
+Roupas: cada peça que depende da roupa da ficha tem uma MARCA (only) e o jogo só monta as da roupa do personagem:
+  pernas   's' bermuda (coxa de bermuda, barra virada, canela de pele)    'p' calça comprida (perna inteira de calça)
+  calçado  'b' bota / cano alto (cano até a canela)                       'n' tênis, sapato, chinelo (gola baixa no tornozelo)
+  tronco   'j' paletó/jaqueta aberta (camisa por dentro e lapelas)        't' camiseta, polo, moletom… (tronco liso)
+  braços   'L' manga comprida    'S' manga curta (com a barra)    'a' o braço de pele (manga curta e regata)
+           'r' o ombro de pele (só a regata: na manga curta ele fica por baixo do pano)
+O GLB sai com a roupa do modelo original (j, s, b, L).
+
+No jogo (tools/asset_baker/generator/NpcGenMesh.js, G.lowBody), cada vértice entra nos 2 ossos equivalentes do esqueleto do gerador
+(o mesmo das ~100 animações do jogo), com o peso da mistura, e cada peça vira um TIPO de peça da ficha do personagem (pele, camisa,
+calça, calçado, cabelo…): as cores vêm da paleta de cada NPC e as regras de roupa continuam valendo. A oclusão de ambiente é assada
+por vértice aqui (raios no hemisfério contra o próprio corpo): escurece axilas, pescoço, entre as pernas, debaixo da barra — a
+"textura pintada" dos personagens de PS2. As animações Idle/Walk/Run deste arquivo ficam no GLB (para uso fora do jogo, com o
+CharacterFactory.ts); no jogo valem os clipes do gerador, no mesmo esqueleto.
 """
 
 import base64
@@ -67,13 +76,11 @@ MATERIALS = {
     "Bedroll": "#9A9590",
     "Accent": "#B0302A",
 }
-# (o rosto e as mãos do jogador: materiais a mais, só no character_hero.glb)
+# (o rosto do jogador: materiais a mais, só no character_hero.glb)
 MATERIALS_HERO = {
     "EyeWhite": "#F2EEE6",
     "Iris": "#3A2A1E",
     "Lips": "#B9675A",
-    "Brow": "#4A3020",
-    "SkinShade": "#C9946C",
 }
 MATERIAL_NAMES = list(MATERIALS.keys())
 
@@ -112,19 +119,196 @@ def local_translation(bone_name):
 
 # ---------------------------------------------------------------- geometry
 
-def orient_outward(triangles):
-    """Flip triangles so normals point away from the part centroid (parts are convex)."""
-    center = np.mean([v for tri in triangles for v in tri], axis=0)
-    oriented = []
-    for a, b, c in triangles:
-        normal = np.cross(b - a, c - a)
-        if np.linalg.norm(normal) < 1e-12:
-            continue
-        tri_center = (a + b + c) / 3.0
-        if np.dot(normal, tri_center - center) < 0:
-            b, c = c, b
-        oriented.append((a, b, c))
-    return oriented
+class Part:
+    """Indexed mesh piece with per-vertex skin weights.
+    (jogo: kind = (tipo da peça na ficha, tom), only = a marca da roupa que a peça exige ou None)"""
+
+    def __init__(self, mesh, material, vertices, triangles, weights):
+        self.mesh = mesh
+        self.material = material
+        self.vertices = np.array(vertices, dtype=float)
+        self.triangles = np.array(triangles, dtype=np.int64)
+        self.weights = weights
+        self.kind = None
+        self.only = None
+
+
+def smoothstep(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def chain_weights(value, stops):
+    """Blend bones along a scalar. stops: ordered list of (value, bone)."""
+    if value <= stops[0][0]:
+        return {stops[0][1]: 1.0}
+    for (v0, b0), (v1, b1) in zip(stops, stops[1:]):
+        if value <= v1:
+            if b0 == b1:
+                return {b0: 1.0}
+            t = smoothstep((value - v0) / (v1 - v0))
+            return {b0: 1.0 - t, b1: t}
+    return {stops[-1][1]: 1.0}
+
+
+def catmull_rom(keys, count):
+    points = np.asarray(keys, dtype=float)
+    if count == len(points):
+        return points.copy()
+    extended = np.vstack([2 * points[0] - points[1], points, 2 * points[-1] - points[-2]])
+    segments = len(points) - 1
+    samples = []
+    for i in range(count):
+        s = i / (count - 1) * segments
+        index = min(int(s), segments - 1)
+        t = s - index
+        p0, p1, p2, p3 = extended[index:index + 4]
+        samples.append(0.5 * (
+            2 * p1
+            + (-p0 + p2) * t
+            + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+            + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3
+        ))
+    return np.array(samples)
+
+
+def superellipse(value, exponent):
+    return math.copysign(abs(value) ** (2.0 / exponent), value)
+
+
+def loft(mesh, material, keys, rings, sides, weight_fn, exponent=2.0, ref=(0.0, 0.0, 1.0),
+         cap_start=True, cap_end=True, arc=None, deform=None, poles=None, scale=1.0, angle_offset=0.0):
+    """
+    Sweep a (super)ellipse along a smooth path.
+    keys: rows of [x, y, z, radius_u, radius_v]
+    arc: (start_deg, end_deg) builds an open surface strip instead of a closed tube
+    """
+    samples = catmull_rom(keys, rings)
+    centers = samples[:, :3]
+    radii_u = samples[:, 3] * scale
+    radii_v = samples[:, 4] * scale
+    ref = np.array(ref, dtype=float)
+
+    if arc is None:
+        angles = [2.0 * math.pi * j / sides + math.radians(angle_offset) for j in range(sides)]
+        columns = sides
+    else:
+        angles = list(np.radians(np.linspace(arc[0], arc[1], sides + 1)))
+        columns = sides + 1
+        cap_start = cap_end = False
+
+    tangents = []
+    for i in range(rings):
+        tangent = centers[min(i + 1, rings - 1)] - centers[max(i - 1, 0)]
+        tangents.append(tangent / np.linalg.norm(tangent))
+
+    vertices, weights, undeformed = [], [], []
+    for i in range(rings):
+        u = np.cross(tangents[i], ref)
+        u /= np.linalg.norm(u)
+        v = np.cross(u, tangents[i])
+        ring_weights = weight_fn(centers[i])
+        ring_t = i / (rings - 1)
+        per_vertex = getattr(weight_fn, "per_vertex", False)          # (os pesos pelo ponto, não pelo centro do anel: o ombro do tronco)
+        for angle in angles:
+            point = (centers[i]
+                     + radii_u[i] * superellipse(math.cos(angle), exponent) * u
+                     + radii_v[i] * superellipse(math.sin(angle), exponent) * v)
+            undeformed.append(point)
+            if deform is not None:
+                point = deform(point, ring_t, angle)
+            vertices.append(point)
+            weights.append(weight_fn(point) if per_vertex else ring_weights)
+
+    triangles = []
+    for i in range(rings - 1):
+        for j in range(sides):
+            j2 = (j + 1) % columns
+            a, b = i * columns + j, i * columns + j2
+            c, d = (i + 1) * columns + j2, (i + 1) * columns + j
+            triangles += [(a, b, c), (a, c, d)]
+
+    middle = rings // 2
+    a, b, c = triangles[2 * (middle * sides + sides // 2) - 2 * sides]
+    normal = np.cross(undeformed[b] - undeformed[a], undeformed[c] - undeformed[a])
+    ring_index = a // columns
+    if np.dot(normal, undeformed[a] - centers[ring_index]) < 0:
+        triangles = [(a, c, b) for a, b, c in triangles]
+
+    def add_cap(ring_index, pole_point, outward):
+        pole = len(vertices)
+        vertices.append(np.array(pole_point, dtype=float))
+        weights.append(weight_fn(centers[ring_index]))
+        base = ring_index * columns
+        for j in range(sides):
+            tri = (pole, base + j, base + (j + 1) % columns)
+            n = np.cross(vertices[tri[1]] - vertices[tri[0]], vertices[tri[2]] - vertices[tri[0]])
+            if np.dot(n, outward) < 0:
+                tri = (tri[0], tri[2], tri[1])
+            triangles.append(tri)
+
+    if cap_start:
+        add_cap(0, poles[0] if poles and poles[0] is not None else centers[0], -tangents[0])
+    if cap_end:
+        add_cap(rings - 1, poles[1] if poles and poles[1] is not None else centers[-1], tangents[-1])
+
+    return Part(mesh, material, vertices, triangles, weights)
+
+
+def ellipsoid(mesh, material, center, radii, weight_fn, sides=8, rings=5):
+    cx, cy, cz = center
+    rx, ry, rz = radii
+    keys = []
+    for i in range(1, rings + 1):
+        theta = math.pi * i / (rings + 1)
+        keys.append([cx, cy - ry * math.cos(theta), cz, rx * math.sin(theta), rz * math.sin(theta)])
+    poles = ((cx, cy - ry, cz), (cx, cy + ry, cz))
+    return loft(mesh, material, keys, rings, sides, weight_fn, poles=poles)
+
+
+def torus(mesh, material, center, major_x, major_z, minor, weight_fn, major_sides=16, minor_sides=6):
+    vertices, triangles, weights = [], [], []
+    center = np.array(center, dtype=float)
+    for i in range(major_sides):
+        a = 2.0 * math.pi * i / major_sides
+        ring_center = center + np.array([major_x * math.cos(a), 0.0, major_z * math.sin(a)])
+        outward = np.array([math.cos(a), 0.0, math.sin(a)])
+        for j in range(minor_sides):
+            b = 2.0 * math.pi * j / minor_sides
+            vertices.append(ring_center + minor * (math.cos(b) * outward + math.sin(b) * np.array([0.0, 1.0, 0.0])))
+            weights.append(weight_fn(ring_center))
+    for i in range(major_sides):
+        for j in range(minor_sides):
+            i2, j2 = (i + 1) % major_sides, (j + 1) % minor_sides
+            a, b = i * minor_sides + j, i2 * minor_sides + j
+            c, d = i2 * minor_sides + j2, i * minor_sides + j2
+            triangles += [(a, c, b), (a, d, c)]
+    part = Part(mesh, material, vertices, triangles, weights)
+    a, b, c = part.triangles[0]
+    normal = np.cross(part.vertices[b] - part.vertices[a], part.vertices[c] - part.vertices[a])
+    ring_center = center + np.array([major_x, 0.0, 0.0])
+    if np.dot(normal, part.vertices[a] - ring_center) < 0:
+        part.triangles = part.triangles[:, [0, 2, 1]]
+    return part
+
+
+def cone(mesh, material, base, tip, radius, weight_fn, sides=5):
+    """Faceted spike (duplicated vertices give flat normals)."""
+    base = np.array(base, dtype=float)
+    tip = np.array(tip, dtype=float)
+    u, v = ring_basis(tip - base)
+    ring = [base + radius * (math.cos(2 * math.pi * i / sides) * u + math.sin(2 * math.pi * i / sides) * v)
+            for i in range(sides)]
+    vertices, triangles = [], []
+    for i in range(sides):
+        a, b = ring[i], ring[(i + 1) % sides]
+        normal = np.cross(b - a, tip - a)
+        if np.dot(normal, (a + b) / 2 - base) < 0:
+            a, b = b, a
+        index = len(vertices)
+        vertices += [a, b, tip]
+        triangles.append((index, index + 1, index + 2))
+    return Part(mesh, material, vertices, triangles, [weight_fn(base)] * len(vertices))
 
 
 def ring_basis(axis):
@@ -134,235 +318,539 @@ def ring_basis(axis):
         reference = np.array([1.0, 0.0, 0.0])
     u = np.cross(axis, reference)
     u /= np.linalg.norm(u)
-    v = np.cross(u, axis)
-    return u, v
-
-
-def prism(sides, start, end, radius_start, radius_end, scale_u=1.0, scale_v=1.0, start_angle=None):
-    """Faceted tube between two points. radius_end=0 makes a cone."""
-    start = np.array(start, dtype=float)
-    end = np.array(end, dtype=float)
-    u, v = ring_basis(end - start)
-    offset = math.pi / sides if start_angle is None else start_angle
-
-    def ring(center, radius):
-        points = []
-        for i in range(sides):
-            angle = offset + 2.0 * math.pi * i / sides
-            points.append(center + math.cos(angle) * radius * scale_u * u + math.sin(angle) * radius * scale_v * v)
-        return points
-
-    bottom = ring(start, radius_start)
-    triangles = []
-    if radius_end <= 1e-6:
-        for i in range(sides):
-            triangles.append((bottom[i], bottom[(i + 1) % sides], end))
-    else:
-        top = ring(end, radius_end)
-        for i in range(sides):
-            j = (i + 1) % sides
-            triangles.append((bottom[i], bottom[j], top[j]))
-            triangles.append((bottom[i], top[j], top[i]))
-        for i in range(1, sides - 1):
-            triangles.append((top[0], top[i], top[i + 1]))
-    for i in range(1, sides - 1):
-        triangles.append((bottom[0], bottom[i], bottom[i + 1]))
-    return orient_outward(triangles)
-
-
-def box_along(start, end, half_u, half_v):
-    """Rectangular box between two points (square-ended prism)."""
-    root_two = math.sqrt(2.0)
-    return prism(4, start, end, root_two, root_two, half_u, half_v, start_angle=math.pi / 4)
-
-
-def frustum(center_x, center_z, y_bottom, y_top, half_w_bottom, half_d_bottom, half_w_top, half_d_top):
-    """Vertical box with independent bottom/top extents."""
-    def rect(y, hw, hd):
-        return [
-            np.array([center_x - hw, y, center_z - hd]),
-            np.array([center_x + hw, y, center_z - hd]),
-            np.array([center_x + hw, y, center_z + hd]),
-            np.array([center_x - hw, y, center_z + hd]),
-        ]
-
-    bottom = rect(y_bottom, half_w_bottom, half_d_bottom)
-    top = rect(y_top, half_w_top, half_d_top)
-    triangles = []
-    for i in range(4):
-        j = (i + 1) % 4
-        triangles.append((bottom[i], bottom[j], top[j]))
-        triangles.append((bottom[i], top[j], top[i]))
-    triangles += [(bottom[0], bottom[1], bottom[2]), (bottom[0], bottom[2], bottom[3])]
-    triangles += [(top[0], top[1], top[2]), (top[0], top[2], top[3])]
-    return orient_outward(triangles)
+    return u, np.cross(u, axis)
 
 
 # ---------------------------------------------------------------- parts
 
+# (a barra em 0,985 fica por dentro do cinto, ~1 cm: rente a ele, nos níveis de poucos anéis a camisa furava a borda de cima do cinto)
+TORSO_KEYS = [
+    [0, 0.965, 0, 0.170, 0.105],
+    [0, 0.985, 0, 0.180, 0.111],
+    [0, 1.060, 0, 0.185, 0.114],
+    [0, 1.160, 0, 0.192, 0.118],
+    [0, 1.260, 0, 0.203, 0.124],
+    [0, 1.340, 0, 0.210, 0.120],
+    [0, 1.400, 0, 0.205, 0.108],
+    [0, 1.445, 0, 0.170, 0.090],
+    [0, 1.475, 0, 0.100, 0.070],
+    [0, 1.490, 0, 0.060, 0.055],
+]
+# (a feminina: cintura e ombros mais estreitos, o quadril da barra mais largo — o busto é à parte)
+TORSO_KEYS_F = [
+    [0, 0.965, 0, 0.180, 0.110],
+    [0, 0.985, 0, 0.186, 0.113],
+    [0, 1.060, 0, 0.168, 0.106],
+    [0, 1.160, 0, 0.158, 0.102],
+    [0, 1.260, 0, 0.170, 0.110],
+    [0, 1.340, 0, 0.180, 0.110],
+    [0, 1.400, 0, 0.176, 0.100],
+    [0, 1.445, 0, 0.148, 0.084],
+    [0, 1.475, 0, 0.090, 0.064],
+    [0, 1.490, 0, 0.055, 0.050],
+]
+TORSO_EXPONENT = 2.8
+
+HEAD_KEYS = [
+    [0, 1.548, 0.025, 0.030, 0.035],
+    [0, 1.555, 0.022, 0.055, 0.065],
+    [0, 1.575, 0.020, 0.072, 0.085],
+    [0, 1.605, 0.016, 0.083, 0.097],
+    [0, 1.640, 0.012, 0.092, 0.106],
+    [0, 1.680, 0.010, 0.098, 0.110],
+    [0, 1.720, 0.006, 0.099, 0.112],
+    [0, 1.760, 0.004, 0.093, 0.106],
+    [0, 1.790, 0.003, 0.078, 0.090],
+    [0, 1.810, 0.003, 0.052, 0.062],
+    [0, 1.818, 0.003, 0.020, 0.025],
+]
+
+
+def torso_section(y_values, keys=TORSO_KEYS):
+    keys = np.array(keys)
+    return [[0, y, 0, float(np.interp(y, keys[:, 1], keys[:, 3])), float(np.interp(y, keys[:, 1], keys[:, 4]))]
+            for y in y_values]
+
+
+def head_front(x, y):
+    """A frente do rosto (z) na altura y e no lado x (a cabeça é uma elipse em cada altura): onde as peças do rosto encostam."""
+    k = np.array(HEAD_KEYS)
+    cz, ru, rv = (float(np.interp(y, k[:, 1], k[:, c])) for c in (2, 3, 4))
+    return cz + rv * math.sqrt(max(0.0, 1.0 - (x / ru) ** 2))
+
+
+def torso_weights(p):
+    """O tronco pela altura; no alto do ombro, a borda de fora segue o braço como a manga (do peito em |x| 0,15 ao braço em 0,24),
+    sumindo abaixo da axila. Só no peito, o canto do ombro ficava parado quando o braço desce e aparecia como um degrau em cima da manga
+    (que já cai junto com ele). Avaliado em cada ponto da peça (per_vertex), não no centro do anel."""
+    ax = abs(p[0])
+    t = smoothstep((ax - 0.15) / 0.09) * smoothstep((p[1] - 1.30) / 0.08) if p[1] > 1.30 and ax > 0.15 else 0.0
+    if t > 1e-3:
+        return {"Chest": 1.0 - t, f"UpperArm.{'L' if p[0] > 0 else 'R'}": t}
+    return chain_weights(p[1], [(1.00, "Hips"), (1.12, "Spine"), (1.20, "Spine"), (1.30, "Chest")])
+
+
+torso_weights.per_vertex = True
+
+
+def neck_weights(p):
+    return chain_weights(p[1], [(1.44, "Chest"), (1.50, "Neck"), (1.53, "Neck"), (1.58, "Head")])
+
+
+def head_weights(p):
+    return chain_weights(p[1], [(1.55, "Neck"), (1.58, "Head")])
+
+
+def chest_weights(_p):
+    return {"Chest": 1.0}
+
+
+def hips_weights(_p):
+    return {"Hips": 1.0}
+
+
+def leg_weights(side):
+    stops = [(0.10, f"Foot.{side}"), (0.16, f"LowerLeg.{side}"), (0.44, f"LowerLeg.{side}"),
+             (0.56, f"UpperLeg.{side}"), (0.82, f"UpperLeg.{side}"), (0.96, "Hips")]
+    return lambda p: chain_weights(p[1], stops)
+
+
+def arm_weights(side):
+    stops = [(0.15, "Chest"), (0.24, f"UpperArm.{side}"), (0.43, f"UpperArm.{side}"),
+             (0.51, f"LowerArm.{side}"), (0.69, f"LowerArm.{side}"), (0.73, f"Hand.{side}")]
+    return lambda p: chain_weights(abs(p[0]), stops)
+
+
+def sleeve_weights(side):
+    """A manga comprida: como o braço, mas sem a mão — o punho de pano segue o antebraço (com o peso da mão, a dobra do pulso puxava
+    a borda da manga numa ponta sobre a mão)."""
+    stops = [(0.15, "Chest"), (0.24, f"UpperArm.{side}"), (0.43, f"UpperArm.{side}"), (0.51, f"LowerArm.{side}")]
+    return lambda p: chain_weights(abs(p[0]), stops)
+
+
+def mirror_keys(keys, sign):
+    return [[k[0] * sign, *k[1:]] for k in keys]
+
+
+def scaled_keys(keys, k):
+    return [[*row[:3], row[3] * k, row[4] * k] for row in keys]
+
+
+def cover(part, under, margin, axis=(0.0, 0.0), uniform=False):
+    """Encosta por fora uma peça que veste outra (o colete e as lapelas sobre o tronco): cada vértice que ficaria dentro da malha de
+    baixo (ou a menos de margin dela), num raio horizontal do eixo do corpo, vai para fora até a margem. Com resoluções diferentes,
+    as faces retas de cada uma cortam a curva em lugares diferentes — sem isso o tronco fura o colete."""
+    v = part.vertices
+    t = under.triangles
+    A = under.vertices[t[:, 0]]
+    E1, E2 = under.vertices[t[:, 1]] - A, under.vertices[t[:, 2]] - A
+    orig = np.stack([np.full(len(v), axis[0]), v[:, 1], np.full(len(v), axis[1])], 1)      # (axis: o x, z do eixo — a perna)
+    d = v - orig
+    d[:, 1] = 0.0
+    dist = np.linalg.norm(d, axis=1)
+    dirs = d / np.maximum(dist, 1e-9)[:, None]
+    P = np.cross(dirs[:, None, :], E2[None])
+    det = np.einsum("rtk,tk->rt", P, E1)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    T = orig[:, None, :] - A[None]
+    u = np.einsum("rtk,rtk->rt", T, P) * inv
+    Q = np.cross(T, E1[None])
+    w = np.einsum("rtk,rk->rt", Q, dirs) * inv
+    s = np.einsum("rtk,tk->rt", Q, E2) * inv
+    hit = ok & (u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6) & (s > 0)
+    far = np.where(hit, s, -np.inf).max(axis=1)          # (o tronco é fechado: a saída mais longe é a superfície)
+    need = np.isfinite(far) & (far + margin > dist)
+    if uniform:          # (a peça inteira na escala que o pior vértice pede, em volta do eixo: o cano da bota cobre a barra da calça até embaixo)
+        k = float(np.max(np.where(need, (far + margin) / np.maximum(dist, 1e-9), 1.0)))
+        part.vertices = orig + d * k
+        return part
+    part.vertices = np.where(need[:, None], orig + dirs * (far + margin)[:, None], v)
+    return part
+
+
+SOCK_TOP = 0.17      # a altura da borda da meia (m): acima da gola do calçado baixo (0,112)
+BARE_CUT = 0.30      # o corte do braço de pele (m): por baixo da manga curta, que vai até 0,35
+
+
+def keys_between(keys, y0, y1, axis=1):
+    """As chaves de um tubo (x, y, z, ru, rv por linha) entre y0 e y1 no eixo dele (1: vertical, a perna; 0: o braço em T), com as
+    pontas interpoladas: dois tubos cortados no mesmo ponto se encontram no mesmo anel."""
+    k = np.array(keys, dtype=float)
+    row = lambda y: [float(np.interp(y, k[:, axis], k[:, c])) if c != axis else y for c in range(5)]
+    mid = [list(r) for r in k if y0 < r[axis] < y1]
+    return [row(y0)] + mid + [row(y1)]
+
+
+def sole_offset(sides, want=-0.35):
+    """O giro das colunas de um tubo (graus) e o corte (seno) para que a borda de baixo fique simétrica e perto de sen = want (com o
+    expoente 3 do pé, ~1/4 da altura da lateral)."""
+    step = 360.0 / sides
+    best = None
+    for off in (90.0 % step, (90.0 + step / 2) % step):
+        sins = [math.sin(math.radians(off + step * j)) for j in range(sides)]
+        low = [v for v in sins if v < -0.2]
+        if not low:
+            continue
+        cut = max(low)
+        if best is None or abs(cut - want) < abs(best[1] - want):
+            best = (off, cut + 1e-9)
+    return best
+
+
+def split_columns(part, sides, pick_angle, offset_deg=0.0):
+    """Separa de um tubo fechado (loft sem arco) as faces cujas colunas têm o ângulo escolhido (pick_angle(rad)): duas peças, com
+    a borda ao longo das colunas. As tampas (os polos) ficam na primeira peça."""
+    angles = [2.0 * math.pi * j / sides + math.radians(offset_deg) for j in range(sides)]
+    rings = len(part.vertices) // sides                     # (os polos das tampas, 0 a 2, vêm depois da grade)
+    poles = len(part.vertices) - rings * sides
+    grid = rings * sides
+    chosen = [pick_angle(a) for a in angles]
+    a_tris, b_tris = [], []
+    for t in part.triangles:
+        cols = [int(v) % sides for v in t if v < grid]
+        (b_tris if len(cols) == 3 and all(chosen[c] for c in cols) else a_tris).append(t)
+
+    def sub(tris):
+        used = sorted({int(v) for t in tris for v in t})
+        remap = {v: i for i, v in enumerate(used)}
+        return Part(part.mesh, part.material, part.vertices[used], [[remap[int(v)] for v in t] for t in tris],
+                    [part.weights[v] for v in used])
+    assert poles in (0, 1, 2)
+    return sub(a_tris), sub(b_tris)
+
+
 DETAILS = ("hero", "npc", "mid", "far", "tiny")
-LOD_OF = {"hero": 0, "npc": 0, "mid": 1, "far": 2, "tiny": 3}
+LOD_OF = {"hero": 0, "npc": 1, "mid": 2, "far": 3, "tiny": 4}
+# a roupa do modelo original (o GLB) e a do teste de triângulos (camiseta, calça, tênis: a mais comum no jogo)
+OUTFIT_ORIGINAL = {"j", "s", "b", "L"}
+OUTFIT_DEFAULT = {"t", "p", "n", "S", "a"}
+# os grupos de marcas (uma de cada vale por personagem; 'a' = o braço de pele, junto com a manga curta ('S', 'a') ou com o ombro na
+# regata ('a', 'r'))
+GROUPS = ({"s", "p"}, {"b", "n"}, {"j", "t"}, {"L", "S", "a", "r"})
 
 
-def build_parts(detail="npc", body="m"):
-    """Returns list of (mesh_name, material, bone, triangles).
-
-    detail='npc', body='m' é o modelo original, peça por peça e na mesma ordem (o character_base.glb sai idêntico)."""
-    hero = detail == "hero"
+def build_parts(detail="hero", body="m", outfit=None):
+    """Lista de Part. outfit = conjunto de marcas (só as peças sem marca e as dessas marcas) ou None (todas: o jogo escolhe)."""
     lod = LOD_OF[detail]
+    hero = detail == "hero"
     fem = body == "f"
-    sides = (6, 5, 4, 3)[lod]                  # lados dos membros (prismas)
-    arm_k = 0.88 if fem else 1.0                # braços femininos mais finos
+    arm_k = 0.88 if fem else 1.0
+    leg_k = 0.96 if fem else 1.0
+
+    def pick(*values):                       # (valor por nível: hero, npc, mid, far, tiny)
+        return values[lod]
+
     parts = []
 
-    def add(mesh, material, bone, triangles):
-        parts.append((mesh, material, bone, triangles))
+    def add(part, kind, tone=0, only=None):
+        if outfit is not None and only is not None and only not in outfit:
+            return
+        part.kind = (kind, tone)
+        part.only = only
+        parts.append(part)
 
-    # Legs
+    # ---- Head
+    parts_head = loft("Body", "Skin", HEAD_KEYS, pick(13, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), head_weights,
+                      poles=((0, 1.545, 0.025), (0, 1.821, 0.003)))
+    add(parts_head, "skin")
+    if lod <= 2:
+        nose_keys = [[0, 1.672, 0.100, 0.012, 0.022], [0, 1.665, 0.118, 0.014, 0.020],
+                     [0, 1.655, 0.130, 0.012, 0.012], [0, 1.652, 0.134, 0.006, 0.006]]
+        add(loft("Body", "Skin", nose_keys, pick(4, 3, 3), pick(8, 6, 5), head_weights, ref=(0, 1, 0), cap_start=False), "skin")
+    for s in (1.0, -1.0):
+        ex, ey = 0.038 * s, 1.690
+        if hero:                             # olho modelado: o branco e a íris (o rosto do jogador não é pintado pelo shader)
+            ez = head_front(ex, ey)
+            add(ellipsoid("Body", "EyeWhite", (ex, ey, ez - 0.0045), (0.0165, 0.0085, 0.006), head_weights, 8, 3), "m:eyew")
+            add(ellipsoid("Body", "Iris", (ex - 0.001 * s, ey, ez + 0.0005), (0.0075, 0.0075, 0.0035), head_weights, 8, 3), "m:eye")
+            add(ellipsoid("Body", "Hair", (0.040 * s, 1.712, head_front(0.040 * s, 1.712) - 0.003), (0.024, 0.005, 0.008),
+                          head_weights, 6, 3), "m:brow")
+        elif lod <= 2:                       # (NPC: o globo do olho, pintado pelo shader com o olho e a expressão do clipe)
+            add(ellipsoid("Body", "Eyes", (ex, ey, 0.109), (0.014, 0.008, 0.008), head_weights, pick(0, 6, 5), pick(0, 3, 2)), "eye")
+        if lod <= 2:
+            add(ellipsoid("Body", "Skin", (0.097 * s, 1.672, 0.0), (0.014, 0.026, 0.018), head_weights,
+                          pick(6, 5, 4), pick(3, 2, 2)), "skin")
+    if hero:                                 # lábios (de cima e de baixo)
+        add(ellipsoid("Body", "Lips", (0, 1.6085, head_front(0, 1.6085) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
+        add(ellipsoid("Body", "Lips", (0, 1.5995, head_front(0, 1.5995) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
+
+    # ---- Neck and collar
+    nk = 0.9 if fem else 1.0
+    neck_keys = [[0, 1.42, 0, 0.052 * nk, 0.050 * nk], [0, 1.50, 0, 0.050 * nk, 0.048 * nk], [0, 1.57, 0.005, 0.050 * nk, 0.050 * nk]]
+    add(loft("Body", "Skin", neck_keys, pick(4, 3, 3, 2, 2), pick(12, 10, 8, 6, 5), neck_weights, cap_start=False, cap_end=False), "skin")
+    if lod <= 3:
+        add(torus("Body", "Jacket", (0, 1.455, -0.005), 0.085 * nk, 0.080 * nk, 0.022, chest_weights,
+                  pick(14, 12, 10, 8), pick(5, 4, 4, 3)), "shirt")
+
+    # ---- Torso (camiseta lisa ou paletó aberto: camisa por dentro e lapelas)
+    tk = TORSO_KEYS_F if fem else TORSO_KEYS
+
+    def bust(point, _ring_t, _angle, amp=1.0):
+        # (a feminina: o busto é o próprio tronco empurrado para a frente — sem costura entre peças)
+        x, y, z = point
+        if z <= 0:
+            return point
+        ax = abs(x)       # (um patamar entre os dois lados, sem o vão do meio: com poucas colunas o vão aparece num nível e não no outro)
+        g = math.exp(-((y - 1.300) / 0.048) ** 2) * (1.0 if ax < 0.064 else math.exp(-((ax - 0.064) / 0.048) ** 2))
+        return point + np.array([0.0, -0.014 * g, 0.052 * amp * g * min(1.0, z / 0.06)])
+
+    def bust_layer(point, ring_t, angle):    # (o que vai por cima do tronco — camisa e lapelas do paletó: um pouco mais, para cobrir)
+        return bust(point, ring_t, angle, 1.3)
+
+    torso = loft("Body", "Jacket", tk, pick(12, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), torso_weights, exponent=TORSO_EXPONENT,
+                 deform=bust if fem else None, poles=((0, 0.965, 0), (0, 1.495, 0)))
+    add(torso, "shirt")
+    if lod <= 2:
+        vest_keys = torso_section(np.linspace(1.02, 1.38, 6), tk)
+        vr = pick(10, 9, 6) if fem else pick(8, 6, 4)          # (a feminina: mais anéis — o colete acompanha o busto)
+        add(cover(loft("Body", "Vest", vest_keys, vr, pick(8, 6, 4), torso_weights, exponent=TORSO_EXPONENT,
+                       arc=(52, 128), scale=1.025, deform=bust_layer if fem else None), torso, 0.006), "m:accent", 0, "j")
+        shirt_keys = torso_section(np.linspace(1.34, 1.44, 3), tk)
+        add(cover(loft("Body", "Shirt", shirt_keys, pick(4, 3, 2), pick(4, 3, 2), torso_weights, exponent=TORSO_EXPONENT,
+                       arc=(74, 106), scale=1.045, deform=bust_layer if fem else None), torso, 0.010), "m:accent", 1, "j")
+        lapel_keys = torso_section(np.linspace(1.02, 1.44, 6), tk)
+        for arc in ((44, 56), (124, 136)):
+            add(cover(loft("Body", "Jacket", lapel_keys, vr, pick(3, 2, 2), torso_weights, exponent=TORSO_EXPONENT,
+                           arc=arc, scale=1.04, deform=bust_layer if fem else None), torso, 0.010), "shirt", -1, "j")
+
+    # ---- Belt and pelvis
+    hk = 1.06 if fem else 1.0
+    if lod <= 3:
+        belt_keys = [[0, 0.972, 0, 0.188 * hk, 0.117], [0, 0.997, 0, 0.194 * hk, 0.121], [0, 1.022, 0, 0.188 * hk, 0.117]]
+        # (os pesos do tronco: o cinto e a barra da camisa se mexem juntos — com o da bacia, a barra furava o cinto no encaixe do jogo)
+        add(cover(loft("Body", "Leather", belt_keys, pick(3, 3, 3, 2), pick(18, 14, 12, 8), torso_weights, exponent=TORSO_EXPONENT,
+                       cap_start=False, cap_end=False), torso, 0.006), "jeans", -2)          # (por cima da barra da camisa em todo nível)
+    if lod <= 1:
+        add(ellipsoid("Body", "Accent", (0, 0.997, 0.121), (0.024, 0.016, 0.008), torso_weights, pick(6, 5), pick(3, 2)), "m:metal")
+    pelvis_keys = [[0, 0.80, 0, 0.140, 0.090], [0, 0.84, 0, 0.175 * hk, 0.105], [0, 0.90, 0, 0.188 * hk, 0.112],
+                   [0, 0.97, 0, 0.190 * hk, 0.114], [0, 1.00, 0, 0.185 * hk, 0.110]]
+    add(loft("Body", "Shorts", pelvis_keys, pick(5, 4, 4, 3, 3), pick(16, 12, 10, 8, 6), hips_weights, exponent=2.4,
+             poles=((0, 0.79, 0), (0, 1.0, 0))), "jeans")
+
+    # ---- Legs
     for side, s in (("L", 1.0), ("R", -1.0)):
         x = 0.10 * s
-        add("Body", "Boots", f"Foot.{side}", frustum(x, 0.035, 0.0, 0.10, 0.065, 0.125, 0.06, 0.10))
+        weights = leg_weights(side)
+        # bermuda: a coxa, a barra virada e a canela de pele (que desce até o tornozelo: no cano da bota ela fica escondida)
+        shorts = [[x, 0.60, 0, 0.094, 0.094], [x, 0.70, 0, 0.096, 0.097],
+                  [x, 0.82, 0, 0.100, 0.100], [x, 0.90, 0, 0.100, 0.100]]
+        add(loft("Body", "Shorts", scaled_keys(shorts, hk), pick(5, 4, 3, 3, 2), pick(12, 10, 8, 6, 6), weights,
+                 cap_start=False, cap_end=False), "jeans", 0, "s")
         if lod <= 2:
-            add("Body", "Boots", f"LowerLeg.{side}", prism(sides, (x, 0.08, 0.0), (x, 0.22, 0.0), 0.068, 0.064))
-            add("Body", "Skin", f"LowerLeg.{side}", prism(sides, (x, 0.20, 0.0), (x, 0.53, 0.0), 0.050, 0.060))
-        else:                                   # (tiny: a canela inteira num prisma só)
-            add("Body", "Skin", f"LowerLeg.{side}", prism(sides, (x, 0.08, 0.0), (x, 0.53, 0.0), 0.062, 0.060))
-        if lod <= 1:
-            add("Body", "Skin", f"UpperLeg.{side}", prism(sides, (x, 0.48, 0.0), (x, 0.64, 0.0), 0.062, 0.070))
-        add("Body", "Shorts", f"UpperLeg.{side}", prism(sides, (x, 0.62 if lod <= 1 else 0.48, 0.0), (x, 0.92, 0.0), 0.088, 0.095))
-        if lod == 0:
-            add("Body", "Shorts", f"UpperLeg.{side}", prism(sides, (x, 0.60, 0.0), (x, 0.66, 0.0), 0.097, 0.097))
+            cuff = [[x, 0.595, 0, 0.099, 0.099], [x, 0.625, 0, 0.104, 0.104], [x, 0.655, 0, 0.099, 0.099]]
+            add(loft("Body", "Shorts", scaled_keys(cuff, hk), pick(3, 3, 2), pick(12, 10, 8), weights,
+                     cap_start=False, cap_end=False), "jeans", -1, "s")
+        skin = [[x, 0.08, 0.000, 0.040, 0.044], [x, 0.15, 0.000, 0.042, 0.046], [x, 0.22, 0.000, 0.046, 0.050],
+                [x, 0.30, -0.006, 0.054, 0.060], [x, 0.37, -0.008, 0.056, 0.062],
+                [x, 0.44, 0.000, 0.050, 0.054], [x, 0.50, 0.004, 0.053, 0.056],
+                [x, 0.57, 0.000, 0.062, 0.065], [x, 0.66, 0.000, 0.072, 0.075]]
+        # (a meia é o pedaço de baixo da canela, em anéis: a borda reta — pintada por face pela altura, ela saía serrilhada)
+        skin = scaled_keys(skin, leg_k)
+        add(loft("Body", "Skin", keys_between(skin, 0.08, SOCK_TOP), pick(3, 2, 2, 2, 2), pick(10, 8, 8, 6, 5), weights,
+                 cap_start=False, cap_end=False), "sock", 0, "s")
+        add(loft("Body", "Skin", keys_between(skin, SOCK_TOP, 0.66), pick(11, 9, 7, 5, 4), pick(10, 8, 8, 6, 5), weights,
+                 cap_start=False, cap_end=False), "leg", 0, "s")
+        # calça comprida: a perna inteira, um pouco mais larga na barra (por cima do calçado)
+        pants = [[x, 0.085, 0.004, 0.066, 0.070], [x, 0.14, 0.000, 0.061, 0.064], [x, 0.25, -0.004, 0.063, 0.067],
+                 [x, 0.36, -0.006, 0.067, 0.071], [x, 0.50, 0.002, 0.068, 0.071], [x, 0.62, 0.000, 0.080, 0.082],
+                 [x, 0.76, 0.000, 0.093, 0.094], [x, 0.90, 0.000, 0.100, 0.100]]
+        pants_part = loft("Body", "Shorts", scaled_keys(pants, hk if fem else 1.0), pick(14, 12, 8, 6, 4), pick(12, 10, 8, 6, 5), weights,
+                          cap_end=False, poles=((x, 0.095, 0.004), None))
+        add(pants_part, "jeans", 0, "p")
+        # bota (cano até a canela) ou calçado baixo (gola no tornozelo)
+        shaft = [[x, 0.06, 0, 0.064, 0.070], [x, 0.14, 0, 0.066, 0.068], [x, 0.21, 0, 0.066, 0.066],
+                 [x, 0.235, 0, 0.071, 0.071], [x, 0.25, 0, 0.068, 0.068]]
+        add(cover(loft("Body", "Boots", shaft, pick(6, 4, 3, 2, 2), pick(12, 10, 8, 6, 5), weights,
+                       cap_start=False, cap_end=False), pants_part, 0.004, (x, 0.0), uniform=True), "shoe", 0, "b")      # (o cano por cima da calça)
+        collar = [[x, 0.035, -0.012, 0.061, 0.072], [x, 0.080, -0.012, 0.057, 0.064], [x, 0.112, -0.012, 0.050, 0.056]]
+        add(loft("Body", "Boots", collar, pick(3, 3, 2, 2, 2), pick(12, 10, 8, 6, 5), weights,
+                 cap_start=False, cap_end=False), "shoe", 0, "n")
+        foot = [[x, 0.050, -0.068, 0.030, 0.040], [x, 0.055, -0.055, 0.055, 0.055],
+                [x, 0.055, -0.010, 0.062, 0.055], [x, 0.048, 0.060, 0.063, 0.048],
+                [x, 0.040, 0.120, 0.058, 0.040], [x, 0.032, 0.160, 0.045, 0.032],
+                [x, 0.028, 0.178, 0.022, 0.020]]
+        # o pé: a sola são as colunas de baixo do mesmo tubo (borda reta ao longo do pé; o calcanhar e a ponta ficam no calçado). As
+        # colunas giram (sole_offset) para que a borda caia a ~1/4 da altura da lateral — a sola aparece de lado, como a de um tênis
+        sides = pick(10, 8, 8, 6, 5)
+        off, cut = sole_offset(sides)
+        upper, sole = split_columns(loft("Body", "Boots", foot, pick(8, 7, 5, 4, 3), sides, weights, exponent=3.0, ref=(0, 1, 0),
+                                         angle_offset=off), sides, lambda a: math.sin(a) <= cut, off)
+        add(upper, "shoe")
+        add(sole, "sole")
 
-    # Pelvis and belt
-    if fem:
-        add("Body", "Shorts", "Hips", frustum(0.0, 0.0, 0.86, 1.02, 0.205, 0.118, 0.185, 0.105))
-    else:
-        add("Body", "Shorts", "Hips", frustum(0.0, 0.0, 0.86, 1.02, 0.19, 0.11, 0.18, 0.105))
-    if lod <= 1:
-        add("Body", "Leather", "Hips", frustum(0.0, 0.0, 0.98, 1.04, 0.175 if not fem else 0.172, 0.118, 0.175 if not fem else 0.168, 0.118))
-    if lod == 0:
-        add("Body", "Accent", "Hips", frustum(0.0, 0.12, 0.99, 1.03, 0.025, 0.006, 0.025, 0.006))
-
-    # Torso: open jacket over vest and shirt
-    if fem:
-        add("Body", "Jacket", "Spine", frustum(0.0, 0.0, 1.00, 1.24, 0.17, 0.105, 0.165, 0.105))
-        add("Body", "Jacket", "Chest", frustum(0.0, 0.0, 1.22, 1.46, 0.17, 0.11, 0.185, 0.10))
-    else:
-        add("Body", "Jacket", "Spine", frustum(0.0, 0.0, 1.00, 1.24, 0.19, 0.11, 0.20, 0.115))
-        add("Body", "Jacket", "Chest", frustum(0.0, 0.0, 1.22, 1.46, 0.20, 0.115, 0.215, 0.105))
-    if lod <= 1:
-        add("Body", "Vest", "Spine", frustum(0.0, 0.105 if not fem else 0.100, 1.04, 1.24, 0.085, 0.017, 0.09, 0.019))
-        add("Body", "Vest", "Chest", frustum(0.0, 0.103 if not fem else 0.098, 1.22, 1.38, 0.09, 0.019, 0.075, 0.015))
-    if lod == 0:
-        add("Body", "Shirt", "Chest", frustum(0.0, 0.098 if not fem else 0.094, 1.36, 1.46, 0.04, 0.012, 0.06, 0.012))
-    if lod <= 2:
-        add("Body", "Jacket", "Chest", prism(sides, (0.0, 1.42, -0.01), (0.0, 1.50, -0.01), 0.10, 0.085))
-    if fem and lod <= 2:                        # busto
-        for s in (1.0, -1.0):
-            add("Body", "Jacket", "Chest", prism(sides, (0.072 * s, 1.315, 0.07), (0.072 * s, 1.305, 0.150), 0.062, 0.048))
-
-    # Neck and head
-    add("Body", "Skin", "Neck", prism(sides, (0.0, 1.44, 0.0), (0.0, 1.57, 0.0), 0.052 * (0.92 if fem else 1.0), 0.05 * (0.92 if fem else 1.0)))
-    if hero:
-        hero_head(add)
-    elif lod == 3:
-        add("Body", "Skin", "Head", frustum(0.0, 0.01, 1.55, 1.79, 0.088, 0.098, 0.095, 0.105))
-    else:
-        add("Body", "Skin", "Head", frustum(0.0, 0.01, 1.55, 1.66, 0.075, 0.085, 0.10, 0.11))
-        add("Body", "Skin", "Head", frustum(0.0, 0.01, 1.66, 1.79, 0.10, 0.11, 0.09, 0.10))
-        if lod <= 1:
-            add("Body", "Skin", "Head", frustum(0.0, 0.125, 1.635, 1.69, 0.016, 0.016, 0.01, 0.004))
-        for s in (1.0, -1.0):
-            if lod == 0:
-                add("Body", "Skin", "Head", frustum(0.105 * s, 0.0, 1.65, 1.70, 0.012, 0.018, 0.010, 0.016))
-                add("Body", "Eyes", "Head", frustum(0.037 * s, 0.117, 1.685, 1.699, 0.012, 0.004, 0.012, 0.004))
-                add("Body", "Hair", "Head", frustum(0.040 * s, 0.115, 1.708, 1.718, 0.022, 0.005, 0.022, 0.005))
-
-    # Arms (T-pose along X)
+    # ---- Arms (T-pose along X): manga comprida, manga curta + braço de pele, ou só o braço (regata)
     for side, s in (("L", 1.0), ("R", -1.0)):
+        weights = arm_weights(side)
+        sleeve = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
+                  [0.300, 1.40, 0, 0.066, 0.064], [0.400, 1.40, 0, 0.059, 0.057],
+                  [0.470, 1.40, 0, 0.055, 0.054], [0.550, 1.40, 0, 0.055, 0.053],
+                  [0.630, 1.40, 0, 0.050, 0.048], [0.670, 1.40, 0, 0.054, 0.052],
+                  [0.705, 1.40, 0, 0.056, 0.054]]
+        add(loft("Body", "Jacket", mirror_keys(scaled_keys(sleeve, arm_k), s), pick(10, 8, 6, 5, 4), pick(10, 8, 8, 6, 5),
+                 sleeve_weights(side), cap_start=False), "shirt", 0, "L")
+        short = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
+                 [0.300, 1.40, 0, 0.068, 0.066], [0.338, 1.40, 0, 0.070, 0.068], [0.350, 1.40, 0, 0.066, 0.064]]
+        add(loft("Body", "Jacket", mirror_keys(scaled_keys(short, arm_k), s), pick(6, 5, 4, 3, 2), pick(10, 8, 8, 6, 5), weights,
+                 cap_start=False, cap_end=False), "shirt", 0, "S")
+        bare = [[0.130, 1.40, 0, 0.066, 0.062], [0.200, 1.40, 0, 0.064, 0.062], [0.280, 1.40, 0, 0.056, 0.055],
+                [0.360, 1.40, 0, 0.054, 0.057], [0.430, 1.40, 0, 0.047, 0.048], [0.470, 1.40, 0, 0.045, 0.046],
+                [0.540, 1.40, 0, 0.050, 0.047], [0.620, 1.40, 0, 0.043, 0.040], [0.690, 1.40, 0, 0.034, 0.039],
+                [0.715, 1.40, 0, 0.033, 0.040]]
+        # (o braço de pele em dois: o ombro, que a manga curta esconde, só vai na regata ('r'); com a manga, ele ficava 8 mm por baixo
+        # do pano e, no encaixe do jogo — o tronco no espaço do peito, o braço no do braço —, furava a camisa no alto do ombro)
+        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, 0.130, BARE_CUT, 0), arm_k), s), pick(4, 3, 2, 2, 2),
+                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "r")
+        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, BARE_CUT, 0.715, 0), arm_k), s), pick(9, 8, 6, 4, 3),
+                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "a")
+        hand = [[0.700, 1.400, 0.000, 0.022, 0.033], [0.735, 1.400, 0.002, 0.027, 0.044],
+                [0.790, 1.398, 0.004, 0.027, 0.046], [0.835, 1.396, 0.004, 0.022, 0.041],
+                [0.862, 1.394, 0.004, 0.012, 0.026]]
+        add(loft("Body", "Skin", mirror_keys(hand, s), pick(7, 6, 4, 3, 3), pick(12, 8, 6, 5, 4), weights), "skin")
         if lod <= 2:
-            add("Body", "Jacket", "Chest", prism(sides, (0.14 * s, 1.40, 0.0), (0.25 * s, 1.40, 0.0), 0.078 * arm_k, 0.074 * arm_k))
-        add("Body", "Jacket", f"UpperArm.{side}", prism(sides, (0.17 * s, 1.40, 0.0), (0.49 * s, 1.40, 0.0), 0.068 * arm_k, 0.060 * arm_k))
-        add("Body", "Jacket", f"LowerArm.{side}", prism(sides, (0.46 * s, 1.40, 0.0), (0.70 * s, 1.40, 0.0), 0.057 * arm_k, 0.052 * arm_k))
-        if lod == 0:
-            add("Body", "Jacket", f"LowerArm.{side}", prism(sides, (0.65 * s, 1.40, 0.0), (0.71 * s, 1.40, 0.0), 0.060 * arm_k, 0.060 * arm_k))
-        add("Body", "Skin", f"Hand.{side}", box_along((0.70 * s, 1.40, 0.0), (0.85 * s, 1.40, 0.0), 0.030, 0.045))
-        if lod <= 1:
-            add("Body", "Skin", f"Hand.{side}", box_along((0.73 * s, 1.39, 0.035), (0.77 * s, 1.39, 0.08), 0.016, 0.016))
-        if hero:                                # 4 dedos (a palma vira para baixo na pose T: a largura da mão é o eixo z)
-            for z in (-0.031, -0.011, 0.009, 0.029):
-                add("Body", "Skin", f"Hand.{side}", box_along((0.835 * s, 1.398, z), (0.905 * s, 1.394, z), 0.011, 0.0085))
+            thumb = [[0.725, 1.392, 0.030, 0.015, 0.015], [0.755, 1.388, 0.060, 0.013, 0.013],
+                     [0.785, 1.384, 0.080, 0.010, 0.010]]
+            add(loft("Body", "Skin", mirror_keys(thumb, s), pick(4, 3, 3), pick(8, 6, 5), weights, ref=(0, 1, 0)), "skin")
 
-    # Hair
-    if lod <= 2:
-        add("Hair", "Hair", "Head", frustum(0.0, 0.0, 1.74, 1.81, 0.107, 0.118, 0.095, 0.105))
-    if lod <= 2:
-        add("Hair", "Hair", "Head", frustum(0.0, -0.065, 1.60, 1.76, 0.100, 0.055, 0.106, 0.062))
-    else:
-        add("Hair", "Hair", "Head", frustum(0.0, -0.02, 1.62, 1.81, 0.106, 0.10, 0.096, 0.10))
+    # ---- Hair: shell that drops toward the nape, plus faceted spikes
+    hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
+
+    def hairline(point, ring_t, angle):
+        raise_amount = (0.0825 + 0.0825 * math.sin(angle)) * (1.0 - ring_t)
+        return point + np.array([0.0, raise_amount, 0.0])
+
+    add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.07,
+             deform=hairline, poles=(None, (0, 1.836, 0.003))), "hair")
     spikes = [
-        (0.00, 0.07, 0.00, 0.07, 0.08),
-        (-0.05, 0.04, -0.02, 0.03, 0.07),
-        (0.05, 0.04, 0.02, 0.03, 0.07),
-        (0.00, -0.02, 0.00, -0.02, 0.07),
-        (-0.05, -0.05, -0.03, -0.03, 0.06),
-        (0.05, -0.05, 0.03, -0.03, 0.06),
+        (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
+        (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
+        (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
+        (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
     ]
-    if hero:                                    # mais mechas no jogador
-        spikes += [(-0.025, 0.085, -0.01, 0.05, 0.06), (0.025, 0.085, 0.01, 0.05, 0.06), (0.0, -0.075, 0.0, -0.04, 0.06)]
-    if lod == 1:
-        spikes = spikes[:4]
-    elif lod >= 2:
-        spikes = []
-    for x, z, dx, dz, h in spikes:
-        add("Hair", "Hair", "Head", prism(5 if lod == 0 else 4, (x, 1.79, z), (x + dx, 1.79 + h, z + dz), 0.05, 0.0))
+    spikes = spikes[:pick(10, 8, 6, 4, 0)]
+    for x, z, dx, dy, dz in spikes:
+        base = (x, 1.79, z)
+        add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
 
-    # Backpack
-    add("Backpack", "Backpack", "Chest", frustum(0.0, -0.20, 1.02, 1.42, 0.15, 0.08, 0.14, 0.075))
-    if lod <= 1:
-        add("Backpack", "Leather", "Chest", frustum(0.0, -0.205, 1.34, 1.43, 0.152, 0.084, 0.145, 0.08))
+    # ---- Backpack
+    bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
+                [0, 1.060, -0.205, 0.148, 0.076], [0, 1.300, -0.205, 0.146, 0.076],
+                [0, 1.400, -0.205, 0.140, 0.072], [0, 1.425, -0.205, 0.120, 0.060],
+                [0, 1.432, -0.205, 0.070, 0.035]]
+    add(loft("Backpack", "Backpack", bag_keys, pick(8, 7, 6, 4, 4), pick(16, 12, 10, 8, 6), chest_weights, exponent=4.0), "m:bag")
     if lod <= 2:
-        add("Backpack", "Bedroll", "Chest", prism(8 if lod == 0 else 6 if lod == 1 else 4, (-0.17, 1.48, -0.19), (0.17, 1.48, -0.19), 0.065, 0.065))
+        pocket_keys = [[0, 1.07, -0.285, 0.07, 0.012], [0, 1.08, -0.285, 0.09, 0.022],
+                       [0, 1.20, -0.285, 0.09, 0.022], [0, 1.215, -0.285, 0.07, 0.012]]
+        add(loft("Backpack", "Leather", pocket_keys, 4, pick(12, 10, 8), chest_weights, exponent=4.0), "m:strap")
+    if lod <= 3:
+        roll_keys = [[x, 1.485, -0.19, r, r] for x, r in
+                     ((-0.185, 0.035), (-0.175, 0.058), (-0.155, 0.066), (0.155, 0.066), (0.175, 0.058), (0.185, 0.035))]
+        add(loft("Backpack", "Bedroll", roll_keys, pick(7, 6, 6, 4), pick(12, 10, 8, 6), chest_weights, ref=(0, 1, 0)), "m:bag", 2)
     for s in (1.0, -1.0):
-        if lod == 0:
-            add("Backpack", "Accent", "Chest", prism(8, (0.08 * s, 1.48, -0.19), (0.11 * s, 1.48, -0.19), 0.069, 0.069))
         if lod <= 1:
-            add("Backpack", "Leather", "Chest", box_along((0.12 * s, 1.47, -0.13), (0.12 * s, 1.47, 0.12), 0.012, 0.022))
-            add("Backpack", "Leather", "Chest", box_along((0.12 * s, 1.47, 0.125), (0.13 * s, 1.08, 0.125), 0.022, 0.008))
+            band = [[0.080 * s, 1.485, -0.19, 0.0695, 0.0695], [0.105 * s, 1.485, -0.19, 0.0695, 0.0695]]
+            add(loft("Backpack", "Accent", band, 2, pick(12, 10), chest_weights, ref=(0, 1, 0)), "m:strap", -2)
+        if lod <= 3:
+            strap = [[0.120 * s, 1.10, 0.124, 0.0065, 0.02], [0.122 * s, 1.25, 0.126, 0.0065, 0.02],
+                     [0.120 * s, 1.37, 0.120, 0.0065, 0.02], [0.120 * s, 1.44, 0.090, 0.0065, 0.02],
+                     [0.120 * s, 1.465, 0.030, 0.0065, 0.02], [0.120 * s, 1.462, -0.06, 0.0065, 0.02],
+                     [0.120 * s, 1.44, -0.13, 0.0065, 0.02]]
+            strap = [[*k[:3], k[3] * math.sqrt(2.0), k[4] * math.sqrt(2.0)] for k in strap]
+            add(loft("Backpack", "Leather", strap, pick(14, 10, 8, 6), 4, chest_weights, ref=(1, 0, 0),
+                     angle_offset=45.0), "m:strap")
 
     return parts
 
 
-def hero_head(add):
-    """A cabeça do JOGADOR: crânio em 3 anéis de 8 lados (elípticos), queixo, nariz (ponte e ponta), olhos (branco, íris e pálpebra),
-    sobrancelhas, lábios e orelhas (aba, concha e lóbulo). Os olhos ficam onde estão os do modelo base (o encaixe da cabeça no jogo usa
-    o centro deles)."""
-    # crânio (eixo vertical: escala u = x, v = z)
-    add("Body", "Skin", "Head", prism(8, (0.0, 1.55, 0.012), (0.0, 1.62, 0.012), 0.080, 0.094, 1.0, 1.12))
-    add("Body", "Skin", "Head", prism(8, (0.0, 1.62, 0.010), (0.0, 1.70, 0.010), 0.094, 0.100, 1.0, 1.10))
-    add("Body", "Skin", "Head", prism(8, (0.0, 1.70, 0.004), (0.0, 1.78, 0.004), 0.100, 0.088, 1.0, 1.10))
-    add("Body", "Skin", "Head", prism(8, (0.0, 1.78, 0.004), (0.0, 1.805, 0.004), 0.088, 0.0, 1.0, 1.10))
-    # queixo
-    add("Body", "Skin", "Head", frustum(0.0, 0.088, 1.548, 1.578, 0.034, 0.018, 0.040, 0.020))
-    # nariz: ponte e ponta (a ponta: pirâmide para a frente)
-    add("Body", "Skin", "Head", box_along((0.0, 1.700, 0.112), (0.0, 1.652, 0.128), 0.011, 0.010))
-    add("Body", "Skin", "Head", prism(4, (0.0, 1.650, 0.118), (0.0, 1.643, 0.150), 0.019, 0.0))
-    for s in (1.0, -1.0):                       # narinas
-        add("Body", "SkinShade", "Head", frustum(0.009 * s, 0.129, 1.638, 1.644, 0.0042, 0.0042, 0.0036, 0.0036))
-    for s in (1.0, -1.0):
-        # olho: o branco, a íris e a pálpebra de cima
-        add("Body", "EyeWhite", "Head", frustum(0.037 * s, 0.112, 1.680, 1.700, 0.017, 0.006, 0.017, 0.006))
-        add("Body", "Iris", "Head", frustum(0.036 * s, 0.117, 1.683, 1.697, 0.0075, 0.003, 0.0075, 0.003))
-        add("Body", "Skin", "Head", frustum(0.037 * s, 0.112, 1.699, 1.707, 0.019, 0.008, 0.018, 0.007))
-        # sobrancelha
-        add("Body", "Brow", "Head", frustum(0.040 * s, 0.114, 1.711, 1.720, 0.022, 0.006, 0.020, 0.005))
-        # orelha: a aba (disco achatado), a concha (mais escura) e o lóbulo
-        add("Body", "Skin", "Head", prism(6, (0.094 * s, 1.665, -0.004), (0.113 * s, 1.665, -0.010), 0.030, 0.027, 1.0, 0.62))
-        add("Body", "SkinShade", "Head", prism(5, (0.109 * s, 1.667, -0.006), (0.117 * s, 1.667, -0.009), 0.016, 0.012, 1.0, 0.6))
-        add("Body", "Skin", "Head", frustum(0.106 * s, -0.004, 1.626, 1.640, 0.006, 0.008, 0.008, 0.009))
-    # boca: lábio de cima e de baixo
-    add("Body", "Lips", "Head", frustum(0.0, 0.110, 1.601, 1.610, 0.021, 0.009, 0.018, 0.008))
-    add("Body", "Lips", "Head", frustum(0.0, 0.108, 1.591, 1.601, 0.016, 0.009, 0.020, 0.009))
+# ---------------------------------------------------------------- normals and ambient occlusion
+
+def part_normals(part):
+    normals = np.zeros_like(part.vertices)
+    for a, b, c in part.triangles:
+        face = np.cross(part.vertices[b] - part.vertices[a], part.vertices[c] - part.vertices[a])
+        for index in (a, b, c):
+            normals[index] += face
+    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
+    return normals / np.where(lengths < 1e-12, 1.0, lengths)
+
+
+def _hemisphere(count):
+    """Direções de cosseno no hemisfério z+ (espiral de Fibonacci): a fração que bate = a oclusão."""
+    i = np.arange(count) + 0.5
+    r = np.sqrt(i / count)
+    phi = i * math.pi * (3.0 - math.sqrt(5.0))
+    return np.stack([r * np.cos(phi), r * np.sin(phi), np.sqrt(1.0 - r * r)], axis=1)
+
+
+def _ray_hits(origins, dirs, A, E1, E2, tmax):
+    """Möller–Trumbore vetorizado: para cada raio, se ele bate em algum triângulo entre 3 mm e tmax."""
+    P = np.cross(dirs[:, None, :], E2[None, :, :])
+    det = np.einsum("rtk,tk->rt", P, E1)
+    ok = np.abs(det) > 1e-10
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    T = origins[:, None, :] - A[None, :, :]
+    u = np.einsum("rtk,rtk->rt", T, P) * inv
+    Q = np.cross(T, E1[None, :, :])
+    v = np.einsum("rtk,rk->rt", Q, dirs) * inv
+    t = np.einsum("rtk,tk->rt", Q, E2) * inv
+    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0.003) & (t < tmax)
+    return hit.any(axis=1)
+
+
+def bake_ao(parts, rays=24, reach=0.22):
+    """Oclusão de ambiente por vértice (0..1) de cada peça, contra as peças que estariam junto dela no corpo: as sem marca e as da
+    mesma roupa (a calça não escurece a canela da bermuda). O corpo não conta o cabelo nem a mochila (são opcionais); o cabelo e a
+    mochila contam o corpo e a si mesmos."""
+    dirs0 = _hemisphere(rays).astype(np.float32)
+
+    def outfit_of(tag):
+        out = set(OUTFIT_DEFAULT)
+        if tag is None:
+            return out
+        for g in GROUPS:
+            if tag in g:
+                out -= g
+                out |= {"a", "r"} if tag in ("a", "r") else {tag, "a"} if tag == "S" else {tag}
+        return out
+
+    cache = {}
+
+    def occluders(mesh, tag):
+        key = (mesh, tag)
+        if key not in cache:
+            fit = outfit_of(tag)
+            tris = []
+            for p in parts:
+                if p.only is not None and p.only not in fit:
+                    continue
+                if p.mesh != "Body" and p.mesh != mesh:
+                    continue
+                tris.append(p.vertices[p.triangles])
+            T = np.concatenate(tris).astype(np.float32)
+            cache[key] = (T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], T.min(axis=1), T.max(axis=1))
+        return cache[key]
+
+    for p in parts:
+        A, E1, E2, lo, hi = occluders(p.mesh, p.only)
+        normals = part_normals(p).astype(np.float32)
+        V = p.vertices.astype(np.float32)
+        ao = np.zeros(len(V), dtype=np.float32)
+        for c0 in range(0, len(V), 48):
+            vs, ns = V[c0:c0 + 48], normals[c0:c0 + 48]
+            near = np.all(hi >= vs.min(axis=0) - reach, axis=1) & np.all(lo <= vs.max(axis=0) + reach, axis=1)
+            if not near.any():
+                continue
+            a, e1, e2 = A[near], E1[near], E2[near]
+            # base de cada normal (t, b, n) e os raios nela
+            helper = np.where(np.abs(ns[:, 2:3]) < 0.9, np.array([[0, 0, 1]], np.float32), np.array([[1, 0, 0]], np.float32))
+            tb = np.cross(ns, helper)
+            tb /= np.maximum(np.linalg.norm(tb, axis=1, keepdims=True), 1e-9)
+            bb = np.cross(ns, tb)
+            D = (dirs0[None, :, 0:1] * tb[:, None, :] + dirs0[None, :, 1:2] * bb[:, None, :] + dirs0[None, :, 2:3] * ns[:, None, :])
+            O = np.repeat(vs + ns * 0.002, rays, axis=0)
+            hits = _ray_hits(O, D.reshape(-1, 3), a, e1, e2, reach)
+            ao[c0:c0 + 48] = hits.reshape(-1, rays).mean(axis=1)
+        p.ao = ao
 
 
 # ---------------------------------------------------------------- animation
@@ -492,33 +980,43 @@ class GltfBuilder:
 FLOAT = 5126
 UNSIGNED_BYTE = 5121
 ARRAY_BUFFER = 34962
+ELEMENT_ARRAY_BUFFER = 34963
+UNSIGNED_SHORT = 5123
 
 
-def build_primitive(builder, triangles, bone_names):
-    positions, normals, joints = [], [], []
-    for (a, b, c), bone in zip(triangles, bone_names):
-        normal = np.cross(b - a, c - a)
-        normal /= np.linalg.norm(normal)
-        for vertex in (a, b, c):
+def build_primitive(builder, parts):
+    positions, normals, joints, weights, indices = [], [], [], [], []
+    for part in parts:
+        offset = len(positions)
+        part_normals_ = part_normals(part)
+        for vertex, normal, influence in zip(part.vertices, part_normals_, part.weights):
+            ranked = sorted(influence.items(), key=lambda item: -item[1])[:2]
+            total = sum(w for _, w in ranked)
+            bones = [BONE_INDEX[b] for b, _ in ranked] + [0] * (4 - len(ranked))
+            values = [w / total for _, w in ranked] + [0.0] * (4 - len(ranked))
             positions.append(vertex)
             normals.append(normal)
-            joints.append([BONE_INDEX[bone], 0, 0, 0])
-    count = len(positions)
-    weights = np.zeros((count, 4), dtype=np.float32)
-    weights[:, 0] = 1.0
-    return {
-        "POSITION": builder.add_accessor(np.array(positions, dtype=np.float32), FLOAT, "VEC3", ARRAY_BUFFER, True),
-        "NORMAL": builder.add_accessor(np.array(normals, dtype=np.float32), FLOAT, "VEC3", ARRAY_BUFFER),
-        "JOINTS_0": builder.add_accessor(np.array(joints, dtype=np.uint8), UNSIGNED_BYTE, "VEC4", ARRAY_BUFFER),
-        "WEIGHTS_0": builder.add_accessor(weights, FLOAT, "VEC4", ARRAY_BUFFER),
+            joints.append(bones)
+            weights.append(values)
+        indices += [index + offset for tri in part.triangles for index in tri]
+    primitive = {
+        "attributes": {
+            "POSITION": builder.add_accessor(np.array(positions, dtype=np.float32), FLOAT, "VEC3", ARRAY_BUFFER, True),
+            "NORMAL": builder.add_accessor(np.array(normals, dtype=np.float32), FLOAT, "VEC3", ARRAY_BUFFER),
+            "JOINTS_0": builder.add_accessor(np.array(joints, dtype=np.uint8), UNSIGNED_BYTE, "VEC4", ARRAY_BUFFER),
+            "WEIGHTS_0": builder.add_accessor(np.array(weights, dtype=np.float32), FLOAT, "VEC4", ARRAY_BUFFER),
+        },
+        "indices": builder.add_accessor(np.array(indices, dtype=np.uint16).reshape(-1, 1), UNSIGNED_SHORT, "SCALAR",
+                                        ELEMENT_ARRAY_BUFFER),
     }
+    return primitive, len(indices) // 3, len(positions)
 
 
-def build_gltf(detail="npc", body="m"):
+def build_gltf(detail="hero", body="m", outfit=OUTFIT_ORIGINAL):
     builder = GltfBuilder()
-    parts = build_parts(detail, body)
+    parts = build_parts(detail, body, outfit)
     materials_used = dict(MATERIALS)
-    if any(p[1] in MATERIALS_HERO for p in parts):
+    if any(p.material in MATERIALS_HERO for p in parts):
         materials_used.update(MATERIALS_HERO)
     material_names = list(materials_used.keys())
 
@@ -550,21 +1048,18 @@ def build_gltf(detail="npc", body="m"):
     meshes = []
     scene_roots = [0]
     triangle_count = 0
+    vertex_count = 0
     for mesh_name in ("Body", "Hair", "Backpack"):
         primitives = []
         for material in material_names:
-            triangles, bones = [], []
-            for part_mesh, part_material, bone, part_triangles in parts:
-                if part_mesh == mesh_name and part_material == material:
-                    triangles += part_triangles
-                    bones += [bone] * len(part_triangles)
-            if not triangles:
+            selected = [p for p in parts if p.mesh == mesh_name and p.material == material]
+            if not selected:
                 continue
-            triangle_count += len(triangles)
-            primitives.append({
-                "attributes": build_primitive(builder, triangles, bones),
-                "material": material_names.index(material),
-            })
+            primitive, triangles, vertices = build_primitive(builder, selected)
+            primitive["material"] = material_names.index(material)
+            primitives.append(primitive)
+            triangle_count += triangles
+            vertex_count += vertices
         meshes.append({"name": mesh_name, "primitives": primitives})
         scene_roots.append(len(nodes))
         nodes.append({"name": mesh_name, "mesh": len(meshes) - 1, "skin": 0})
@@ -615,7 +1110,7 @@ def build_gltf(detail="npc", body="m"):
         "bufferViews": builder.buffer_views,
         "buffers": [{"byteLength": len(builder.binary)}],
     }
-    return gltf, bytes(builder.binary), triangle_count
+    return gltf, bytes(builder.binary), triangle_count, vertex_count
 
 
 def write_glb(path, gltf, binary):
@@ -632,9 +1127,10 @@ def write_glb(path, gltf, binary):
 
 
 # ---------------------------------------------------------------- dados do JOGO (tools/asset_baker/generator/modelo_base.js)
-# O mesmo formato da malha realista de antes (generator/malha3d.js, NPC_MESH3D): por peça, as posições em metros nos EIXOS DO GERADOR
-# (x = direita do personagem, y = frente, z = cima — aqui é x = esquerda, y = cima, z = frente), normais, índices e os pesos dos ossos
-# (4 índices + 4 pesos em bytes: skin rígido, peso 255 no osso da peça), com o TIPO da peça na ficha (mat) e um tom (-3..3) por cima.
+# O formato da malha do gerador (o mesmo da malha realista, generator/malha3d.js, NPC_MESH3D): por entrada, as posições em metros nos
+# EIXOS DO GERADOR (x = direita do personagem, y = frente, z = cima — aqui é x = esquerda, y = cima, z = frente), normais (suaves, por
+# peça), índices, os pesos dos ossos (4 índices + 4 pesos em bytes: os 2 ossos da mistura, o mais forte primeiro) e a oclusão assada
+# (1 byte por vértice), com o TIPO da peça na ficha (mat), um tom (-3..3) por cima e a marca da roupa (only).
 
 GEN_BONES = ["pelvis", "chest", "head", "uarm_R", "farm_R", "hand_R", "uarm_L", "farm_L", "hand_L", "thigh_R", "shin_R", "foot_R",
              "thigh_L", "shin_L", "foot_L"]
@@ -649,66 +1145,55 @@ def to_gen(p):
     return (-float(p[0]), float(p[2]), float(p[1]))
 
 
-def game_kind(mesh, material, bone):
-    """O tipo da peça na ficha do jogo (o que decide a cor pela paleta e pelas regras de roupa) e um tom a mais.
-    'skin' pele (mão: luva; antebraço: manga comprida), 'shirt' a parte de cima, 'jeans' a de baixo (bermuda: canela de pele),
-    'shoe' o calçado, 'eye' o olho (pintado pelo rosto do jogo), 'hair' o cabelo; 'm:<material>' = um material fixo da paleta."""
-    part = bone.split(".")[0]
-    if mesh == "Hair":
-        return "hair", 0
-    if mesh == "Backpack":
-        return {"Backpack": ("m:bag", 0), "Bedroll": ("m:bag", 2), "Leather": ("m:strap", 0), "Accent": ("m:strap", -2)}[material]
-    if material == "Skin":
-        return ("jeans", 0) if part in ("UpperLeg", "LowerLeg") else ("skin", 0)
-    if material == "SkinShade":
-        return "skin", -1
-    if material == "Jacket":
-        if part == "LowerArm":
-            return "skin", 0                     # (o antebraço: manga comprida ou pele, pela camisa da ficha)
-        return "shirt", 0
-    return {"Eyes": ("eye", 0), "Hair": ("m:brow", 0), "Brow": ("m:brow", 0), "EyeWhite": ("m:eyew", 0), "Iris": ("m:eye", 0),
-            "Lips": ("m:mouth", 0), "Vest": ("shirt", -1), "Shirt": ("shirt", 2), "Shorts": ("jeans", 0), "Boots": ("shoe", 0),
-            "Leather": ("jeans", -2), "Accent": ("m:metal", 0)}[material]
+def gen_weights(influence):
+    """Os pesos do modelo nos ossos do gerador (Spine, Chest e Neck viram o peito): os 2 maiores, o mais forte primeiro, em bytes."""
+    w = {}
+    for bone, value in influence.items():
+        g = GEN_BONES.index(GEN_BONE[bone])
+        w[g] = w.get(g, 0.0) + value
+    ranked = sorted(w.items(), key=lambda item: -item[1])[:2]
+    total = sum(v for _, v in ranked)
+    if len(ranked) == 1 or ranked[1][1] / total < 0.02:
+        return [ranked[0][0], 0, 0, 0, 255, 0, 0, 0]
+    w1 = int(round(255 * ranked[0][1] / total))
+    return [ranked[0][0], ranked[1][0], 0, 0, w1, 255 - w1, 0, 0]
 
 
 def game_entries(parts, meshes):
-    """As peças (de `meshes`) agrupadas por (malha, material), no formato de entrada do NPC_MESH3D."""
+    """As peças (de `meshes`) agrupadas por (malha, material, tipo, tom, marca), no formato de entrada do NPC_MESH3D."""
     groups = {}
-    for mesh, material, bone, tris in parts:
-        if mesh not in meshes:
+    for p in parts:
+        if p.mesh not in meshes:
             continue
-        groups.setdefault((mesh, material), []).append((bone, tris))
+        groups.setdefault((p.mesh, p.material, p.kind, p.only), []).append(p)
     out = []
-    for (mesh, material), items in groups.items():
-        kind, tone = game_kind(mesh, material, items[0][0])
-        # (o antebraço de jaqueta tem outro tipo que o resto da jaqueta: separado por tipo)
-        by_kind = {}
-        for bone, tris in items:
-            k = game_kind(mesh, material, bone)
-            by_kind.setdefault(k, []).append((bone, tris))
-        for (kind, tone), its in by_kind.items():
-            pos, nrm, bw = [], [], []
-            for bone, tris in its:
-                bi = GEN_BONES.index(GEN_BONE[bone])
-                for a, b, c in tris:
-                    n = np.cross(b - a, c - a)
-                    n = n / np.linalg.norm(n)
-                    gn = to_gen(n)
-                    for v in (a, b, c):
-                        pos.extend(to_gen(v))
-                        nrm.extend(gn)
-                        bw.extend([bi, 0, 0, 0, 255, 0, 0, 0])
-            nv = len(pos) // 3
-            qp = np.clip(np.round(np.array(pos) / Q16), -32767, 32767).astype("<i2")
-            qn = np.clip(np.round(np.array(nrm) * 127), -127, 127).astype("i1")
-            out.append({
-                "name": f"{mesh}_{material}_{kind.replace(':', '')}",
-                "mat": kind, "tone": tone, "n": nv,
-                "pos": base64.b64encode(qp.tobytes()).decode(),
-                "nrm": base64.b64encode(qn.tobytes()).decode(),
-                "idx": base64.b64encode(np.arange(nv, dtype="<u2").tobytes()).decode(),
-                "bw": base64.b64encode(np.array(bw, dtype="u1").tobytes()).decode(),
-            })
+    for (mesh, material, (kind, tone), only), items in groups.items():
+        pos, nrm, bw, idx, ao = [], [], [], [], []
+        for p in items:
+            base = len(pos) // 3
+            normals = part_normals(p)
+            for v, n, w in zip(p.vertices, normals, p.weights):
+                pos.extend(to_gen(v))
+                nrm.extend(to_gen(n))
+                bw.extend(gen_weights(w))
+            # (os eixos do gerador são uma ROTAÇÃO destes — x → −x com y e z trocados, determinante +1: o sentido dos triângulos vale)
+            idx.extend(int(i) + base for tri in p.triangles for i in tri)
+            ao.extend(getattr(p, "ao", np.zeros(len(p.vertices))))
+        nv = len(pos) // 3
+        qp = np.clip(np.round(np.array(pos) / Q16), -32767, 32767).astype("<i2")
+        qn = np.clip(np.round(np.array(nrm) * 127), -127, 127).astype("i1")
+        entry = {
+            "name": f"{mesh}_{material}_{kind.replace(':', '')}" + (f"_{only}" if only else ""),
+            "mat": kind, "tone": tone, "n": nv,
+            "pos": base64.b64encode(qp.tobytes()).decode(),
+            "nrm": base64.b64encode(qn.tobytes()).decode(),
+            "idx": base64.b64encode(np.array(idx, dtype="<u2").tobytes()).decode(),
+            "bw": base64.b64encode(np.array(bw, dtype="u1").tobytes()).decode(),
+            "ao": base64.b64encode(np.clip(np.round(np.array(ao) * 255), 0, 255).astype("u1").tobytes()).decode(),
+        }
+        if only:
+            entry["only"] = only
+        out.append(entry)
     return out
 
 
@@ -722,12 +1207,13 @@ def game_joints():
     return out
 
 
-def tri_count(parts, meshes):
-    return sum(len(t) for m, _, _, t in parts if m in meshes)
+def tri_count(parts, meshes, outfit=OUTFIT_DEFAULT):
+    return sum(len(p.triangles) for p in parts if p.mesh in meshes and (p.only is None or p.only in outfit))
 
 
-def build_game_data():
-    data = {"v": 1, "bones": GEN_BONES, "joints": {}, "lods": {}, "hairs": {}, "bags": {}, "tris": {}}
+def build_game_data(log=print):
+    data = {"v": 2, "bones": GEN_BONES, "joints": {}, "lods": {}, "hairs": {}, "bags": {}, "tris": {},
+            "outfit": {"default": sorted(OUTFIT_DEFAULT), "groups": [sorted(g) for g in GROUPS]}}
     for body in ("m", "f"):
         data["joints"][body] = game_joints()
     for detail in DETAILS:
@@ -735,11 +1221,14 @@ def build_game_data():
         data["tris"][detail] = {}
         for body in ("m", "f"):
             parts = build_parts(detail, body)
+            bake_ao(parts, rays=24 if detail in ("hero", "npc") else 16)
             data["lods"][detail][body] = game_entries(parts, ("Body",))
-            data["tris"][detail][body] = {"corpo": tri_count(parts, ("Body",)), "cabelo": tri_count(parts, ("Hair",)), "mochila": tri_count(parts, ("Backpack",))}
-        parts = build_parts(detail, "m")
-        data["hairs"][detail] = game_entries(parts, ("Hair",))
-        data["bags"][detail] = game_entries(parts, ("Backpack",))
+            data["tris"][detail][body] = {"corpo": tri_count(parts, ("Body",)), "cabelo": tri_count(parts, ("Hair",)),
+                                          "mochila": tri_count(parts, ("Backpack",))}
+            if body == "m":
+                data["hairs"][detail] = game_entries(parts, ("Hair",))
+                data["bags"][detail] = game_entries(parts, ("Backpack",))
+            log(f"  {detail} {body}: {data['tris'][detail][body]}")
     return data
 
 
@@ -748,9 +1237,11 @@ def write_game_js(path, data):
     hero = t["hero"]["m"]["corpo"] + t["hero"]["m"]["cabelo"]
     npc = t["npc"]["m"]["corpo"] + t["npc"]["m"]["cabelo"]
     head = ("// Gerado por tools/asset_baker/personagem_base/build_character.py --tudo — não editar à mão.\n"
-            "// O modelo base dos personagens (o 'motor' novo): corpo, cabelo e mochila em peças low poly de face chapada, por nível de\n"
-            f"// detalhe (hero = o jogador, {hero} triângulos de corpo + cabelo; npc = L0, {npc}; mid, far, tiny), masculino e feminino.\n"
-            "// Lido por tools/asset_baker/generator/NpcGenMesh.js (G.lowBody). Eixos do gerador: x = direita, y = frente, z = cima.\n")
+            "// O modelo base dos personagens (o 'motor'): corpo, cabelo e mochila em peças arredondadas de poucos lados (visual de GTA San\n"
+            "// Andreas), com pesos de 2 ossos, normais suaves e a oclusão assada por vértice, por nível de detalhe (hero = o jogador,\n"
+            f"// {hero} triângulos de corpo + cabelo de camiseta e calça; npc = L0, {npc}; mid, far, tiny), masculino e feminino, e as peças\n"
+            "// de cada roupa marcadas (only). Lido por tools/asset_baker/generator/NpcGenMesh.js (G.lowBody). Eixos do gerador: x = direita,\n"
+            "// y = frente, z = cima.\n")
     with open(path, "w", encoding="utf-8") as f:
         f.write(head + "const NPC_MESH_BASE = " + json.dumps(data, separators=(",", ":")) + ";\n")
 
@@ -762,17 +1253,16 @@ if __name__ == "__main__":
         out_dir = os.path.join(root, "assets", "personagens")
         os.makedirs(out_dir, exist_ok=True)
         for detail, name in (("npc", "character_base.glb"), ("hero", "character_hero.glb")):
-            gltf_json, gltf_binary, triangles = build_gltf(detail, "m")
+            gltf_json, gltf_binary, triangles, vertices = build_gltf(detail, "m")
             write_glb(os.path.join(out_dir, name), gltf_json, gltf_binary)
-            print(f"{name}: {triangles} triangles, {len(BONES)} bones, {len(ANIMATIONS)} animations")
+            print(f"{name}: {triangles} triangles, {vertices} vertices, {len(BONES)} bones, {len(ANIMATIONS)} animations")
         data = build_game_data()
         write_game_js(os.path.join(root, "tools", "asset_baker", "generator", "modelo_base.js"), data)
-        for d in DETAILS:
-            print(d, {b: data["tris"][d][b] for b in ("m", "f")})
         hero = data["tris"]["hero"]["m"]["corpo"] + data["tris"]["hero"]["m"]["cabelo"]
         npc = data["tris"]["npc"]["m"]["corpo"] + data["tris"]["npc"]["m"]["cabelo"]
-        print(f"jogador / NPC (corpo + cabelo): {hero} / {npc} = {hero / npc:.3f}")
+        print(f"jogador / NPC (corpo + cabelo, camiseta e calça): {hero} / {npc} = {hero / npc:.3f}")
     else:
-        gltf_json, gltf_binary, triangles = build_gltf()
+        gltf_json, gltf_binary, triangles, vertices = build_gltf()
         write_glb(OUTPUT_FILE, gltf_json, gltf_binary)
+        print(f"vertices: {vertices}")
         print(f"{OUTPUT_FILE}: {triangles} triangles, {len(BONES)} bones, {len(ANIMATIONS)} animations")

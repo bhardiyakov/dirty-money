@@ -20,10 +20,14 @@ function NpcGenMesh(G) {
     const { M, GR } = G;
     const abs = Math.abs, min = Math.min, max = Math.max, sqrt = Math.sqrt, floor = Math.floor, ceil = Math.ceil;
     const DATA = typeof NPC_MESH3D !== 'undefined' ? NPC_MESH3D : null;
-    // O MODELO BASE (o "motor" novo dos personagens: generator/modelo_base.js, de tools/asset_baker/personagem_base/build_character.py) —
-    // corpo low poly em peças de face chapada, por nível de detalhe (hero = o jogador, 50% mais polígonos que o NPC: olhos, nariz, boca,
-    // orelhas, dedos), masculino e feminino, encaixado no MESMO esqueleto do gerador (as animações, as roupas da ficha e as cores da paleta
-    // continuam valendo). G.MODELO = 'realista' volta à malha do MakeHuman (comparação; ?modelo=realista no jogo).
+    // O MODELO BASE (o "motor" dos personagens: generator/modelo_base.js, de tools/asset_baker/personagem_base/build_character.py) —
+    // corpo arredondado de poucos lados no visual dos personagens de GTA San Andreas (peças de seção superelíptica, normais suaves, pesos
+    // de 2 ossos e a oclusão assada por vértice), por nível de detalhe (hero = o jogador, 50% mais polígonos que o NPC: olhos, sobrancelhas,
+    // boca), masculino e feminino, com as peças de cada roupa marcadas (e.only: bermuda/calça, bota/tênis, paletó/camiseta, manga
+    // longa/curta/regata — outfitOf escolhe pela ficha). As bordas das roupas são peças (sola 'sole', meia 'sock', perna de fora 'leg',
+    // cano da bota, barra e cinto encostados por fora), não trocas de cor por face. Encaixado no MESMO esqueleto do gerador (as animações,
+    // as roupas da ficha e as cores da paleta continuam valendo). G.MODELO = 'realista' volta à malha do MakeHuman (comparação;
+    // ?modelo=realista).
     const BASE = typeof NPC_MESH_BASE !== 'undefined' ? NPC_MESH_BASE : null;
     const baseOn = () => !!BASE && G.MODELO !== 'realista';
     // cabelos da ficha que o modelo base faz (o curto espetado dele); os outros estilos ficam com a forma geométrica (também facetada)
@@ -45,6 +49,15 @@ function NpcGenMesh(G) {
         side: 'Curto_Lateral', quiff: 'Topete', pixie: 'Pixie', bob: 'Chanel', bob_fringe: 'Chanel_Franja', braid: 'Tranca' };
     const MORPH = { slim: [1, 0, 0], muscular: [0, 1, 0], heavy: [0, 0, 1], normal: [0, 0, 0] };          // Magro, Forte, Gordo
     const LONG_SLEEVE = { longsleeve: 1, social: 1, uniform_long: 1, jacket: 1, hoodie: 1 };
+    // as marcas de roupa do modelo base que a ficha usa (uma de cada grupo de BASE.outfit.groups; o braço de fora 'a' vem com a manga curta
+    // 'S' ou, na regata, com o ombro de pele 'r' — que a manga curta esconde)
+    const BASE_DEFAULT = new Set(BASE && BASE.outfit ? BASE.outfit.default : []);
+    function outfitOf(s) {
+        const o = new Set([s.bottom === 'shorts' ? 's' : 'p', s.shoes === 'boots' || s.shoes === 'hightop' ? 'b' : 'n', s.top === 'jacket' ? 'j' : 't']);
+        if (LONG_SLEEVE[s.top]) o.add('L');
+        else { o.add('a'); o.add(s.top === 'tank' ? 'r' : 'S'); }
+        return o;
+    }
 
     // ------------------------------------------------------------------ dados (base64 → arrays), decodificados uma vez
     const bytes = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -57,6 +70,7 @@ function NpcGenMesh(G) {
         for (let i = 0; i < n * 3; i++) { pos[i] = qp[i] * Q16; nr[i] = qn[i] / 127; }
         m = { n, pos, nrm: nr, mat: e.mat, name: e.name, idx: e.i32 ? new Uint32Array(bytes(e.idx).buffer) : new Uint16Array(bytes(e.idx).buffer) };
         if (e.bw) m.bw = bytes(e.bw);
+        if (e.ao) m.ao = bytes(e.ao);                                                  // (modelo base: a oclusão assada, 1 byte por vértice)
         if (e.morph) m.morph = e.morph.map((s) => { const q = new Int16Array(bytes(s).buffer), f = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) f[i] = q[i] * Q16; return f; });
         if (e.uv) { const q = new Uint16Array(bytes(e.uv).buffer); m.uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) m.uv[i] = q[i] / 65535; }
         if (e.tex) m.tex = texOf(e.tex);
@@ -103,15 +117,31 @@ function NpcGenMesh(G) {
     // seção (x, y) e nas pontas (cabeça, mãos, pés), da caixa da parte geométrica que ele substitui (a ficha "normal" do mesmo sexo).
     // Cabeça: em z, duas escalas (acima e abaixo dos olhos): crânio maior e rosto mais curto — o desenho "cabeçudo" do jogo, com os
     // olhos da malha exatamente onde o rosto pintado põe os olhos.
+    // A caixa justa de uma forma (as coordenadas onde ela é sólida): uma grade de passo 1 dentro do bounds() e, de cada ponto extremo
+    // dela, uma marcha de 0,05 para fora até sair da forma — barato (uma vez por sexo) e preciso a ~0,05.
+    function tightBox(part) {
+        const [lo, hi] = part.bounds(), st = 1.0, tmp = {}, mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity], amn = [], amx = [];
+        for (let z = lo[2]; z <= hi[2]; z += st) for (let y = lo[1]; y <= hi[1]; y += st) for (let x = lo[0]; x <= hi[0]; x += st) {
+            if (part.eval(x, y, z, tmp) >= 0) continue;
+            const v = [x, y, z];
+            for (let c = 0; c < 3; c++) { if (v[c] < mn[c]) { mn[c] = v[c]; amn[c] = v; } if (v[c] > mx[c]) { mx[c] = v[c]; amx[c] = v; } }
+        }
+        if (!amn[0]) { const [l, h] = [lo.map((v) => v + 1.5), hi.map((v) => v - 1.5)]; return [l, h]; }
+        const march = (p0, c, dir) => { const p = p0.slice(); let t = 0; for (; t < st + 1; t += 0.05) { p[c] = p0[c] + dir * (t + 0.05); if (part.eval(p[0], p[1], p[2], tmp) >= 0) break; } return p0[c] + dir * t; };
+        for (let c = 0; c < 3; c++) { mn[c] = march(amn[c], c, -1); mx[c] = march(amx[c], c, 1); }
+        return [mn, mx];
+    }
     const _fit = {};
     function fitFor(key, src = 'mh') {
         const fk = src + ':' + key;
         if (_fit[fk]) return _fit[fk];
-        const C = src === 'base' ? { joints: BASE.joints[key], meshes: BASE.lods.npc[key] } : DATA.chars[key], J = C.joints, F = {};
+        const C = src === 'base' ? { joints: BASE.joints[key], meshes: BASE.lods.npc[key].filter((e) => !e.only || BASE_DEFAULT.has(e.only)) } : DATA.chars[key], J = C.joints, F = {};
         const ref = G.fullSpec({ gender: key, body: 'normal', top: 'tshirt', bottom: 'jeans', shoes: 'sneaker', bag: null, hair: 'bald', head: null, vest: null,
             gloves: false, beard: null, glasses: false, mask: null, watch: false, pattern: null, chain: false, belt: false });
         const sdf = G.buildParts(ref);
-        const box = (name) => { const [lo, hi] = sdf[name].bounds(); return [lo.map((v) => v + 1.5), hi.map((v) => v - 1.5)]; };
+        // a caixa de cada parte. Modelo base: a JUSTA (onde a forma é sólida: tightBox) — o bounds() é folgado, e muito nas pontas (mão
+        // com o dobro da largura, sola do pé ~8 abaixo da do tênis, antebraço e canela grossos). Malha antiga: bounds() − 1,5 (como sempre).
+        const box = src === 'base' ? (name) => tightBox(sdf[name]) : (name) => { const [lo, hi] = sdf[name].bounds(); return [lo.map((v) => v + 1.5), hi.map((v) => v - 1.5)]; };
         const hip = avg(J.LeftUpLeg, J.RightUpLeg), sh = avg(J.LeftArm, J.RightArm);
         F.pelvis = { Om: [0, 0, hip[2]], Q: I3, s: [1, 1, 8.0 / (J.Spine[2] - hip[2])], o: [0, 0, -3.0] };
         F.chest = { Om: [0, 0, J.Spine[2]], Q: I3, s: [1, 1, 15.6 / (sh[2] - J.Spine[2])], o: [0, 0, 0] };
@@ -163,10 +193,36 @@ function NpcGenMesh(G) {
             for (const c of [0, 2]) { const mid = (quant(pts['foot_' + sd][c], 0.01) + quant(pts['foot_' + sd][c], 0.99)) / 2, tgt = f.o[c] + f.s[c] * mid; f.s[c] = k; f.o[c] = tgt - k * mid; }
             const top = quant(pts['foot_' + sd][2], 0.01); f.o[2] = box('foot_' + sd)[0][2] - k * top;          // (sola no chão)
             const h = F['hand_' + sd];
-            for (const c of [0, 1, 2]) { h.o[c] *= 0.9; h.s[c] *= 0.9; }
+            if (src !== 'base') for (const c of [0, 1, 2]) { h.o[c] *= 0.9; h.s[c] *= 0.9; }
         }
-        if (key === 'f') {                                                        // braços femininos mais finos (a caixa da manga engrossava a malha)
+        if (key === 'f' && src !== 'base') {                                     // braços femininos mais finos (a caixa da manga engrossava a malha)
             for (const sd of ['R', 'L']) for (const b of ['uarm_' + sd, 'farm_' + sd]) for (const c of [0, 1]) { F[b].s[c] *= 0.8; F[b].o[c] *= 0.8; }
+        }
+        // MODELO BASE (o visual de GTA San Andreas): braços, pernas, mãos e pés com as proporções do PRÓPRIO modelo — a seção na mesma
+        // escala do comprimento do osso (já esticado pelo adulto: shapeFor), em vez da caixa das formas do pacote (braço e canela ~45% mais
+        // grossos, a mão um cubo). Tronco e bacia: a LARGURA continua pela forma (os quadris do esqueleto ficam em ±7,4), a PROFUNDIDADE
+        // vai à do modelo (pela forma, o peito ficava um barril e a bacia uma fralda, o dobro da coxa); o que a forma veste no peito
+        // (colete, bolsa, alça) acompanha — accY: [o, s] antigos e novos do eixo y, para remapear esses acessórios em lowBody.
+        if (src === 'base') {
+            const shp = (b) => G.shapeFor(b) || [1, 1, 1];
+            for (const b of ['chest', 'pelvis']) {
+                const f = F[b], sh = shp(b), k = abs(f.s[2]) * sh[2] / sh[1], mid = (quant(pts[b][1], 0.01) + quant(pts[b][1], 0.99)) / 2, tgt = f.o[1] + f.s[1] * mid;
+                const o0 = f.o[1], s0 = f.s[1];
+                f.s[1] = k; f.o[1] = tgt - k * mid;
+                f.accY = [o0, s0, f.o[1], f.s[1]];
+            }
+            for (const sd of ['R', 'L']) {
+                for (const b of ['uarm_' + sd, 'farm_' + sd, 'thigh_' + sd, 'shin_' + sd]) {
+                    const f = F[b], sh = shp(b), k = abs(f.s[2]) * sh[2];
+                    for (const c of [0, 1]) { const mid = (quant(pts[b][c], 0.01) + quant(pts[b][c], 0.99)) / 2, tgt = f.o[c] + f.s[c] * mid; f.s[c] = k / sh[c]; f.o[c] = tgt - f.s[c] * mid; }
+                }
+                // a mão: a escala do antebraço, pendurada no pulso (a junta)
+                const h = F['hand_' + sd], kh = abs(F['farm_' + sd].s[2]) * shp('farm_' + sd)[2] / shp('hand_' + sd)[0];
+                h.s = [kh, kh, kh]; h.o = [0, 0, 0];
+                // o pé: escala única pela altura do tornozelo (a sola da malha na sola do tênis da forma), no lugar da malha em volta da junta
+                const ft = F['foot_' + sd], sole = box('foot_' + sd)[0][2], low = quant(pts['foot_' + sd][2], 0.01), kf = sole / Math.min(low, -1e-3);
+                ft.s = [kf, kf, kf]; ft.o = [0, 0, 0];
+            }
         }
         F.chest.zTop = 15.6; F.chest.sTop = F.chest.s[2] * 0.72;                  // acima dos ombros (trapézio, pescoço): mais baixo — o pescoço aparece
         // cabeça: olhos (centro de cada globo ocular) → (±5,4; 10,2), topo do crânio → 25,4, queixo → −1,6; frente/nuca pela caixa
@@ -269,25 +325,31 @@ function NpcGenMesh(G) {
     }
 
     // ------------------------------------------------------------------ material de cada ponto (roupa da ficha sobre a malha de camiseta + jeans + tênis)
-    function matFor(s, kind, bone, lp) {
+    // (base: o modelo base — a sola, a meia e o cano da bota são peças dele, sem o corte por altura)
+    function matFor(s, kind, bone, lp, base) {
         const sd = bone.slice(-1), part = bone.replace(/_[RL]$/, '');
         if (kind === 'skin' || kind === 'eye') {
             if (part === 'hand') return s.gloves ? M.glove : M.skin;
-            if ((part === 'farm' || part === 'uarm') && LONG_SLEEVE[s.top]) return M.shirt;
+            if ((part === 'farm' || part === 'uarm') && LONG_SLEEVE[s.top] && !base) return M.shirt;      // (o modelo base tem a manga: o pulso da mão é pele)
             if (part === 'farm' && s.watch && sd === 'L' && lp[2] < -8.2 && lp[2] > -10.2) return M.gold;
             return M.skin;
         }
-        if (kind === 'shirt') return part === 'uarm' && s.top === 'tank' ? M.skin : M.shirt;
+        // (regata: o braço do pacote é a camiseta pintada de pele; no modelo base o braço de pele é outra peça, e a borda do ombro do
+        // tronco, que segue o braço, continua pano — pintada de pele, ela virava um zigue-zague pela grade do tronco)
+        if (kind === 'shirt') return part === 'uarm' && s.top === 'tank' && !base ? M.skin : M.shirt;
+        if (kind === 'leg') return M.skin;                                       // (modelo base: a perna de fora da bermuda, a meia e a sola)
+        if (kind === 'sock') return s.shoes === 'flipflop' ? M.skin : M.sock;
+        if (kind === 'sole') return M.sole;
         if (kind === 'jeans') {
             if (part === 'shin' && s.bottom === 'shorts') return lp[2] < -8.4 && s.shoes !== 'flipflop' ? M.sock : M.skin;
-            if (part === 'shin' && s.shoes === 'boots' && lp[2] < -7.2) return M.shoe;
+            if (part === 'shin' && s.shoes === 'boots' && lp[2] < -7.2 && !base) return M.shoe;
             return M.jeans;
         }
         if (kind === 'shoe') {
             // (a sola pela altura no espaço do PÉ: a parte do calçado que segue a canela — o cano, o tornozelo — está no espaço dela, uns
             // 11,4 acima; medida direto, virava "sola" e o chinelo ganhava meia preta até o meio da canela)
             const z = part === 'shin' ? lp[2] - G.SKEL[bone.replace('shin', 'foot')][1][2] : lp[2];
-            if (z < -3.7) return M.sole;
+            if (z < -3.7 && !base) return M.sole;
             return s.shoes === 'flipflop' ? M.skin : M.shoe;
         }
         return M.skin;
@@ -526,7 +588,8 @@ function NpcGenMesh(G) {
         const BB = base && BASE_BODY[s.body], bodyK = (b) => { if (!BB) return null; const p = b.replace(/_[RL]$/, ''); return p === 'chest' ? BB.chest : p === 'pelvis' ? BB.pelvis : p === 'uarm' || p === 'farm' ? BB.limb : p === 'thigh' || p === 'shin' ? BB.leg || BB.limb : null; };
         const tris = [];
         const P = [0, 0, 0], N = [0, 0, 0], o1 = new Float32Array(3), on1 = new Float32Array(3), o2 = new Float32Array(3), on2 = new Float32Array(3);
-        const meshes = C.meshes.map((e) => [e, meshOf(e), e.mat]);
+        const want = base ? outfitOf(s) : null;                                        // (modelo base: só as peças da roupa da ficha)
+        const meshes = C.meshes.filter((e) => !want || !e.only || want.has(e.only)).map((e) => [e, meshOf(e), e.mat]);
         const hairName = !s.hair || s.hair === 'bald' || s.mask === 'balaclava' ? null : HAIR[s.hair];
         const meshHair = base ? !!(hairName && BASE_HAIR[s.hair]) : !!(hairName && DATA.hairs[hairName]);
         if (meshHair && base) for (const e of BASE.hairs[L0]) meshes.push([e, meshOf(e), 'hair']);      // (o curto espetado do modelo)
@@ -538,7 +601,7 @@ function NpcGenMesh(G) {
             const pos = new Float32Array(m.pos);
             if (m.morph) for (let k = 0; k < 3; k++) if (mw[k]) { const D = m.morph[k]; for (let i = 0; i < pos.length; i++) pos[i] += mw[k] * D[i]; }
             const I = (idxFor && idxFor(e)) || m.idx, Fv = kind === 'hair' ? (base ? fitFor('m', 'base') : fitFor('m')) : F, tone0 = e.tone || 0;
-            const vert = new Map(), UVG = m.uv && m.tex ? uvGroups(m) : null, AOv = idxFor && idxFor.baked ? lowAO(e) : null;
+            const vert = new Map(), UVG = m.uv && m.tex ? uvGroups(m) : null, AOv = base ? m.ao || null : idxFor && idxFor.baked ? lowAO(e) : null;
             // TEXTURA DE DETALHE (a do pacote: dobras da camiseta, desgaste e costuras do jeans, mechas do cabelo): só nas faces do tecido
             // da própria peça (a perna de bermuda e o braço de regata são a calça/camiseta pintadas de pele: sem jeans na pele)
             const slot = !UVG ? 0 : kind === 'hair' ? 2 : 1, cloth = kind === 'shirt' ? CLOTH_SHIRT : kind === 'jeans' ? CLOTH_JEANS : null;
@@ -559,7 +622,7 @@ function NpcGenMesh(G) {
                 const bk = bodyK(b1);                                                   // (modelo base: o porte pela seção do osso)
                 if (bk) { o1[0] *= bk[0]; o1[1] *= bk[1]; o2[0] *= bk[0]; o2[1] *= bk[1]; on1[0] /= bk[0]; on1[1] /= bk[1]; on2[0] /= bk[0]; on2[1] /= bk[1]; }
                 // (o globo do olho é pele, como nos pontos: o shader pinta nele o olho do desenho; 'm:<material>' = um material fixo do modelo base)
-                const mat = kind === 'hair' ? M.hair : kind.charCodeAt(0) === 109 && kind[1] === ':' ? M[kind.slice(2)] : matFor(s, kind, b1, o1);
+                const mat = kind === 'hair' ? M.hair : kind.charCodeAt(0) === 109 && kind[1] === ':' ? M[kind.slice(2)] : matFor(s, kind, b1, o1, base);
                 const sh1 = G.shapeFor(b1), sh2 = G.shapeFor(b2);
                 const p1 = sh1 ? [o1[0] * sh1[0], o1[1] * sh1[1], o1[2] * sh1[2]] : [o1[0], o1[1], o1[2]];
                 const p2 = sh2 ? [o2[0] * sh2[0], o2[1] * sh2[1], o2[2] * sh2[2]] : [o2[0], o2[1], o2[2]];
@@ -596,7 +659,9 @@ function NpcGenMesh(G) {
             const n = L.length, cp = new Float32Array(n * 3), cn = new Float32Array(n * 3), mat = new Int16Array(n), tone = new Int16Array(n);
             L.forEach((t, j) => { const l = Math.hypot(...t.nr) || 1; for (let q = 0; q < 3; q++) { cp[j * 3 + q] = t.cen[q]; cn[j * 3 + q] = t.nr[q] / l; } mat[j] = t.mat; });
             const sp = sdf[k];
-            if (k !== 'head' && k !== 'hair' && sp && sp.tex) {
+            // (modelo base: sem a textura da forma — o shader pinta a estampa do peito por pixel; por face, o ombro da regata e o cadarço
+            // do tênis viravam triângulos serrilhados nas faces grandes)
+            if (k !== 'head' && k !== 'hair' && sp && sp.tex && !base) {
                 const m0 = Int16Array.from(mat), t2 = sp.tex(cp, cn, mat, new Int16Array(n), new Float64Array(n), new Float64Array(n).fill(1e9), n);
                 for (let j = 0; j < n; j++) tone[j] += t2[j];
                 // no peito, o que é fino demais para uma face (listras, flores, botões, zíper, corrente) volta ao tecido: o shader pinta por pixel
@@ -611,7 +676,12 @@ function NpcGenMesh(G) {
         if (acc) for (const [k, part] of Object.entries(sdf)) {
             if (REPLACED.has(k) || (k === 'hair' && meshHair) || (baseBag && (k === 'bag' || k === 'strap'))) continue;
             const L = polyPart(part, Math.max(32, Math.round((POLY_TARGET[k] || 240) * (LOD_ACC[lod] || 1)))), sh = G.shapeFor(part.bone);
-            const corner = (q) => { const x = L.pos[q], y = L.pos[q + 1], z = L.pos[q + 2], n = nScale(L.nrm.subarray(q, q + 3), sh); return { p1: sh ? [x * sh[0], y * sh[1], z * sh[2]] : [x, y, z], b1: part.bone, b2: part.bone, w: 0, h: null, n1: n, n2: n }; };
+            const ay = base && F[part.bone] && F[part.bone].accY, ry = ay ? ay[3] / ay[1] : 1;          // (modelo base: o peito menos fundo — o colete vai junto)
+            const corner = (q) => {
+                const x = L.pos[q], y = ay ? ay[2] + ry * (L.pos[q + 1] - ay[0]) : L.pos[q + 1], z = L.pos[q + 2];
+                const n = nScale(ay ? [L.nrm[q], L.nrm[q + 1] / ry, L.nrm[q + 2]] : L.nrm.subarray(q, q + 3), sh);
+                return { p1: sh ? [x * sh[0], y * sh[1], z * sh[2]] : [x, y, z], b1: part.bone, b2: part.bone, w: 0, h: null, n1: n, n2: n };
+            };
             for (let t = 0; t < L.tris; t++) {
                 const v = [];
                 for (let c = 0; c < 3; c++) v.push(corner(t * 9 + c * 3));
