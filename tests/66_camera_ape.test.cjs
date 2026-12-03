@@ -33,6 +33,12 @@ module.exports = {
                 const car = g.vehicleManager.vehicles.filter((v) => !v.isBike && !v.spec.boat && !v.isChopper && !v.controlled && !v.destroyed)
                     .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
                 if (!car) return null;
+                // (o carro vai para uma faixa de rua plana da cidade, no sentido dela, longe dos cruzamentos: parado onde estava, às vezes
+                // de frente para um muro — ou numa viela da favela —, ele não andava, não fazia curva e o balanço não aparecia)
+                const flat = (q) => { for (let t = 0; t <= 45; t += 5) if (Math.abs(MapGeo.slopeAlong(q.point.x + q.d.dx * t, q.point.z + q.d.dz * t, q.d.dx, q.d.dz)) > 0.03) return false; return true; };
+                let s = null;
+                for (let i = 0; i < 80; i++) { const q = RoadNet.randomLanePoint(45, { x: P.x, z: P.z, rMin: 0, rMax: 200 + i * 10 }); if (q && /^(city|ave|old)$/.test(q.e.cls) && flat(q)) { s = q; break; } if (q && !s) s = q; }
+                if (s) car.teleport(s.point.x, s.point.z, Math.atan2(s.d.dx, s.d.dz));
                 g.player.teleport(new BABYLON.Vector3(car.position.x + 2, 0, car.position.z)); car.mode = 'parked'; car.route = null;
                 g.player.setVisible(false); car.setControlled(true); g.activeCar = car; g.mode = 'car';
                 car.hp = car.maxHp; car.fuel = car.tank; car.engineDead = false; car.hotwire = 0; car._ccOff = false; if (car.cond) { car.cond.battery = 1; car.cond.engine = 1; car.cond.temp = 0; }
