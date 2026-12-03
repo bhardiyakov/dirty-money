@@ -3,7 +3,8 @@
 // de leve para baixo (Config.camera.chase.tilt / a altura do olhar da FootCamera), com o HORIZONTE no alto da tela.
 //
 // GEOMETRIA (_applyFov): `back` m atrás do alvo, quem ela segue `drop` graus abaixo do centro da tela — a altura sai daí
-// (back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m). `focus` é o ponto do chão no centro da tela (à frente do alvo:
+// (back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m; a pé, na altura do ombro — ~1,6 m com o olhar padrão, nunca abaixo
+// de footEyeMin). `focus` é o ponto do chão no centro da tela (à frente do alvo:
 // _chLead) e `dist` a distância da câmera até ele, ao longo do raio do olhar. Em velocidade ela recua e abre o campo de visão.
 //
 // ATÉ ONDE SE VÊ — dois alcances, de propósito separados:
@@ -111,6 +112,13 @@ class CompassCamera {
 		const k = this.airK || 0, F = typeof Horizon !== 'undefined' ? Horizon.effective() : Config.camera.chase.far;
 		return Math.max(this._chaseFar(), (F + k * (260 + (this.airAlt || 0) * 2.4 + (this.airSpd || 0) * 1.6)) * this._vis());
 	}
+	// O TETO DA NÉVOA no horizonte (0..1): com céu limpo ela não chega a cobrir tudo (Config.camera.chase.haze) — o longe fica à mostra
+	// como silhueta esmaecida e, depois do recorte, o anel de prédios e morros (lod/Skyline.js) continua na mesma névoa. Com o tempo
+	// fechado (Weather) ou dentro de uma nuvem, o teto sobe até 1 (o branco fecha tudo, como antes).
+	haze() {
+		const base = Math.max(0, Math.min(1, Config.camera.chase.haze !== undefined ? Config.camera.chase.haze : 0.76));
+		return base + (1 - base) * Math.max(0, Math.min(1, 1 - this._vis()));
+	}
 	// Onde a névoa começa: 40% do horizonte (no voo, mais longe; dentro de uma nuvem, bem perto).
 	_horizonNear() {
 		const k = this.airK || 0, c = typeof CloudField !== 'undefined' ? CloudField.inside : 0, F = typeof Horizon !== 'undefined' ? Horizon.effective() : Config.camera.chase.far;
@@ -158,7 +166,8 @@ class CompassCamera {
 		const back = this._chFoot ? (H.footBack + H.footRunBack * s) * Math.max(H.footZoomMin, Math.min(H.footZoomMax, this.zoomMul || 1))
 			: H.back + H.speedBack * s + (bk ? H.bikeBack : 0) + Math.max(0, (this._chLen || 0) - 5.6) * 0.8;
 		const drop = (this._chFoot ? H.footDrop : H.drop) * Math.PI / 180;
-		const hgt = Math.max(back * Math.tan(Math.min(1.45, ec + drop)), (this._chRoof || 0) + 1.5) * this.bounceMul;
+		// (a pé: na altura do ombro — Config.camera.chase.footEyeMin é o piso; no veículo, acima do teto dele)
+		const hgt = Math.max(back * Math.tan(Math.min(1.45, ec + drop)), this._chFoot ? H.footEyeMin || 1.25 : (this._chRoof || 0) + 1.5) * this.bounceMul;
 		const D = hgt / Math.sin(ec), fc = (H.fov + H.speedFov * s) * Math.PI / 180, top = ec - fc / 2;
 		// até onde se vê o chão (m à frente do centro da tela): o raio do alto da tela — acima do horizonte, até a vida; no voo, mais
 		this._chReach = (top > 0.02 ? Math.min(this._chaseFar(), hgt / Math.tan(top) - hgt / Math.tan(ec)) : this._chaseFar()) + (this.airAlt || 0) * (this.airK || 0) * 2 + 10;
@@ -173,19 +182,27 @@ class CompassCamera {
 		// o recorte termina logo depois do horizonte: a névoa mede a distância do OLHO e o que passa do fim dela sai inteiro na cor do céu
 		// (o céu — SkyDome — é desenhado no fundo de qualquer jeito)
 		cam.maxZ = this._horizon() * 1.03 + 15 + (this.airAlt || 0) * (this.airK || 0);
+		// no voo, o MAPA INTEIRO dentro do recorte: o mapa de longe (lod/FarProxy.js) é barato e as luzes da noite (lod/CityLights.js) vão
+		// até a borda dele; além, o anel de prédios e morros (lod/Skyline.js)
+		if (this.airK > 0) {
+			const W = Config.world, p = cam.position, fx = Math.max(Math.abs(p.x - W.minX), Math.abs(p.x - W.maxX)), fz = Math.max(Math.abs(p.z - W.minZ), Math.abs(p.z - W.maxZ));
+			cam.maxZ = Math.max(cam.maxZ, (Math.hypot(fx, fz, p.y) + 80) * Math.min(1, this.airK * 1.5));
+		}
 		this._applyFog();
 		this._pose(this.focus.x, this.focus.z);
 	}
 
-	// A névoa de DISTÂNCIA do olho (da cor do céu — DayNight): do começo ao fim do horizonte. O modo LINEAR fica sempre ligado (os
-	// materiais congelados guardam o define com que foram compilados): na câmera de cima ela só é levada para fora de alcance.
-	// (A densidade −1000 diz ao EDGE_FOG, abaixo, para medir a distância do olho.)
+	// A névoa de DISTÂNCIA do olho (da cor do céu — DayNight): do começo ao fim do horizonte, até o teto (haze). O modo LINEAR fica
+	// sempre ligado (os materiais congelados guardam o define com que foram compilados): na câmera de cima ela só é levada para fora de
+	// alcance. (A densidade −1000 diz ao EDGE_FOG, abaixo, para medir a distância do olho; o que passa de −1000, em centésimos, é o
+	// quanto da cor de verdade sobra no fim: −1020 = a névoa para em 80%.)
 	static get NO_FOG() { return 1e7; }
 	_applyFog() {
 		const sc = this.scene;
 		if (sc.fogMode !== BABYLON.Scene.FOGMODE_LINEAR) sc.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
 		if (!this.tilted) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; return; }
-		sc.fogStart = this._horizonNear(); sc.fogEnd = this._horizon(); sc.fogDensity = -1000;
+		sc.fogStart = this._horizonNear(); sc.fogEnd = this._horizon(); sc.fogDensity = -1000 - Math.round((1 - this.haze()) * 100);
+		CompassCamera.hazeMax = this.haze();
 	}
 
 	// Altura do chão em (x, z): o relevo e, em cima do platô, o morro do Cristo (a câmera passa por cima dos dois).
@@ -601,8 +618,9 @@ class CompassCamera {
 	}
 }
 
-// A névoa LINEAR do jogo (mesmo include, mesmos uniformes do Babylon): com a densidade −1000 (a câmera de 3ª pessoa — _applyFog) ela mede
-// a DISTÂNCIA DO OLHO em m (length(vFogDistance)), não só a profundidade: o horizonte é um círculo, não uma parede que gira com a câmera.
+// A névoa LINEAR do jogo (mesmo include, mesmos uniformes do Babylon): com a densidade −1000 ou menos (a câmera de 3ª pessoa — _applyFog)
+// ela mede a DISTÂNCIA DO OLHO em m (length(vFogDistance)), não só a profundidade: o horizonte é um círculo, não uma parede que gira
+// com a câmera. O que passa de −1000 (em centésimos) é o mínimo da cor de verdade que sobra no fim da névoa (o teto: CompassCamera.haze).
 // (O outro ramo — a distância até a borda da tela, com a proporção da tela na densidade — era o recorte da câmera alta 2,5D de antes;
 // fica para quem ainda passa uma densidade positiva.)
 CompassCamera.EDGE_FOG = `#ifdef FOG
@@ -620,10 +638,11 @@ float CalcFogFactor()
 	float fogStart = vFogInfos.y;
 	float fogEnd = vFogInfos.z;
 	float fogDensity = vFogInfos.w;
+	float keep = 0.0;
 	if (FOGMODE_LINEAR == vFogInfos.x)
 	{
 		float edge;
-		if (fogDensity < -500.0) edge = length(vFogDistance);                     // (perseguição: a distância do olho, em m)
+		if (fogDensity < -500.0) { edge = length(vFogDistance); keep = clamp((-fogDensity - 1000.0) * 0.01, 0.0, 1.0); }      // (perseguição: a distância do olho, em m, e o teto)
 		else {
 			edge = max(abs(vFogDistance.x) / max(abs(fogDensity), 0.01), abs(vFogDistance.y));
 			if (fogDensity < 0.0) edge /= max(vFogDistance.z, 0.01);
@@ -632,7 +651,7 @@ float CalcFogFactor()
 	}
 	else if (FOGMODE_EXP == vFogInfos.x) fogCoeff = 1.0 / pow(E, length(vFogDistance) * fogDensity);
 	else if (FOGMODE_EXP2 == vFogInfos.x) fogCoeff = 1.0 / pow(E, length(vFogDistance) * length(vFogDistance) * fogDensity * fogDensity);
-	return clamp(fogCoeff, 0.0, 1.0);
+	return clamp(fogCoeff, keep, 1.0);
 }
 #endif
 `;
@@ -640,6 +659,7 @@ CompassCamera.BJS_FOG = BABYLON.Effect.IncludesShadersStore.fogFragmentDeclarati
 BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration = CompassCamera.EDGE_FOG;
 
 CompassCamera.tiltDeg = 12;      // quantos graus abaixo do horizonte a câmera olha agora: os desenhos em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)
+CompassCamera.hazeMax = 1;       // o teto da névoa agora (CompassCamera.haze — os shaders próprios: NpcArt, CarArt3D, SkyDome, Skyline)
 CompassCamera.chase = 0;         // 1 = a câmera de 3ª pessoa (a névoa de distância e o céu da cor do horizonte — DayNight, SkyDome); 0 = a de cima
 CompassCamera.yaw = 0;      // giro atual da câmera (rad): lido pelo minimapa e por quem desenha virado para ela
 CompassCamera.tilted = false;      // a câmera de 3ª pessoa agora (false = a de cima dos interiores pintados): os desenhos 2,5D ficam em pé (SpriteActor)

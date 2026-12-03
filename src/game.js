@@ -915,6 +915,8 @@ class Game {
 		// --- Céu e voo: as nuvens (e o "dentro da nuvem", que fecha a névoa) antes da luz do dia; o LOD do voo pela altitude da câmera ---
 		if (typeof CloudField !== 'undefined') CloudField.update(dt, this);
 		if (typeof AirLod !== 'undefined') AirLod.update(dt, this);
+		if (typeof Skyline !== 'undefined') Skyline.update(dt, this);      // o fim do horizonte: prédios e morros lá longe (lod/Skyline.js)
+		if (typeof CityLights !== 'undefined') CityLights.update(dt, this);      // à noite, a cidade acesa até o horizonte (lod/CityLights.js)
 		if (dA) this.dayNight.update(dA);
 		if (this.input.consumePress('t')) { this.dayNight.skip(2); this._flash(`Hora: ${this.dayNight.label}`); }
 
@@ -922,6 +924,7 @@ class Game {
 		AudioFX.setListener(this.camera.target.x, this.camera.target.z);
 		Perf.lap('clima/hora');
 		if (this.traffic) this.traffic.update(dt, this);
+		if (typeof Fechada !== 'undefined') Fechada.update(dt, this);           // rápido demais para o mundo acompanhar: um motorista fecha o jogador
 		if (this.physicsReady) StreetRacing.update(this, dt);                    // corridas: pontos de racha, autódromo, a corrida em andamento
 		Perf.lap('trânsito');
 		if (this.boats) this.boats.update(dt, this);

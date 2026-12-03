@@ -31,8 +31,9 @@ module.exports = {
         });
         c.ok(r.mode === 0 && r.chase === 1 && r.tilted && r.persp && !r.flat, `lá fora, a câmera de 3ª pessoa em perspectiva — os parâmetros da câmera alta não existem mais (${JSON.stringify({ mode: r.mode, chase: r.chase })})`);
         c.ok(r.tilt < 30 && r.hy > 0.03 && r.hy < 0.6, `o horizonte aparece na tela: a ${(r.hy * 100).toFixed(0)}% do alto (olhar ${r.tilt.toFixed(1)}° abaixo dele)`);
-        c.ok(r.fogMode === 3 && r.fogD === -1000 && Math.abs(r.fogEnd / r.hz0.eff - 1) < 0.03 && r.maxZ >= r.fogEnd && r.fogStart < r.fogEnd,
-            `a névoa (do olho) termina no horizonte do aparelho: ${r.fogStart.toFixed(0)} → ${r.fogEnd.toFixed(0)} m (Horizon ${r.hz0.eff.toFixed(0)} m), recorte em ${r.maxZ.toFixed(0)} m`);
+        // (densidade −1000 − n: névoa medida do olho, que para em (100 − n)% — o teto do céu limpo, CompassCamera.haze)
+        c.ok(r.fogMode === 3 && r.fogD <= -1000 && r.fogD > -1100 && Math.abs(r.fogEnd / r.hz0.eff - 1) < 0.03 && r.maxZ >= r.fogEnd && r.fogStart < r.fogEnd,
+            `a névoa (do olho) termina no horizonte do aparelho: ${r.fogStart.toFixed(0)} → ${r.fogEnd.toFixed(0)} m (Horizon ${r.hz0.eff.toFixed(0)} m, teto ${(100 + r.fogD + 1000).toFixed(0)}%), recorte em ${r.maxZ.toFixed(0)} m`);
         c.ok(!r.hz0.adaptive && r.hz0.cur === r.hz0.start, `no desenho por software o regulador fica parado no começo do nível (${r.hz0.start} m)`);
         c.ok(r.hz0.ready && r.fogEnd > r.life + 40, `o horizonte (${r.fogEnd.toFixed(0)} m) vai além do raio da vida (${r.life} m: pessoas e trânsito)`);
         c.ok(r.g.x === r.g.z && r.g.x <= r.life && r.g.x >= 24, `o chão "vivo" (groundHalf: ${r.g.x.toFixed(0)} m) fica no raio da vida`);

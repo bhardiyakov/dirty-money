@@ -288,6 +288,8 @@ class TrafficCar extends Vehicle {
         // Preso há muito tempo sem motivo de semáforo: pede reposicionamento ao gerenciador.
         this.stuck = (Math.abs(v) < 0.3 && this.root !== 'sinal' && this.root !== 'preferencial' && this.root !== 'ponto') ? this.stuck + dt : 0;
 
+        // FECHADA (vehicle/Fechada.js): devagar para o jogador alcançar e, ao fechar, para na frente dele (o desvio lateral é o lat)
+        if (this.cutoff) { vt = Math.min(vt, this.cutoff.vt); this.reason = 'fechada'; }
         if (this.reverseT > 0) { this.reverseT -= dt; this.driveTo(-3, 0, dt, T.accel, T.brake); return; }
         this.driveTo(Math.max(0, vt), steer, dt, T.accel * (this.accelMul || 1), T.brake);
     }

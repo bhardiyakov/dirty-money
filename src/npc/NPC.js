@@ -505,6 +505,7 @@ class NPC {
 		if (style) this.setStyle(style);
 		this.target = pos.clone();
 		this.actor.mesh.position.y = 0.5;
+		this.actor._born = performance.now();                  // (entra esmaecendo — Char3D.alphaOf: nunca surge inteiro de uma vez)
 		this.actor.play('idle', 'none', { restart: true });
 		this.fsm.setState(this._roleState());
 		return true;

@@ -131,6 +131,22 @@ que está bem embaixo também está longe), escalados pelo nível gráfico (0,75
   poucos, e os paredões pendentes são criados. O corpo que o jogador controla nunca é tocado.
 - **Câmera**: `_chaseFar = (far + k (260 + 2,4 alt + 1,6 v)) × _vis()`; o `maxZ` acompanha. No voo o `minZ` sobe para 4 m (o avião fica
   a 6+ m da câmera), o que triplica a precisão da profundidade lá a 1–2 km.
+- **O mapa inteiro no recorte** (dezembro/2026): voando, o `maxZ` vai até o canto mais longe do mundo (o mapa de longe é barato) e,
+  além dele, o anel de prédios e morros do `lod/Skyline.js` fecha a vista — ver `docs/camera-perspectiva.md`.
+
+### As luzes da cidade no voo (`lod/CityLights.js`)
+
+À noite, lá de cima, a iluminação aparece **em todo o campo de visão**, não só no raio do detalhe:
+
+- **Postes e casas**: uma nuvem de pontos aditiva (um desenho só) com a cabeça de cada poste (`world.streetLamps`, na cor dele) e uma
+  luz em ~60% dos lotes da favela — ~7 mil pontos no mapa inteiro. Montada na primeira noite fora de casa. O ponto tem o tamanho de
+  0,9 m na tela (entre o mínimo e 7 px), esmaece perto do olho (onde as luzes de verdade do detalhe já estão) e a névoa o apaga até 55%.
+- **Janelas**: um plugin no material do mapa de longe (`FarWindows`, `FarProxy.start`) acende janelas nas paredes das caixas dos
+  prédios (grade de 3,4 × 3,1 m, a fração acesa de casas e escritórios do `WindowLights.state`); de longe, quando a janela fica menor
+  que um pixel, vira a média acesa — sem cintilar.
+- **Detalhe à noite**: com as luzes cobrindo o longe, o raio do detalhe no voo noturno cai a `Config.lod.nightFine` (140 m) e
+  `nightMid` (320 m).
+- `Config.lod.cityLights = false` desliga.
 
 ## Medição
 

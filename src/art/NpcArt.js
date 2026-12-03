@@ -567,7 +567,7 @@ const NpcArt = {
 			uniform vec4 silhouette;     // X-ray pass: tint (rgb) and strength (a), 0 = the normal drawing
 			uniform sampler2D lfTex;     // campo de luz da noite (NightLights): centro x, z, 1 / tamanho e força em lfP
 			uniform vec4 lfP;
-			uniform vec4 fogP;           // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada
+			uniform vec4 fogP;           // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
 			varying float vFd;
 			float hb(float n) { return fract(sin(n) * 43758.5453); }
@@ -682,7 +682,7 @@ const NpcArt = {
 					vec2 lfUV = (vG - lfP.xy) * lfP.z + 0.5;
 					if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) c.rgb += c.rgb * texture2D(lfTex, lfUV).rgb * lfP.w * 0.85;
 				}
-				if (fogP.z > 0.5) c.rgb = mix(c.rgb, fogC * c.a, clamp((vFd - fogP.x) / (fogP.y - fogP.x), 0.0, 1.0));      // (pré-multiplicado)
+				if (fogP.z > 0.5) c.rgb = mix(c.rgb, fogC * c.a, clamp((vFd - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (pré-multiplicado)
 				gl_FragColor = c;
 			}`;
 	},
@@ -785,7 +785,7 @@ const NpcArt = {
 		const sc = this._scene, cam = sc && sc.activeCamera;
 		if (!cam) return;
 		const on = typeof CompassCamera !== 'undefined' && CompassCamera.chase >= 0.5;
-		this._fogP.set(sc.fogStart, sc.fogEnd, on ? 1 : 0, 0);
+		this._fogP.set(sc.fogStart, sc.fogEnd, on ? 1 : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa — CompassCamera.haze)
 		if (on) this._eye.copyFrom(cam.globalPosition || cam.position);
 	},
 	_standSync() {

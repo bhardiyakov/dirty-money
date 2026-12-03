@@ -737,6 +737,7 @@ class Vehicle {
             if (this.visual && 'tRoll' in this.visual) this.visual.tRoll = this.visual.tPitch = this.visual.tLift = 0;
         }
         if (this.visual) { this.visual.setPosition(x, z); this.visual.setHeading(heading); }      // o sprite vai junto já neste quadro
+        if (this.visual) { const t = performance.now(); this.visual._born = t; if (this.visual.body) this.visual.body._born = t; }      // (o 3D entra esmaecendo: CarArt3D.alphaOf)
     }
 
     // Leva o sprite para a posição/rotação do corpo físico (chame todo frame).
