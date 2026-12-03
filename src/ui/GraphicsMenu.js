@@ -62,7 +62,7 @@ const GraphicsMenu = {
 				apply: (v) => FpsMeter.setEnabled(v) },
 			{ k: 'autoQ', icon: '⚙️', label: 'Qualidade automática', hint: 'baixa sombras, resolução e efeitos sozinha quando a máquina não dá conta', C: () => [true, false], name: onoff, live: true,
 				apply: (v, g) => { if (g.autoQuality) g.autoQuality.off = !v; } },
-		];
+		].filter((o) => o.k !== 'water' || !(typeof Sea !== 'undefined' && Sea.on));      // (mar 3D: sem o espelho — o reflexo é o céu e o sol do shader dele)
 	},
 
 	// O valor guardado (ou 'auto'/padrão) de uma linha.

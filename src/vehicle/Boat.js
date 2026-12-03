@@ -11,11 +11,19 @@
 // BoatManager cria os barcos (vagas da marina + ancorados soltos + alguns navegando), dá o "tick" deles (só os perto da
 // câmera simulam), faz o rastro (marolas), a água jorrando (WaterSpray: proa, rabo de galo, curva, hélice) e o empurrão das ondas
 // (Waves: o barco vai e volta com a água; o desenho sobe, desce e gira de leve em syncVisual) e remove carcaças.
+//
+// MAR 3D (Sea.on, src/water): o barco BOIA de verdade. O corpo entra no empuxo por probes (Sea.floatBoat: a massa do catálogo e o
+// volume = a caixa física × Config.sea3d.hullBlock), nasce no calado de equilíbrio, sobe, desce, balança e caturra com as ondas de
+// Gerstner, e o desenho copia o corpo (sem o balanço de mentira). O leme e o motor continuam arcade (Vehicle._applyMotion: só a
+// guinada é imposta; o balanço e o caturro ficam com a água).
 // ============================================================================
 
 class Boat extends Vehicle {
     constructor(scene, physics, pos, id, sheet, paint, heading, mgr, mode = 'parked') {
-        super(scene, physics, new BABYLON.Vector3(pos.x, 0, pos.z), id, sheet, paint, heading);
+        // (mar 3D: o corpo nasce já boiando, no calado — o Vehicle o põe 0,6 acima do ponto de partida)
+        const y0 = typeof Sea !== 'undefined' && Sea.on && sheet && sheet.spec ? Sea.boatRestY(sheet.spec) - 0.6 : 0;
+        super(scene, physics, new BABYLON.Vector3(pos.x, y0, pos.z), id, sheet, paint, heading);
+        this._float = typeof Sea !== 'undefined' ? Sea.floatBoat(this) : null;          // empuxo por probes (src/water/buoyancy.ts)
         this.mgr = mgr;
         this.isBoat = true;
         this.mode = mode; this.baseMode = mode;
@@ -93,9 +101,21 @@ class Boat extends Vehicle {
         // inclinada sob o casco; o barco grande "corta" a onda e balança menos
         // (casco 3D — CarArt3D: a onda o sobe de verdade, em y, e não "para cima da tela")
         const solid = this.visual.body && this.visual.body.kind === 'boat';
-        let bx = 0, bz = 0, rock = 0, up = 0;
-        const hd = Math.atan2(f.x, f.z), wd = WorldMap.waterDepth(p.x, p.z), wf = typeof Waves !== 'undefined' && !RoadPlan.onBridge(p.x, p.z) ? Waves.open(p.x, p.z, wd) : 0;
-        if (wf > 0) {
+        let bx = 0, bz = 0, rock = 0, up = 0, bank = 0, tilt = 0;
+        const hd = Math.atan2(f.x, f.z), fl = !!(this._float && this._float.inWater);
+        const wf = !fl && typeof Waves !== 'undefined' && !RoadPlan.onBridge(p.x, p.z) ? Waves.open(p.x, p.z, WorldMap.waterDepth(p.x, p.z)) : 0;
+        if (fl) {
+            // BOIANDO (mar 3D): o corpo sobe, desce, balança e caturra de verdade — o desenho copia. Casco 3D: altura e ângulos do
+            // corpo; sprite 2,5D: a altura vira deslocamento para cima da tela (como tudo no jogo) e o balanço, um giro leve.
+            const q = this.body.rotationQuaternion, dy = p.y - Sea.restY(this._float), cl = (v) => Math.max(-1, Math.min(1, v));
+            if (q) { bank = -Math.asin(cl(2 * (q.x * q.y + q.w * q.z))); tilt = -Math.asin(cl(2 * (q.y * q.z - q.w * q.x))); }
+            if (solid) up = dy;
+            else {
+                const lift = dy * Waves.UP, yaw = CompassCamera.yaw || 0;
+                bx = Math.sin(yaw) * lift; bz = Math.cos(yaw) * lift;
+                rock = Math.max(-0.07, Math.min(0.07, -bank * 0.9));
+            }
+        } else if (wf > 0) {
             const S = Waves.sample(p.x, p.z, this._wv || (this._wv = {})), big = ({ jetski: 1, lancha: 0.7, barco: 0.45 }[this.spec.id] || 0.7) * wf;
             const lift = S.h * Waves.UP * big, yaw = CompassCamera.yaw || 0;
             if (solid) up = S.h * big;
@@ -107,8 +127,9 @@ class Boat extends Vehicle {
         // Debaixo de uma ponte o sprite fica ABAIXO do tabuleiro (a ponte o esconde; o círculo de visibilidade o revela). O casco 3D
         // não precisa: a profundidade dele já fica abaixo do tabuleiro.
         const sea = 1 + (Weather.cur ? Weather.cur.k * 2.2 : 0);            // mar agitado com chuva: o barco balança mais
-        const y = RoadPlan.onBridge(p.x, p.z) && !solid ? 0.1 : 0.8 + up + Math.sin(this.bobT * 1.6 * sea + this.id) * 0.04 * sea;
+        const y = RoadPlan.onBridge(p.x, p.z) && !solid ? 0.1 : 0.8 + up + (fl ? 0 : Math.sin(this.bobT * 1.6 * sea + this.id) * 0.04 * sea);
         if (this.visual.setY) this.visual.setY(y); else this.visual.mesh.position.y = y;
+        if (solid) { const B = this.visual.body; B.waveOn = fl; B.waveBank = bank; B.waveTilt = tilt; }      // (CarArt3D: o casco nos ângulos do corpo)
         this._bodyMotion(dt, f);                                            // (o casco "senta" na arrancada e mergulha na freada)
         if (!this.wrecked && this.visual.setDamage) this.visual.setDamage(this.dent);
         // jet ski: o piloto deita para o lado da curva pelo guidão (como a moto: RiderActor.setLean) — antes os degraus de inclinação
@@ -124,6 +145,7 @@ class Boat extends Vehicle {
         if (!sh) return;
         sh.filterMembershipMask = 4;
         sh.filterCollideMask = ~(2 | 8);
+        if (this._float) Buoyancy.refreshFloor(this._float);           // (boiando: o chão — Physics.FLOOR — continua fora da máscara)
     }
 
     // ------------------------------------------------------------ guarda de costa
@@ -141,8 +163,19 @@ class Boat extends Vehicle {
         super._applyMotion(fwd, lat, steer, dt, vel, forward, right);
     }
 
+    // Remove o barco (e o tira do empuxo).
+    dispose(shadowGenerator = null) {
+        if (this._float) { Buoyancy.unregister(this._float); this._float = null; }
+        super.dispose(shadowGenerator);
+    }
+
     // ------------------------------------------------------------------- frame
     update(dt, env, focus) {
+        this._update(dt, env, focus);
+        if (this._float) this._float.active = !this._asleep;              // (dormindo = corpo estático: o empuxo pula)
+    }
+
+    _update(dt, env, focus) {
         if (this._asleep && (this.controlled || this.burning > 0 || this.wrecked)) { this._asleep = false; this.phys.setMotionType(BABYLON.PhysicsMotionType.DYNAMIC); if (this.visual) this.visual.setVisible(true); }
         if (this.controlled) { this.syncVisual(dt); return; }
         if (this.burning > 0 || this.wrecked) { this.driveTo(0, 0, dt, 3, 8); this.syncVisual(dt); return; }

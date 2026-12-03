@@ -1,0 +1,13 @@
+{
+	"name": "dirty-money-water-build",
+	"private": true,
+	"description": "Compila o sistema de água 3D (src/water/*.ts) para os .js que o index.html carrega. Só para quem edita a água: o jogo roda com os .js já gerados.",
+	"scripts": {
+		"build": "node build.cjs",
+		"check": "node build.cjs --check"
+	},
+	"devDependencies": {
+		"babylonjs": "6.40.0",
+		"typescript": "5.9.3"
+	}
+}

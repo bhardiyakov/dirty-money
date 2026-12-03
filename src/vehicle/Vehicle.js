@@ -669,7 +669,9 @@ class Vehicle {
         }
 
         lat *= Math.exp(-(this.spec.grip || Config.vehicle.grip * (this.spec.boat || !Weather.cur ? 1 : Weather.cur.gripMul)) * gripK * (this.controlled && !this.spec.boat ? Vehicle.playerGrip : 1) * dt);       // (skill Direção: Vehicle.playerGrip)       // (pista molhada: carro derrapa mais)
-        this.phys.setAngularVelocity(this._av.set(0, yaw, 0));
+        // Barco BOIANDO no mar 3D (Buoyancy): o balanço e o caturro são da água — só a guinada é do leme (os outros eixos ficam)
+        if (this._float && this._float.inWater) { this.phys.getAngularVelocityToRef(this._av); this._av.y = yaw; this.phys.setAngularVelocity(this._av); }
+        else this.phys.setAngularVelocity(this._av.set(0, yaw, 0));
 
         // --- Recompõe a velocidade preservando a queda (gravidade) ---
         const newVel = this._nv.set(forward.x * fwd + right.x * lat, vel.y, forward.z * fwd + right.z * lat);

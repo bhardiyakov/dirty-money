@@ -133,7 +133,8 @@ class Game {
 		NightLights.init(this);                              // luz de verdade à noite (etapa 6): o campo de luz dos postes, lojas e faróis
 		if (typeof SkyDome !== 'undefined') { SkyDome.init(this); this.dayNight.apply(); }      // o céu de verdade (degradê, sol, nuvens, lua, estrelas) na perseguição
 		if (typeof CloudField !== 'undefined') CloudField.init(this);                         // as nuvens da faixa de voo (atmosphere/CloudField.js)
-		Water.initMirror(this);                              // reflexo na água (etapa 7): prédios, árvores e carros espelhados
+		Water.initMirror(this);                              // reflexo na água (etapa 7): prédios, árvores e carros espelhados (sem o mar 3D)
+		if (typeof Sea !== 'undefined') Sea.init(this);      // mar 3D (src/water): a malha de Gerstner que segue a câmera
 		this.trails = Trails.attach(this.camera.camera, this.gameEngine.engine);      // o borrão do GTA SA (render/Trails.js) — antes do CRT
 		this.crt = CrtFilter.attach(this.camera.camera, this.gameEngine, { renderScale: 0.75 });      // TV de tubo + resolução interna reduzida (render/CrtFilter.js) — por último na cadeia
 		Lighting.guard(this);                                // passada que não compila nesta placa sai da cadeia (em vez da tela só com o céu)
@@ -260,7 +261,8 @@ class Game {
 		try {
 			await this.physics.init();
 			this.physics.plugin.setTimeStep(1 / 60); this.physics.plugin._useDeltaForWorldStep = false;      // física em passo fixo (ver _render)
-			this.physics.addStaticGround(this.gameEngine.ground);
+			const ground = this.physics.addStaticGround(this.gameEngine.ground);
+			if (typeof Sea !== 'undefined') Sea.attachPhysics(this, ground);      // mar 3D: o chão vira o bit FLOOR, e o empuxo entra em cada passo
 			this.colliderStream = new ColliderStreamer(this.physics, this.gameEngine.colliders, Config.perf.colliderRadius, 50);        // só os colisores perto da câmera existem no Havok
 			this.colliderStream.refresh(this.camera.target.x, this.camera.target.z);
 			if (this.gameEngine.world.terrain) this.gameEngine.world.terrain.attachPhysics(this.physics);      // paredões das serras
@@ -616,7 +618,12 @@ class Game {
 		Perf.lap('render (cena)');
 		const pe = this.scene.getPhysicsEngine();
 		const step = this._physStep || 1 / 60;                         // (câmera lenta: passos menores — Game.slowMo)
-		if (pe && this.physicsReady && !Interiors.active && !this.menu.isOpen) for (let n = Math.min(3, Math.round(dt / step)) - 1; n > 0; n--) pe._step(step);
+		// (os passos extras avisam os observadores como o passo do render: o empuxo do mar 3D e o relógio dele andam em todos)
+		if (pe && this.physicsReady && !Interiors.active && !this.menu.isOpen) for (let n = Math.min(3, Math.round(dt / step)) - 1; n > 0; n--) {
+			this.scene.onBeforePhysicsObservable.notifyObservers(this.scene);
+			pe._step(step);
+			this.scene.onAfterPhysicsObservable.notifyObservers(this.scene);
+		}
 		Vehicle.physFrame++;                                          // a física andou: as velocidades guardadas dos veículos ficam velhas
 		this._rescueStrays(dt);
 		Perf.lap('física');
@@ -816,6 +823,7 @@ class Game {
 		Smooth.zoom(this, this.gameEngine.renderHeight / (2 * this.camera.view));       // árvores e mobiliário de rua: bordas suaves no gráfico suave
 		NightLights.update(this);                                                       // (à noite: as luzes perto da câmera no campo de luz)
 		Water.updateMirror(dt);                                                         // (o espelho da água só com água na tela)
+		if (typeof Sea !== 'undefined') Sea.update(dt);                                 // (mar 3D: a malha segue o centro da tela)
 
 		// --- Tirar o teto: o trecho de viaduto, o vão da ponte, o túnel ou a cobertura em cima do alvo (a pé ou o veículo dele) some ---
 		const rv = this.mode === 'car' && this.activeCar ? this.activeCar : null, rp = rv ? rv.position : this.player.position;

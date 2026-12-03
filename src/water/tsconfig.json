@@ -1,0 +1,26 @@
+{
+    "compilerOptions": {
+        "target": "ES2020",
+        "lib": ["ES2020", "DOM"],
+        "strict": true,
+        "alwaysStrict": false,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noImplicitReturns": true,
+        "newLine": "lf",
+        "removeComments": false,
+        "rootDir": ".",
+        "outDir": ".",
+        "types": [],
+        "skipLibCheck": true
+    },
+    "files": [
+        "../../tools/water_build/node_modules/babylonjs/babylon.d.ts",
+        "globals.d.ts",
+        "seaState.ts",
+        "waves.ts",
+        "waterMaterial.ts",
+        "buoyancy.ts",
+        "sea.ts"
+    ]
+}

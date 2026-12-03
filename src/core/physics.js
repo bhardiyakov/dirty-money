@@ -57,7 +57,8 @@ class Physics {
         this.ready = true;
     }
 
-    // Chão estático — shape de malha (triângulos) por ser um plano fino.
+    // Chão estático — shape de malha (triângulos) por ser um plano fino. Com o mar 3D (src/water/sea.ts) ele entra no grupo de colisão
+    // Physics.FLOOR: quem boia (Buoyancy) tira esse bit da máscara e afunda até o calado; todo o resto continua batendo nele.
     addStaticGround(mesh) {
         const agg = new BABYLON.PhysicsAggregate(mesh, BABYLON.PhysicsShapeType.MESH, { mass: 0 }, this.scene);
         agg.body._dmStatic = true;
@@ -75,3 +76,6 @@ class Physics {
         return agg;
     }
 }
+
+// Bit de colisão do chão (o plano y = 0). Os outros bits em uso: 1 e 2 (camadas dos veículos), 4 (barcos), 8 (muretas de ponte).
+Physics.FLOOR = 16;

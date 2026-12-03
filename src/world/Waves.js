@@ -9,6 +9,10 @@
 //               barcos são empurrados de leve; perto da praia a ressaca e a onda puxam e empurram, um pouco mais para a areia.
 // Intensidade M: mar calmo com tempo bom, agitado com chuva, bravo na tempestade (Weather.k). Lago não tem onda. O tempo é o do
 // relógio da orla (Water.tick, o mesmo que o shader lê), então desenho e física andam juntos e param com o jogo pausado.
+//
+// MAR 3D (Sea.on, src/water): `open` e `sample` passam a ler as ondas de Gerstner (SeaWaves — as mesmas da malha e do empuxo): quem
+// nada sobe e desce e é levado pela água delas, e o empurrão nos barcos também. `open` vira 0/1 (o envelope da beira já vem dentro do
+// sample). O tempo fechado não muda essas ondas (M continua valendo para a orla e a ressaca).
 // ============================================================================
 
 const Waves = {
@@ -45,6 +49,7 @@ const Waves = {
 	// Fator de mar em (x, z): 0 em terra; lago (água doce, fechada: a Lagoa) PARADO — sem ondulação, sem ressaca; no mar a ondulação
 	// cresce da beira (onde vira a orla) ao fundo.
 	open(x, z, depth) {
+		if (Waves._sea()) return depth > 0 && SeaWaves.envelope(SeaWaves.maskAt(x, z)) > 0 ? 1 : 0;
 		const W = WorldMap, i = W.index(x, z);
 		if (i < 0) return 1;
 		if (!(depth > 0)) return 0;
@@ -55,6 +60,7 @@ const Waves = {
 
 	// Ondulação de mar aberto em (x, z), sem o fator de beira: out = { h (m), gx, gz (inclinação), vx, vz (água da superfície, m/s) }.
 	sample(x, z, out = {}) {
+		if (Waves._sea()) return SeaWaves.sample(x, z, out);
 		const C = this._init(), M = this.M, t = this.t;
 		let h = 0, gx = 0, gz = 0, vx = 0, vz = 0;
 		for (const c of C) {
@@ -66,6 +72,9 @@ const Waves = {
 		out.h = h; out.gx = gx; out.gz = gz; out.vx = vx; out.vz = vz;
 		return out;
 	},
+
+	// O mar 3D está no lugar destas ondas? (lido uma vez: Config/URL não mudam com o jogo rodando)
+	_sea() { return this._s3 !== undefined ? this._s3 : (this._s3 = typeof Sea !== 'undefined' && Sea.on && typeof SeaWaves !== 'undefined'); },
 
 	// Para onde fica a praia mais perto (unitário), pela profundidade (WorldMap.waterDepth = m da margem até aqui).
 	toShore(x, z, out = {}) {

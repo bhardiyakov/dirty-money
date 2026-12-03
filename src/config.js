@@ -695,6 +695,11 @@ const Config = {
 		deepWade: 0.8,             // fração de wadeDepth a partir da qual a água passa da metade do corpo (vadear "fundo": braços puxando a água)
 		accel: 3.2, turn: 0.45 },  // nadando: acelera/freia devagar (desliza) e vira mais devagar (× Config.player.turnLerp)
 
+	// MAR 3D (src/water: ondas de Gerstner no vértice, empuxo por probes no Havok). Os parâmetros das ondas, do empuxo, das cores e da
+	// malha ficam em src/water/seaState.ts (o JSON do laboratório). on: false (ou `?mar=0`) volta ao mar antigo, com o espelho.
+	// hullBlock: quanto da caixa física do barco é casco (o volume deslocado = largura × altura × comprimento da caixa × hullBlock).
+	sea3d: { on: true, hullBlock: 0.5 },
+
 	// Roubo de carro estacionado (trancado): rápido (quebra o vidro, dispara o alarme) ou furtivo (mini-game).
 	theft: {
 		alarmTime: 16,         // Segundos de alarme tocando (buzina + pisca-alerta).

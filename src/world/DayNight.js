@@ -110,6 +110,9 @@ class DayNight {
 			const hz = [0.62, 0.74, 0.86], k = 1 - Math.min(1, P.n);
 			for (let i = 0; i < 3; i++) Water.sky[i] = P.clear[i] * 0.6 + (hz[i] * P.hemiC[i] * 0.85) * k + P.clear[i] * (1 - k) * 0.4;
 		}
+		// mar 3D: a luz da hora (a mesma cor dos sprites — 1, 1, 1 ao meio-dia, que é a cor do laboratório) e o sol (direção PARA ele,
+		// força do brilho, cor)
+		if (typeof Sea !== 'undefined' && Sea.on) Sea.setDaylight(P.tint, [-dir.x, -dir.y, -dir.z], Math.max(0, (P.sunI - 0.25) / 0.45), P.sunC);
 		CarArt.setSun(dir, P.sunI, P.sunC);                 // relevo dos carros: iluminados pelo mesmo sol
 
 		// Sem sol (noite) a passada de sombra é custo à toa: congela o mapa de sombras. Céu FECHADO (nublado forte, chuva forte,
