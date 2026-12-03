@@ -43,7 +43,7 @@ const Fechada = {
         if (!ok) { this._fast = 0; if (this.cur) this._end('aborted'); return; }
         const v = car.velocity, sp = Math.hypot(v.x, v.z);
         if (sp > 3) { this._f.x = v.x / sp; this._f.z = v.z / sp; }
-        if (this.cur) { this._tick(dt, car, sp); return; }
+        if (this.cur) { if (game.traffic) this._tick(dt, car, sp, game.traffic); else this._end('aborted'); return; }
         this._fast = sp >= this.limit() ? this._fast + dt : 0;
         if (this._fast < (C.hold || 2) || this._cd > 0 || !game.traffic) return;
         this._fast = 0;
@@ -102,16 +102,26 @@ const Fechada = {
         return c;
     },
 
-    _tick(dt, car, sp) {
+    _tick(dt, car, sp, T) {
         const S = this.cur, c = S.car, C = this.C;
         S.t += dt;
-        if (!c || c.destroyed || c.controlled || c.wrecked || c.mode !== 'drive' || !c.cutoff) { this._end('aborted'); return; }
-        const p = car.position, f = this._f, dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z;
-        if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
+        // o carro ainda é da fechada? (batido, largado, reciclado ou tomado pelo jogador: não)
+        const live = !!c && !c.destroyed && !c.controlled && !c.wrecked && c.mode === 'drive' && !!c.cutoff && T.vm.vehicles.indexOf(c) >= 0;
+        const p = car.position, f = this._f;
         if (S.phase === 'chega') {
+            if (!live) { this._end('aborted'); return; }
+            const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z;
+            if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
             if (S.t > 14 || Math.abs(dx * f.z - dz * f.x) > 16) { this._end('aborted'); return; }      // (o jogador virou para outro lado)
             if (along < sp * (C.react || 2.3) + 10) this._cut(c, p);
             return;
+        }
+        // FECHOU: daqui em diante quem decide é o jogador. Se ele bateu no carro (batido, o motorista desceu, o trânsito o levou),
+        // o carro volta a ser do trânsito — e a fechada segue até o jogador parar.
+        if (!live && !S.hit) { S.hit = true; this._release(c); }
+        if (!S.hit) {
+            const along = (c.position.x - p.x) * f.x + (c.position.z - p.z) * f.z;
+            if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
         }
         S.slow = sp < (C.stopSpeed || 8) ? S.slow + dt : 0;
         if (S.slow > 1) { this._end('stopped'); return; }
@@ -137,7 +147,11 @@ const Fechada = {
         this.stats[why] = (this.stats[why] || 0) + 1;
         if (this.stats.last) this.stats.last.end = why;
         this._cd = this.C.cooldown || 15;
-        const c = S && S.car;
-        if (c && !c.destroyed) { c.cutoff = null; c.latTarget = 0; c.latRate = 1.6; c.hazard = false; }
+        if (S && !S.hit) this._release(S.car);
+    },
+    // Devolve o carro ao trânsito (sem a fechada, de volta ao meio da faixa, sem o alerta).
+    _release(c) {
+        if (!c || !c.cutoff) return;
+        c.cutoff = null; c.latTarget = 0; c.latRate = 1.6; c.hazard = false;
     },
 };

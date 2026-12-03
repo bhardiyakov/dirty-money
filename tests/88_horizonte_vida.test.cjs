@@ -123,7 +123,8 @@ module.exports = {
 		for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__hold()); await gameWait(page, 0.5, 100000); }
 		const N = await page.evaluate(() => {
 			const mat = AirLod.proxy && AirLod.proxy.mat, pl = mat && mat.pluginManager && mat.pluginManager.getPlugin('FarWindows');
-			return { cl: Object.assign({}, CityLights.stats), night: +WindowLights.state[0].toFixed(2), win: !!(pl && pl.isEnabled), maxZ: Math.round(game.scene.activeCamera.maxZ), R: AirLod.R };
+			// (o MaterialPluginBase do Babylon 6.40 não tem isEnabled: ativo = na lista _activePlugins do gerente)
+			return { cl: Object.assign({}, CityLights.stats), night: +WindowLights.state[0].toFixed(2), win: !!(pl && mat.pluginManager._activePlugins.indexOf(pl) >= 0), maxZ: Math.round(game.scene.activeCamera.maxZ), R: AirLod.R };
 		});
 		c.ok(N.cl.on && N.cl.points > 2000 && N.cl.lamps > 1000, `à noite, voando: ${N.cl.points} luzes da cidade (${N.cl.lamps} postes, ${N.cl.homes} casas) até o recorte de ${N.maxZ} m`);
 		c.ok(N.win && N.night > 0.5, `as janelas acesas no mapa de longe (noite ${N.night})`);
