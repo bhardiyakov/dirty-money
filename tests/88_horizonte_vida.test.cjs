@@ -2,7 +2,7 @@
 // Zones.life —, art/Char3D.js e art/CarArt3D.js — o esmaecer —, npc/NPCManager.js, vehicle/Fechada.js, core/camera.js):
 //   • o horizonte sem borrão: a pós não borra mais a linha do horizonte, a névoa para num teto (haze < 1) e o anel de prédios e morros
 //     além do recorte (Skyline) está pronto e ligado;
-//   • a pé, a câmera na altura do ombro (~1,6 m) e o horizonte à vista;
+//   • a pé, a câmera logo atrás e um pouco acima da cabeça (~2,3 m), o personagem grande no centro de baixo e o horizonte à vista;
 //   • a vida esmaece na borda: Zones.life vai de 1 a 0 entre lifeA e lifeB (antes do anel onde o trânsito nasce); o pedestre
 //     reposicionado entra esmaecendo; andando pela cidade, quase ninguém "pipoca" na tela;
 //   • a fechada: rápido demais numa reta, um carro à frente fecha o jogador e freia — e o jogador para;
@@ -28,10 +28,13 @@ module.exports = {
 			const C = game.camera, cam = C.camera, sc = game.scene, e = cam.globalPosition, d = cam.getDirection(BABYLON.Axis.Z), l = Math.hypot(d.x, d.z) || 1;
 			const eng = game.gameEngine.engine, W = eng.getRenderWidth(), H = eng.getRenderHeight();
 			const q = BABYLON.Vector3.Project(new BABYLON.Vector3(e.x + d.x / l * 1000, e.y, e.z + d.z / l * 1000), BABYLON.Matrix.IdentityReadOnly, cam.getTransformationMatrix(), new BABYLON.Viewport(0, 0, W, H));
-			return { camY: +(e.y - (C.lift || 0)).toFixed(2), hy: q.y / H, fogD: sc.fogDensity, haze: CompassCamera.hazeMax, blurH: 'horizon' in Lighting,
+			const P = game.player.position, lf = C.lift || 0, M = cam.getTransformationMatrix(), vp = new BABYLON.Viewport(0, 0, W, H);
+			const sy = (y) => BABYLON.Vector3.Project(new BABYLON.Vector3(P.x, lf + y, P.z), BABYLON.Matrix.IdentityReadOnly, M, vp).y / H;
+			return { camY: +(e.y - lf).toFixed(2), back: +Math.hypot(e.x - P.x, e.z - P.z).toFixed(1), feet: +sy(0).toFixed(2), head: +sy(1.8).toFixed(2), hy: q.y / H, fogD: sc.fogDensity, haze: CompassCamera.hazeMax, blurH: 'horizon' in Lighting,
 				sk: { ready: Skyline.ready, on: Skyline.on, prof: Skyline.stats.profiles, R: Skyline.stats.R, maxZ: Math.round(cam.maxZ), vis: !!(Skyline.mesh && Skyline.mesh.isEnabled()) } };
 		});
-		c.ok(h.camY > 1.3 && h.camY < 2.0 && h.hy > 0.2 && h.hy < 0.6, `a pé, a câmera na altura do ombro: ${h.camY} m do chão, o horizonte a ${(h.hy * 100).toFixed(0)}% do alto da tela`);
+		c.ok(h.camY > 2.0 && h.camY < 2.6 && h.back < 4.5 && h.hy > 0.2 && h.hy < 0.4, `a pé, a câmera logo atrás e acima da cabeça: ${h.camY} m do chão, ${h.back} m atrás, o horizonte a ${(h.hy * 100).toFixed(0)}% do alto da tela`);
+		c.ok(h.feet > 0.82 && h.feet < 0.97 && h.head > 0.35 && h.head < 0.52, `o personagem grande no centro de baixo da tela: dos pés a ${(h.feet * 100).toFixed(0)}% à cabeça a ${(h.head * 100).toFixed(0)}% da altura`);
 		c.ok(!h.blurH && h.fogD < -1000 && h.haze < 0.95, `o horizonte sem borrão: a pós não borra a linha (horizon: ${h.blurH}), a névoa para em ${(h.haze * 100).toFixed(0)}% (densidade ${h.fogD})`);
 		c.ok(h.sk.ready && h.sk.on && h.sk.vis && h.sk.prof >= 1 && h.sk.R > h.sk.maxZ * 0.9, `prédios e morros no fim da vista (Skyline): ${h.sk.prof} perfis, anel a ${h.sk.R} m (recorte ${h.sk.maxZ} m)`);
 
@@ -93,8 +96,12 @@ module.exports = {
 			game.player.setVisible(false); b.setControlled(true); game.activeCar = b; game.mode = 'car'; game.camera.snapTo(b.position);
 			window.__car = b;
 			const o = game._update.bind(game);
-			game._update = (dt) => {      // (acelerador "no talo" pela reta até o carro da frente fechar; depois, o pé sai)
-				if (!(Fechada.cur && Fechada.cur.phase === 'fecha') && !Fechada.stats.cuts) { const pv = b.phys.getLinearVelocity(); b.phys.setLinearVelocity(new BABYLON.Vector3(S.tx * 40, pv.y, S.tz * 40)); b.phys.setAngularVelocity(BABYLON.Vector3.Zero()); }
+			// (acelerador "no talo" pela reta até o carro da frente fechar — ou a fechada acabar de outro jeito; depois, o pé sai de vez)
+			window.__push = true;
+			game._update = (dt) => {
+				const F = Fechada.stats;
+				if (window.__push && (F.cuts || F.stopped || F.passed || F.aborted)) window.__push = false;
+				if (window.__push) { const pv = b.phys.getLinearVelocity(); b.phys.setLinearVelocity(new BABYLON.Vector3(S.tx * 40, pv.y, S.tz * 40)); b.phys.setAngularVelocity(BABYLON.Vector3.Zero()); }
 				return o(dt);
 			};
 			return { lim, corridor: best };
@@ -111,6 +118,7 @@ module.exports = {
 		// ------------------------------------------------------------------ à noite, voando: as luzes da cidade inteira
 		await page.evaluate(() => {
 			Config.traffic.cutoff.minSpeed = 30; Config.traffic.cutoff.edgeTime = 3.4;
+			window.__push = false;
 			const b = window.__car; b.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true);
 			game.dayNight.hour = 21.5; game.dayNight.apply();
 			const p = game.choppers.find((q) => q.isPlane && q.M.id === 'jato');
@@ -123,7 +131,8 @@ module.exports = {
 		for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__hold()); await gameWait(page, 0.5, 100000); }
 		const N = await page.evaluate(() => {
 			const mat = AirLod.proxy && AirLod.proxy.mat, pl = mat && mat.pluginManager && mat.pluginManager.getPlugin('FarWindows');
-			return { cl: Object.assign({}, CityLights.stats), night: +WindowLights.state[0].toFixed(2), win: !!(pl && pl.isEnabled), maxZ: Math.round(game.scene.activeCamera.maxZ), R: AirLod.R };
+			// (o MaterialPluginBase do Babylon 6.40 não tem isEnabled: ativo = na lista _activePlugins do gerente)
+			return { cl: Object.assign({}, CityLights.stats), night: +WindowLights.state[0].toFixed(2), win: !!(pl && mat.pluginManager._activePlugins.indexOf(pl) >= 0), maxZ: Math.round(game.scene.activeCamera.maxZ), R: AirLod.R };
 		});
 		c.ok(N.cl.on && N.cl.points > 2000 && N.cl.lamps > 1000, `à noite, voando: ${N.cl.points} luzes da cidade (${N.cl.lamps} postes, ${N.cl.homes} casas) até o recorte de ${N.maxZ} m`);
 		c.ok(N.win && N.night > 0.5, `as janelas acesas no mapa de longe (noite ${N.night})`);

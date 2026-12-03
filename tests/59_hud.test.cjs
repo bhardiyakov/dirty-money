@@ -11,7 +11,8 @@ module.exports = {
         page.setDefaultTimeout(0);
         const rect = (sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, b: r.bottom, r: r.right, disp: s.display, vis: s.visibility, op: +s.opacity }; }, sel);
         const tick = (n = 1) => page.evaluate((n) => { for (let i = 0; i < n; i++) Objective.update(game, 1); }, n);
-        await page.evaluate(() => { Tutorial.skip(); game.gps = null; });
+        // (este teste confere o desenho do HUD COMPLETO — Ajustes › Tela limpa desligada; a Tela limpa tem o seu: 89_tela_limpa_camera)
+        await page.evaluate(() => { Tutorial.skip(); game.gps = null; game.menu.settings.cleanHud = false; CleanHud.apply(); });
 
         // --- o que fazer agora: o destino marcado
         await page.evaluate(() => { const P = game.player.position; game.setGps(P.x + 90, P.z + 40, 'Boca de fumo'); });

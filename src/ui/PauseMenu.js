@@ -15,7 +15,7 @@ class PauseMenu {
 	static get TABS() {
 		return [['map', '🗺️ Mapa'], ['inventory', '🎒 Inventário'], ['status', '📊 Status'], ['careers', '💼 Carreiras'], ['business', '🏪 Negócios'], ['empire', '👑 Império'], ['guide', '📖 Guia'], ['save', '💾 Salvar'], ['settings', '⚙️ Ajustes']];
 	}
-	static get SET_KEYS() { return ['volume', 'sfx', 'radio', 'minimap', 'prompts', 'camBounce', 'aimHelp', 'camSens', 'camInvX', 'camInvY', 'vibration', 'hudScale', 'keys', 'graphics', 'gfxMenu', 'fps', 'tvFilter', 'language', ...(NativeMobile.touch ? ['tiltSteer', 'touchSize'] : []), 'cars3d', 'life', 'screenFx', 'hints', 'autosave', ...(typeof SafeMode !== 'undefined' && (SafeMode.active || SafeMode.state) ? ['safe'] : []), 'diag', 'dev']; }      // linhas de Ajustes, na ordem (giroscópio: só em tela de toque)
+	static get SET_KEYS() { return ['volume', 'sfx', 'radio', 'minimap', 'prompts', 'camBounce', 'aimHelp', 'camSens', 'camInvX', 'camInvY', 'vibration', 'hudScale', 'keys', 'graphics', 'gfxMenu', 'fps', 'tvFilter', 'language', ...(NativeMobile.touch ? ['tiltSteer', 'touchSize'] : []), 'cars3d', 'life', 'screenFx', 'cleanHud', ...(typeof Tutorial !== 'undefined' && !Tutorial.done ? ['tutSkip'] : []), 'hints', 'autosave', ...(typeof SafeMode !== 'undefined' && (SafeMode.active || SafeMode.state) ? ['safe'] : []), 'diag', 'dev']; }      // linhas de Ajustes, na ordem (giroscópio: só em tela de toque)
 	static get KEYS_HTML() {
 		return '<b>WASD</b> mover (trote) · <b>SHIFT</b> sprint (tocar repetido = mais rápido) · <b>ESPAÇO/CLIQUE</b> atacar · <b>BOTÃO DIREITO</b> arrastando: gira a câmera 360° (com arma de fogo ele mira — o cursor aponta — e o <b>BOTÃO DO MEIO</b> arrastando gira) · <b>E</b> assaltar (com arma)/esconder · <b>C</b> furtar · <b>V</b> pular grade / rolar · <b>Q</b> agachar / cobertura · <b>F</b> veículo (no carro: <b>ESPAÇO</b> freio de mão · <b>R</b> rádio) · <b>G</b> arrombar · <b>R</b> recarregar · <b>M</b> kit médico · <b>I</b> inventário · <b>O</b> carreiras · <b>K</b> máscara · <b>G</b> gritar (no assalto) · <b>E</b> na frente/atrás do carro: capô/porta-malas · <b>ESC</b> menu · <b>1-9</b> armas';
 	}
@@ -85,7 +85,7 @@ class PauseMenu {
 		this.setRow = 0;                 // linha das configurações
 		this._icons = {};
 		this._legendIdx = {};
-		this.settings = Object.assign({ volume: 0.7, sfx: true, radio: 0.5, minimap: true, prompts: true, camBounce: true, aimHelp: true, camSens: 1, camInvX: false, camInvY: false, vibration: true, hudScale: 1, keys: {}, touchSize: 1, graphics: 'auto', tiltSteer: false, dev: false, life: 'auto', hints: true, screenFx: true, autosave: true }, this._loadSettings());       // tiltSteer: volante por giroscópio (celular)
+		this.settings = Object.assign({ volume: 0.7, sfx: true, radio: 0.5, minimap: true, prompts: true, camBounce: true, aimHelp: true, camSens: 1, camInvX: false, camInvY: false, vibration: true, hudScale: 1, keys: {}, touchSize: 1, graphics: 'auto', tiltSteer: false, dev: false, life: 'auto', hints: true, screenFx: true, autosave: true, cleanHud: true }, this._loadSettings());       // tiltSteer: volante por giroscópio (celular)
 		delete this.settings.hd; delete this.settings.smooth; delete this.settings.aimAssist;          // (escolhas antigas: o jogo é sempre em alta definição com o gráfico suave e a mira manual)
 		this.settings.cars3d = typeof CarArt3D !== 'undefined' && CarArt3D.available();      // (já resolvido em config.js: escolha salva; ?cars2d)
 		this.map = { cx: 0, cz: 0, scale: 4.5, cur: { x: 300, y: 200 }, drag: null, init: false };
@@ -111,6 +111,7 @@ class PauseMenu {
 		const mm = document.getElementById('minimap');
 		if (mm) mm.style.visibility = s.minimap ? '' : 'hidden';
 		this.g.showPrompts = s.prompts;
+		if (typeof CleanHud !== 'undefined') CleanHud.apply();                       // Tela limpa (ui/CleanHud.js)
 		CompassCamera.bounceOn = s.camBounce !== false;
 		const inp = this.g.input;
 		if (inp) { inp.lookSens = s.camSens || 1; inp.lookInvX = !!s.camInvX; inp.lookInvY = !!s.camInvY; inp.noRumble = s.vibration === false; }      // (câmera e vibração: Game._look, InputManager.rumble)
@@ -1061,6 +1062,7 @@ class PauseMenu {
 		else if (PauseMenu.SET_KEYS[this.setRow] === 'keys') { if (d === 0) { this._keysView = true; this._renderSettings(); } return; }      // (abre a lista das teclas)
 		else if (PauseMenu.SET_KEYS[this.setRow] === 'gfxMenu') { if (d === 0) { this._gfxView = true; GraphicsMenu.row = 0; this._renderSettings(); } return; }      // (abre os gráficos avançados)
 		else if (PauseMenu.SET_KEYS[this.setRow] === 'diag') { if (d === 0) Diag.open(this.g); return; }      // (ação, não ajuste)
+		else if (PauseMenu.SET_KEYS[this.setRow] === 'tutSkip') { if (d === 0) { Tutorial.skip(); this.setRow = Math.min(this.setRow, PauseMenu.SET_KEYS.length - 1); this._renderSettings(); } return; }      // (a Tela limpa esconde o cartão do tutorial, e o Pular dele)
 		else if (PauseMenu.SET_KEYS[this.setRow] === 'safe') { if (d === 0) SafeMode.reset(this.g); this._renderSettings(); return; }
 		else if (d === 0 || true) { const k = PauseMenu.SET_KEYS[this.setRow]; if (this.setRow > 0) s[k] = d === 0 ? !s[k] : d > 0; }
 		this._saveSettings(); this.applySettings();
@@ -1139,7 +1141,9 @@ class PauseMenu {
 			cars3d: ['🚘 ' + T('settings.cars3d') + ' ' + sub(T('settings.cars3d.hint')), tog(s.cars3d)],
 			life: ['🏙️ Vida da cidade ' + sub('pedestres no rush, acontecimentos de rua, jogos no bar e movimento das lojas — baixe se o celular engasgar'), `<div class="pm-toggle is-on">${Life.label(s.life || 'auto')}</div>`],
 			screenFx: ['🎬 Efeitos de tela ' + sub('borrão de velocidade, impacto, tela sem cor com a vida baixa, luzes da polícia nas bordas e o batimento'), tog(s.screenFx !== false)],
-			hints: ['💡 Dicas de primeira vez ' + sub('religar mostra todas as dicas de novo'), tog(s.hints !== false)],
+			cleanHud: ['✨ Tela limpa ' + sub('só o essencial por cima do jogo: sem faixas, cartões, títulos nem avisos que você não pediu'), tog(s.cleanHud !== false)],
+			tutSkip: ['⏩ Pular os primeiros passos ' + sub('o tutorial do começo — o passo da vez vai na linha do objetivo'), '<div class="pm-toggle is-on">pular</div>'],
+			hints: ['💡 Dicas de primeira vez ' + sub(s.cleanHud !== false ? 'desligadas pela Tela limpa' : 'religar mostra todas as dicas de novo'), tog(s.hints !== false && s.cleanHud === false)],
 			autosave: ['💾 Salvamento automático ' + sub('a cada 3 minutos (quando dá: a pé, sem polícia no rastro) e ao sair do jogo, no espaço em uso'), tog(s.autosave !== false)],
 			safe: ['🛟 Modo seguro ' + sub(typeof SafeMode !== 'undefined' && SafeMode.active ? SafeMode.describe() + ' — clique para desligar e tentar com tudo na próxima abertura' : 'será desligado na próxima abertura'), `<div class="pm-toggle ${typeof SafeMode !== 'undefined' && SafeMode.state ? 'is-on' : ''}">${typeof SafeMode !== 'undefined' && SafeMode.state ? 'ligado' : 'desligando'}</div>`],
 			diag: ['🩺 Diagnóstico ' + sub('copiar as informações da máquina e os últimos erros para mandar a quem cuida do jogo (Ctrl+Shift+D)'), '<div class="pm-toggle is-on">abrir</div>'],

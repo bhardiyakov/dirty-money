@@ -101,13 +101,17 @@ const Config = {
 		carTurnTrigger: 1.13,  // só gira (em passos de 90°) quando o carro se afasta ~65° da direção da câmera: desvios não balançam a tela
 		yawLerp: 3.5,          // rapidez do giro da câmera quando ela gira (maior = mais rápido; menor = mais suave)
 		// GIRO 360° pelo jogador (CompassCamera.turn, Game._look): analógico direito (rad/s com ele no fim; a resposta é quadrática —
-		// pouco inclinado gira devagar), mouse arrastando com o botão direito (rad por pixel); no celular, dois dedos torcidos (o ângulo
-		// torcido, 1:1 — TouchControls). Dirigindo, o giro do jogador toma a câmera (o automático para) e ela só volta para trás do
-		// veículo depois de lookHold s sem mexer (rapidez lookReturn).
+		// pouco inclinado gira devagar), mouse arrastando com o botão direito (rad por pixel); no celular, UM dedo arrastado no lado
+		// direito da tela (→ ← gira, ↑ ↓ sobe e desce o olhar: lookTouch/lookTouchPitch) ou dois dedos torcidos (o ângulo torcido, 1:1 —
+		// TouchControls). Dirigindo, o giro do jogador toma a câmera (o automático para) e ela só volta para trás do veículo — e para a
+		// altura padrão (carPitch) — depois de lookHold s sem mexer (rapidez lookReturn).
 		lookPad: 2.8,
 		lookMouse: 0.006,
 		lookHold: 2.0,
 		lookReturn: 2.2,
+		carPitch: { min: -9, max: 40 },      // dirigindo: o quanto o jogador sobe (+) ou desce (−) o olhar além do padrão do veículo (graus; CompassCamera.pitchBy)
+		lookTouch: 0.0075,                   // celular: um dedo no lado direito gira a câmera (rad por px arrastado) — TouchControls
+		lookTouchPitch: 0.22,                // e sobe/desce o olhar (graus por px)
 		// BALANÇO ao dirigir (CompassCamera._bounce): a câmera presa ao veículo por uma mola. lag = deslocamento (u) por m/s² de
 		// aceleração (arrancada, freada, curva), até maxAcc; stiff/damp = a mola (pouco amortecida: passa do ponto e assenta);
 		// roll = inclinação (rad) por rad/s de giro, até rollMax; bump = força dos trancos do asfalto (pulso no zoom, mola hStiff/hDamp);
@@ -131,10 +135,11 @@ const Config = {
 			slipFollow: 0.75, lookAhead: 0.22,
 			// A PÉ, a mesma câmera, mais perto: footBack m atrás do personagem (correndo: + footRunBack até footRef m/s), ele footDrop graus
 			// abaixo do centro da tela; a altura do olhar é a da FootCamera (foot3p.pitch). O zoom do jogador aproxima ou afasta (×).
-			// NA ALTURA DO OMBRO: com o olhar padrão (foot3p.pitch 5°) o olho fica a back × tan(pitch + footDrop) ≈ 1,6 m do chão — logo acima
-			// do ombro do personagem, olhando quase reto para a frente (o horizonte e a rua inteira à vista); nunca abaixo de footEyeMin m.
-			// Olhando mais para baixo (mouse/analógico ↕), ela sobe em órbita como antes.
-			footBack: 6.6, footDrop: 9, footRunBack: 1.6, footRef: 7, footRoof: 1.8, footEyeMin: 1.25, footZoomMin: 0.6, footZoomMax: 2.2,
+			// LOGO ATRÁS E UM POUCO ACIMA DA CABEÇA (a perspectiva clássica dos jogos de rua em 3ª pessoa): com o olhar padrão (foot3p.pitch
+			// 11°) o olho fica a back × tan(pitch + footDrop) ≈ 2,3 m do chão, 3,5 m atrás dele, olhando de leve para baixo — o personagem
+			// GRANDE no centro de baixo da tela (dos pés a ~91% da altura à cabeça a ~44%), a rua e o horizonte (a ~30% do alto) à frente;
+			// nunca abaixo de footEyeMin m. Olhando mais para baixo (mouse/analógico/dedo ↕), ela sobe em órbita; correndo, recua um pouco.
+			footBack: 3.5, footDrop: 22, footRunBack: 0.8, footRef: 7, footRoof: 1.8, footEyeMin: 1.25, footZoomMin: 0.6, footZoomMax: 2.2,
 			// NÃO ATRAVESSA PAREDE (CompassCamera._collide): o segmento da cabeça de quem ela segue até ela é testado contra os sólidos do mapa
 			// (prédios, muros, contêineres — CityGrid, mais altos que minH m) e, nos interiores 3D, contra as paredes da sala. Bateu: ela vem
 			// para a frente do sólido (pad m antes dele) na hora; liberou, volta devagar (ease 1/s). Perto dele o plano de corte encolhe.
@@ -152,7 +157,7 @@ const Config = {
 		// baixo do horizonte; pitchMin..pitchMax pelo mouse/analógico ↕ — de quase rente ao chão, vendo o horizonte, a quase de cima); seguir: depois de followDelay s sem mexer, andando, ela vai às costas do
 		// personagem (followRate 1/s até followSpeed m/s; parada abaixo de followMinSpeed; |rumo − câmera| > noFlip rad = vindo na direção
 		// dela: não dá meia-volta). lookPitchMouse: graus por px arrastado; lookPitchPad: graus/s com o analógico no fim.
-		foot3p: { on: true, pitch: 5, pitchMin: 2, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
+		foot3p: { on: true, pitch: 11, pitchMin: 2, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
 	},
 
 	// Relógio do jogo: 24h do jogo duram `cycleSeconds` reais. Começa no fim da tarde para

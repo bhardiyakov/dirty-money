@@ -20,7 +20,10 @@
 //                        na bicicleta, pedala forte. Some dentro de loja/casa (lá só se anda, fora de assalto/missão).
 //   ✚ KIT (chip)         aparece só com vida baixa e kit na mochila
 //   topo (sob o HUD)     ⋯ o resto (recarregar, mochila, farol, zoom…) · CRIME (carreiras) · pausa
-//   pinça (2 dedos)      zoom
+//   1 DEDO NO LADO DIREITO  gira a câmera em TODAS as direções, como nos jogos 3D de celular: arrastar → ← gira, ↑ ↓ sobe e desce o
+//                        olhar — a pé e dirigindo (Game._look; no veículo ela volta para trás dele sozinha depois de soltar). Só o dedo
+//                        que encosta no JOGO (no canvas, fora dos botões): o dedo que começou num botão é do botão.
+//   pinça (2 dedos)      zoom (e torcer os dois gira, como antes)
 // Tudo aperta teclas virtuais do InputManager (setVirtual), então o jogo não sabe a diferença. Some quando um controle é conectado
 // ou quando o jogador usa teclado/mouse de verdade (notebook com tela de toque). Também deixa a interface responsiva (classe
 // `mobile` no <body>: HUD enxuto — ver o CSS abaixo). `?touch` na URL força os controles (para testar no computador).
@@ -312,33 +315,43 @@ class TouchControls {
         el.style.setProperty('--ax', '0px'); el.style.setProperty('--ay', '0px');
     }
 
-    // Dois dedos no jogo: PINÇA = zoom (substitui os botões + e −) e TORCER = gira a câmera 360° (como num mapa; InputManager.touchTwist
-    // → takeLook → Game._look), só depois de TWIST_START rad de torção — a pinça sozinha não gira. Um dedo não gira mais: o polegar
-    // escorregando de um botão (atacar, correr…) virava o mundo e o joystick passava a levar para outro lado.
+    // Dedos no JOGO (no canvas — o dedo que começou num botão é do botão e não chega aqui):
+    //   UM dedo no lado direito (além de LOOK_FROM da largura): ARRASTAR GIRA A CÂMERA em todas as direções (InputManager.touchDrag →
+    //   takeLook/takeLookY → Game._look: → ← o giro, ↑ ↓ a altura do olhar, a pé e dirigindo) — o padrão dos jogos 3D de celular.
+    //   DOIS dedos: PINÇA = zoom e TORCER = gira 360° (InputManager.touchTwist), só depois de TWIST_START rad de torção — a pinça sozinha
+    //   não gira. O segundo dedo que encosta encerra o giro de um dedo (vira pinça).
     static get TWIST_START() { return 12 * Math.PI / 180; }
+    static get LOOK_FROM() { return 0.4; }
     _bindPinch() {
         const cv = this.g.gameEngine && this.g.gameEngine.canvas; if (!cv) return;
-        const pts = new Map(); let d0 = 0, a0 = 0, tw = 0, turning = false;
+        const pts = new Map(); let d0 = 0, a0 = 0, tw = 0, turning = false, look = null;
         const two = () => [...pts.values()];
         const dist = () => { const [a, b] = two(); return hypot(a.x - b.x, a.y - b.y); };
         const ang = () => { const [a, b] = two(); return Math.atan2(b.y - a.y, b.x - a.x); };
-        const held = () => { this.input.touchLookDown = pts.size === 2 && turning; };
+        const held = () => { this.input.touchLookDown = (pts.size === 2 && turning) || !!look; };
         cv.addEventListener('pointerdown', (e) => {
             if (e.pointerType !== 'touch') return;
             pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            if (pts.size === 2) { d0 = dist(); a0 = ang(); tw = 0; turning = false; }
+            if (pts.size === 1 && e.clientX > innerWidth * TouchControls.LOOK_FROM) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            if (pts.size === 2) { look = null; d0 = dist(); a0 = ang(); tw = 0; turning = false; }
             held();
         });
         cv.addEventListener('pointermove', (e) => {
             const P = pts.get(e.pointerId); if (!P) return;
             P.x = e.clientX; P.y = e.clientY;
+            if (look && look.id === e.pointerId && pts.size === 1) {          // um dedo: gira e sobe/desce o olhar
+                const dx = e.clientX - look.x, dy = e.clientY - look.y;
+                look.x = e.clientX; look.y = e.clientY;
+                if (this.g.camera && !this.g.camera.flat) this.input.touchDrag(dx, dy);
+                return;
+            }
             if (pts.size !== 2 || !this.g.camera) return;
             const d = dist(); this.g.camera.zoom(-(d - d0) * 0.04); d0 = d;
             let da = ang() - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); a0 += da;
             if (!turning) { tw += da; if (Math.abs(tw) < TouchControls.TWIST_START) return; turning = true; da = tw - Math.sign(tw) * TouchControls.TWIST_START; held(); }
             this.input.touchTwist(-da);                                     // (torcer no sentido do relógio gira o mundo no sentido do relógio)
         });
-        const end = (e) => { pts.delete(e.pointerId); if (pts.size < 2) turning = false; held(); };
+        const end = (e) => { pts.delete(e.pointerId); if (look && look.id === e.pointerId) look = null; if (pts.size < 2) turning = false; held(); };
         cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     }
 
@@ -427,8 +440,10 @@ class TouchControls {
         this.shown = on;
         this.root.classList.toggle('on', on);
         if (!on) { this.input.releaseVirtual('touch'); this.input.analog.x = this.input.analog.z = 0; this.input.touchAim = null; }
-        if (this.g._flash && this._announced !== this.input.padConnected && this.input.padConnected !== undefined && this._ready) {
-            this._announced = this.input.padConnected;
+        // (só a TROCA: sem controle nenhum desde o começo, nada de "Controle desconectado" na primeira tecla)
+        const pad = !!this.input.padConnected;
+        if (this.g._flash && this._ready && pad !== !!this._announced) {
+            this._announced = pad;
             this.g._flash(this.input.padConnected ? '🎮 Controle conectado' : (this.input.touchDevice ? 'Controle desconectado — controles na tela ativados' : 'Controle desconectado'));
         }
         this._ready = true;
