@@ -51,6 +51,7 @@ class CompassCamera {
 		this.manual = false;       // dirigindo: o jogador girou a câmera — ela fica em manYaw, parada no mundo (devolvida depois)
 		this.manYaw = 0;           // dirigindo, manual: a direção que o jogador deu à câmera (rad)
 		this._lookIdle = 0;        // s desde o último giro do jogador (a câmera volta para trás do veículo depois de Config.camera.lookHold)
+		this.carPitch = 0;         // dirigindo: graus a mais (+ = mais de cima) que o jogador deu ao olhar (pitchBy); volta com o giro
 		this.lookHeld = false;     // o jogador segura o giro (botão do mouse, dedo ou analógico): a olhada não volta (Game._look)
 		this.lead = 0;             // (da câmera alta de antes: sempre 0 — o adianto da 3ª pessoa é _chLead)
 		this.autoMul = 1;          // zoom automático (a pé aproxima, veículo rápido afasta): ver setAutoZoom
@@ -87,7 +88,7 @@ class CompassCamera {
 	get dist() { return this._dist || 12; }
 	// Quantos graus abaixo do horizonte ela olha: a pé, a altura do olhar da FootCamera; no veículo, a do Config (no voo, subindo).
 	get tiltDeg() { return this.chaseTilt; }
-	get chaseTilt() { const H = Config.camera.chase; if (this._chFoot && typeof FootCamera !== 'undefined' && FootCamera.on) return FootCamera.pitchDeg; return H.tilt + (this._chBike ? H.bikeTilt : 0) + ((this.airTilt || H.tilt) - H.tilt) * (this.airK || 0); }
+	get chaseTilt() { const H = Config.camera.chase; if (this._chFoot && typeof FootCamera !== 'undefined' && FootCamera.on) return FootCamera.pitchDeg; return H.tilt + (this._chBike ? H.bikeTilt : 0) + (this.carPitch || 0) + ((this.airTilt || H.tilt) - H.tilt) * (this.airK || 0); }
 	// VOO (Game: pilotando avião ou helicóptero; o paraquedas): a câmera olha mais de cima e o horizonte se afasta com a altitude e a
 	// velocidade — lá de cima se vê a paisagem (o longe é o mapa de longe: lod/FarProxy.js). k: 0..1 (entra e sai suave), alt: m acima do
 	// chão, spd: m/s. Refaz o campo de visão e a névoa (barato: só números).
@@ -333,6 +334,16 @@ class CompassCamera {
 		this._latch = null;                                                         // (a base do andar volta a ser a da tela)
 	}
 
+	// O jogador sobe/desce o olhar (graus; + = mais de cima): a pé, a altura do olhar da FootCamera; dirigindo, um desvio do olhar padrão
+	// do veículo (carPitch, entre Config.camera.carPitch.min e max) que volta sozinho junto com o giro (lookHold s sem mexer).
+	pitchBy(d) {
+		if (!d || this.flat) return;
+		if (!this._carVeh) { if (typeof FootCamera !== 'undefined' && FootCamera.on) FootCamera.tilt(d); return; }
+		const P = Config.camera.carPitch || { min: -9, max: 40 };
+		this.carPitch = Math.max(P.min, Math.min(P.max, (this.carPitch || 0) + d));
+		this._lookIdle = 0;
+	}
+
 	// Dirigindo com a câmera tomada pelo jogador: quanto ela está girada em relação à direção atrás do veículo (rad; 0 = automática).
 	get lookYaw() { return this._carVeh && this.manual ? CompassCamera.wrap(this.manYaw - this._carYaw) : 0; }
 
@@ -354,7 +365,7 @@ class CompassCamera {
 		const yaw0 = C.footExitNorth ? 0 : wrap(this.yaw);
 		this.userYaw = yaw0;
 		if (typeof FootCamera !== 'undefined') { FootCamera.reset(yaw0); FootCamera.pitch = null; FootCamera._ease = false; }
-		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._latch = null;
+		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._latch = null; this.carPitch = 0;
 		this._hPrev = null; this._yrS = 0;
 		this.lead = 0; this.roll = 0; this._shake = 0; this._kx = this._kz = this._kvx = this._kvz = 0;
 		const S = this._bs; S.x = S.z = S.vx = S.vz = S.r = S.vr = S.h = S.vh = S.ax = S.az = S.yr = 0; S.veh = null; this.bounceMul = 1;
@@ -397,7 +408,7 @@ class CompassCamera {
 			// carSmooth: a câmera vai atrás do carro, girando com ele aos poucos — mais rápido quanto mais rápido ele anda, parado ela
 			// fica (dar ré não vira a tela). Sem ele: guarda uma direção (_carYaw) e só gira em passos de 90° quando o carro se afasta
 			// dela mais que carTurnTrigger (virou uma esquina, fez o retorno). Ao entrar no carro, parte da direção dele.
-			if (this._carVeh !== vehicle) { this._carVeh = vehicle; this._carYaw = h != null ? h : this.yaw; this.manual = false; this._lookIdle = 0; this._hPrev = null; this._yrS = 0; }
+			if (this._carVeh !== vehicle) { this._carVeh = vehicle; this._carYaw = h != null ? h : this.yaw; this.manual = false; this._lookIdle = 0; this._hPrev = null; this._yrS = 0; this.carPitch = 0; }
 			else if (h != null && C.carSmooth) {
 				const k = C.carYawLerp * (1 + C.chase.yawBoost) * Math.min(1, (vehicle.speed || 0) / C.carYawSpeed);
 				this._carYaw = wrap(this._carYaw + wrap(this._aimYaw(vehicle, h, dt) - this._carYaw) * (1 - Math.exp(-k * dt)));
@@ -413,6 +424,8 @@ class CompassCamera {
 				if (Math.abs(off) < 0.01) this.manual = false;
 				else this.manYaw = wrap(this.manYaw + off * (1 - Math.exp(-C.lookReturn * dt)));
 			}
+			// (a altura do olhar que o jogador deu volta junto, na mesma rapidez)
+			if (this.carPitch && this._lookIdle > C.lookHold) { this.carPitch *= Math.exp(-C.lookReturn * dt); if (Math.abs(this.carPitch) < 0.05) this.carPitch = 0; }
 			goalYaw = this.manual ? this.manYaw : this._carYaw;
 		} else {
 			if (this._carVeh) this.resetFoot();                                          // desceu do veículo: tudo volta ao "a pé" do começo (resetFoot)

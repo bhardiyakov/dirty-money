@@ -5,19 +5,32 @@
 //     anchor: { x, z } fixo · um SpriteActor / NPC (usa .mesh.position ou .position) · ou função () => { x, z }
 //     tone: 'talk' (branco) · 'shout' (amarelo, grito) · 'whisper' (cochicho, cinza) · 'hint' (dica, borda dourada) · 'angry' (vermelho)
 //     key: um balão por chave (falar de novo troca o texto em vez de empilhar)
-// Como nos quadrinhos: o balão flutua ACIMA da cabeça (LIFT), com contorno e um rabicho que aponta para quem fala. Na câmera de cima o
-// personagem 2,5D é desenhado deitado, com a cabeça para cima da TELA (1 m de altura = NORTH_PER_METRE para o "cima" da tela, que gira
-// com CompassCamera.yaw): a altura y quase não sobe o ponto projetado, então o balão é empurrado nessa direção; na câmera 2,5D
-// inclinada, a altura projeta de verdade — mas o personagem em pé é esticado (SpriteActor.STAND_SCALE), e o balão sobe junto.
+//
+// NA CÂMERA DE 3ª PESSOA (o jogo de hoje), como nos jogos de mundo aberto:
+//   • ACIMA DA CABEÇA DE VERDADE: o boneco 3D (Char3D) tem ~1,8 m — a ponta do rabicho fica logo acima dela (HEAD_3D), e não na altura
+//     do desenho 2,5D esticado (SpriteActor.STAND_SCALE: só quando quem fala está desenhado em 2D);
+//   • DO TAMANHO DA DISTÂNCIA: perto, inteiro; longe, menor (até MIN_SCALE) e mais apagado (FADE_FROM..RANGE m) — um balão gigante
+//     sobre um bonequinho lá no fundo não polui a tela;
+//   • SEM EMPILHAR: no máximo SHOW de uma vez (os mais perto) e, se dois se cruzam na tela, o de trás sobe acima do da frente; nunca
+//     sai da borda da tela;
+//   • SOME COM QUEM FALA: o NPC esmaecendo na borda do raio da vida (Char3D: o pontilhado) leva o balão junto.
+// Na câmera de cima (interiores pintados) a cabeça do personagem deitado fica para o "cima" da tela (NORTH_PER_METRE): o balão é
+// empurrado nessa direção (LIFT).
 // ============================================================================
 
 const Bubbles = {
     list: [],
     MAX: 7,
+    SHOW: 4,                        // balões visíveis de uma vez (os mais perto da câmera)
     RANGE: 26,                      // m do jogador: mais longe, ninguém "ouve"
+    FADE_FROM: 16,                  // m: daqui até RANGE o balão vai apagando
+    NEAR: 5,                        // m além do jogador (a câmera fica ~7 m atrás dele): até aqui, o balão em tamanho cheio
+    MIN_SCALE: 0.62,                // o menor (lá no fundo)
+    HEAD_3D: 2.0,                   // m: a ponta do rabicho sobre o boneco 3D (a cabeça fica em ~1,8 m)
     LIFT: 0.95,                     // câmera de cima: o quanto o balão sobe acima da cabeça (m para o "cima" da tela)
-    LIFT_Y: 0.45,                   // câmera 2,5D: o mesmo, em altura (acima da cabeça já esticada pelo SpriteActor.STAND_SCALE)
-    TAIL: 15,                       // px do rabicho (a ponta dele fica no ponto acima da cabeça)
+    LIFT_Y: 0.45,                   // desenho 2,5D em pé: o mesmo, em altura (acima da cabeça já esticada pelo SpriteActor.STAND_SCALE)
+    TAIL: 9,                        // px do rabicho (a ponta dele fica no ponto acima da cabeça)
+    EDGE: 8,                        // px de folga da borda da tela
 
     _init(scene) {
         if (this.root && this.scene === scene) return;
@@ -26,19 +39,20 @@ const Bubbles = {
             const st = document.createElement('style');
             st.textContent = `
                 #bubbles { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
-                #bubbles .bb { --bg: #fffdf6; --bd: #1d140b; position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); max-width: 250px;
-                    padding: 7px 13px 8px; border-radius: 18px; border: 2px solid var(--bd); background: var(--bg);
-                    font: 700 13px var(--font, system-ui); line-height: 1.3; color: #1d140b; box-shadow: 0 4px 10px rgba(0,0,0,0.32);
-                    white-space: normal; text-align: center; transition: opacity .25s; will-change: transform; }
-                /* rabicho de quadrinho: um triângulo inclinado com contorno (o de baixo é o contorno, o de cima o preenchimento) */
+                #bubbles .bb { --bg: rgba(255,253,246,0.97); --bd: #1d140b; position: absolute; left: 0; top: 0; transform-origin: 50% 100%;
+                    max-width: 210px; padding: 5px 11px 6px; border-radius: 14px; border: 1.5px solid var(--bd); background: var(--bg);
+                    font: 600 12.5px var(--font, system-ui); line-height: 1.28; color: #1d140b; box-shadow: 0 2px 7px rgba(0,0,0,0.26);
+                    white-space: normal; text-align: center; transition: opacity .2s; will-change: transform, opacity; }
+                /* rabicho: um triângulo curto com contorno (o de baixo é o contorno, o de cima o preenchimento) */
                 #bubbles .bb::before, #bubbles .bb::after { content: ''; position: absolute; left: 50%; width: 0; height: 0; border-style: solid; }
-                #bubbles .bb::before { bottom: -15px; margin-left: -11px; border-width: 15px 3px 0 12px; border-color: var(--bd) transparent transparent transparent; }
-                #bubbles .bb::after { bottom: -10px; margin-left: -8px; border-width: 11px 2px 0 8px; border-color: var(--bg) transparent transparent transparent; }
-                #bubbles .bb.shout { --bg: #fde047; --bd: #3b2400; font-weight: 800; color: #2a1600; border-width: 3px; }
-                #bubbles .bb.whisper { --bg: rgba(250,250,252,0.92); --bd: #6b7280; border-style: dashed; color: #4b5563; font-style: italic; font-weight: 500; }
+                #bubbles .bb::before { bottom: -9px; margin-left: -7px; border-width: 9px 2px 0 8px; border-color: var(--bd) transparent transparent transparent; }
+                #bubbles .bb::after { bottom: -6px; margin-left: -5px; border-width: 6.5px 1.5px 0 5.5px; border-color: var(--bg) transparent transparent transparent; }
+                #bubbles .bb.shout { --bg: #fde047; --bd: #3b2400; font-weight: 800; color: #2a1600; border-width: 2px; }
+                #bubbles .bb.whisper { --bg: rgba(250,250,252,0.9); --bd: #6b7280; border-style: dashed; color: #4b5563; font-style: italic; font-weight: 500; }
                 #bubbles .bb.hint { --bg: #1d1a12; --bd: #fbbf24; color: #fde68a; }
-                #bubbles .bb.angry { --bg: #fee2e2; --bd: #7f1d1d; color: #7f1d1d; font-weight: 800; }
-                #bubbles .bb small { display: block; font-weight: 500; font-size: 11px; opacity: 0.7; margin-top: 1px; }`;
+                #bubbles .bb.angry { --bg: #fee2e2; --bd: #7f1d1d; color: #7f1d1d; font-weight: 700; }
+                #bubbles .bb small { display: block; font-weight: 500; font-size: 10.5px; opacity: 0.7; margin-top: 1px; }
+                body.mobile #bubbles .bb { max-width: 170px; font-size: 11px; padding: 4px 9px 5px; border-radius: 12px; }`;
             document.head.appendChild(st);
             this.root = document.createElement('div'); this.root.id = 'bubbles';
             document.body.appendChild(this.root);
@@ -63,7 +77,8 @@ const Bubbles = {
         b.anchor = anchor; b.y = y; b.t0 = performance.now(); b.ms = ms;
         b.el.className = 'bb ' + tone;
         b.el.innerHTML = this._esc(text) + (who ? `<small>${this._esc(who)}</small>` : '');
-        b.el.style.opacity = '0'; b._op = '0';
+        b.el.style.opacity = '0'; b._op = '0'; b._tf = null;
+        b.w = 0; b.h = 0;                                   // (o tamanho é medido no primeiro quadro em que ele aparece)
         return b;
     },
     clear() { for (const b of this.list.slice()) this._drop(b); },
@@ -71,10 +86,14 @@ const Bubbles = {
     _op(b, o) { if (b._op !== o) { b._op = o; b.el.style.opacity = o; } },          // (só escreve o estilo quando muda)
     _esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
 
+    // Onde está quem fala, se está desenhado em 3D e quanto dele se vê (o esmaecer do Char3D).
     _pos(a) {
         if (!a) return null;
         if (typeof a === 'function') return a();
-        if (a.mesh && a.mesh.position) return a.mesh.isDisposed && a.mesh.isDisposed() ? null : { x: a.mesh.position.x, z: a.mesh.position.z, hidden: a.mesh.isEnabled && !a.mesh.isEnabled() };
+        const act = a.mesh && a.mesh.position ? a : a.actor && a.actor.mesh ? a.actor : null;
+        const C = act && typeof Char3D !== 'undefined' ? (Char3D.npcs && Char3D.npcs.get(act)) || (window.game && window.game.player && window.game.player.actor === act ? window.game.player.char3d : null) : null;
+        const is3d = !!(C && C._built), k = is3d && C._alpha !== undefined ? C._alpha : 1;
+        if (act) return act.mesh.isDisposed && act.mesh.isDisposed() ? null : { x: act.mesh.position.x, z: act.mesh.position.z, hidden: (act.mesh.isEnabled && !act.mesh.isEnabled()) || k < 0.3, is3d, k };
         if (a.position) return { x: a.position.x, z: a.position.z };
         return a;
     },
@@ -87,26 +106,52 @@ const Bubbles = {
         // (a caixa da tela é guardada e refeita só a cada 1 s ou quando a tela muda de tamanho: getBoundingClientRect em todo quadro,
         // logo depois de mexer no estilo dos balões, obrigava o navegador a refazer o layout da página a cada quadro — caro no celular)
         if (!this._rect || now - this._rectT > 1000 || this._rectW !== w || this._rectH !== h) { this._rect = cv.getBoundingClientRect(); this._rectT = now; this._rectW = w; this._rectH = h; }
-        const r = this._rect;
-        const P = g.player && g.player.position, paused = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active);
+        const r = this._rect, E = cam.globalPosition || cam.position;
+        const P = g.player && g.player.position, ref = this.NEAR + (P && E ? Math.hypot(P.x - E.x, P.z - E.z) : 0), paused = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active);
+        const U = typeof CompassCamera !== 'undefined' ? CompassCamera.NORTH_PER_METRE : 0, yaw = U && typeof CompassCamera !== 'undefined' ? CompassCamera.yaw || 0 : 0;
+        const vis = this._vis || (this._vis = []);
+        vis.length = 0;
+        // 1) onde cada um cai na tela (e quem fica de fora)
         for (const b of this.list.slice()) {
             const age = now - b.t0;
             if (age > b.ms) { this._drop(b); continue; }
             const p = this._pos(b.anchor);
-            const far = !p || p.hidden || (P && Math.hypot(p.x - P.x, p.z - P.z) > this.RANGE);
-            if (far || paused) { this._op(b, '0'); continue; }
-            // acima da cabeça: na câmera de cima, para o "cima" da tela (onde o desenho põe a cabeça); na 2,5D, em altura
-            const U = typeof CompassCamera !== 'undefined' ? CompassCamera.NORTH_PER_METRE : 0, yaw = U && typeof CompassCamera !== 'undefined' ? CompassCamera.yaw || 0 : 0;
+            const pd = p && P ? Math.hypot(p.x - P.x, p.z - P.z) : 0;
+            if (!p || p.hidden || pd > this.RANGE || paused) { this._op(b, '0'); continue; }
+            // acima da cabeça: na câmera de cima, para o "cima" da tela (onde o desenho põe a cabeça); na 3ª pessoa, em altura — a de
+            // verdade no boneco 3D, a do desenho esticado no 2D
             const up = U ? (b.y * U + this.LIFT) : 0;
-            const stand = !U && typeof SpriteActor !== 'undefined' ? SpriteActor.STAND_SCALE : 1;      // (2,5D: o personagem em pé é esticado 1/cos da inclinação)
+            // (um ponto fixo ou uma função — o atendente, o ambulante — conta como gente em 3D)
+            const flat2d = !U && p.is3d === false, stand = flat2d && typeof SpriteActor !== 'undefined' ? SpriteActor.STAND_SCALE : 1;
+            const hy = U ? b.y : flat2d ? b.y * stand + this.LIFT_Y : Math.min(b.y, this.HEAD_3D);
             const rl = typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0;      // (relevo: a cabeça na altura do chão dali)
-            const v = BABYLON.Vector3.Project(this._v.set(p.x + Math.sin(yaw) * up, (U ? b.y : b.y * stand + this.LIFT_Y) + rl, p.z + Math.cos(yaw) * up), this._I, M, vp);
+            const wx = p.x + Math.sin(yaw) * up, wy = hy + rl, wz = p.z + Math.cos(yaw) * up;
+            const v = BABYLON.Vector3.Project(this._v.set(wx, wy, wz), this._I, M, vp);
             if (v.z < 0 || v.z > 1) { this._op(b, '0'); continue; }
-            const x = r.left + v.x * r.width / w, yy = r.top + v.y * r.height / h - this.TAIL;
-            const tf = `translate(${x.toFixed(1)}px, ${yy.toFixed(1)}px) translate(-50%, -100%)`;
-            if (tf !== b._tf) { b._tf = tf; b.el.style.transform = tf; }
+            const cd = E ? Math.hypot(wx - E.x, wy - E.y, wz - E.z) : ref;
+            if (!b.w) { b.w = b.el.offsetWidth || 120; b.h = b.el.offsetHeight || 28; }      // (uma vez por fala: ler o tamanho força o layout)
+            const s = U ? 1 : Math.max(this.MIN_SCALE, Math.min(1, ref / Math.max(0.1, cd)));
+            const far = Math.max(0, Math.min(1, (pd - this.FADE_FROM) / (this.RANGE - this.FADE_FROM)));
             const fadeIn = Math.min(1, age / 160), fadeOut = Math.min(1, (b.ms - age) / 300);
-            this._op(b, Math.min(fadeIn, fadeOut).toFixed(2));
+            vis.push({ b, cd, s, x: r.left + v.x * r.width / w, y: r.top + v.y * r.height / h - this.TAIL * s, op: Math.min(fadeIn, fadeOut) * (1 - far * 0.65) * (p.k === undefined ? 1 : Math.min(1, p.k * 1.4)) });
+        }
+        // 2) só os SHOW mais perto; os outros esperam (sem empilhar balão em cima de balão)
+        vis.sort((A, B) => A.cd - B.cd);
+        for (let i = this.SHOW; i < vis.length; i++) this._op(vis[i].b, '0');
+        if (vis.length > this.SHOW) vis.length = this.SHOW;
+        // 3) o de trás que cruza com um da frente sobe acima dele; tudo dentro da tela
+        const W = r.left + r.width, ed = this.EDGE;
+        for (let i = 0; i < vis.length; i++) {
+            const o = vis[i], bw = o.b.w * o.s, bh = o.b.h * o.s;
+            o.x = Math.max(r.left + ed + bw / 2, Math.min(W - ed - bw / 2, o.x));
+            for (let j = 0; j < i; j++) {
+                const q = vis[j], qw = q.b.w * q.s, qh = q.b.h * q.s;
+                if (Math.abs(o.x - q.x) < (bw + qw) / 2 + 4 && o.y > q.y - qh - 4 && o.y - bh < q.y + 4) o.y = q.y - qh - 6;
+            }
+            o.y = Math.max(r.top + ed + bh, o.y);
+            const tf = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -100%) scale(${o.s.toFixed(3)})`;
+            if (tf !== o.b._tf) { o.b._tf = tf; o.b.el.style.transform = tf; }
+            this._op(o.b, o.op.toFixed(2));
         }
     },
 };

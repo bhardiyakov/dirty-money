@@ -236,6 +236,7 @@ class Hud {
 	// ------------------------------------------------------------------ mensagens
 	toast(msg) {
 		if (!msg) { this.toastEl.style.display = 'none'; this._toastT = 0; return; }
+		if (typeof CleanHud !== 'undefined' && !CleanHud.allowToast(msg)) return;      // (Tela limpa: só a resposta ao que o jogador fez)
 		this.toastEl.textContent = msg;
 		this.toastEl.style.display = 'block';
 		this._toastT = 2.6;
@@ -290,6 +291,7 @@ class Hud {
 
 	update(dt) {
 		const g = this.g, pl = g.player, inv = g.inventory;
+		if (typeof CleanHud !== 'undefined') CleanHud.poll(g.input);
 		if (this._vehT > 0) { this._vehT -= dt; if (this._vehT <= 0) this.vehPop.classList.remove('show'); }
 		if (this._toastT > 0) { this._toastT -= dt; if (this._toastT <= 0) this.toastEl.style.display = 'none'; }
 

@@ -289,7 +289,7 @@ class TrafficManager {
         const L = this.vm.vehicles.filter((c) => c.baseMode === 'drive' && !c.keep && !c.courier && !c.isBike && !c._rainExtra && c instanceof TrafficCar);
         if (L.length <= Math.round(TrafficManager.scaled(Config.traffic.count) * this.thinK)) return;
         const pp = this.focus();
-        const c = L.find((q) => !q.controlled && !q.hold && !q.wrecked && !(q.burning > 0) && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
+        const c = L.find((q) => !q.controlled && !q.hold && !q.cutoff && !q.wrecked && !(q.burning > 0) && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
         if (!c) return;
         const i = this.vm.vehicles.indexOf(c);
         if (i >= 0) this.vm.vehicles.splice(i, 1);
@@ -317,7 +317,7 @@ class TrafficManager {
         }
         if (L.length > want) {
             const pp = this.focus();
-            const c = L.find((q) => !q.controlled && !q.hold && !q.keep && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
+            const c = L.find((q) => !q.controlled && !q.hold && !q.keep && !q.cutoff && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
             if (!c) return;
             L.splice(L.indexOf(c), 1);
             const i = this.vm.vehicles.indexOf(c);
@@ -354,7 +354,7 @@ class TrafficManager {
         this._recT = 1 / Config.traffic.relocPerSec / ((this._asleepN || 0) > 6 ? 4 : 1);      // muitos adormecidos (teleporte, respawn): repovoa 4× mais rápido, 1 por vez
         const far = Zones.ar + 10, far2 = far * far;                         // saiu da bolha acordada (e um pouco mais): recicla
         for (const car of this.vm.vehicles) {
-            if (car.controlled || car.hold || car.keep || car.wrecked || car.burning > 0 || car.mode === 'abandoned') continue;      // (keep: seus carros e os de vitrine)
+            if (car.controlled || car.hold || car.keep || car.cutoff || car.wrecked || car.burning > 0 || car.mode === 'abandoned') continue;      // (keep: seus carros e os de vitrine; cutoff: o da fechada)
             if (!car._asleep) {                                                 // adormecido = saiu da bolha (fica parado na borda): recicla já
                 const dx = car.position.x - pp.x, dz = car.position.z - pp.z;
                 if (dx * dx + dz * dz < far2) continue;

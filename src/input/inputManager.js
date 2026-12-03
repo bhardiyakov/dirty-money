@@ -48,6 +48,7 @@ class InputManager {
         this._dragR = false; this._dragM = false;      // botão direito / do meio segurado sobre o jogo: arrastar gira a câmera (takeLook)
         this._lookR = 0; this._lookM = 0; this._mx = null;      // px arrastados desde o último takeLook
         this._twist = 0;                    // rad twisted with two fingers since the last takeLook (TouchControls)
+        this._touchX = 0; this._touchY = 0;  // px arrastados por UM dedo no lado direito da tela desde o último takeLook (TouchControls)
         this.touchLookDown = false;         // two fingers twisting the camera (TouchControls): the turn is being held
         this.mouseX = -1; this.mouseY = -1; this.mouseMovedAt = 0;
         this.touchDevice = (typeof window !== 'undefined') && (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || /[?&]touch\b/.test(location.search));
@@ -269,8 +270,8 @@ class InputManager {
     // — `gun`: aí o botão direito é a mira firme) ou o do meio, e os dois dedos torcidos no celular (TouchControls). O analógico direito
     // é lido pelo Game (Game._look). + = para a direita.
     takeLook(gun = false) {
-        const C = Config.camera, d = ((gun ? 0 : this._lookR) + this._lookM) * C.lookMouse + this._twist;
-        this._lookR = this._lookM = this._twist = 0;
+        const C = Config.camera, d = ((gun ? 0 : this._lookR) + this._lookM) * C.lookMouse + this._twist + this._touchX * (C.lookTouch || 0.0075);
+        this._lookR = this._lookM = this._twist = this._touchX = 0;
         return d;
     }
 
@@ -282,9 +283,16 @@ class InputManager {
         this._mx = x; if (y != null) this._my = y;
     }
     // Arrasto vertical (px) desde a última chamada, e zera — a altura do olhar da câmera a pé (FootCamera). + = arrastou para baixo.
-    takeLookY(gun = false) { const d = (gun ? 0 : (this._lookRY || 0)) + (this._lookMY || 0); this._lookRY = this._lookMY = 0; return d; }
+    // (o dedo entra convertido para a escala do mouse: Game._look multiplica pelo lookPitchMouse)
+    takeLookY(gun = false) {
+        const C = Config.camera, M = C.foot3p.lookPitchMouse || 0.25;
+        const d = (gun ? 0 : (this._lookRY || 0)) + (this._lookMY || 0) + this._touchY * (C.lookTouchPitch || 0.22) / M;
+        this._lookRY = this._lookMY = this._touchY = 0;
+        return d;
+    }
 
     touchTwist(rad) { this._twist += rad; }      // (TouchControls: os dois dedos torcidos, rad; + = para a direita, como turn)
+    touchDrag(dx, dy) { this._touchX += dx; this._touchY += dy; }      // (TouchControls: UM dedo arrastando no lado direito, px; → gira para a direita, ↓ olha de cima)
 
     // The player is still holding the camera turn (mouse button down, a finger on the look side, right stick pushed): the car's
     // look-around must not swing back behind the vehicle meanwhile.

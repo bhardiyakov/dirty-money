@@ -171,8 +171,9 @@ module.exports = {
         c.noErrors(errors, 'câmera');
         await close();
 
-        // 8) celular: um dedo não gira (o polegar escorregando de um botão virava o mundo); dois dedos: pinça = zoom, torcer = gira; o botão
-        // de bússola ao lado do radar volta o norte para cima
+        // 8) celular: UM DEDO no lado direito (no jogo, fora dos botões) gira a câmera em todas as direções, como nos jogos 3D de celular —
+        // → ← gira, ↑ ↓ sobe e desce o olhar; no lado esquerdo (joystick) não gira; dois dedos: pinça = zoom, torcer = gira; o botão de
+        // bússola ao lado do radar volta o norte para cima
         const M = await boot(ctx, { touch: true, width: 844, height: 390 });
         const tp2 = M.page;
         // (os gestos: o giro automático para as costas de quem anda — Config.camera.foot3p.followRate — fica de fora, o joystick anda um pouco)
@@ -187,14 +188,17 @@ module.exports = {
             await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             await gameWait(tp2, 0.2);
         };
-        const tcam = () => tp2.evaluate(() => ({ yaw: game.camera.yaw, view: game.camera.viewHalf }));
+        const tcam = () => tp2.evaluate(() => ({ yaw: game.camera.yaw, view: game.camera.viewHalf, pitch: FootCamera.pitchDeg, lt: Config.camera.lookTouch }));
         const t0 = await tcam();
-        await touch([[560, 120, 680, 120]]);                                 // um dedo no lado direito, longe dos botões
+        await touch([[560, 120, 680, 120]]);                                 // um dedo no lado direito, longe dos botões: → gira para a direita
         const t1 = await tcam();
-        c.ok(Math.abs(wrap(t1.yaw - t0.yaw)) < 0.01, `celular: um dedo arrastado no lado direito não gira (${(wrap(t1.yaw - t0.yaw) * 57.3).toFixed(0)}°)`);
+        c.ok(Math.abs(wrap(t1.yaw - t0.yaw) - 120 * t0.lt) < 0.08, `celular: um dedo arrastado no lado direito gira a câmera (${(wrap(t1.yaw - t0.yaw) * 57.3).toFixed(0)}° para 120 px; esperado ${(120 * t0.lt * 57.3).toFixed(0)}°)`);
+        await touch([[620, 110, 620, 200]]);                                 // ↓: olha mais de cima
+        const t1b = await tcam();
+        c.ok(t1b.pitch > t1.pitch + 8 && Math.abs(wrap(t1b.yaw - t1.yaw)) < 0.02, `celular: arrastar para baixo sobe o olhar (${t1.pitch.toFixed(0)}° → ${t1b.pitch.toFixed(0)}°), sem girar`);
         await touch([[150, 300, 250, 300]]);                                 // lado esquerdo: o joystick
         const t2 = await tcam();
-        c.ok(Math.abs(wrap(t2.yaw - t1.yaw)) < 0.01, 'celular: no lado esquerdo (joystick) não gira');
+        c.ok(Math.abs(wrap(t2.yaw - t1b.yaw)) < 0.01, 'celular: no lado esquerdo (joystick) não gira');
         await touch([[520, 150, 470, 150], [640, 150, 700, 150]]);           // pinça abrindo
         const t3 = await tcam();
         c.ok(Math.abs(wrap(t3.yaw - t2.yaw)) < 0.01 && t3.view < t2.view, `celular: a pinça dá zoom e não gira (meia-altura ${t2.view.toFixed(1)} → ${t3.view.toFixed(1)})`);

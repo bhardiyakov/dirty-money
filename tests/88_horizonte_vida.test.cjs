@@ -93,8 +93,12 @@ module.exports = {
 			game.player.setVisible(false); b.setControlled(true); game.activeCar = b; game.mode = 'car'; game.camera.snapTo(b.position);
 			window.__car = b;
 			const o = game._update.bind(game);
-			game._update = (dt) => {      // (acelerador "no talo" pela reta até o carro da frente fechar; depois, o pé sai)
-				if (!(Fechada.cur && Fechada.cur.phase === 'fecha') && !Fechada.stats.cuts) { const pv = b.phys.getLinearVelocity(); b.phys.setLinearVelocity(new BABYLON.Vector3(S.tx * 40, pv.y, S.tz * 40)); b.phys.setAngularVelocity(BABYLON.Vector3.Zero()); }
+			// (acelerador "no talo" pela reta até o carro da frente fechar — ou a fechada acabar de outro jeito; depois, o pé sai de vez)
+			window.__push = true;
+			game._update = (dt) => {
+				const F = Fechada.stats;
+				if (window.__push && (F.cuts || F.stopped || F.passed || F.aborted)) window.__push = false;
+				if (window.__push) { const pv = b.phys.getLinearVelocity(); b.phys.setLinearVelocity(new BABYLON.Vector3(S.tx * 40, pv.y, S.tz * 40)); b.phys.setAngularVelocity(BABYLON.Vector3.Zero()); }
 				return o(dt);
 			};
 			return { lim, corridor: best };
@@ -111,6 +115,7 @@ module.exports = {
 		// ------------------------------------------------------------------ à noite, voando: as luzes da cidade inteira
 		await page.evaluate(() => {
 			Config.traffic.cutoff.minSpeed = 30; Config.traffic.cutoff.edgeTime = 3.4;
+			window.__push = false;
 			const b = window.__car; b.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true);
 			game.dayNight.hour = 21.5; game.dayNight.apply();
 			const p = game.choppers.find((q) => q.isPlane && q.M.id === 'jato');

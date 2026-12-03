@@ -49,7 +49,7 @@ const Hints = {
 
     // id, condição (g) → bool, texto (HTML curto). Pode ser chamado a qualquer momento (outros arquivos registram as suas).
     add(id, when, text, icon = '💡') { if (!this.list.some((h) => h.id === id)) this.list.push({ id, when, text, icon }); },
-    on() { const g = window.game, s = g && g.menu && g.menu.settings; return !s || s.hints !== false; },
+    on() { const g = window.game, s = g && g.menu && g.menu.settings; return (!s || s.hints !== false) && !(typeof CleanHud !== 'undefined' && CleanHud.on); },      // (Tela limpa: sem dicas)
     _load() { if (!this.seen) this.seen = new Set(Store.getJSON('hintsSeen', []) || []); },
     _save() { Store.setJSON('hintsSeen', [...this.seen]); },
     reset() { this.seen = new Set(); this._save(); },

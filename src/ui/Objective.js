@@ -47,7 +47,8 @@ const Objective = {
 			const at = job && job.tx != null ? { x: job.tx, z: job.tz } : m && m.to ? { x: m.to.x, z: m.to.z } : g.gps ? { x: g.gps.x, z: g.gps.z } : null;
 			return { icon: job ? '💼' : '🎯', title: mi.title, text: mi.text, extra: (mi.extra || '').replace(/\s*·?\s*\d+\s*M$/i, ''), low: !!mi.low, at, pct: null };
 		}
-		if (g.gps) return { icon: '📍', title: '', text: g.gps.label || 'Ponto marcado', extra: '', low: false, at: { x: g.gps.x, z: g.gps.z }, pct: null };
+		if (g.gps) return { icon: '📍', title: '', text: typeof CleanHud !== 'undefined' ? CleanHud.bare(g.gps.label || 'Ponto marcado') : g.gps.label || 'Ponto marcado', extra: '', low: false, at: { x: g.gps.x, z: g.gps.z }, pct: null };
+		if (typeof CleanHud !== 'undefined' && CleanHud.on) return null;            // (Tela limpa: sem missão nem destino, a linha some — a meta fica no menu)
 		const P = g.goals && g.goals.pending ? g.goals.pending() : [];
 		if (P.length) {
 			const best = P.reduce((a, b) => (b.cur / b.target > a.cur / a.target ? b : a));

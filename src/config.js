@@ -108,6 +108,9 @@ const Config = {
 		lookMouse: 0.006,
 		lookHold: 2.0,
 		lookReturn: 2.2,
+		carPitch: { min: -9, max: 40 },      // dirigindo: o quanto o jogador sobe (+) ou desce (−) o olhar além do padrão do veículo (graus; CompassCamera.pitchBy)
+		lookTouch: 0.0075,                   // celular: um dedo no lado direito gira a câmera (rad por px arrastado) — TouchControls
+		lookTouchPitch: 0.22,                // e sobe/desce o olhar (graus por px)
 		// BALANÇO ao dirigir (CompassCamera._bounce): a câmera presa ao veículo por uma mola. lag = deslocamento (u) por m/s² de
 		// aceleração (arrancada, freada, curva), até maxAcc; stiff/damp = a mola (pouco amortecida: passa do ponto e assenta);
 		// roll = inclinação (rad) por rad/s de giro, até rollMax; bump = força dos trancos do asfalto (pulso no zoom, mola hStiff/hDamp);

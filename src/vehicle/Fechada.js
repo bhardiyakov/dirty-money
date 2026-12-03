@@ -95,6 +95,7 @@ const Fechada = {
             if (d > 40 && d > far) { far = d; c = q; }
         }
         if (!c) return null;
+        if (c._asleep) c.wake();                 // (adormecido longe: acorda antes do salto — o reciclador leva quem dorme)
         c.teleport(lane.point.x, lane.point.z, Math.atan2(lane.d.dx, lane.d.dz));
         c.stuck = 0; c.blocked = 0; c.detour = null; c.lat = c.latTarget = 0;
         c.mode = 'drive'; c.startRoute(lane.point.x, lane.point.z, lane.d, lane);
@@ -109,10 +110,10 @@ const Fechada = {
         const live = !!c && !c.destroyed && !c.controlled && !c.wrecked && c.mode === 'drive' && !!c.cutoff && T.vm.vehicles.indexOf(c) >= 0;
         const p = car.position, f = this._f;
         if (S.phase === 'chega') {
-            if (!live) { this._end('aborted'); return; }
-            const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z;
+            if (!live) { this._end('aborted', !c || c.destroyed ? 'sumiu' : c.controlled ? 'tomado' : c.wrecked ? 'batido' : T.vm.vehicles.indexOf(c) < 0 ? 'reciclado' : 'modo ' + c.mode); return; }
+            const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
             if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
-            if (S.t > 14 || Math.abs(dx * f.z - dz * f.x) > 16) { this._end('aborted'); return; }      // (o jogador virou para outro lado)
+            if (S.t > 14 || side > 16) { this._end('aborted', S.t > 14 ? 'demorou' : 'saiu da linha ' + side.toFixed(0) + ' m'); return; }      // (o jogador virou para outro lado)
             if (along < sp * (C.react || 2.3) + 10) this._cut(c, p);
             return;
         }
@@ -125,7 +126,7 @@ const Fechada = {
         }
         S.slow = sp < (C.stopSpeed || 8) ? S.slow + dt : 0;
         if (S.slow > 1) { this._end('stopped'); return; }
-        if (S.t > 8) this._end('aborted');
+        if (S.t > 8) this._end('aborted', 'não parou');
     },
     // FECHA: para a linha do jogador (TrafficCar.lat, + = esquerda da rota), freando até parar, com o alerta e a buzina.
     _cut(c, p) {
@@ -141,11 +142,11 @@ const Fechada = {
         S.phase = 'fecha'; S.t = 0;
         this.stats.cuts++;
     },
-    _end(why) {
+    _end(why, detail) {
         const S = this.cur;
         this.cur = null;
         this.stats[why] = (this.stats[why] || 0) + 1;
-        if (this.stats.last) this.stats.last.end = why;
+        if (this.stats.last) { this.stats.last.end = why; if (detail) this.stats.last.why = detail; }
         this._cd = this.C.cooldown || 15;
         if (S && !S.hit) this._release(S.car);
     },

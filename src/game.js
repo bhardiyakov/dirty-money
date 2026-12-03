@@ -654,16 +654,19 @@ class Game {
 		if (inp.wheelOpen) return;
 		let d = this._lookD || 0;
 		if (inp.padConnected && !inp.stickAim && this.mode !== 'heli') { const x = inp.rstick.x; d += Math.sign(x) * x * x * C.lookPad * dt; }
-		// A PÉ (câmera de 3ª pessoa — FootCamera): a altura do olhar pelo arrasto vertical do mouse e pelo analógico direito ↕
+		// A ALTURA DO OLHAR pelo arrasto vertical do mouse, do dedo (celular) e pelo analógico direito ↕ — a pé (câmera de 3ª pessoa —
+		// FootCamera) e dirigindo (CompassCamera.pitchBy: volta sozinha junto com o giro)
 		const foot = this.mode === 'player' && typeof FootCamera !== 'undefined' && FootCamera.on && !this.camera.flat;
-		inp.pitchStick = foot;
+		const veh = this.mode === 'car' && !!this.activeCar && !this.camera.flat;
+		const up = foot || veh;
+		inp.pitchStick = up;
 		const dy = this._lookDY || 0;
-		let dp = foot ? dy * C.foot3p.lookPitchMouse : 0;
-		if (foot && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
+		let dp = up ? dy * C.foot3p.lookPitchMouse : 0;
+		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
 		const S = inp.lookSens || 1;                                                    // Ajustes: sensibilidade e inversão da câmera
 		dp *= S * (inp.lookInvY ? -1 : 1); d *= S * (inp.lookInvX ? -1 : 1);
-		if (dp) FootCamera.tilt(dp);
-		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (foot && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);
+		if (dp) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
+		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (up && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);
 		if (d) this.camera.turn(d);
 	}
 
@@ -2075,7 +2078,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (html === this._promptHtml && this.showPrompts === this._promptShown && pad === this._promptPad) return;
 		this._promptHtml = html; this._promptShown = this.showPrompts; this._promptPad = pad;     // (_promptHtml fica com as teclas: os botões de toque leem)
 		el.innerHTML = pad ? PadGlyphs.render(html, pad) : typeof KeyBinds !== 'undefined' ? KeyBinds.render(html) : html;      // (teclas trocadas em Ajustes)
-		el.style.display = html && this.showPrompts ? 'block' : 'none';
+		el.style.display = html && this.showPrompts && !(typeof CleanHud !== 'undefined' && CleanHud.on && !/<b>/.test(html)) ? 'block' : 'none';      // (Tela limpa: rótulo sem tecla sai)
 	}
 
 	// Lado do veículo em que o jogador está: vetor lateral unitário (rx, rz) e sinal (+1 direita / −1 esquerda).
