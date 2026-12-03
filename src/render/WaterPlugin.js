@@ -77,7 +77,12 @@ const Water = {
             const x = f.x + i * gh.x, z = f.z + j * gh.z;
             if (WorldMap.waterDepth(x, z) > 0.2 || (typeof Lagoa !== 'undefined' && Lagoa.built && Lagoa.water(x, z, 1))) seen = true;
         }
-        if (seen !== this._seen) { this._seen = seen; mt.refreshRate = seen ? this._rate : 0; }
+        // Sem água à vista o espelho para. refreshRate 0 no Babylon é "desenhe UMA vez mais" (RENDER_ONCE), e esse último desenho faz a
+        // checagem completa (mesh.isReady(true)) de toda a lista — então ela vai VAZIA (a lista é refeita logo abaixo quando a água volta).
+        // Com a lista velha, os telhados (Roofs3D: thin instances com cor) cuja faixa de detalhe acabou de zerar compilavam uma variante
+        // quebrada (o Babylon 6.40 guarda INSTANCESCOLOR de quando havia instâncias e recalcula INSTANCES = falso: 'instanceColor'
+        // não declarado) — 84 erros de shader a cada vez que a água saía da tela.
+        if (seen !== this._seen) { this._seen = seen; mt.refreshRate = seen ? this._rate : 0; if (!seen) mt.renderList.length = 0; }
         if (!seen) return;
         // a lista do espelho: prédios, acabamentos, árvores 3D e carros 3D cuja caixa toca o chão visto (+ a altura do prédio mais alto,
         // que reflete mais longe) — o mapa inteiro eram ~1.500 malhas a cada quadro
