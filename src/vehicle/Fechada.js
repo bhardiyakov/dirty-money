@@ -112,7 +112,7 @@ const Fechada = {
         if (S.phase === 'chega') {
             if (!live) { this._end('aborted', !c || c.destroyed ? 'sumiu' : c.controlled ? 'tomado' : c.wrecked ? 'batido' : T.vm.vehicles.indexOf(c) < 0 ? 'reciclado' : 'modo ' + c.mode); return; }
             const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
-            if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
+            if (this._passed(c, p)) { this._end('passed'); return; }
             // (o jogador virou para outro lado: o carro saiu do cone à frente dele — 16 m ou ~19° do eixo; a 100 m, 7° de volante já dão 12 m)
             const wide = side > Math.max(16, along * 0.35);
             if (S.t > 14 || wide) { this._end('aborted', S.t > 14 ? 'demorou' : 'saiu da linha ' + side.toFixed(0) + ' m'); return; }
@@ -122,13 +122,17 @@ const Fechada = {
         // FECHOU: daqui em diante quem decide é o jogador. Se ele bateu no carro (batido, o motorista desceu, o trânsito o levou),
         // o carro volta a ser do trânsito — e a fechada segue até o jogador parar.
         if (!live && !S.hit) { S.hit = true; this._release(c); }
-        if (!S.hit) {
-            const along = (c.position.x - p.x) * f.x + (c.position.z - p.z) * f.z;
-            if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
-        }
+        if (!S.hit && this._passed(c, p)) { this._end('passed'); return; }
         S.slow = sp < (C.stopSpeed || 8) ? S.slow + dt : 0;
         if (S.slow > 1) { this._end('stopped'); return; }
         if (S.t > 8) this._end('aborted', 'não parou');
+    },
+    // O jogador passou do carro: está à frente dele no sentido em que O CARRO anda (o rumo do jogador muda — desviando, rodando,
+    // virando a esquina — e, medido por ele, um carro 60 m à frente parecia ter ficado para trás).
+    _passed(c, p) {
+        const g = this._g || (this._g = new BABYLON.Vector3());
+        c.fwdToRef(g);
+        return (p.x - c.position.x) * g.x + (p.z - c.position.z) * g.z > (c.halfLen || 2) + 6;
     },
     // FECHA: para a linha do jogador (TrafficCar.lat, + = esquerda da rota), freando até parar, com o alerta e a buzina.
     _cut(c, p) {
