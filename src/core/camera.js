@@ -3,8 +3,8 @@
 // de leve para baixo (Config.camera.chase.tilt / a altura do olhar da FootCamera), com o HORIZONTE no alto da tela.
 //
 // GEOMETRIA (_applyFov): `back` m atrás do alvo, quem ela segue `drop` graus abaixo do centro da tela — a altura sai daí
-// (back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m; a pé, na altura do ombro — ~1,6 m com o olhar padrão, nunca abaixo
-// de footEyeMin). `focus` é o ponto do chão no centro da tela (à frente do alvo:
+// (back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m; a pé, logo atrás e um pouco acima da cabeça — ~2,3 m com o olhar
+// padrão, 3,5 m atrás, o personagem grande no centro de baixo da tela; nunca abaixo de footEyeMin). `focus` é o ponto do chão no centro da tela (à frente do alvo:
 // _chLead) e `dist` a distância da câmera até ele, ao longo do raio do olhar. Em velocidade ela recua e abre o campo de visão.
 //
 // ATÉ ONDE SE VÊ — dois alcances, de propósito separados:
@@ -167,7 +167,7 @@ class CompassCamera {
 		const back = this._chFoot ? (H.footBack + H.footRunBack * s) * Math.max(H.footZoomMin, Math.min(H.footZoomMax, this.zoomMul || 1))
 			: H.back + H.speedBack * s + (bk ? H.bikeBack : 0) + Math.max(0, (this._chLen || 0) - 5.6) * 0.8;
 		const drop = (this._chFoot ? H.footDrop : H.drop) * Math.PI / 180;
-		// (a pé: na altura do ombro — Config.camera.chase.footEyeMin é o piso; no veículo, acima do teto dele)
+		// (a pé: um pouco acima da cabeça — Config.camera.chase.footEyeMin é o piso; no veículo, acima do teto dele)
 		const hgt = Math.max(back * Math.tan(Math.min(1.45, ec + drop)), this._chFoot ? H.footEyeMin || 1.25 : (this._chRoof || 0) + 1.5) * this.bounceMul;
 		const D = hgt / Math.sin(ec), fc = (H.fov + H.speedFov * s) * Math.PI / 180, top = ec - fc / 2;
 		// até onde se vê o chão (m à frente do centro da tela): o raio do alto da tela — acima do horizonte, até a vida; no voo, mais

@@ -1,7 +1,7 @@
 # Câmera de 3ª pessoa oficial e o horizonte (dezembro/2026)
 
-O jogo é todo em 3D, então lá fora sobrou **uma câmera só**: a de 3ª pessoa, baixa, atrás do personagem ou do veículo — a pé, na
-altura do ombro, olhando quase reto para a frente; dirigindo, ~13° abaixo do horizonte. A câmera alta de antes (2,5D, 45° a 56°, ortográfica ou em perspectiva) saiu com as chaves dela
+O jogo é todo em 3D, então lá fora sobrou **uma câmera só**: a de 3ª pessoa, baixa, atrás do personagem ou do veículo — a pé, logo
+atrás e um pouco acima da cabeça, olhando de leve para baixo (o personagem grande no centro de baixo da tela); dirigindo, ~13° abaixo do horizonte. A câmera alta de antes (2,5D, 45° a 56°, ortográfica ou em perspectiva) saiu com as chaves dela
 (`?cam=ortho`, `?cam=top`, `?ape=alto`, `?persegue=0`, `Config.camera.tilt/persp/perspFov/perspMinDist/tallest/carCompass/footFollow…`).
 Só os **interiores pintados** continuam com a câmera de cima; as salas 3D usam a de 3ª pessoa.
 
@@ -18,10 +18,12 @@ Lá longe é paisagem: o trânsito continua nascendo a ~100 m, como no GTA.
 
 - **Uma geometria.** A altura vem de `back × tan(olhar + drop)`, nunca abaixo do teto do veículo + 1,5 m; a distância vem de
   `altura ÷ sen(olhar)`. A pé valem `footBack`/`footDrop` e o olhar da `FootCamera` (`Config.camera.foot3p.pitch`, 5°).
-- **A pé, na altura do ombro** (dezembro/2026). Com o olhar padrão o olho fica a `6,6 × tan(5° + 9°)` ≈ 1,6 m do chão — logo acima do
-  ombro do personagem, olhando quase reto: a rua e o horizonte inteiros à vista, o personagem no meio de baixo da tela. O piso é
-  `footEyeMin` (1,25 m); olhando mais para baixo (mouse/analógico ↕, até 68°) ela sobe em órbita como antes. Antes, o piso de 3,3 m
-  (`footRoof` + 1,5) deixava a câmera acima da cabeça, olhando para o chão.
+- **A pé, logo atrás e um pouco acima da cabeça** (dezembro/2026, pela imagem de referência do jogador). Com o olhar padrão
+  (`foot3p.pitch`, 11° para baixo) a câmera fica `footBack` = 3,5 m atrás e a `3,5 × tan(11° + 22°)` ≈ 2,3 m do chão: o personagem
+  aparece GRANDE no centro de baixo da tela (os pés a ~91% da altura, a cabeça a ~44%), de costas, com a rua à frente e o horizonte
+  a ~30% do alto. Correndo, ela recua `footRunBack` (0,8 m). O piso é `footEyeMin` (1,25 m); olhando mais para baixo (mouse,
+  analógico ou dedo ↕, até 68°) ela sobe em órbita. Antes ficava a 6,6 m, na altura do ombro (1,6 m): o personagem pequeno no meio
+  da tela.
 - **Colisão** (`_collide`, `Config.camera.chase.collide`). O caminho da cabeça de quem ela segue até a câmera é testado contra as
   caixas dos prédios (`CityGrid.obstaclesAround`; nos interiores, as paredes da sala). Ficam de fora os paredões do relevo, as
   grades de ponte, o que é mais baixo que 1,4 m e as peças finas. Batendo, a câmera **encosta na hora** (0,4 m antes da parede) e
@@ -172,7 +174,7 @@ qualidade automática mexer na imagem.
   - os pixels por metro caem com a distância;
   - a câmera de costas para um prédio encosta antes da parede.
 - `tests/43_camera3p.test.cjs` cobre o carro, a pé e o helicóptero: a câmera atrás dele e a névoa que abre com a altitude.
-- `tests/88_horizonte_vida.test.cjs` confere a câmera a pé na altura do ombro, o horizonte sem borrão (teto da névoa, o anel da
+- `tests/88_horizonte_vida.test.cjs` confere a câmera a pé logo atrás e acima da cabeça (o personagem grande no centro de baixo), o horizonte sem borrão (teto da névoa, o anel da
   silhueta), o esmaecer da vida (sem pipocar na tela), a fechada numa reta em alta velocidade e as luzes da cidade no voo noturno.
 - `tests/89_tela_limpa_camera.test.cjs` confere, num celular, a Tela limpa (sem faixas, cartões, títulos nem avisos que o jogador
   não pediu), os balões dos NPCs (logo acima da cabeça, menores longe, no máximo 4, sem se cruzar) e o dedo no lado direito girando

@@ -440,8 +440,10 @@ class TouchControls {
         this.shown = on;
         this.root.classList.toggle('on', on);
         if (!on) { this.input.releaseVirtual('touch'); this.input.analog.x = this.input.analog.z = 0; this.input.touchAim = null; }
-        if (this.g._flash && this._announced !== this.input.padConnected && this.input.padConnected !== undefined && this._ready) {
-            this._announced = this.input.padConnected;
+        // (só a TROCA: sem controle nenhum desde o começo, nada de "Controle desconectado" na primeira tecla)
+        const pad = !!this.input.padConnected;
+        if (this.g._flash && this._ready && pad !== !!this._announced) {
+            this._announced = pad;
             this.g._flash(this.input.padConnected ? '🎮 Controle conectado' : (this.input.touchDevice ? 'Controle desconectado — controles na tela ativados' : 'Controle desconectado'));
         }
         this._ready = true;
