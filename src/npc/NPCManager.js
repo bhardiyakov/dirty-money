@@ -209,15 +209,31 @@ class NPCManager {
         if (!(t > 0 && t < 1)) return null;
         return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
     }
+    // O chão da coluna u da tela a d m do centro da vida (Zones: o chão no meio da tela): bissecção no v — descendo a coluna, do
+    // horizonte para baixo, o chão só chega mais perto. Pelo chão e não pela tela porque a altura do horizonte na tela muda com a câmera
+    // (na de 3ª pessoa ele fica a ~30% do alto, e a faixa do esmaecer, 57–76 m, ocupa menos de 1% da altura da tela).
+    _groundAt(u, d) {
+        const Z = typeof Zones !== 'undefined' && Zones.lifeB < 1e8 ? Zones : null, cx = Z ? Z.cx : this.nav.focus.x, cz = Z ? Z.cz : this.nav.focus.z;
+        let lo = 0, hi = 0.98, best = null;
+        for (let i = 0; i < 12; i++) {
+            const v = (lo + hi) / 2, g = this._screenGround(u, v);
+            if (!g) { lo = v; continue; }                                                 // (céu: mais para baixo)
+            best = g;
+            if (hypot(g.x - cx, g.z - cz) > d) lo = v; else hi = v;
+        }
+        return best;
+    }
     // Entrada da cena: a pessoa aparece AO FUNDO — no chão da tela lá longe, já dentro do esmaecer da borda do raio da vida (Zones.life:
     // entra em pontilhado, pequena) — e vem andando para perto; ou logo FORA da beirada (dos lados), já andando para dentro da cena. Sem
     // nenhum dos dois, o chão à vista mesmo (o nascimento esmaecido disfarça). Devolve { p, to } (onde aparece e para onde vai) ou null.
     _entry(V) {
         const f = this.nav.focus, snap = (q) => { if (!q) return null; const c = this.nav.closestPoint(new BABYLON.Vector3(q.x, 0, q.z), 5); return c && this.nav.walk(c.x, c.z) && NPC.offRoad(c.x, c.z) && hypot(c.x - f.x, c.z - f.z) > 7 ? c : null; };
         const mid = this._screenGround(0.5, 0.6) || f, Z = typeof Zones !== 'undefined' ? Zones : null;
+        const A = Z && Z.lifeB < 1e8 ? Z.lifeA : 50, B = Z && Z.lifeB < 1e8 ? Z.lifeB : 70;
         let any = null;
-        for (let k = 0; k < 20; k++) {                                                    // ao fundo: o chão da metade de cima da tela
-            const c = snap(this._screenGround(0.06 + Math.random() * 0.88, 0.02 + Math.random() * 0.5));
+        for (let k = 0; k < 20; k++) {                                                    // ao fundo: primeiro no esmaecer, depois qualquer chão à vista
+            const d = k < 12 ? A + (B - A) * (0.3 + 0.65 * Math.random()) : 12 + Math.random() * Math.max(1, B - 12);
+            const c = snap(this._groundAt(0.06 + Math.random() * 0.88, d));
             if (!c || !this._inView(c.x, c.z, V)) continue;
             const E = { p: c, to: { x: mid.x + (Math.random() - 0.5) * 14, z: mid.z + (Math.random() - 0.5) * 14 } };
             if (!Z || Z.life(c.x, c.z) < 0.7) return E;
