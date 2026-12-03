@@ -119,8 +119,19 @@ O fim da vista não é mais um borrão azul:
     (quadras de 60 m, prédios de 8 a 95 m).
   - O shader pinta o chão (o mapa de 8 m na cor do bioma e das quadras), as fachadas com janelas (acesas à noite, como as da cidade),
     a pedra dos marcos e a mata dos morros, com favelas acesas no pé; a névoa e o teto valem nele também.
-- **Barato.** As grades saem em fatias de 2,5 ms (~80 ms ao todo); o perfil é refeito em fatias de 1,5 ms quando o olho anda 18 m
-  (ou sobe 12 m) e o novo entra misturado em 0,5 s. Um desenho só. `?silhueta=0` desliga (`Config.lod.skyline`).
+- **Parallax (dezembro/2026).** O cenário ilusório é o **mesmo** enquanto o jogador anda: cada ponto do perfil fica preso ao mundo,
+  no lugar de onde foi medido (a âncora: o olho daquela hora, guardado como inclinação e distância), e o vertex shader o reprojeta todo
+  quadro do olho de agora para o anel. Andando, a cidade lá na frente desliza mais que a serra ao fundo, como no mundo de verdade, e o
+  mesmo prédio continua no mesmo lugar. Antes o anel andava junto com a câmera e, a cada 18 m, o perfil novo trocava a silhueta.
+  - São **duas camadas numa chamada só**: a da cidade (na frente, a 99,2% do raio) e a do topo (os morros, a serra, os marcos, atrás).
+    Cada uma se move pela sua distância.
+  - O perfil velho e o novo têm cada um a sua âncora, e a mistura de 0,5 s entre eles é de pontos do mundo, não de silhuetas.
+  - A marcha começa `STEP × 1,15` antes do anel. Andando até `STEP` m, o que ia entrar na vista já foi medido.
+- **Barato.** As grades saem em fatias de 2,5 ms (~80 ms ao todo). Como o perfil não envelhece andando, ele só é refeito a cada
+  `Skyline.STEP` = **70 m** (era 18 m: ~4× menos marchas, em fatias de 1,5 ms) ou quando o olho sobe 12 m. Um desenho só.
+  `?silhueta=0` desliga (`Config.lod.skyline`). `Skyline.remeasure()` mede de novo do olho de agora, sem mistura (testes, teleporte).
+- **Medido** (teste 90): 50 m de lado mudam o horizonte (diferença média de luz ~10 contra a vista de antes); o perfil velho, só
+  reprojetado, fica a ~2 de uma medição nova no mesmo lugar.
 
 ## A vida sem piscar (`Zones.life`) e a fechada (`vehicle/Fechada.js`)
 
