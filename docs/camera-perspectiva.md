@@ -27,6 +27,13 @@ Lá longe é paisagem: o trânsito continua nascendo a ~100 m, como no GTA.
   grades de ponte, o que é mais baixo que 1,4 m e as peças finas. Batendo, a câmera **encosta na hora** (0,4 m antes da parede) e
   **volta devagar** quando o caminho abre. O recorte perto (`minZ`) encolhe junto, para a parede não cortar a imagem. No voo a
   colisão fica de fora.
+- **Girar a câmera no celular: um dedo no lado direito** (dezembro/2026). Como nos jogos 3D de celular, o dedo que encosta na tela
+  à direita de 40% da largura (fora dos botões) arrasta a câmera: → ← gira (`lookTouch`, rad por px), ↑ ↓ sobe e desce o olhar
+  (`lookTouchPitch`, graus por px). Vale a pé e dirigindo. O dedo que começa num botão é do botão; o lado esquerdo é do analógico;
+  dois dedos continuam dando zoom (pinça) e giro (torção). `TouchControls._bindPinch` → `InputManager.touchDrag`.
+- **Dirigindo, o olhar também sobe e desce** (`CompassCamera.pitchBy`, `carPitch`). Mouse com o botão direito, analógico direito ↕ e
+  o dedo no celular somam até `Config.camera.carPitch` (−9° a +40°) ao olhar padrão do veículo. Solto por `lookHold` s, o giro e a
+  altura voltam sozinhos para trás do veículo (rapidez `lookReturn`).
 - **O chão sob a câmera.** A câmera não entra no terreno: subindo a encosta, ela passa por cima e mira o mesmo ponto.
 - **Helicóptero e avião.** Os dois usam a mesma câmera atrás e na altura deles (`footLift` = a altitude). O helicóptero ganhou
   `fwdToRef`, `velocity`, `camLen` e `camRoof` para ser seguido como veículo. Voando (o avião sempre; o helicóptero acima de 2 m do
@@ -167,5 +174,8 @@ qualidade automática mexer na imagem.
 - `tests/43_camera3p.test.cjs` cobre o carro, a pé e o helicóptero: a câmera atrás dele e a névoa que abre com a altitude.
 - `tests/88_horizonte_vida.test.cjs` confere a câmera a pé na altura do ombro, o horizonte sem borrão (teto da névoa, o anel da
   silhueta), o esmaecer da vida (sem pipocar na tela), a fechada numa reta em alta velocidade e as luzes da cidade no voo noturno.
+- `tests/89_tela_limpa_camera.test.cjs` confere, num celular, a Tela limpa (sem faixas, cartões, títulos nem avisos que o jogador
+  não pediu), os balões dos NPCs (logo acima da cabeça, menores longe, no máximo 4, sem se cruzar) e o dedo no lado direito girando
+  e subindo o olhar dirigindo — e a câmera voltando sozinha para trás do carro.
 - Os testes 12 (giro), 66 (a pé depois do veículo), 73 (celular), 83 (voo), 84 (Ajustes) e 85 (Mínimo) seguem a nova divisão entre
   vida e horizonte.

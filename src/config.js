@@ -101,9 +101,10 @@ const Config = {
 		carTurnTrigger: 1.13,  // só gira (em passos de 90°) quando o carro se afasta ~65° da direção da câmera: desvios não balançam a tela
 		yawLerp: 3.5,          // rapidez do giro da câmera quando ela gira (maior = mais rápido; menor = mais suave)
 		// GIRO 360° pelo jogador (CompassCamera.turn, Game._look): analógico direito (rad/s com ele no fim; a resposta é quadrática —
-		// pouco inclinado gira devagar), mouse arrastando com o botão direito (rad por pixel); no celular, dois dedos torcidos (o ângulo
-		// torcido, 1:1 — TouchControls). Dirigindo, o giro do jogador toma a câmera (o automático para) e ela só volta para trás do
-		// veículo depois de lookHold s sem mexer (rapidez lookReturn).
+		// pouco inclinado gira devagar), mouse arrastando com o botão direito (rad por pixel); no celular, UM dedo arrastado no lado
+		// direito da tela (→ ← gira, ↑ ↓ sobe e desce o olhar: lookTouch/lookTouchPitch) ou dois dedos torcidos (o ângulo torcido, 1:1 —
+		// TouchControls). Dirigindo, o giro do jogador toma a câmera (o automático para) e ela só volta para trás do veículo — e para a
+		// altura padrão (carPitch) — depois de lookHold s sem mexer (rapidez lookReturn).
 		lookPad: 2.8,
 		lookMouse: 0.006,
 		lookHold: 2.0,

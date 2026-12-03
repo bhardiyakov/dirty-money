@@ -257,6 +257,22 @@ atravessava as pessoas.
   susto de um vale para a turma). **Temido** no bairro (`WorldMemory` medo ≥ 45): reclamam baixinho e, em vez de brigar, vão embora.
 - Teste: `Pelada.force = true` (joga a qualquer hora); `Pelada.info()` dá o placar, a raiva e a bola.
 
+## Balões de fala (`src/ui/Bubbles.js`)
+
+Dezembro/2026. O balão fica **logo acima da cabeça** do boneco 3D (a cabeça medida, até `HEAD_3D` m; o sprite 2D antigo usa a
+altura esticada do desenho), com a ponta apontando para ela. Ele **diminui com a distância** (cheio até `NEAR` m além do jogador,
+nunca menor que `MIN_SCALE`), **esmaece** de `FADE_FROM` a `RANGE` m e some com o boneco que esmaece na borda da vida. No máximo
+`SHOW` (4) balões aparecem de uma vez — os mais perto da câmera; os que se sobreporiam na tela empilham para cima, e nenhum sai da
+borda. Texto curto (12,5 px; 11 px no celular), cantos redondos e borda fina — menos peso na tela.
+
+## Tela limpa (`src/ui/CleanHud.js`)
+
+Ligada por padrão (Ajustes › Tela limpa; `?hud=cheio` desliga). Ficam a vida, o minimapa, o procurado, a arma, o dinheiro quando
+muda, a UMA linha do que fazer (sem o título da missão) e a tecla de agir (só a tecla e o verbo). Saem as faixas grandes, a pílula de
+XP, os cartões (veículo, tutorial, desafios, metas), as dicas de primeira vez e o nome do bairro. A mensagem curta só aparece como
+resposta ao que o jogador acabou de fazer (tecla, toque ou botão do controle nos últimos 3 s); o que o mundo avisa sozinho e o óbvio
+da animação ("Roubando o carro…") não aparecem.
+
 ## Antisserrilhado dos personagens (`NpcArt`, `Config.art.npcAA`)
 
 O MSAA da cena (`render/Smooth.js`) só alisa bordas de **geometria**; o boneco 2,5D é um quad com alfa, então por dentro dele o MSAA
