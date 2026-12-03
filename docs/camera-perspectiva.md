@@ -1,42 +1,126 @@
-# Câmera em perspectiva (etapa 1 do upgrade visual)
+# Câmera de 3ª pessoa oficial e o horizonte (dezembro/2026)
 
-A câmera 2,5D do jogo era ortográfica: tudo ficava do mesmo tamanho, perto ou longe. A etapa 1 trocou por uma versão em
-**perspectiva** com o mesmo comportamento de hoje: mesmo ângulo (56°), giro de 360°, câmera atrás do veículo, adianto, zoom
-automático e balanço ao dirigir. Só muda a projeção: o que está perto da câmera fica um pouco maior, e os prédios ganham
-profundidade e mostram as laterais.
+O jogo é todo em 3D, então lá fora sobrou **uma câmera só**: a de 3ª pessoa, baixa, atrás do personagem ou do veículo, olhando
+~12° abaixo do horizonte. A câmera alta de antes (2,5D, 45° a 56°, ortográfica ou em perspectiva) saiu com as chaves dela
+(`?cam=ortho`, `?cam=top`, `?ape=alto`, `?persegue=0`, `Config.camera.tilt/persp/perspFov/perspMinDist/tallest/carCompass/footFollow…`).
+Só os **interiores pintados** continuam com a câmera de cima; as salas 3D usam a de 3ª pessoa.
 
-## Intensidade escolhida: forte (30°), o padrão
+Com o horizonte na tela, o que se vê vai até onde o aparelho aguenta. Por isso a distância virou **duas contas separadas**.
 
-A perspectiva é a câmera padrão do jogo, com campo de visão de 30° (a "forte", escolhida pelas capturas lado a lado).
+| | O que é | Quem usa | Valor |
+|---|---|---|---|
+| **Raio da vida** | `Config.camera.chase.far` | pessoas, trânsito, a lógica deles (Spatial/Zones, NPCManager, Pickups) | 45 m (Mínimo) a 125 m (HD), como antes |
+| **Horizonte** | `Horizon.effective()` (`lod/Horizon.js`) | o fim da névoa, o recorte da câmera (`maxZ`), as faixas do LOD | 140 m (Mínimo) a 1 km (HD), regulado pelo aparelho |
 
-| URL | O quê |
-| --- | --- |
-| (sem nada) | Perspectiva forte (30°) |
-| `?fov=12` / `?fov=20` | Sutil / média, para comparar |
-| `?cam=ortho` | A câmera ortográfica de antes |
-| `?cam=top` | A câmera de cima, antiga, em todo lugar |
+Lá longe é paisagem: o trânsito continua nascendo a ~100 m, como no GTA.
 
-No benchmark: `?bench&gfx=low&cam=ortho` ou `BENCH_QUERY='cam=ortho' node tests/bench.cjs` mede a ortográfica para comparar.
+## A câmera (`core/camera.js`)
 
-## Como funciona (`core/camera.js`)
+- **Uma geometria.** A altura vem de `back × tan(olhar + drop)`, nunca abaixo do teto do veículo + 1,5 m; a distância vem de
+  `altura ÷ sen(olhar)`. A pé valem `footBack`/`footDrop` e o olhar da `FootCamera` (`Config.camera.foot3p.pitch`, 12°).
+- **Colisão** (`_collide`, `Config.camera.chase.collide`). O caminho da cabeça de quem ela segue até a câmera é testado contra as
+  caixas dos prédios (`CityGrid.obstaclesAround`; nos interiores, as paredes da sala). Ficam de fora os paredões do relevo, as
+  grades de ponte, o que é mais baixo que 1,4 m e as peças finas. Batendo, a câmera **encosta na hora** (0,4 m antes da parede) e
+  **volta devagar** quando o caminho abre. O recorte perto (`minZ`) encolhe junto, para a parede não cortar a imagem. No voo a
+  colisão fica de fora.
+- **O chão sob a câmera.** A câmera não entra no terreno: subindo a encosta, ela passa por cima e mira o mesmo ponto.
+- **Helicóptero e avião.** Os dois usam a mesma câmera atrás e na altura deles (`footLift` = a altitude). O helicóptero ganhou
+  `fwdToRef`, `velocity`, `camLen` e `camRoof` para ser seguido como veículo. Voando (o avião sempre; o helicóptero acima de 2 m do
+  chão ou do telhado), `setAir` abre a névoa e o alcance com a altitude e a velocidade. Os trancos de asfalto do balanço ficam de fora.
+- **Mira** (`combat/Aim.js`):
+  - o raio do mouse acha o chão na altura do peito;
+  - apontando para o céu, ou para além de `Aim.FAR` (80 m), o ponto fica a 80 m do jogador, na direção do raio;
+  - os pixels por metro (`_pxPerM(P)`) dependem da distância do olho ao ponto: o retículo, o ímã da mira e a área de clique de cada
+    alvo têm o tamanho certo perto e longe.
 
-- **Mesmo tamanho na tela.** O campo de visão é fixo (`Config.camera.perspFov`). A câmera fica à distância em que o plano do
-  ponto central mostra exatamente o mesmo `view` da ortográfica: o personagem tem o mesmo tamanho na tela.
-- **Nunca abaixo dos telhados.** A câmera não chega mais perto que `perspMinDist` (60 m ao longo do raio, ~50 m de altura, acima
-  do prédio mais alto). Com zoom bem perto, o campo de visão fecha em vez de a câmera descer.
-- **Os sprites não mudaram.** Continuam de pé, virados para a câmera. O desvio de profundidade que os mantém à frente do chão foi
-  convertido para a curva de profundidade da perspectiva (`NpcArt._standSync`).
-- **Corte das bordas da tela** (`EDGE_FOG`): com a perspectiva, a posição na tela é a posição na vista dividida pela profundidade.
-  O shader recebe isso pela densidade da névoa negativa.
-- **Chão visto** (`groundHalf`): na perspectiva ele é um trapézio, mais largo e mais longo para o alto da tela. O descarte, o
-  nascimento do trânsito e dos pedestres, a janela de sombra e os carros 3D usam a caixa que contém esse trapézio.
-- **Mira e conversões tela → mundo** já usavam o raio da câmera do Babylon, que funciona igual nas duas projeções.
-- **Interiores** continuam com a câmera de cima de sempre.
+## O horizonte pelo aparelho (`lod/Horizon.js`)
 
-`tests/34_perspectiva.test.cjs` confere:
-- o foco no centro e o mesmo tamanho na tela;
-- os cantos da tela dentro do chão visto;
-- a distância mínima da câmera;
-- o corte das bordas e o desvio dos sprites;
-- a mira acertando o chão sob o mouse;
-- os interiores com a câmera de cima.
+Cada nível gráfico (`core/Graphics.js`) dá `horizon: [começo, mínimo, máximo]` e `lod: [fine, mid, big]`.
+
+| Nível | Horizonte (começo / mín. / máx.) | Faixas fine / mid / big |
+|---|---|---|
+| Mínimo | 140 / 100 / 200 m | 40 / 75 / 130 m |
+| Low | 220 / 150 / 320 m | 60 / 110 / 200 m |
+| Medium | 380 / 240 / 600 m | 100 / 190 / 340 m |
+| High | 650 / 380 / 1.000 m | 150 / 280 / 500 m |
+| HD | 1.000 / 550 / 1.600 m | 200 / 380 / 750 m |
+| Celular médio | 280 / 180 / 420 m | 80 / 150 / 260 m |
+| Celular baixo | 200 / 140 / 280 m | 55 / 100 / 180 m |
+
+O **regulador** (`Horizon.tick`) roda com o dt real de cada quadro e só com placa de vídeo de verdade; no rasterizador por
+software, o dos testes, ele fica parado no começo do nível.
+
+- **Medida.** A cada 1 s, um quadro conta como atrasado quando passa de 1,25× o tempo dele. Com 20% ou mais de atrasados em duas
+  janelas seguidas, o horizonte encolhe 15% e o regulador guarda um **teto** um pouco abaixo de onde atrasou.
+- **Crescimento.** Com 4 janelas limpas (quase nenhum atraso e o trabalho do quadro abaixo de 55% do tempo dele), o horizonte cresce
+  8% até o máximo do nível ou o teto. O teto sobe 5% a cada 30 s sem atraso.
+- **Suavidade.** A névoa anda até o alvo a ~15%/s: o horizonte nunca pula na tela.
+- **Memória.** O horizonte alcançado fica guardado por nível e placa (`Store 'horizon'`). A sessão seguinte começa nele.
+- **Qualidade automática** (`core/AutoQuality.js`):
+  - antes de tirar qualquer coisa da imagem, ela pede o horizonte de volta (`giveBack`, −18% até o mínimo);
+  - os degraus de processador "distância de visão menor" baixam o máximo do horizonte junto (`capMax`).
+- **Ajustes manuais.** Em Ajustes › Gráficos avançados:
+  - **Distância de visão** (Automático, 150 m a 1,6 km, ou `?horizonte=N`) fixa o horizonte e o regulador para;
+  - **Distância dos detalhes** multiplica as faixas fine e mid; "Até as paredes" leva o miúdo até a faixa das grandes.
+- **Partida.** Antes de o mapa de longe ficar pronto (cerca de 0,1 s de trabalho em fatias logo depois da carga), o horizonte não
+  passa do raio do terreno carregado.
+
+## O LOD no chão (`lod/AirLod.js`, `DetailCuller.js`, `FarProxy.js`)
+
+As três camadas do LOD do voo (`docs/ceu-clima-voo.md`) agora valem no chão também, com os raios do horizonte. As faixas crescem
+com o horizonte, de 0,6× a 1,5× do começo do nível.
+
+| Faixa | Até | O que fica |
+|---|---|---|
+| fine | `R.fine` | acabamento, meio-fio, calçada da favela, vitrines, fios, postes, placas, pontos de ônibus, brilhos |
+| mid | `R.mid` | vegetação da cidade e do terreno, pátios, degradês, pedras |
+| big | `R.big` | paredes, telhados, ruas, calçadas, o chão do terreno, as copas de longe (manto); telhados e paredes 3D (`Roofs3D`, `Walls3D`) cortam aqui também |
+| (longe) | horizonte | o **mapa de longe**: relevo grosso, quadras e cada prédio numa caixa (77 mil triângulos o mapa inteiro, montado em ~0,1 s) |
+| far | horizonte | os marcos que são o horizonte: o Cristo e o morro dele, o Pão de Açúcar, o autódromo |
+
+Cada faixa usa a distância do **olho** até a caixa da malha. A malha escondida ganha `layerMask = 0` e sai até da avaliação de
+malhas ativas. Toda borda tem 8% de histerese. A avaliação roda a cada 0,25 s, ou quando o olho anda 4 m, ou quando o horizonte
+muda.
+
+**O anel do render** (`core/Spatial.js`, `RenderCuller.ringR`) funciona em duas partes:
+
+- **o retângulo da vida**: as candidatas do Babylon vêm das células de 64 m em volta do foco, como antes;
+- **o anel do horizonte**: além do retângulo, até a faixa das grandes, entram só as malhas com faixa (`_lodBand`). Os marcos entram
+  sempre. Pessoas, carros e objetos soltos ficam só no retângulo.
+
+`?lod=0` desliga o LOD do chão (tudo no detalhe cheio até o horizonte, para comparar).
+
+## Medido (Chromium por software, 1280×720, 15h, céu limpo)
+
+Antes: câmera alta, névoa a 110 m (High) e 80 m (Low). Agora: câmera de 3ª pessoa, horizonte a 650 m (High) e 220 m (Low).
+
+| Nível · lugar | Antes: desenhos / triângulos | Agora: desenhos / triângulos |
+|---|---|---|
+| High · favela | 276 / 1,10 M | 542 / 1,39 M |
+| High · centro | 243 / 0,65 M | 441 / 0,82 M |
+| High · Lagoa | 159 / 0,35 M | 424 / 0,67 M |
+| Low · favela | 131 / 0,60 M | 181 / 0,70 M |
+| Low · centro | 143 / 0,54 M | 149 / 0,54 M |
+| Low · Lagoa | 80 / 0,22 M | 143 / 0,29 M |
+
+- **High**: o horizonte cresce 6×, as chamadas de desenho 1,6× a 2,7× e os triângulos 1,3× a 1,9×.
+- **Low**: o horizonte cresce 2,75×, as chamadas de desenho 1,0× a 1,8× e os triângulos 1,0× a 1,3×.
+
+O mapa de longe custa 9 mil a 37 mil triângulos em vista. Numa placa que não aguenta, o regulador encolhe o horizonte antes de a
+qualidade automática mexer na imagem.
+
+## Testes
+
+- `tests/34_perspectiva.test.cjs` confere:
+  - a câmera de 3ª pessoa é a única lá fora, e as chaves antigas não a trocam;
+  - o horizonte aparece na tela;
+  - a névoa termina no horizonte do aparelho;
+  - o raio da vida é menor que o horizonte;
+  - as faixas são crescentes, o LOD vale no chão e o mapa de longe está à mostra;
+  - o anel do render inclui as grandes e deixa o miúdo de fora;
+  - a mira acha o chão e, no céu, um ponto a 80 m;
+  - os pixels por metro caem com a distância;
+  - a câmera de costas para um prédio encosta antes da parede.
+- `tests/43_camera3p.test.cjs` cobre o carro, a pé e o helicóptero: a câmera atrás dele e a névoa que abre com a altitude.
+- Os testes 12 (giro), 66 (a pé depois do veículo), 73 (celular), 83 (voo), 84 (Ajustes) e 85 (Mínimo) seguem a nova divisão entre
+  vida e horizonte.

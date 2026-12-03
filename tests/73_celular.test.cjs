@@ -23,14 +23,14 @@ module.exports = {
                 on: Graphics.phoneOn, level: Graphics.level, fps: P.fpsCap, shadows: P.shadows, bloom: !!Lighting.bloomFx, samples: Smooth.pp ? Smooth.pp.samples : 0, dpr: P.dprCap,
                 half: A.npcHalf, vram: A.vramMB, n3d: N.max, mirror: !!Water.mirror, pom: F.filter((m) => m && m.useParallaxOcclusion).length,
                 cover: Trees3D.coverOn, coverVis: Trees3D._cover.filter((m) => m.isVisible).length, cell: Trees3D.CELL, trim: Config.world.trimChunk,
-                life: Life.level(), mmHz: mm ? Math.round(1 / mm.period) : 0, trails: !!(game.trails && A.trails.on), bump: !!A.groundBump, chaseFar: Config.camera.chase.far,
+                life: Life.level(), mmHz: mm ? Math.round(1 / mm.period) : 0, trails: !!(game.trails && A.trails.on), bump: !!A.groundBump, chaseFar: Config.camera.chase.far, hz: typeof Horizon !== 'undefined' ? Horizon.start : 0,
             };
         });
         c.ok(p.on && p.level === 'medium' && p.fps === 30 && p.dpr === 1.25, `celular modesto no Medium: 30 FPS, tela até ${p.dpr}× (${p.level})`);
         c.ok(!p.shadows && !p.bloom && p.samples <= 2 && !p.mirror && p.pom === 0 && !p.trails && !p.bump, `sem sombras, brilho, espelho, paralaxe, borrão nem relevo do chão; MSAA ${p.samples}×`);
         c.ok(p.half && p.vram === 64 && p.n3d === 4, `atlas 2,5D em meia resolução (${p.vram} MB) e bonecos 3D só os ${p.n3d} mais perto`);
         c.ok(!p.cover && p.coverVis === 0 && p.cell === 256 && p.trim === 128, `menos malhas: vegetação em células de ${p.cell} u, acabamentos de ${p.trim} u, sem rasteiras`);
-        c.ok(p.life === 'baixa' && p.mmHz === 10 && p.chaseFar === 75, `vida da cidade ${p.life}, minimapa a ${p.mmHz} Hz, névoa a ${p.chaseFar} m`);
+        c.ok(p.life === 'baixa' && p.mmHz === 10 && p.chaseFar === 75 && p.hz > p.chaseFar && p.hz <= 300, `vida da cidade ${p.life} (até ${p.chaseFar} m), minimapa a ${p.mmHz} Hz, horizonte ${p.hz} m`);
 
         // 2) memória e desenhos
         const m = await page.evaluate(() => { const s = RenderStats.sample(); return { geo: s.geoMB, tex: s.texMB, npc: s.npcMB, draws: s.drawCalls, meshes: game.scene.meshes.length }; });

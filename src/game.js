@@ -133,7 +133,8 @@ class Game {
 		NightLights.init(this);                              // luz de verdade à noite (etapa 6): o campo de luz dos postes, lojas e faróis
 		if (typeof SkyDome !== 'undefined') { SkyDome.init(this); this.dayNight.apply(); }      // o céu de verdade (degradê, sol, nuvens, lua, estrelas) na perseguição
 		if (typeof CloudField !== 'undefined') CloudField.init(this);                         // as nuvens da faixa de voo (atmosphere/CloudField.js)
-		Water.initMirror(this);                              // reflexo na água (etapa 7): prédios, árvores e carros espelhados
+		Water.initMirror(this);                              // reflexo na água (etapa 7): prédios, árvores e carros espelhados (sem o mar 3D)
+		if (typeof Sea !== 'undefined') Sea.init(this);      // mar 3D (src/water): a malha de Gerstner que segue a câmera
 		this.trails = Trails.attach(this.camera.camera, this.gameEngine.engine);      // o borrão do GTA SA (render/Trails.js) — antes do CRT
 		this.crt = CrtFilter.attach(this.camera.camera, this.gameEngine, { renderScale: 0.75 });      // TV de tubo + resolução interna reduzida (render/CrtFilter.js) — por último na cadeia
 		Lighting.guard(this);                                // passada que não compila nesta placa sai da cadeia (em vez da tela só com o céu)
@@ -260,7 +261,8 @@ class Game {
 		try {
 			await this.physics.init();
 			this.physics.plugin.setTimeStep(1 / 60); this.physics.plugin._useDeltaForWorldStep = false;      // física em passo fixo (ver _render)
-			this.physics.addStaticGround(this.gameEngine.ground);
+			const ground = this.physics.addStaticGround(this.gameEngine.ground);
+			if (typeof Sea !== 'undefined') Sea.attachPhysics(this, ground);      // mar 3D: o chão vira o bit FLOOR, e o empuxo entra em cada passo
 			this.colliderStream = new ColliderStreamer(this.physics, this.gameEngine.colliders, Config.perf.colliderRadius, 50);        // só os colisores perto da câmera existem no Havok
 			this.colliderStream.refresh(this.camera.target.x, this.camera.target.z);
 			if (this.gameEngine.world.terrain) this.gameEngine.world.terrain.attachPhysics(this.physics);      // paredões das serras
@@ -516,6 +518,7 @@ class Game {
 		// com o dt real entre eles.
 		let last = performance.now();
 		this.autoQuality = new AutoQuality(this);
+		if (typeof Horizon !== 'undefined') Horizon.init();                  // (o regulador do horizonte: lod/Horizon.js)
 		// Medição de desempenho: `?perf` = painel do render e da GPU no canto (core/RenderStats.js); `?bench` = o benchmark de rota fixa
 		// (tools/Bench.js) roda sozinho depois da carga e mostra a tabela para copiar.
 		const q = location.search;
@@ -532,6 +535,7 @@ class Game {
 			if (Pool.active || Truco.active || Porrinha.active || Domino.active) { last = now; return; }  // mini-jogos do bar: o mundo para por completo
 			HangProbe.mark('laço: AutoQuality');
 			this.autoQuality.tick((now - last) / 1000, this.menu.isOpen);
+			if (typeof Horizon !== 'undefined') Horizon.tick((now - last) / 1000, this.menu.isOpen);
 			// (Perf.fixedDt: medição — cada quadro anda um tempo de jogo fixo, como se o jogo rodasse a 1/fixedDt FPS; ver tests/perf.cjs)
 			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1), 0.05);
 			last = now;
@@ -616,7 +620,12 @@ class Game {
 		Perf.lap('render (cena)');
 		const pe = this.scene.getPhysicsEngine();
 		const step = this._physStep || 1 / 60;                         // (câmera lenta: passos menores — Game.slowMo)
-		if (pe && this.physicsReady && !Interiors.active && !this.menu.isOpen) for (let n = Math.min(3, Math.round(dt / step)) - 1; n > 0; n--) pe._step(step);
+		// (os passos extras avisam os observadores como o passo do render: o empuxo do mar 3D e o relógio dele andam em todos)
+		if (pe && this.physicsReady && !Interiors.active && !this.menu.isOpen) for (let n = Math.min(3, Math.round(dt / step)) - 1; n > 0; n--) {
+			this.scene.onBeforePhysicsObservable.notifyObservers(this.scene);
+			pe._step(step);
+			this.scene.onAfterPhysicsObservable.notifyObservers(this.scene);
+		}
 		Vehicle.physFrame++;                                          // a física andou: as velocidades guardadas dos veículos ficam velhas
 		this._rescueStrays(dt);
 		Perf.lap('física');
@@ -816,6 +825,7 @@ class Game {
 		Smooth.zoom(this, this.gameEngine.renderHeight / (2 * this.camera.view));       // árvores e mobiliário de rua: bordas suaves no gráfico suave
 		NightLights.update(this);                                                       // (à noite: as luzes perto da câmera no campo de luz)
 		Water.updateMirror(dt);                                                         // (o espelho da água só com água na tela)
+		if (typeof Sea !== 'undefined') Sea.update(dt);                                 // (mar 3D: a malha segue o centro da tela)
 
 		// --- Tirar o teto: o trecho de viaduto, o vão da ponte, o túnel ou a cobertura em cima do alvo (a pé ou o veículo dele) some ---
 		const rv = this.mode === 'car' && this.activeCar ? this.activeCar : null, rp = rv ? rv.position : this.player.position;
@@ -1433,7 +1443,7 @@ class Game {
 	// lados, bordas redondas). Com a câmera baixa e perto, atrás dele, é o objeto maior da tela. Desceu (ou trocou de carro): o de antes
 	// volta ao modelo do jogo. O arquivo (~350 KB) só é baixado na 1ª vez que se entra num carro daquele modelo.
 	_hdDrive() {
-		const car = this.mode === 'car' && Config.camera.chase.on && Config.art.hdCar ? this.activeCar : null, v = car && car.visual;
+		const car = this.mode === 'car' && Config.art.hdCar ? this.activeCar : null, v = car && car.visual;
 		const cur = this._hdVis;
 		if (cur && cur !== v) { if (cur._ldId) { cur.modelId = cur._ldId; cur._ldId = null; } this._hdVis = null; }
 		if (!v || v === this._hdVis || v.kind !== 'car' || typeof CarArt3D === 'undefined' || !v.modelId || /@hd$/.test(v.modelId)) return;
@@ -1616,8 +1626,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			pl.root.rotation.y = ch.heading;
 			this.camera.setFlat(false);
 			this._camVeh = true;
-			if (ch.isPlane) { this.camera.footLift = Math.max(0, ch.alt); this.camera.setAir(Math.min(1, (this.camera.airK || 0) + dt * 1.5), ch.alt, ch.v); this.camera.follow(ch.position, dt, ch); }      // (avião: a câmera de perseguição, na altura dele)
-			else this.camera.follow(ch.position, dt);
+			// a câmera de 3ª pessoa atrás dele, na altura dele; no voo (avião sempre; helicóptero acima de 2 m do chão/telhado) ela abre a
+			// névoa e o alcance com a altitude (CompassCamera.setAir) — pousado, volta ao horizonte do chão
+			const up = ch.isPlane || ch.alt - (ch.floor || 0) > 2, k = this.camera.airK || 0;
+			this.camera.footLift = Math.max(0, ch.alt);
+			this.camera.setAir(up ? Math.min(1, k + dt * 1.5) : Math.max(0, k - dt * 1.5), ch.alt, ch.isPlane ? ch.v : ch.speed);
+			this.camera.follow(ch.position, dt, ch);
 		}
 	}
 

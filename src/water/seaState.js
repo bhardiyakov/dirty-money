@@ -1,0 +1,17 @@
+// GERADO de src/water/seaState.ts (sha1 05f083c79d7bf8a161ac63f6f0545253868646fe) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// ============================================================================
+// Estado do mar 3D: os parâmetros ajustados no laboratório, no MESMO formato do JSON que ele exporta.
+//
+// Para trocar o mar: cole o JSON novo no lugar do objeto abaixo (de `{"version"` até a `}` final) e rode `npm run build:water`
+// (regera os .js que o index.html carrega). No console do jogo dá para testar sem recompilar: `Sea.setState({...})` (o mar
+// perto da câmera e o empuxo mudam na hora; o mar distante, que é compilado no material do mundo, muda ao recarregar a página).
+//
+//   waves[]   até 4 ondas de Gerstner: directionDeg (0 = +X, 90 = +Z), steepness (a soma tem de ficar abaixo de 1) e wavelength (m)
+//   physics   waterDensity (kg/m³), dragPerProbe (N·s/m por probe na caixa do laboratório: os corpos do jogo usam o valor escalado
+//             para o mesmo amortecimento), crateMass/crateSize/crateCount (as caixas de teste, `?caixas=1`; altura = 0,5 × tamanho)
+//             e cpuWaveCount (quantas ondas, das maiores, a física usa)
+//   look      cores (deepColor/shallowColor pela altura, skyColor no Fresnel), sol (azimute como directionDeg, elevação) e o
+//             expoente do brilho (Blinn-Phong)
+//   mesh      size (m) e subdivisions da malha que segue a câmera (célula = size / subdivisions)
+// ============================================================================
+const SEA_STATE = { "version": 1, "waves": [{ "directionDeg": 10, "steepness": 0.06, "wavelength": 18 }, { "directionDeg": 70, "steepness": 0.05, "wavelength": 9 }, { "directionDeg": 130, "steepness": 0.04, "wavelength": 4 }, { "directionDeg": -50, "steepness": 0.03, "wavelength": 2 }], "physics": { "waterDensity": 1000, "dragPerProbe": 120, "crateMass": 100, "crateSize": 1, "crateCount": 8, "cpuWaveCount": 4 }, "look": { "deepColor": "#0a1a22", "shallowColor": "#3d6670", "skyColor": "#6e7c86", "sunAzimuthDeg": 35, "sunElevationDeg": 35, "specularPower": 256 }, "mesh": { "size": 128, "subdivisions": 32 } };

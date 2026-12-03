@@ -10,7 +10,10 @@
 		"bake:install": "npm --prefix tools/asset_baker install",
 		"bake": "node tools/asset_baker/bake.cjs",
 		"test": "node tests/run.cjs",
-		"test:quick": "node tests/run.cjs --quick"
+		"test:quick": "node tests/run.cjs --quick",
+		"water:install": "npm --prefix tools/water_build install",
+		"build:water": "node tools/water_build/build.cjs",
+		"check:water": "node tools/water_build/build.cjs --check"
 	},
 	"devDependencies": {
 		"@tauri-apps/cli": "^2.1.0"

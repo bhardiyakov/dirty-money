@@ -947,6 +947,7 @@ class Car3DActor {
 		this.seat = D.seat ? { z: D.seat[0] * this.k, y: D.seat[1] * this.k } : null;
 		// inclinação do veículo inteiro (moto, barco, helicóptero): bank = deita para a direita (+), tilt = nariz para baixo (+)
 		this.bank = 0; this._vb = 0; this.lean = 0; this.tilt = 0; this._vt = 0; this.fallen = false;
+		this.waveOn = false; this.waveBank = 0; this.waveTilt = 0;          // (barco boiando no mar 3D: os ângulos do corpo físico — Boat.syncVisual)
 		// capotamento (Vehicle.rollover): o carro INTEIRO gira em volta do meio da altura dele — tRoll em volta do comprimento (+ = teto
 		// para a esquerda), tPitch em volta da largura (+ = nariz para baixo) — e sobe tLift m (no ar)
 		this.tRoll = 0; this.tPitch = 0; this.tLift = 0;
@@ -1063,6 +1064,7 @@ class Car3DActor {
 		const sp = Math.abs(this._speed || 0);
 		let tb, tt;
 		if (this.kind === 'moto') { tb = this.fallen ? 1.42 : this.lean * 0.5; tt = this.fallen ? 0 : lim(-aF * 0.004, 0.05); }
+		else if (this.waveOn) { tb = lim(aL * 0.008, 0.14); tt = -Math.min(0.09, sp * 0.004) - lim(aF * 0.006, 0.05); }      // (barco boiando no mar 3D: o balanço é o do corpo — waveBank/waveTilt)
 		else { tb = lim(aL * 0.008, 0.14) + Math.sin(this._t * 1.7) * 0.012; tt = -Math.min(0.09, sp * 0.004) - lim(aF * 0.006, 0.05) + Math.sin(this._t * 1.3 + 1) * 0.01; }
 		if (this.kind === 'moto' && this._direct && !this.fallen) { this.bank = tb; this._vb = 0; }      // (com piloto: o ângulo dele, sem mola)
 		else { this._vb += (110 * (tb - this.bank) - 14 * this._vb) * h; this.bank += this._vb * h; }
@@ -1141,7 +1143,7 @@ class Car3DActor {
 	// Moto, barco, helicóptero: o veículo INTEIRO gira (rumo, deitar, empinar) em volta da origem do modelo — o chão sob o centro
 	// (moto: a linha das rodas; barco: a linha d'água) — e o y do sprite antigo vira a base (barco: −0,8; o resto: −1,5).
 	_writeOther(m, i) {
-		const k = this.k, M = m.mat, o = i * 16, h = this.heading, b = this.bank, t = this.tilt;
+		const k = this.k, M = m.mat, o = i * 16, h = this.heading, b = this.bank + (this.waveOn ? this.waveBank : 0), t = this.tilt + (this.waveOn ? this.waveTilt : 0);
 		const ch = Math.cos(h), sh = Math.sin(h), cb = Math.cos(b), sb = Math.sin(b), ct = Math.cos(t), st = Math.sin(t);
 		// imagem de um eixo local: Rx(tilt) → Rz(bank) → Ry(rumo)
 		const img = (x, y, z, out) => {

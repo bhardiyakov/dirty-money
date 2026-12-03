@@ -52,6 +52,11 @@ class Chopper {
     // Em voo de verdade (alto o bastante para ser alvo "aéreo" e não ser tapado por prédio)?
     get flying() { return this.alt - this.floor > 2; }
     get speed() { return hypot(this.vx, this.vz); }
+    // (a câmera de 3ª pessoa segue o helicóptero como um veículo: o nariz, a velocidade no chão, o tamanho — CompassCamera.follow)
+    get velocity() { return (this._velV || (this._velV = new BABYLON.Vector3())).set(this.vx, this.vy || 0, this.vz); }
+    get camLen() { return 10; }
+    get camRoof() { return 3.2; }
+    fwdToRef(out) { out.set(Math.sin(this.heading), 0, Math.cos(this.heading)); return out; }
     get hpFrac() { return Math.max(0, this.hp / this.maxHp); }
     get grounded() { return this.alt <= this.floor + 0.08; }
     // Altura acima do solo (m) para o painel.

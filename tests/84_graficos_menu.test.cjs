@@ -35,12 +35,12 @@ module.exports = {
 
 		// ------------------------------------------------------------------ na hora
 		const live = await page.evaluate(async () => {
-			const g = game, eng = g.gameEngine.engine;
+			const g = game, eng = g.gameEngine.engine, life0 = Config.camera.chase.far;
 			GraphicsMenu.set('scale', 1, g);
 			const w0 = eng.getRenderWidth();
 			GraphicsMenu.set('scale', 0.5, g);
 			const w1 = eng.getRenderWidth();
-			GraphicsMenu.set('dist', 55, g);
+			GraphicsMenu.set('dist', 150, g);
 			GraphicsMenu.set('bloom', true, g); const b1 = !!Lighting.bloomFx;
 			GraphicsMenu.set('bloom', false, g); const b0 = !Lighting.bloomFx;
 			GraphicsMenu.set('cover', false, g);
@@ -48,25 +48,25 @@ module.exports = {
 			GraphicsMenu.set('showFps', true, g);
 			GraphicsMenu.set('autoQ', false, g);
 			GraphicsMenu.set('pom', true, g);                         // (só ao reabrir)
-			return { w0, w1, far: Config.camera.chase.far, b1, b0, cover: Trees3D.coverOn, bias: Char3D.lodBias, aq: g.autoQuality.off, gfx: Store.getJSON('settings', null).gfx };
+			return { w0, w1, life0, far: Config.camera.chase.far, hz: Horizon.fixed ? Horizon.far : 0, b1, b0, cover: Trees3D.coverOn, bias: Char3D.lodBias, aq: g.autoQuality.off, gfx: Store.getJSON('settings', null).gfx };
 		});
 		await page.evaluate(() => game.menu.close());                 // (com a pausa aberta o mundo não anda: a câmera e a névoa ficam paradas)
 		await gameWait(page, 0.6, 60000);
 		const after = await page.evaluate(() => { const el = document.getElementById('fpsMeter'); return { fog: Math.round(game.scene.fogEnd), meter: el && el.style.display !== 'none' ? el.textContent : '' }; });
 		c.ok(live.w1 < live.w0, `resolução 50%: a placa desenha ${live.w1} px de largura (eram ${live.w0})`);
-		c.ok(live.far === 55 && after.fog <= 58, `distância de visão 55 m: a névoa fecha em ${after.fog} m`);
+		c.ok(live.hz === 150 && after.fog >= 140 && after.fog <= 156 && live.far === live.life0, `distância de visão 150 m: a névoa (o horizonte) fecha em ${after.fog} m; o raio da vida fica o do nível (${live.far} m)`);
 		c.ok(live.b1 && live.b0, 'brilho das luzes liga e desliga na hora');
 		c.ok(live.cover === false && live.bias === 2.2 && live.aq === true, `vegetação rasteira desligada, detalhe das pessoas no mínimo (${live.bias}), qualidade automática parada`);
 		c.ok(/FPS/.test(after.meter), `contador na tela: "${after.meter}"`);
 
-		// ------------------------------------------------------------------ distância dos detalhes (o corte do miúdo no chão — AirLod._ground)
+		// ------------------------------------------------------------------ distância dos detalhes (as faixas do LOD no chão — lod/Horizon.js, AirLod)
 		const det = [];
 		for (const v of [0.6, 0]) {
 			await page.evaluate((v) => GraphicsMenu.set('detail', v, game), v);
 			await gameWait(page, 0.6, 60000);
-			det.push(await page.evaluate(() => ({ on: !!AirLod._groundOn, hidden: AirLod.culler ? AirLod.culler.stats.hidden : 0, fine: Math.round(AirLod.R.fine || 0), fog: Math.round(game.scene.fogEnd) })));
+			det.push(await page.evaluate(() => ({ on: !!AirLod._groundOn, hidden: AirLod.culler ? AirLod.culler.stats.hidden : 0, fine: Math.round(AirLod.R.fine || 0), big: Math.round(AirLod.R.big || 0), fog: Math.round(game.scene.fogEnd) })));
 		}
-		c.ok(det[0].on && det[0].hidden > 0 && det[0].fine < det[0].fog && !det[1].on && det[1].hidden === 0, `distância dos detalhes: a 60% da névoa ${det[0].hidden} peças miúdas saem além de ${det[0].fine} m; "até o fim" devolve todas (${det[1].hidden})`);
+		c.ok(det[0].on && det[0].hidden > 0 && det[0].fine < det[0].big && det[1].on && det[1].fine === det[1].big && det[1].hidden < det[0].hidden, `distância dos detalhes: a 60% do nível o miúdo sai além de ${det[0].fine} m (${det[0].hidden} peças fora); "até as paredes" leva o miúdo até ${det[1].fine} m (${det[1].hidden} fora — só o que passa das paredes)`);
 
 		// ------------------------------------------------------------------ guardado: reabrindo o jogo
 		await page.reload();
@@ -74,15 +74,15 @@ module.exports = {
 		await page.evaluate(() => window.mainMenu._start('new'));
 		await page.waitForFunction(() => window.game && window.game._loadingHidden, null, { timeout: 300000 });
 		await leave(page);
-		const re = await page.evaluate(() => ({ scale: Config.perf.renderScale, far: Config.camera.chase.far, pom: !Config.perf.noPom, cover: Trees3D.coverOn, bias: Char3D.lodBias, aq: game.autoQuality.off, meter: !!document.getElementById('fpsMeter') }));
-		c.ok(re.scale === 0.5 && re.far === 55 && re.pom && re.cover === false && re.bias === 2.2 && re.aq && re.meter, `reabrindo: os ajustes valem desde a carga (resolução ${re.scale}, visão ${re.far} m, relevo das fachadas ${re.pom ? 'ligado' : 'desligado'})`);
+		const re = await page.evaluate(() => ({ scale: Config.perf.renderScale, hz: Horizon.fixed ? Horizon.far : 0, pom: !Config.perf.noPom, cover: Trees3D.coverOn, bias: Char3D.lodBias, aq: game.autoQuality.off, meter: !!document.getElementById('fpsMeter') }));
+		c.ok(re.scale === 0.5 && re.hz === 150 && re.pom && re.cover === false && re.bias === 2.2 && re.aq && re.meter, `reabrindo: os ajustes valem desde a carga (resolução ${re.scale}, visão ${re.hz} m, relevo das fachadas ${re.pom ? 'ligado' : 'desligado'})`);
 
 		// ------------------------------------------------------------------ restaurar
 		const rs = await page.evaluate(() => {
 			GraphicsMenu.reset(game);
-			return { gfx: Store.getJSON('settings', null).gfx, scale: Config.perf.renderScale, far: Config.camera.chase.far, bias: Char3D.lodBias, base: Graphics.base };
+			return { gfx: Store.getJSON('settings', null).gfx, scale: Config.perf.renderScale, far: Config.camera.chase.far, hz: Horizon.far, fixed: Horizon.fixed, dk: Horizon.detailK, bias: Char3D.lodBias, base: Graphics.base };
 		});
-		c.ok(Object.keys(rs.gfx || {}).length === 0 && rs.scale === rs.base.renderScale && rs.far === rs.base.chaseFar && rs.bias === rs.base.lodBias, `restaurar: tudo de volta ao nível (resolução ${rs.scale}, visão ${rs.far} m, detalhe ${rs.bias})`);
+		c.ok(Object.keys(rs.gfx || {}).length === 0 && rs.scale === rs.base.renderScale && rs.far === rs.base.chaseFar && !rs.fixed && rs.hz === rs.base.horizon && rs.dk === 1 && rs.bias === rs.base.lodBias, `restaurar: tudo de volta ao nível (resolução ${rs.scale}, horizonte ${rs.hz} m automático, vida ${rs.far} m, detalhe ${rs.bias})`);
 		c.ok(rs.base.lodBias === 1.7, `Low: o detalhe das pessoas do nível vale de fato (lodBias ${rs.base.lodBias})`);
 
 		// ------------------------------------------------------------------ recorte: escondidos fora das candidatas

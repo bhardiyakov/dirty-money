@@ -13,7 +13,7 @@ const GraphicsMenu = {
 	row: 0,
 
 	// As linhas: k = chave em settings.gfx (ou em settings, com own), C = os valores, name(v) = o texto, base() = o do nível, live =
-	// vale na hora (função: decide pelo valor), apply(v, g) = aplica na hora (v já resolvido: o do nível quando 'auto').
+	// vale na hora (função: decide pelo valor), apply(v, g, auto) = aplica na hora (v já resolvido: o do nível quando 'auto' — auto = true).
 	get OPTS() {
 		const B = () => (typeof Graphics !== 'undefined' && Graphics.base) || {}, pct = (v) => Math.round(v * 100) + '%', onoff = (v) => (v ? 'Ligado' : 'Desligado');
 		return [
@@ -21,9 +21,9 @@ const GraphicsMenu = {
 			{ k: 'scale', icon: '📺', label: 'Resolução', hint: 'quantos pixels são desenhados — o que mais pesa na placa de vídeo; menor = mais leve e menos nítido',
 				C: () => ['auto', 0.5, 0.6, 0.7, 0.85, 1], name: pct, base: () => B().renderScale, live: true,
 				apply: (v, g) => { Config.perf.renderScale = v; const ge = g.gameEngine; ge.resize(); if (g.camera) { g.camera.fitPixelScale(ge.viewHeight); g.camera.onResize(); } } },
-			{ k: 'dist', icon: '👀', label: 'Distância de visão', hint: 'até onde a cidade aparece antes da névoa — menos = menos prédios, carros e árvores por quadro',
-				C: () => ['auto', 55, 70, 85, 100, 125], name: (v) => v + ' m', base: () => B().chaseFar, live: true,
-				apply: (v) => { const H = Config.camera.chase; if (H) { H.far = v; H.near = Math.round(v * 0.45); } } },
+			{ k: 'dist', icon: '👀', label: 'Distância de visão', hint: 'até onde a paisagem aparece antes da névoa — Automático acompanha o aparelho (sobe com folga, desce quando os quadros atrasam)',
+				C: () => ['auto', 150, 250, 400, 650, 1000, 1600], name: (v) => (v >= 1000 ? (v / 1000).toLocaleString('pt-BR') + ' km' : v + ' m'), base: () => B().horizon, live: true,
+				apply: (v, g, auto) => { if (typeof Horizon !== 'undefined') Horizon.setFixed(auto ? null : v); } },
 			{ k: 'shadows', icon: '🌙', label: 'Sombras do sol', hint: 'a sombra em tempo real de carros, pessoas e árvores (a dos prédios já vem pintada)',
 				C: () => ['auto', 'off', 'low', 'high'], name: (v) => ({ off: 'Desligadas', low: 'Baixas', high: 'Altas' })[v] || v,
 				base: () => (B().shadows ? (B().shadowSize >= 2048 ? 'high' : 'low') : 'off'),
@@ -48,9 +48,9 @@ const GraphicsMenu = {
 			{ k: 'veg', icon: '🪴', label: 'Densidade da mata', hint: 'quantas árvores no mato e nos morros — vale para o terreno que carregar daqui em diante (todo ele ao reabrir)',
 				C: () => ['auto', 0.4, 0.6, 0.8, 1], name: pct, base: () => B().vegDensity, live: true,
 				apply: (v) => { Config.perf.vegDensity = v; } },
-			{ k: 'detail', icon: '🧩', label: 'Distância dos detalhes', hint: 'até onde aparecem os objetos miúdos (lixo, vasos, peças de fachada) antes do fim da névoa',
-				C: () => ['auto', 0.6, 0.75, 0.9, 0], name: (v) => (v ? pct(v) + ' da névoa' : 'Até o fim'), base: () => B().fineCull || 0, live: true,
-				apply: (v) => { Config.perf.fineCull = v; if (typeof AirLod !== 'undefined') { AirLod._evalT = 0; if (AirLod._lastEye) AirLod._lastEye.set(1e9, 0, 0); } } },
+			{ k: 'detail', icon: '🧩', label: 'Distância dos detalhes', hint: 'até onde aparecem o miúdo (meio-fio, fios, postes, vitrines) e a vegetação — além disso, só as paredes, as ruas e a paisagem',
+				C: () => ['auto', 0.6, 0.8, 1.25, 1.6, 0], name: (v) => (v ? pct(v) + ' do nível' : 'Até as paredes'), base: () => B().detailK || 1, live: true,
+				apply: (v) => { Config.perf.detailK = v; if (typeof Horizon !== 'undefined') Horizon.setDetail(v); if (typeof AirLod !== 'undefined') AirLod.refresh(); } },
 			{ k: 'npc', icon: '🚶', label: 'Detalhe das pessoas', hint: 'a distância em que cada pessoa passa ao modelo mais leve',
 				C: () => ['auto', 2.2, 1.7, 1.25, 1, 0.85], name: (v) => ({ 2.2: 'Mínimo', 1.7: 'Baixo', 1.25: 'Médio', 1: 'Alto', 0.85: 'Máximo' })[v] || v, base: () => B().lodBias || 1, live: true,
 				apply: (v) => { Config.perf.lodBias = v; if (typeof Char3D !== 'undefined' && !Char3D.safe) Char3D.lodBias = v; } },
@@ -62,7 +62,7 @@ const GraphicsMenu = {
 				apply: (v) => FpsMeter.setEnabled(v) },
 			{ k: 'autoQ', icon: '⚙️', label: 'Qualidade automática', hint: 'baixa sombras, resolução e efeitos sozinha quando a máquina não dá conta', C: () => [true, false], name: onoff, live: true,
 				apply: (v, g) => { if (g.autoQuality) g.autoQuality.off = !v; } },
-		];
+		].filter((o) => o.k !== 'water' || !(typeof Sea !== 'undefined' && Sea.on));      // (mar 3D: sem o espelho — o reflexo é o céu e o sol do shader dele)
 	},
 
 	// O valor guardado (ou 'auto'/padrão) de uma linha.
@@ -132,7 +132,7 @@ const GraphicsMenu = {
 			if (k === 'autoQ' && v) delete G[k];
 		}
 		const r = this.resolved(o, v), live = typeof o.live === 'function' ? o.live(r, g) : o.live;
-		if (live && o.apply) { try { o.apply(r, g); } catch (e) { console.warn('[GRÁFICOS] ajuste', k, e); } }
+		if (live && o.apply) { try { o.apply(r, g, v === 'auto'); } catch (e) { console.warn('[GRÁFICOS] ajuste', k, e); } }
 		menu._saveSettings();
 		if (o.own === 'graphics' || o.own === 'life') menu.applySettings();
 		if (g._flash) g._flash(`${o.icon} ${o.label}: ${o.name(v === 'auto' ? r : v)}${v === 'auto' ? ' (do nível)' : ''}${live ? '' : ' — vale ao reabrir o jogo'}`);
@@ -144,7 +144,7 @@ const GraphicsMenu = {
 		for (const o of this.OPTS) {
 			if (o.own || !o.apply) continue;
 			const r = this.resolved(o, this.value(o, s)), live = typeof o.live === 'function' ? o.live(r, g) : o.live;
-			if (live) { try { o.apply(r, g); } catch (e) { /* segue */ } }
+			if (live) { try { o.apply(r, g, true); } catch (e) { /* segue */ } }
 		}
 		menu._saveSettings();
 		if (g._flash) g._flash('🔧 Gráficos de volta ao padrão do nível');

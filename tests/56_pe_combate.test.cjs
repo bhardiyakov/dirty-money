@@ -40,12 +40,18 @@ module.exports = {
             const p = game.player, P = p.position;
             const L = game.npcManager.npcs.filter((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER')
                 .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z));
-            // um pedestre com um lugar aberto a 7 m dele (à vista, em terra), de onde o jogador olha para ele
+            // um pedestre com um lugar aberto a 7 m dele (à vista, em terra, sem carro parado na linha de tiro — a bala pararia na lataria),
+            // de onde o jogador olha para ele
+            const cars = game.combat._collectTargets().filter((t) => t.kind === 'car');
+            const clear = (x0, z0, x1, z1) => cars.every((t) => {
+                const p = t.ref.position, sx = x1 - x0, sz = z1 - z0, u = Math.max(0, Math.min(1, ((p.x - x0) * sx + (p.z - z0) * sz) / (sx * sx + sz * sz)));
+                return Math.hypot(x0 + sx * u - p.x, z0 + sz * u - p.z) > t.r + 0.8;
+            });
             let n = null, at = null;
             for (const m of L.slice(0, 12)) {
                 for (let k = 0; k < 8 && !at; k++) {
                     const a = k * Math.PI / 4, x = m.position.x - Math.sin(a) * 7, z = m.position.z - Math.cos(a) * 7;
-                    if (MapGeo.isLand(x, z) && MapGeo.canWade(x, z) && MapGeo.hasLineOfSight(x, z, m.position.x, m.position.z)) at = { x, z, a };
+                    if (MapGeo.isLand(x, z) && MapGeo.canWade(x, z) && MapGeo.hasLineOfSight(x, z, m.position.x, m.position.z) && clear(x, z, m.position.x, m.position.z)) at = { x, z, a };
                 }
                 if (at) { n = m; break; }
             }
@@ -67,10 +73,13 @@ module.exports = {
 
         const am = await page.evaluate(() => {
             const A = game.aim, n = window._foe, out = {};
+            // (só ele como alvo: na câmera de 3ª pessoa quem está a 15–20 m atrás dele aparece ao lado na tela e também puxaria — aqui se mede
+            // o ímã de UM alvo)
+            const FT = A._forTargets; A._forTargets = function (fn) { FT.call(this, (t, k, y) => { if (t === n) fn(t, k, y); }); };
             const q = A._aimAt(n, 'person', 0);
             out.q = q;
             // ímã: o retículo ao lado dele vem para perto (e passa a pegar nele)
-            const ppm = A._pxPerM(), dx0 = Math.max(18, 0.9 * ppm), R = Math.max(Config.aim.pullMinPx, Config.aim.pullR * ppm);
+            const ppm = A._pxPerM(n.position), dx0 = Math.max(18, 0.9 * ppm), R = Math.max(Config.aim.pullMinPx, Config.aim.pullR * ppm);      // (px por metro NA DISTÂNCIA dele: câmera em perspectiva)
             const src = { x: q.x + dx0, y: q.y + dx0 * 0.3, kind: 'stick' }, d0 = Math.hypot(src.x - q.x, src.y - q.y);
             const r = A._assist(src);
             out.pull = { d0, d1: Math.hypot(r.x - q.x, r.y - q.y), pick: A._pick(r.x, r.y) === n, ppm };
@@ -92,6 +101,7 @@ module.exports = {
             out.mouse = !!m && m.kind === 'mouse' && m.x === src.x && m.y === src.y;
             Object.assign(inp, { usingPad: keep.pad, touchAim: keep.touch, mouseX: keep.mx, mouseY: keep.my });
             out.row = PauseMenu.SET_KEYS.includes('aimHelp');
+            A._forTargets = FT;
             return out;
         });
         c.ok(am.pull.d1 < am.pull.d0 * 0.65 && am.pull.pick, `ajuda de mira: o retículo a ${am.pull.d0.toFixed(0)} px (~1 m) vem para ${am.pull.d1.toFixed(0)} px do alvo e pega nele (${am.pull.ppm.toFixed(0)} px/m)`);

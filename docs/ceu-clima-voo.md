@@ -122,8 +122,8 @@ que está bem embaixo também está longe), escalados pelo nível gráfico (0,75
   0,6 m para dentro das paredes e 0,5 m abaixo do telhado. Onde o detalhe está à mostra ele cobre a caixa (sem z-fighting), onde saiu
   a caixa já estava lá. O pedaço do mapa de longe liga um pouco antes (98% do raio) de o detalhe sair. Toda borda tem histerese de 8%.
   Na distância da troca a névoa já está pela metade.
-- **Montado em fatias** a partir da decolagem (`Config.lod.buildMs` = 3 ms por quadro): a carga do jogo não paga; enquanto não fica
-  pronto, a camada média não sai (o raio "big" fica infinito).
+- **Montado em fatias** logo depois da carga (`Config.lod.buildMs` = 3 ms por quadro — o horizonte do chão também usa o mapa de longe,
+  ver `docs/camera-perspectiva.md`); enquanto não fica pronto, a camada média não sai (o raio "big" fica infinito).
 - **Terreno**: acima de 150 m, os pedaços do terreno carregam em 65% do raio (o mapa de longe cobre o resto).
 - **Física**: acima de 40 m o `ColliderStreamer` para de criar corpos (só descarta, devagar, os que ficaram longe) e o terreno adia os
   colisores dos paredões. O avião bate em prédio e morro pela conta dele (`Chopper.floorAt` + `Relief`), não pelo Havok; no voo
@@ -183,22 +183,25 @@ agora vão a zero acima de 40 m.
    O avião não usa o Havok para colidir, e o corpo de quem está no controle nunca é tocado.
 
 Para desligar qualquer parte: `?nuvens=0` (nuvens), `?lodvoo=0` ou `Config.lod.on = false` (LOD do voo; no ar, devolve tudo na hora),
-`?ceu=0` (o domo do céu).
+`?lod=0` (o LOD do horizonte no chão), `?ceu=0` (o domo do céu).
+
+**No chão** as mesmas três camadas valem também, com os raios do horizonte do aparelho (`lod/Horizon.js`, desde a câmera de 3ª pessoa
+oficial — `docs/camera-perspectiva.md`); no voo vale o maior dos dois. Subindo (antes de o voo ligar), as faixas do chão crescem junto
+com a névoa.
 
 ## Como testar e medir
 
 - `node tests/run.cjs ceu_clima_voo` (teste 83): nublado sem chuva; sombras somem na tempestade e voltam com o sol; a névoa encurta;
   no alto o LOD liga (malhas escondidas, mapa de longe à mostra), as chamadas de desenho caem mais de 30% contra o LOD desligado na
   mesma posição, o Havok não ganha corpos voando 700 m por cima da cidade; as nuvens: céu limpo × tempestade, e dentro de uma nuvem a
-  névoa fecha e abre ao sair; descendo, tudo volta (nenhuma malha ficou com a máscara zerada).
+  névoa fecha e abre ao sair; descendo, o LOD do voo desliga e o detalhe perto volta inteiro (o de longe segue pelas faixas do chão).
 - No navegador: `AirLod.stats` (camada ativa, malhas escondidas, pedaços do mapa de longe, terreno, física), `CloudField.stats`
   (nuvens, bolhas, à mostra) e `CloudField.inside`.
 
 ## Limites e próximos passos
 
-- **Helicóptero**: a câmera dele não usa o modo de voo (`setAir` é do avião e do paraquedas), então o LOD do voo não liga nele.
-  Ligar é chamar `camera.setAir(k, alt, v)` no `Chopper` como no `Plane`; a câmera do helicóptero mudaria junto (mais alta e olhando
-  mais longe), por isso ficou de fora desta etapa.
+- **Helicóptero**: desde a câmera de 3ª pessoa oficial ele usa o modo de voo como o avião (`camera.setAir` acima de 2 m do chão ou do
+  telhado), então a névoa abre e o LOD do voo liga nele também.
 - **Sem árvores no mapa de longe**: mata e parque são só a cor do chão. Um bloco de copas por célula de mata, numa instância fina, seria
   barato se a falta incomodar.
 - **Sombra das nuvens no chão**: não tem. O caminho barato é uma textura de ruído rolando com o vento, lida pelo shader do chão (como o

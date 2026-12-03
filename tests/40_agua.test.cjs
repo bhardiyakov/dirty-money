@@ -1,5 +1,6 @@
 // ÁGUA (etapa 7 do upgrade visual; render/WaterPlugin.js): por padrão a água reflete o céu, o sol e as luzes da noite, e um espelho
 // (MirrorTexture) mostra prédios, árvores e carros perto dela — só os que estão na tela, e só quando há água à vista. `?agua=0`: a de antes.
+// Com o mar 3D ligado (padrão; tests/87_agua3d) não há espelho: este teste roda com `?mar=0`, o mar antigo.
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -10,7 +11,7 @@ module.exports = {
             list: Water.mirror ? Water.mirror.renderList.length : 0, rate: Water.mirror ? Water.mirror.refreshRate : -1,
             night: NightLights.waterOn,
         });
-        const a = await boot(ctx);
+        const a = await boot(ctx, { query: 'mar=0' });
         await a.page.evaluate(() => { Config.time.cycleSeconds = 1e12; game.player.teleport(new BABYLON.Vector3(-335, 0, -1115)); game.camera.snapTo(game.player.position); game.dayNight.hour = 15; game.dayNight.apply(); });
         await gameWait(a.page, 1.2);
         const w = await a.page.evaluate(look);
@@ -23,7 +24,7 @@ module.exports = {
         c.ok(!d.seen && d.rate === 0, 'longe da água o espelho para');
         c.noErrors(a.errors, 'água');
         await a.close();
-        const b = await boot(ctx, { query: 'agua=0' });
+        const b = await boot(ctx, { query: 'mar=0&agua=0' });
         const o = await b.page.evaluate(look);
         c.ok(!o.reflect && !o.mirror && !o.night, '?agua=0: a água de antes');
         c.noErrors(b.errors, 'água de antes');

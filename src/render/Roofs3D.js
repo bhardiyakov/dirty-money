@@ -193,7 +193,7 @@ const Roofs3D = {
         // ALÉM DO PLANO DE CORTE da câmera (no Low ele fica colado na névoa — Config.perf.tightFar): o balde sai de todas as faixas. Antes
         // as placas da cidade INTEIRA iam para a placa de vídeo a cada quadro (a caixa delas cobria o mapa, sempre no frustum) — até no
         // meio da mata, longe de qualquer telhado: ~10 desenhos e milhares de instâncias que o recorte jogava fora depois.
-        const far = cam.maxZ > 0 ? cam.maxZ : Infinity;
+        const far = Math.min(cam.maxZ > 0 ? cam.maxZ : Infinity, typeof AirLod !== 'undefined' ? AirLod.bigCut() : Infinity);      // (até o recorte da câmera e a faixa das grandes do LOD: além dela, o mapa de longe)
         if (!force && B.last && Math.hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (far === B.last.far || Math.abs(far - B.last.far) < 4)) return;
         B.last = { x: P.x, y: P.y, z: P.z, far };
         const k = this.lodScale, NEAR = this.LOD.near * k, MID = this.LOD.mid * k, R = this.BUCKET * 0.72, FAR = far + 6;

@@ -16,9 +16,6 @@ module.exports = {
 			Config.time.cycleSeconds = 1e12; game.dayNight.hour = 12; game.dayNight.apply(); Weather.cur.set('clear', true, true); Weather.cur.override = 1e9;
 			// (a qualidade automática desliga as sombras no SwiftShader, lento: aqui quem manda nelas é o clima)
 			if (game.autoQuality) game.autoQuality.off = true;
-			// (o corte do detalhe miúdo NO CHÃO do Low — Config.perf.fineCull, Ajustes › Gráficos avançados — fica de fora: aqui é o LOD do voo;
-			// o do chão tem o teste dele em 84_graficos_menu)
-			Config.perf.fineCull = 0;
 			game.dayNight.forceNoShadows = false; game.dayNight._shadowRate = null;
 			const dc = game.gameEngine.engine._drawCalls; let d0 = 0; window.__dc = 0;
 			game.scene.onBeforeRenderObservable.add(() => { d0 = dc.current; });
@@ -95,8 +92,13 @@ module.exports = {
 		await page.evaluate(() => { Weather.cur.set('clear', true, true); game.camera.setAir(0); window.__fly(10, 0, -300, 0); });
 		await page.evaluate(() => { const p = window.__p; p.y = Relief.at(p.position.x, p.position.z) + 10; });
 		for (let i = 0; i < 3; i++) { await page.evaluate(() => { const p = window.__p; p.y = Relief.at(p.position.x, p.position.z) + 10; p.vy = 0; game.camera.setAir(0); }); await gameWait(page, 0.4, 100000); }
-		const off = await page.evaluate(() => Object.assign({}, AirLod.stats, { masked: game.scene.meshes.filter((m) => m.layerMask === 0 && /^world_(trim|curb|walls_)/.test(m.name)).length, clouds: CloudField.on }));
-		c.ok(!off.active && off.hidden === 0 && off.proxyOn === 0 && !off.physicsHold && off.terrainMul === 1 && off.masked === 0, `perto do chão o LOD do voo desliga e devolve tudo (escondidas ${off.hidden}, mapa de longe ${off.proxyOn}, Havok ${off.physicsHold ? 'parado' : 'normal'})`);
+		// (no chão vale o LOD do horizonte — 34_perspectiva: o detalhe perto volta inteiro, o de longe segue fora pelas faixas do chão)
+		const off = await page.evaluate(() => {
+			const E = game.scene.activeCamera.globalPosition, F = Horizon.R.fine * 0.9;
+			const near = (m) => { const b = m.getBoundingInfo().boundingBox, a = b.minimumWorld, z = b.maximumWorld; return Math.hypot(Math.max(a.x - E.x, 0, E.x - z.x), Math.max(a.y - E.y, 0, E.y - z.y), Math.max(a.z - E.z, 0, E.z - z.z)) < F; };
+			return Object.assign({}, AirLod.stats, { masked: game.scene.meshes.filter((m) => m.layerMask === 0 && /^world_(trim|curb|walls_)/.test(m.name) && near(m)).length, clouds: CloudField.on });
+		});
+		c.ok(!off.active && off.ground && !off.physicsHold && off.terrainMul === 1 && off.masked === 0, `perto do chão o LOD do voo desliga e o detalhe perto volta inteiro (nenhum acabamento/parede mascarado a menos da faixa fine; ${off.hidden} malhas longe seguem fora pelas faixas do chão, que são menores que as do voo; Havok ${off.physicsHold ? 'parado' : 'normal'})`);
 		c.noErrors(errors, 'céu, clima e voo');
 		await close();
 	},

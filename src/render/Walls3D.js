@@ -346,7 +346,7 @@ const Walls3D = {
         const P = cam.globalPosition || cam.position;
         // (a faixa longe termina no plano de corte da câmera — no Low ele fica colado na névoa, Config.perf.tightFar: lá a faixa longe ia a
         // 144 m com o corte em ~86 m, peças que a placa processava e o recorte jogava fora)
-        const cut = cam.maxZ > 0 ? cam.maxZ + 6 : Infinity;
+        const cut = Math.min(cam.maxZ > 0 ? cam.maxZ : Infinity, typeof AirLod !== 'undefined' ? AirLod.bigCut() : Infinity) + 6;      // (o recorte da câmera e a faixa das grandes do LOD)
         if (!force && B.last && Math.hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (cut === B.last.cut || Math.abs(cut - B.last.cut) < 4)) return;
         B.last = { x: P.x, y: P.y, z: P.z, cut };
         const k = this.lodScale, NEAR = this.LOD.near * k, MID = this.LOD.mid * k, FAR = Math.min(this.LOD.far * k, cut), R = this.BUCKET * 0.72;
