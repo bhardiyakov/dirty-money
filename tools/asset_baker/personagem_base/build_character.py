@@ -105,9 +105,76 @@ for side, sign in (("L", 1.0), ("R", -1.0)):
         (f"Foot.{side}", f"LowerLeg.{side}", (0.10 * sign, 0.09, 0.0)),
     ]
 
+BONE_PARENT = {name: parent for name, parent, _ in BONES}
+ORIG_BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
+
+# ---------------------------------------------------------------- proporções (mockup de referência)
+# Escala por osso (eixos do mundo, na T-pose: os braços ficam no eixo x, as pernas no y, os pés no z), em torno da junta do osso.
+# Cada vértice recebe a mistura (pelos pesos de skin) das escalas dos seus ossos, e os ossos filhos seguem o osso pai: o modelo
+# continua um corpo só, com as juntas no lugar certo para as animações e para o encaixe do jogo. PROPORTIONS = None volta ao original.
+PROPORTIONS = {
+    "Hips":       (1.14, 1.00, 1.12),
+    "Spine":      (1.22, 1.00, 1.18),
+    "Chest":      (1.32, 1.00, 1.24),
+    "Neck":       (1.30, 1.00, 1.30),
+    "Head":       (1.24, 1.24, 1.24),
+    "UpperArm":   (1.00, 1.42, 1.42),
+    "LowerArm":   (1.00, 1.42, 1.42),
+    "Hand":       (1.55, 1.55, 1.55),
+    "UpperLeg":   (1.34, 0.93, 1.34),
+    "LowerLeg":   (1.30, 0.93, 1.30),
+    "Foot":       (1.28, 1.25, 1.32),
+}
+
+
+def _bone_scale(name):
+    if not PROPORTIONS:
+        return np.ones(3)
+    return np.array(PROPORTIONS[name.split(".")[0]]) if name != "Root" else np.ones(3)
+
+
+def _bone_maps(offset_y):
+    """newpos[osso] e a escala de cada osso: M_b(p) = newpos[b] + S_b * (p - oldpos[b])."""
+    newpos = {}
+    for name, parent, _ in BONES:
+        if parent is None:
+            newpos[name] = ORIG_BONE_WORLD[name].copy()
+        else:
+            old = ORIG_BONE_WORLD[name]
+            newpos[name] = newpos[parent] + _bone_scale(parent) * (old - ORIG_BONE_WORLD[parent]) + (
+                np.array([0.0, offset_y, 0.0]) if parent == "Root" else 0.0)
+    return newpos
+
+
+def warp_points(points, weights, offset_y=0.0):
+    """Aplica a escala por osso nos pontos (N,3) com os pesos de skin (lista de dict osso→peso)."""
+    newpos = _bone_maps(offset_y)
+    out = np.zeros_like(points)
+    for i, (p, w) in enumerate(zip(points, weights)):
+        q = np.zeros(3)
+        for bone, wt in w.items():
+            q += wt * (newpos[bone] + _bone_scale(bone) * (p - ORIG_BONE_WORLD[bone]))
+        out[i] = q
+    return out
+
+
+_FOOT_OFFSET = [None]
+
+
+def foot_offset():
+    """O quanto descer o corpo todo para a sola ficar em y = 0 depois das escalas (calculado uma vez, com o nível mais leve)."""
+    if not PROPORTIONS:
+        return 0.0
+    if _FOOT_OFFSET[0] is None:
+        raw = _build_parts_raw("tiny", "m")
+        lowest = min(warp_points(p.vertices, p.weights)[:, 1].min() for p in raw)
+        base = min(p.vertices[:, 1].min() for p in raw)
+        _FOOT_OFFSET[0] = base - lowest
+    return _FOOT_OFFSET[0]
+
+
 BONE_INDEX = {name: i for i, (name, _, _) in enumerate(BONES)}
 BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
-BONE_PARENT = {name: parent for name, parent, _ in BONES}
 
 
 def local_translation(bone_name):
@@ -531,6 +598,16 @@ GROUPS = ({"s", "p"}, {"b", "n"}, {"j", "t"}, {"L", "S", "a", "r"})
 
 
 def build_parts(detail="hero", body="m", outfit=None):
+    """As peças do modelo já com as proporções do mockup (_build_parts_raw + escala por osso)."""
+    parts = _build_parts_raw(detail, body, outfit)
+    if PROPORTIONS:
+        off = foot_offset()
+        for p in parts:
+            p.vertices = warp_points(p.vertices, p.weights, off)
+    return parts
+
+
+def _build_parts_raw(detail="hero", body="m", outfit=None):
     """Lista de Part. outfit = conjunto de marcas (só as peças sem marca e as dessas marcas) ou None (todas: o jogo escolhe)."""
     lod = LOD_OF[detail]
     hero = detail == "hero"
@@ -1244,6 +1321,12 @@ def write_game_js(path, data):
             "// y = frente, z = cima.\n")
     with open(path, "w", encoding="utf-8") as f:
         f.write(head + "const NPC_MESH_BASE = " + json.dumps(data, separators=(",", ":")) + ";\n")
+
+
+# (os ossos nas posições novas: depois de tudo definido, porque o deslocamento dos pés vem de montar o modelo)
+_NEW = _bone_maps(foot_offset())
+BONES = [(name, parent, tuple(_NEW[name])) for name, parent, _ in BONES]
+BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
 
 
 if __name__ == "__main__":
