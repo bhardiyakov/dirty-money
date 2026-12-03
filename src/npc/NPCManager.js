@@ -263,8 +263,9 @@ class NPCManager {
         if (env) this._perceive(dt, env);
     }
     // MENOS GENTE (qualidade automática com o processador no limite — AutoQuality 'gente'): a população fica em thinK da de partida
-    // (nunca menos de 12); quem sobra sai um por segundo, longe (além de metade do raio) e FORA da tela, e só quem está só andando —
-    // nunca no banco, no ponto de ônibus, numa conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento.
+    // (nunca menos de 12); quem sobra sai um por segundo, longe (além de metade do raio da VIDA — Config.camera.chase.far: na câmera de
+    // 3ª pessoa a gente fica toda dentro dele) e FORA da tela, e só quem está só andando — nunca no banco, no ponto de ônibus, numa
+    // conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento.
     _thin(dt) {
         if (!(this.thinK < 1)) return;
         this._thT = (this._thT || 0) - dt;
@@ -272,7 +273,7 @@ class NPCManager {
         this._thT = 1;
         const want = Math.max(12, Math.round((this._spawned || this.npcs.length) * this.thinK));
         if (this.npcs.length <= want) return;
-        const f = this.nav.focus, V = this._viewer(), R2 = (Config.npc.recycleDist * 0.5) ** 2;
+        const f = this.nav.focus, V = this._viewer(), R2 = Math.min(Config.npc.recycleDist * 0.5, Math.max(12, (Config.camera.chase.far || 80) * 0.5)) ** 2;
         for (const n of this.npcs) {
             if (!this._calm(n) || n.beggar || n.mugger || n.thief || !/^(WANDER|IDLE|JOG)$/.test(n.state)) continue;
             const dx = n.position.x - f.x, dz = n.position.z - f.z;

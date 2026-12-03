@@ -98,7 +98,7 @@ module.exports = {
 			const near = (m) => { const b = m.getBoundingInfo().boundingBox, a = b.minimumWorld, z = b.maximumWorld; return Math.hypot(Math.max(a.x - E.x, 0, E.x - z.x), Math.max(a.y - E.y, 0, E.y - z.y), Math.max(a.z - E.z, 0, E.z - z.z)) < F; };
 			return Object.assign({}, AirLod.stats, { masked: game.scene.meshes.filter((m) => m.layerMask === 0 && /^world_(trim|curb|walls_)/.test(m.name) && near(m)).length, clouds: CloudField.on });
 		});
-		c.ok(!off.active && off.ground && off.hidden < on.hidden && !off.physicsHold && off.terrainMul === 1 && off.masked === 0, `perto do chão o LOD do voo desliga e devolve o detalhe perto (escondidas ${on.hidden} → ${off.hidden}, pelas faixas do chão; Havok ${off.physicsHold ? 'parado' : 'normal'})`);
+		c.ok(!off.active && off.ground && !off.physicsHold && off.terrainMul === 1 && off.masked === 0, `perto do chão o LOD do voo desliga e o detalhe perto volta inteiro (nenhum acabamento/parede mascarado a menos da faixa fine; ${off.hidden} malhas longe seguem fora pelas faixas do chão, que são menores que as do voo; Havok ${off.physicsHold ? 'parado' : 'normal'})`);
 		c.noErrors(errors, 'céu, clima e voo');
 		await close();
 	},

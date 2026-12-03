@@ -110,15 +110,15 @@ class Aim {
 	_assist(src) {
 		if (!src || !this._help()) return src;
 		const A = Config.aim, p = this.g.player, P = p.position, W = Weapons[p.weapon], range = (W && W.range) || 40;
-		const R = Math.max(A.pullMinPx, A.pullR * this._pxPerM());
-		let best = null, bd = R;
+		// (o raio do ímã na escala de CADA alvo — na 3ª pessoa quem está longe fica pequeno na tela, e o raio dele encolhe junto)
+		let best = null, u = 0;
 		this._forTargets((c, kind, y) => {
 			if (kind === 'car' || Math.hypot(c.position.x - P.x, c.position.z - P.z) > range) return;
-			const q = this._aimAt(c, kind, y), d = Math.hypot(q.x - src.x, q.y - src.y);
-			if (d < bd) { bd = d; best = q; }
+			const q = this._aimAt(c, kind, y), d = Math.hypot(q.x - src.x, q.y - src.y), R = Math.max(A.pullMinPx, A.pullR * this._pxPerM(c.position));
+			if (1 - d / R > u) { u = 1 - d / R; best = q; }
 		});
 		if (!best) return src;
-		const u = 1 - bd / R, k = A.pull * u * u * (3 - 2 * u);
+		const k = A.pull * u * u * (3 - 2 * u);
 		return { x: src.x + (best.x - src.x) * k, y: src.y + (best.y - src.y) * k, kind: src.kind };
 	}
 	// TRAVA (LT segurado, analógico parado): o alvo mais perto à frente (±lockCone, até o alcance da arma, à vista) — e o mesmo enquanto

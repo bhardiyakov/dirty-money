@@ -21,8 +21,9 @@ module.exports = {
         // as faixas: perto = relevo inteiro, longe = placa; quem está perto da câmera fica na faixa 0 e quem está longe na 2
         const bands = () => page.evaluate(() => {
             const cam = game.scene.activeCamera, P = cam.globalPosition, k = Roofs3D.lodScale, R = Roofs3D.BUCKET * 0.72;
-            // (além do plano de corte da câmera o balde sai de todas as faixas — band 3; com folga de 3 u: a faixa é revista a cada 2,5 u)
-            const cut = cam.maxZ > 0 ? cam.maxZ + 6 : Infinity;
+            // (além do plano de corte da câmera — ou da faixa das grandes do LOD do horizonte, AirLod.bigCut: dali em diante, o mapa de longe —
+            // o balde sai de todas as faixas — band 3; com folga de 3 u: a faixa é revista a cada 2,5 u)
+            const cut = Math.min(cam.maxZ > 0 ? cam.maxZ : Infinity, AirLod.bigCut()) + 6;
             const out = { nearOk: 0, nearBad: 0, farOk: 0, farBad: 0, cutOk: 0 };
             for (const K of Roofs3D._built.kinds) {
                 if (!K.meshes[0] || !K.meshes[1] || !K.meshes[2]) continue;          // (só os tipos com as três faixas)
