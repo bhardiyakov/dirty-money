@@ -1,0 +1,143 @@
+// ============================================================================
+// Fechada — o "freio" do mundo quando o jogador corre mais do que ele consegue acompanhar.
+//
+// A vida (pessoas, trânsito, detalhe do chão) existe num raio em volta da câmera (Zones.lifeB, ~120 m no High) e entra e sai esmaecendo
+// na borda dele (Char3D, CarArt3D). Em alta velocidade o jogador atravessa esse raio em 2–3 s: a rua à frente chega antes de o mundo
+// terminar de aparecer. Quando isso não dá mais para disfarçar — o raio passa em menos de edgeTime s (e acima de minSpeed m/s), por hold
+// s seguidos —, um motorista à frente FECHA o jogador (como nos jogos da Rockstar): vem para a frente dele, mete o pé no freio, pisca o
+// alerta e buzina. Ou o jogador freia, ou bate — e o mundo se recompõe enquanto ele se recupera.
+//
+//   1. ESCOLHE um carro do trânsito à frente, no mesmo sentido, perto da linha do jogador (até lifeB + 20 m); não tendo, PLANTA um:
+//      um carro do trânsito longe da tela (Zones.hidden) vai para a faixa da via à frente, além do esmaecer (entra pontilhado, ao longe).
+//   2. CHEGA: o carro segue a rota devagar (approach m/s) — o jogador o alcança depressa.
+//   3. FECHA: a react s do jogador, o carro vai para a linha dele (TrafficCar.lat: a mesma faixa, ou a contrária se ele estiver
+//      ultrapassando) e freia até parar (TrafficCar.cutoff.vt = 0), com o pisca-alerta e a buzina.
+//   4. ACABA quando o jogador fica abaixo de stopSpeed m/s por 1 s (parou ou bateu), passa do carro, troca de veículo ou em hold+8 s;
+//      depois, cooldown s sem outra. Nunca em corrida (StreetRacing), de barco, avião ou helicóptero, nem em interiores.
+//
+// Config.traffic.cutoff; ?fechada=0 desliga. Fechada.stats para o painel e os testes.
+// ============================================================================
+
+const Fechada = {
+    off: typeof location !== 'undefined' && /[?&]fechada=0\b/.test(location.search),
+    cur: null,                     // { car, phase: 'chega' | 'fecha', t, slow }
+    stats: { tries: 0, picked: 0, planted: 0, cuts: 0, stopped: 0, passed: 0, aborted: 0, last: null },
+    _fast: 0,
+    _cd: 0,
+    _f: { x: 0, z: 1 },
+
+    get C() { return (Config.traffic && Config.traffic.cutoff) || {}; },
+    // A velocidade a partir da qual o raio da vida não acompanha (m/s).
+    limit() {
+        const C = this.C, B = typeof Zones !== 'undefined' ? Zones.lifeB : 1e9;
+        return Math.max(C.minSpeed || 30, B / (C.edgeTime || 3.4));
+    },
+
+    update(dt, game) {
+        const C = this.C;
+        if (this.off || C.on === false) return;
+        this._cd = Math.max(0, this._cd - dt);
+        const car = game && game.mode === 'car' ? game.activeCar : null;
+        const ok = !!car && !car.isBoat && !car.isPlane && !car.isChopper && !car.destroyed && Zones.lifeB < 1e8
+            && !(typeof StreetRacing !== 'undefined' && StreetRacing.racing) && !(typeof Interiors !== 'undefined' && Interiors.active);
+        if (!ok) { this._fast = 0; if (this.cur) this._end('aborted'); return; }
+        const v = car.velocity, sp = Math.hypot(v.x, v.z);
+        if (sp > 3) { this._f.x = v.x / sp; this._f.z = v.z / sp; }
+        if (this.cur) { this._tick(dt, car, sp); return; }
+        this._fast = sp >= this.limit() ? this._fast + dt : 0;
+        if (this._fast < (C.hold || 2) || this._cd > 0 || !game.traffic) return;
+        this._fast = 0;
+        this.stats.tries++;
+        const c = this._pick(game.traffic, car) || this._plant(game.traffic, car);
+        if (!c) { this._cd = 2; return; }                               // (nada à frente nem para plantar: tenta de novo daqui a pouco)
+        this.cur = { car: c, phase: 'chega', t: 0, slow: 0 };
+        c.cutoff = { vt: C.approach || 9 };
+        this.stats.last = { id: c.id, at: [Math.round(c.position.x), Math.round(c.position.z)], speed: +sp.toFixed(1), t: performance.now() };
+    },
+
+    // Um carro do trânsito que pode fechar: dirigindo pela IA, inteiro, nem seu, nem ônibus/entregador/moto, nem viatura.
+    _able(c) {
+        return c instanceof TrafficCar && c.mode === 'drive' && !c.controlled && !c.hold && !c.keep && !c.courier && !c.isBike && !c.wrecked
+            && !(c.burning > 0) && !c.ignoreSignals && !c.stopAhead && !c.cutoff && !c.destroyed && !c.tumble;
+    },
+    // À frente, no mesmo sentido, perto da linha do jogador: o mais perto do ponto ideal (o jogador chega nele em ~react + 1 s).
+    _pick(T, car) {
+        const p = car.position, f = this._f, B = Zones.lifeB, C = this.C, sp = Math.max(10, Math.hypot(car.velocity.x, car.velocity.z));
+        const ideal = sp * ((C.react || 2.3) + 1), g = this._g || (this._g = new BABYLON.Vector3());
+        let best = null, bs = Infinity;
+        for (const c of T.vm.vehicles) {
+            if (!this._able(c) || c._asleep) continue;
+            const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
+            if (along < 30 || along > B + 20 || side > 9) continue;
+            c.fwdToRef(g);
+            if (g.x * f.x + g.z * f.z < 0.6) continue;
+            const s = Math.abs(along - ideal) + side * 3;
+            if (s < bs) { bs = s; best = c; }
+        }
+        if (best) this.stats.picked++;
+        return best;
+    },
+    // Ninguém à frente: um carro do trânsito longe da tela vai para a faixa da via à frente, além do esmaecer da vida.
+    _plant(T, car) {
+        const p = car.position, f = this._f, B = Zones.lifeB;
+        let lane = null;
+        for (const k of [12, 24, 4]) {
+            const x = p.x + f.x * (B + k), z = p.z + f.z * (B + k), s = RoadNet.snapToLane(x, z, f.x, f.z);
+            if (!s || s.d.dx * f.x + s.d.dz * f.z < 0.6 || !T._clear(s.point.x, s.point.z, 9)) continue;
+            if ((s.point.x - p.x) * f.x + (s.point.z - p.z) * f.z < B - 6) continue;
+            lane = s; break;
+        }
+        if (!lane) return null;
+        let c = null, far = -1;
+        for (const q of T.vm.vehicles) {
+            if (!this._able(q) || !Zones.hidden(q.position.x, q.position.z, 4)) continue;
+            const d = Math.hypot(q.position.x - p.x, q.position.z - p.z);
+            if (d > 40 && d > far) { far = d; c = q; }
+        }
+        if (!c) return null;
+        c.teleport(lane.point.x, lane.point.z, Math.atan2(lane.d.dx, lane.d.dz));
+        c.stuck = 0; c.blocked = 0; c.detour = null; c.lat = c.latTarget = 0;
+        c.mode = 'drive'; c.startRoute(lane.point.x, lane.point.z, lane.d, lane);
+        this.stats.planted++;
+        return c;
+    },
+
+    _tick(dt, car, sp) {
+        const S = this.cur, c = S.car, C = this.C;
+        S.t += dt;
+        if (!c || c.destroyed || c.controlled || c.wrecked || c.mode !== 'drive' || !c.cutoff) { this._end('aborted'); return; }
+        const p = car.position, f = this._f, dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z;
+        if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
+        if (S.phase === 'chega') {
+            if (S.t > 14 || Math.abs(dx * f.z - dz * f.x) > 16) { this._end('aborted'); return; }      // (o jogador virou para outro lado)
+            if (along < sp * (C.react || 2.3) + 10) this._cut(c, p);
+            return;
+        }
+        S.slow = sp < (C.stopSpeed || 8) ? S.slow + dt : 0;
+        if (S.slow > 1) { this._end('stopped'); return; }
+        if (S.t > 8) this._end('aborted');
+    },
+    // FECHA: para a linha do jogador (TrafficCar.lat, + = esquerda da rota), freando até parar, com o alerta e a buzina.
+    _cut(c, p) {
+        const S = this.cur, g = this._g || (this._g = new BABYLON.Vector3());
+        c.fwdToRef(g);
+        const lat = (p.x - c.position.x) * -g.z + (p.z - c.position.z) * g.x;      // (o jogador à esquerda da rota do carro: +)
+        c.detour = null;
+        c.latTarget = Math.max(-1.6, Math.min(3.6, lat)); c.latRate = 3.5;
+        c.cutoff.vt = 0;
+        c.hazard = true;
+        c.honkCd = 0; c.honks = 0;
+        if (c.honk) c.honk('fechada', { lat: +lat.toFixed(1) });
+        S.phase = 'fecha'; S.t = 0;
+        this.stats.cuts++;
+    },
+    _end(why) {
+        const S = this.cur;
+        this.cur = null;
+        this.stats[why] = (this.stats[why] || 0) + 1;
+        if (this.stats.last) this.stats.last.end = why;
+        this._cd = this.C.cooldown || 15;
+        const c = S && S.car;
+        if (c && !c.destroyed) { c.cutoff = null; c.latTarget = 0; c.latRate = 1.6; c.hazard = false; }
+    },
+};

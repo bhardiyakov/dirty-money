@@ -72,7 +72,7 @@ const SkyDome = {
 		const U = this._U, sc = game.scene;
 		if (U) {
 			this.mat.setVector4('sky', U.sky.set(this.night, this.cover, this._t, this.sunVis));
-			this.mat.setVector3('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, Math.max(0.5, cam.position.y)));      // (névoa do olho e a altura sobre o mar)
+			this.mat.setVector4('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, Math.max(0.5, cam.position.y), typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1));      // (névoa do olho, a altura sobre o mar e o teto)
 		}
 	},
 
@@ -84,8 +84,8 @@ const SkyDome = {
 	_push() {
 		const m = this.mat;
 		if (!m) return;
-		const U = this._U || (this._U = { zen: new BABYLON.Color3(), hor: new BABYLON.Color3(), sunCol: new BABYLON.Color3(), cloudLit: new BABYLON.Color3(), cloudDark: new BABYLON.Color3(), sea: new BABYLON.Color3(), seaSky: new BABYLON.Color3(), sunDir: new BABYLON.Vector3(), moonDir: new BABYLON.Vector3(), sky: new BABYLON.Vector4(), fogP: new BABYLON.Vector3(100, 200, 2) });
-		m.setColor3('seaC', U.sea.set(this.sea[0], this.sea[1], this.sea[2])); m.setColor3('seaSky', U.seaSky.set(this.seaSky[0], this.seaSky[1], this.seaSky[2])); m.setVector3('fogP', U.fogP);
+		const U = this._U || (this._U = { zen: new BABYLON.Color3(), hor: new BABYLON.Color3(), sunCol: new BABYLON.Color3(), cloudLit: new BABYLON.Color3(), cloudDark: new BABYLON.Color3(), sea: new BABYLON.Color3(), seaSky: new BABYLON.Color3(), sunDir: new BABYLON.Vector3(), moonDir: new BABYLON.Vector3(), sky: new BABYLON.Vector4(), fogP: new BABYLON.Vector4(100, 200, 2, 1) });
+		m.setColor3('seaC', U.sea.set(this.sea[0], this.sea[1], this.sea[2])); m.setColor3('seaSky', U.seaSky.set(this.seaSky[0], this.seaSky[1], this.seaSky[2])); m.setVector4('fogP', U.fogP);
 		for (const k of ['zen', 'hor', 'sunCol', 'cloudLit', 'cloudDark']) { const a = this[k]; m.setColor3(k, U[k].set(a[0], a[1], a[2])); }
 		for (const k of ['sunDir', 'moonDir']) { const a = this[k]; m.setVector3(k, U[k].set(a[0], a[1], a[2])); }
 		m.setVector4('sky', U.sky.set(this.night, this.cover, this._t, this.sunVis));
@@ -165,7 +165,7 @@ const SkyDome = {
 			precision highp float;
 			varying vec3 vDir;
 			uniform vec3 zen, hor, sunDir, sunCol, moonDir, cloudLit, cloudDark, seaC, seaSky;
-			uniform vec3 fogP;             // névoa da cena (início, fim, em m do olho) e a altura do olho sobre o mar
+			uniform vec4 fogP;             // névoa da cena (início, fim, em m do olho), a altura do olho sobre o mar e o teto da névoa
 			uniform vec4 sky;              // x = noite (0..1), y = cobertura de nuvens, z = tempo (s), w = sol visível (0..1)
 			uniform sampler2D noise;
 			float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -198,7 +198,7 @@ const SkyDome = {
 				// (e o céu refletido de lado, o Fresnel do mar de verdade — WaterPlugin: 0,05 + 0,45 (1 − cos)³)
 				float t = fogP.z / max(-y, 1e-4);
 				vec3 sea = mix(seaC, seaSky, 0.05 + 0.45 * pow(clamp(1.0 + y, 0.0, 1.0), 3.0));
-				vec3 below = mix(sea, hor, clamp((t - fogP.x) / max(fogP.y - fogP.x, 1.0), 0.0, 1.0));
+				vec3 below = mix(sea, hor, clamp((t - fogP.x) / max(fogP.y - fogP.x, 1.0), 0.0, fogP.w) + (1.0 - fogP.w) * smoothstep(-0.02, 0.0, y));      // (o teto: o mar lá longe continua mar, e na linha do horizonte vira o céu)
 				c = mix(c, below, smoothstep(0.004, -0.004, y));
 				gl_FragColor = vec4(c, 1.0);
 			}`;

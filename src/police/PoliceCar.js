@@ -303,6 +303,7 @@ class PoliceCar extends TrafficCar {
             if (!l) continue;
             const d = hypot(l.point.x - g.x, l.point.z - g.z);
             if (d < 60 || d > 90 || !this.traffic._clear(l.point.x, l.point.z, 12)) continue;
+            if (k < 45 && typeof Zones !== 'undefined' && !Zones.hidden(l.point.x, l.point.z, 4)) continue;      // (de preferência fora da tela; senão entra esmaecendo)
             this.teleport(l.point.x, l.point.z, Math.atan2(l.d.dx, l.d.dz));
             this.route = null; this._reverseT = 0; this._stuckT = 0; this.ramming = false;
             this._bestDist = Infinity; this._progressT = 0; this._relocCd = 10;
@@ -337,7 +338,7 @@ class PoliceCar extends TrafficCar {
         this._relocCd -= dt;
         if (dist < this._bestDist - 4) { this._bestDist = dist; this._progressT = 0; }
         else this._progressT += dt;
-        if (this._progressT > 12 && dist > 80 && this._relocCd <= 0) this._relocate();
+        if (this._progressT > 12 && dist > 80 && this._relocCd <= 0 && (typeof Zones === 'undefined' || Zones.hidden(this.position.x, this.position.z, 4))) this._relocate();
 
         const stalled = Math.abs(this.forwardSpeed) < 1.2 && dist > 10 && !this.reason;
         this._stuckT = stalled ? this._stuckT + dt : Math.max(0, this._stuckT - dt * 2);

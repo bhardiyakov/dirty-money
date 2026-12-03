@@ -65,7 +65,13 @@ const AirLod = {
 		if (this._groundOn && this._evalT > 0 && BABYLON.Vector3.DistanceSquared(E, L) < (air ? 400 : 16) && ver === this._ver) return;
 		this._groundOn = true; this._evalT = 0.25; L.copyFrom(E); this._ver = ver;
 		const HR = typeof Horizon !== 'undefined' ? Horizon.R : { fine: Infinity, mid: Infinity, big: Infinity }, R = this.R, ready = !!(this.proxy && this.proxy.ready);
-		if (air) { const s = this.scale; R.fine = Math.max(HR.fine, C.fine * s); R.mid = Math.max(HR.mid, C.mid * s); R.big = Math.max(HR.big, C.big * s); }
+		if (air) {
+			const s = this.scale; R.fine = Math.max(HR.fine, C.fine * s); R.mid = Math.max(HR.mid, C.mid * s); R.big = Math.max(HR.big, C.big * s);
+			// à noite, o miúdo e a vegetação encolhem (lá de cima, no escuro, eles quase não aparecem): a cidade fica acesa até a borda pelas
+			// janelas do mapa de longe e pelos pontos de luz (lod/CityLights.js) — o detalhe no mínimo, a luz no campo visual inteiro
+			const n = typeof WindowLights !== 'undefined' ? WindowLights.state[0] : 0;
+			if (n > 0.5) { R.fine = Math.min(R.fine, C.nightFine || 140); R.mid = Math.min(R.mid, C.nightMid || 320); }
+		}
 		else if (ground && !(k > 0.3 && !this.wanted)) {
 			// (subindo, antes de o voo ligar, as faixas crescem junto com a névoa — a câmera vê mais longe com a altitude)
 			const m = k > 0 && typeof Horizon !== 'undefined' ? Math.max(1, gc._horizon() / Math.max(1, Horizon.effective())) : 1;

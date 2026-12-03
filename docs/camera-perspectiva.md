@@ -1,7 +1,7 @@
 # Câmera de 3ª pessoa oficial e o horizonte (dezembro/2026)
 
-O jogo é todo em 3D, então lá fora sobrou **uma câmera só**: a de 3ª pessoa, baixa, atrás do personagem ou do veículo, olhando
-~12° abaixo do horizonte. A câmera alta de antes (2,5D, 45° a 56°, ortográfica ou em perspectiva) saiu com as chaves dela
+O jogo é todo em 3D, então lá fora sobrou **uma câmera só**: a de 3ª pessoa, baixa, atrás do personagem ou do veículo — a pé, na
+altura do ombro, olhando quase reto para a frente; dirigindo, ~13° abaixo do horizonte. A câmera alta de antes (2,5D, 45° a 56°, ortográfica ou em perspectiva) saiu com as chaves dela
 (`?cam=ortho`, `?cam=top`, `?ape=alto`, `?persegue=0`, `Config.camera.tilt/persp/perspFov/perspMinDist/tallest/carCompass/footFollow…`).
 Só os **interiores pintados** continuam com a câmera de cima; as salas 3D usam a de 3ª pessoa.
 
@@ -17,7 +17,11 @@ Lá longe é paisagem: o trânsito continua nascendo a ~100 m, como no GTA.
 ## A câmera (`core/camera.js`)
 
 - **Uma geometria.** A altura vem de `back × tan(olhar + drop)`, nunca abaixo do teto do veículo + 1,5 m; a distância vem de
-  `altura ÷ sen(olhar)`. A pé valem `footBack`/`footDrop` e o olhar da `FootCamera` (`Config.camera.foot3p.pitch`, 12°).
+  `altura ÷ sen(olhar)`. A pé valem `footBack`/`footDrop` e o olhar da `FootCamera` (`Config.camera.foot3p.pitch`, 5°).
+- **A pé, na altura do ombro** (dezembro/2026). Com o olhar padrão o olho fica a `6,6 × tan(5° + 9°)` ≈ 1,6 m do chão — logo acima do
+  ombro do personagem, olhando quase reto: a rua e o horizonte inteiros à vista, o personagem no meio de baixo da tela. O piso é
+  `footEyeMin` (1,25 m); olhando mais para baixo (mouse/analógico ↕, até 68°) ela sobe em órbita como antes. Antes, o piso de 3,3 m
+  (`footRoof` + 1,5) deixava a câmera acima da cabeça, olhando para o chão.
 - **Colisão** (`_collide`, `Config.camera.chase.collide`). O caminho da cabeça de quem ela segue até a câmera é testado contra as
   caixas dos prédios (`CityGrid.obstaclesAround`; nos interiores, as paredes da sala). Ficam de fora os paredões do relevo, as
   grades de ponte, o que é mais baixo que 1,4 m e as peças finas. Batendo, a câmera **encosta na hora** (0,4 m antes da parede) e
@@ -90,6 +94,45 @@ muda.
 
 `?lod=0` desliga o LOD do chão (tudo no detalhe cheio até o horizonte, para comparar).
 
+## O horizonte sem borrão: a silhueta de prédios e morros (`lod/Skyline.js`)
+
+O fim da vista não é mais um borrão azul:
+
+- **Sem desfoque.** A pós (`render/Lighting.js`) não borra mais a faixa do horizonte (o *tilt-shift* saiu) e o rastro (`render/Trails.js`)
+  é só o da velocidade.
+- **A névoa tem teto.** Com céu limpo ela para em `Config.camera.chase.haze` (76%) no fim do horizonte: o longe fica esmaecido, mas
+  com a cor dele. O teto vai na densidade da névoa (`−1000 − (1 − haze) × 100`; o `EDGE_FOG` do `camera.js` lê) e em
+  `CompassCamera.hazeMax` para os shaders próprios (pessoas, carros, céu). Tempo fechado e nuvem sobem o teto até 1.
+- **O anel.** Além do recorte (`maxZ`) há sempre alguma coisa: um anel opaco a 98,5% do `maxZ` com o **perfil de verdade** do que está
+  além — por coluna (720 no High), a altura e a distância do mais alto de cada direção, achados marchando pelo mapa:
+  - perto: a grade de 16 m com o relevo, os prédios (`CityGrid`) e os marcos (o Cristo, o Pão de Açúcar);
+  - longe e fora do mapa: uma grade de 40 m inventada — serras atrás das montanhas, morros e, do outro lado da água, **uma cidade**
+    (quadras de 60 m, prédios de 8 a 95 m).
+  - O shader pinta o chão (o mapa de 8 m na cor do bioma e das quadras), as fachadas com janelas (acesas à noite, como as da cidade),
+    a pedra dos marcos e a mata dos morros, com favelas acesas no pé; a névoa e o teto valem nele também.
+- **Barato.** As grades saem em fatias de 2,5 ms (~80 ms ao todo); o perfil é refeito em fatias de 1,5 ms quando o olho anda 18 m
+  (ou sobe 12 m) e o novo entra misturado em 0,5 s. Um desenho só. `?silhueta=0` desliga (`Config.lod.skyline`).
+
+## A vida sem piscar (`Zones.life`) e a fechada (`vehicle/Fechada.js`)
+
+Com o horizonte longe, pessoas e carros que nasciam, sumiam ou eram reposicionados na borda do raio da vida apareciam e sumiam no meio
+da tela. Agora:
+
+- **Esmaecer na borda.** Entre `Zones.lifeA` e `lifeB` (os últimos ~25% do chão à vista, terminando 8 m além dele: ~80→106 m no
+  High) pedestres (`Char3D`) e veículos (`CarArt3D`) se desfazem num **pontilhado ordenado 4×4**; além de `lifeB` nem são desenhados.
+  `lifeB` fica dentro do recorte do render e antes do anel onde o trânsito nasce (`Zones.sr`): o carro novo entra ao longe já
+  esmaecido. A mancha de sombra do pedestre encolhe junto.
+- **Nascer esmaecendo.** Quem é reposicionado (`NPC.relocate`, `NPCManager.borrow`, `Vehicle.teleport`) entra em 0,9 s (`_born`).
+- **Sumir só escondido.** O pedestre longe só é reciclado fora da tela ou além do esmaecer; o lugar novo é procurado fora da tela
+  (`_hidden`) e a entrada de cena (`_entry`) prefere o chão lá no fundo, já no esmaecer, ou fora da beirada. O carro preso, o largado e
+  a viatura que "chega" (`PoliceCar._relocate`) também só somem com `Zones.hidden` — além do esmaecer ou fora do frustum.
+- **A fechada.** Rápido demais para o mundo acompanhar — o raio da vida passa em menos de 3,4 s (e acima de 30 m/s, ~110 km/h), por 2 s
+  seguidos — um motorista à frente **fecha o jogador**, como a Rockstar faz: um carro do trânsito à frente (ou um trazido para a via,
+  além do esmaecer) anda devagar até o jogador chegar a ~2,3 s dele, vem para a linha dele, pisca o alerta, buzina e freia até parar.
+  Ou o jogador freia, ou bate. Acaba quando ele fica abaixo de 8 m/s por 1 s, passa o carro ou desiste; a próxima, só 15 s depois.
+  Nunca em corrida, de barco, avião ou helicóptero. `Config.traffic.cutoff`; `?fechada=0` desliga.
+- Medido andando pelo centro (sonda com a câmera girando): 1 entrada brusca em ~5 mil pedestres vistos (era a maioria das entradas).
+
 ## Medido (Chromium por software, 1280×720, 15h, céu limpo)
 
 Antes: câmera alta, névoa a 110 m (High) e 80 m (Low). Agora: câmera de 3ª pessoa, horizonte a 650 m (High) e 220 m (Low).
@@ -122,5 +165,7 @@ qualidade automática mexer na imagem.
   - os pixels por metro caem com a distância;
   - a câmera de costas para um prédio encosta antes da parede.
 - `tests/43_camera3p.test.cjs` cobre o carro, a pé e o helicóptero: a câmera atrás dele e a névoa que abre com a altitude.
+- `tests/88_horizonte_vida.test.cjs` confere a câmera a pé na altura do ombro, o horizonte sem borrão (teto da névoa, o anel da
+  silhueta), o esmaecer da vida (sem pipocar na tela), a fechada numa reta em alta velocidade e as luzes da cidade no voo noturno.
 - Os testes 12 (giro), 66 (a pé depois do veículo), 73 (celular), 83 (voo), 84 (Ajustes) e 85 (Mínimo) seguem a nova divisão entre
   vida e horizonte.

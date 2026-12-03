@@ -553,11 +553,13 @@ const CarArt3D = {
 					gl_Position.z = dp.z / dp.w * gl_Position.w;
 				}
 				vNK = vec4(normalize((finalWorld * vec4(n, 0.0)).xyz), color.a);
-				vWS = vec4(wp.xyz, ic.x);
+				// ic.x: a sombra de prédio (0..~1,2) + 4 × o ESMAECER em 1/255 (0 = inteiro; CarArt3D._fadeInst — Zones.life × nascimento)
+				float fq = floor(ic.x * 0.25);
+				vWS = vec4(wp.xyz, ic.x - fq * 4.0);
 				vCR = vec4(color.rgb, ib.z);
 				vPD = vec4(pbr.xyz, dent);
 				vLP = vec4(position, part);
-				vLt = vec4(ic.y, ic.z, ic.w, 0.0);
+				vLt = vec4(ic.y, ic.z, ic.w, 1.0 - fq / 255.0);
 				vDm = dmU;
 				vBase = finalWorld[3].y;
 			}`;
@@ -573,7 +575,7 @@ const CarArt3D = {
 			varying float vBase;
 			uniform sampler2D paints;
 			uniform float paintRows;
-			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada
+			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
 			uniform vec3 eye;
 			uniform vec3 sunL;        // direção PARA o sol (mundo)
@@ -606,7 +608,9 @@ const CarArt3D = {
 				return c + sunC * pow(max(dot(r, sunL), 0.0), 90.0) * 2.5;
 			}
 
+			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
+				if (vLt.w < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > vLt.w) discard;      // ESMAECER: pontilhado ordenado 4×4 (borda do raio da vida, nascimento)
 				vec4 dims = vDm;
 				if (dims.w < -0.5 && vWS.y < vBase - 0.02) discard;                 // barco: o casco abaixo da linha d'água fica na água
 				float kind = floor(vNK.w + 0.5);
@@ -729,7 +733,7 @@ const CarArt3D = {
 					}
 				}
 				col = mix(col, ec, clamp(on, 0.0, 1.0) * (1.0 - fx.r));
-				if (fogP.z > 0.5) col = mix(col, fogC, clamp((length(vWS.xyz - eye) - fogP.x) / (fogP.y - fogP.x), 0.0, 1.0));      // (perseguição: a névoa de distância)
+				if (fogP.z > 0.5) col = mix(col, fogC, clamp((length(vWS.xyz - eye) - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (perseguição: a névoa de distância)
 				gl_FragColor = vec4(col, 1.0);
 			}`;
 	},
@@ -776,20 +780,25 @@ const CarArt3D = {
 		else reach = Math.tan((cam.fov || 0.8) / 2) * Math.max(10, cp.y) * Math.max(1, aspect) * 1.5 + 10;
 		const r2 = reach * reach;
 		const S = this.studio, chase = !S && typeof CompassCamera !== 'undefined' && CompassCamera.chase >= 0.5;
-		const ct = !S && this.contactOn ? this._contactMesh() : null;
+		const ct = !S && this.contactOn ? this._contactMesh() : null, fade = chase && typeof Zones !== 'undefined', now = performance.now();
 		let nc = 0;
 		if (ct) ct.n = 0;
 		for (const a of this.live) {
 			if (!a.visible || !a._placed || (S && !a.studio)) continue;               // (estúdio da tunagem: só o carro da plataforma)
 			const dx = a.x - cx, dz = a.z - cz;
 			if (this.squash && dx * dx + dz * dz > r2 + (a.kind === 'heli' ? 900 : 0)) continue;
+			// ESMAECER (3ª pessoa): na borda do raio da vida e ao ser reposicionado o veículo entra e sai em pontilhado (Zones.life ×
+			// nascimento, _born); além dela nem vira instância. (Helicóptero e avião no céu e barco no mar aberto: inteiros — a vida é a da rua.)
+			const k = fade && (a.kind === 'car' || a.kind === 'moto') ? this.alphaOf(a, now) : 1;
+			if (k <= 0.004) continue;
 			const m = M[a.modelId] || this._model(a.modelId);
 			if (m.n >= m.cap) this._grow(m, m.cap * 2);
 			a._write(m, m.n++);
-			if (ct && (a.kind === 'car' || a.kind === 'moto') && !a.fallen && a.tLift < 0.3) nc = this._contactWrite(ct, nc, a);
+			if (k < 1) this._fadeInst(m, m.n - 1, k);
+			if (ct && (a.kind === 'car' || a.kind === 'moto') && !a.fallen && a.tLift < 0.3 && k > 0.5) nc = this._contactWrite(ct, nc, a);
 			if ((a.wing || a.kit) && a.kind === 'car') {                       // peças da tunagem: outras malhas, com os mesmos atributos do carro
-				if (a.wing) { const w = M[a.modelId + '#w' + a.wing] || this._wing(a.modelId, a.wing); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); }
-				if (a.kit) { const w = M[a.modelId + '#k' + a.kit] || this._kit(a.modelId, a.kit); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); }
+				if (a.wing) { const w = M[a.modelId + '#w' + a.wing] || this._wing(a.modelId, a.wing); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); }
+				if (a.kit) { const w = M[a.modelId + '#k' + a.kit] || this._kit(a.modelId, a.kit); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); }
 			}
 		}
 		for (const b of this.debris) if (!S) this._writeDebris(b);
@@ -801,7 +810,7 @@ const CarArt3D = {
 		u.e.copyFrom(cp);
 		// Perseguição (câmera baixa atrás do veículo): profundidade de verdade (a "achatada" é para a câmera alta) e a névoa da cena.
 		const fp = this._fp || (this._fp = new BABYLON.Vector4(0, 1, 0, 0));
-		fp.set(sc.fogStart, sc.fogEnd, chase ? 1 : 0, 0);
+		fp.set(sc.fogStart, sc.fogEnd, chase ? 1 : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa)
 		const D = !S && typeof SkyDome !== 'undefined' && SkyDome.mat ? SkyDome : null;       // (o céu da hora; no estúdio, o fixo)
 		if (!u.z) { u.z = new BABYLON.Color3(); u.h = new BABYLON.Vector4(); }
 		if (D) { u.z.set(D.zen[0], D.zen[1], D.zen[2]); u.h.set(D.hor[0], D.hor[1], D.hor[2], 1); } else u.h.w = 0;
@@ -820,6 +829,16 @@ const CarArt3D = {
 			m.buf.updateDirectly(m.inst, 0, m.n);
 		}
 	},
+
+	// O quanto o veículo aparece (0..1): a borda do raio da vida (Zones.life) × o nascimento (_born, ao ser reposicionado — Vehicle.teleport:
+	// entra em BORN_S s).
+	BORN_S: 0.9,
+	alphaOf(a, now = performance.now()) {
+		const z = Zones.life(a.x, a.z);
+		return a._born ? z * Math.min(1, (now - a._born) / (this.BORN_S * 1000)) : z;
+	},
+	// Grava o esmaecer na instância i de m: 4 × (1 − k) em 1/255 somado à sombra de prédio (ic.x; o shader separa as duas).
+	_fadeInst(m, i, k) { m.inst[i * this.STRIDE + 8] += 4 * Math.round((1 - k) * 255); },
 
 	// SOMBRA DE CONTATO: debaixo de cada carro e moto perto da câmera, um retângulo de cantos redondos escuro e macio no chão (a luz do
 	// céu que não chega debaixo do veículo). A sombra do sol (ShadowBoxBatch) só aparece de um lado e some à noite e na sombra dos

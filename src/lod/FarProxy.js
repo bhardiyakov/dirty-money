@@ -8,6 +8,7 @@
 //     0,5 m abaixo do telhado — onde o detalhe ainda está à mostra ele cobre a caixa (sem z-fighting), onde o detalhe saiu (longe),
 //     a caixa aparece. A troca não precisa de máscara nem de sincronia quadro a quadro com o recorte do detalhe.
 //   • Montado em FATIAS (gerador com orçamento de ms por quadro) só na primeira vez que a câmera sobe: a carga do jogo não paga.
+//   • À noite as paredes das caixas ganham JANELAS ACESAS (lod/CityLights.js — o plugin FarWindows): a cidade inteira acesa no voo.
 // Ciclo de vida: start(scene) · pump(ms) até `ready` · show(eye, R) por avaliação · hideAll() · dispose().
 // ============================================================================
 
@@ -35,6 +36,7 @@ class FarProxy {
 		mat.specularColor = BABYLON.Color3.Black();
 		mat.emissiveColor = new BABYLON.Color3(0.06, 0.06, 0.07);
 		mat.backFaceCulling = false;                       // (caixas fechadas e chão de um lado só: a profundidade resolve, e as normais são as de fora)
+		if (typeof CityLights !== 'undefined') CityLights.windows(mat);      // (à noite, as janelas acesas nas paredes das caixas)
 		this._job = this._build();
 	}
 

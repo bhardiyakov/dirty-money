@@ -38,7 +38,6 @@ const Lighting = {
 	// A primeira passada do grupo da luz (o brilho, se ligado; senão a gradação): o rastro (Trails) entra logo antes dela.
 	get head() { return this.bloomFx ? this.bloomFx.ext : this.grade; },
 	BLOOM: { thrDay: 0.84, thrNight: 0.58, knee: 0.12, kDay: 0.42, kNight: 0.95, spread: 1.7 },
-	horizon: null,            // [y do horizonte (UV), faixa (UV), raio (px)] — o desfoque do horizonte (render/Trails.js), ou null
 	crt: null,                // os parâmetros da TV de tubo (render/CrtFilter.js), ou null
 	FX_DEFINE: '#define FX\n',
 	_fxOn: false, _fxEffect: null,
@@ -59,18 +58,16 @@ const Lighting = {
 			const T = Config.light.gradeParams;
 			BABYLON.Effect.ShadersStore.luzCorFragmentShader = Lighting.GRADE_FS;
 			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone;      // (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
-			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'tilt', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'horizon', 'crt', 'crtAb', 'screen', 'bloomK'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
+			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
 			t.onApply = (e) => {
-				// (a mesma passada faz o desfoque do HORIZONTE — render/Trails.js — e a TV de tubo — render/CrtFilter.js —: antes eram
-				// três passadas de tela cheia a mais por quadro)
-				const H = this.horizon, C = this.crt, B = this.bloomFx, src = B ? B.ext : t;      // (com o brilho: a cena é a entrada dele)
-				e.setFloat3('horizon', H ? H[0] : 2, H ? H[1] : 0.2, H ? H[2] : 0);
+				// (a mesma passada faz a TV de tubo — render/CrtFilter.js —: uma passada de tela cheia a menos por quadro)
+				const C = this.crt, B = this.bloomFx, src = B ? B.ext : t;      // (com o brilho: a cena é a entrada dele)
 				if (C) { e.setFloat4('crt', C.curvature, C.scanlines, C.lineScale, C.vignette); e.setFloat('crtAb', C.aberration || 0); }
 				else { e.setFloat4('crt', -1, 0, 0, 0); e.setFloat('crtAb', 0); }
 				e.setFloat2('screen', src.width, src.height);
 				e.setFloat('contrast', T.contrast); e.setFloat('saturation', T.saturation);
 				e.setFloat2('texel', 1 / Math.max(1, src.width), 1 / Math.max(1, src.height));
-				e.setFloat('soften', soft ? T.soften : 0); e.setFloat('tilt', soft ? T.tilt : 0); e.setFloat('bloom', soft && !B ? T.bloom : 0);
+				e.setFloat('soften', soft ? T.soften : 0); e.setFloat('bloom', soft && !B ? T.bloom : 0);
 				if (B) { e.setTextureFromPostProcess('textureSampler', B.ext); e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', B.k); }
 				else { e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', 0); }
 				e.setFloat('lift', T.lift); e.setFloat('roll', T.roll); e.setFloat('warm', T.warm); e.setFloat('vig', T.vignette);
@@ -163,8 +160,9 @@ const Lighting = {
 
 	// Gradação, na própria imagem (sRGB), numa passada só (8 amostras em volta + o centro). (O ImageProcessingPostProcess do Babylon
 	// converte a imagem entre linear e sRGB e não voltava à original: clareava ou escurecia.)
-	//   • DESFOQUE LEVE: um pouco em toda a tela (`soften`: tira o serrilhado duro e o "brilho de jogo antigo") e mais para o alto da
-	//     tela, onde a câmera inclinada vê longe (`tilt`, em px: a profundidade de campo de uma lente) — perto do personagem, nítido
+	//   • DESFOQUE LEVE: um pouco em toda a tela, por igual (`soften`: tira o serrilhado duro e o "brilho de jogo antigo"). O longe e o
+	//     horizonte ficam NÍTIDOS: o desfoque do alto da tela (a profundidade de campo da câmera alta de antes) e o do horizonte saíram —
+	//     lá longe agora há prédios e morros de verdade (lod/Skyline.js), não um borrão
 	//   • BRILHO SUAVE (`bloom`): o que é claro vaza um pouco em volta (luz difusa do ar, não um halo)
 	//   • COR DE FILME: saturação abaixo de 1 (cores menos vivas), os pretos levantados (`lift`) e o alto em curva suave (`roll`: não
 	//     estoura), um toque quente (`warm`) e a vinheta discreta nas bordas (`vig`)
@@ -174,9 +172,8 @@ const Lighting = {
 		precision highp float;
 		varying vec2 vUV;
 		uniform sampler2D textureSampler;
-		uniform float contrast, saturation, soften, tilt, bloom, lift, roll, warm, vig;
+		uniform float contrast, saturation, soften, bloom, lift, roll, warm, vig;
 		uniform vec2 texel;
-		uniform vec3 horizon;          // y do horizonte (UV), faixa (UV), raio do desfoque (px) - render/Trails.js
 		uniform vec4 crt;              // TV de tubo (render/CrtFilter.js): curvatura (menor que 0 = desligada), scanlines, linhas por px, vinheta
 		uniform float crtAb;           // aberração cromática nos cantos
 		uniform vec2 screen;           // tamanho da saída (px)
@@ -201,17 +198,15 @@ const Lighting = {
 			vec3 c = c0.rgb;
 			vec2 q = uv - 0.5;
 			float rr = dot(q, q);
-			float hz = horizon.z * smoothstep(horizon.x - horizon.y, horizon.x, uv.y);     // o horizonte: o longe "some" macio
-			float top = smoothstep(0.45, 1.0, uv.y), r = 0.9 + tilt * top * top + hz;
-			if (soften + bloom + tilt + horizon.z > 0.0) {                             // (só uniformes: o mesmo caminho em todos os pixels)
+			if (soften + bloom > 0.0) {                                                // (só uniformes: o mesmo caminho em todos os pixels)
 				vec3 s = vec3(0.0), b = vec3(0.0);
 				for (int k = 0; k < 8; k++) {
 					float a = float(k) * 0.785398 + 0.39;
-					vec3 t = texture2D(textureSampler, uv + vec2(cos(a), sin(a)) * texel * r * (mod(float(k), 2.0) < 0.5 ? 1.0 : 0.55)).rgb;
+					vec3 t = texture2D(textureSampler, uv + vec2(cos(a), sin(a)) * texel * 0.9 * (mod(float(k), 2.0) < 0.5 ? 1.0 : 0.55)).rgb;
 					s += t; b += max(t - 0.62, 0.0);
 				}
 				s /= 8.0;
-				c = mix(c, s, clamp(soften + top * top * 0.85 * step(0.001, tilt) + min(hz, 1.0) * 0.8, 0.0, 1.0));
+				c = mix(c, s, clamp(soften, 0.0, 1.0));
 				c += b / 8.0 * bloom;
 			}
 			c += texture2D(bloomSampler, uv).rgb * bloomK;                             // o brilho que vaza das luzes (antes da cor de filme)
@@ -271,7 +266,7 @@ const Lighting = {
 				cam.detachPostProcess(pp);
 				if (pp === this.grade) {
 					if (this.bloomFx) { const B = this.bloomFx; this.bloomFx = null; for (const q of [B.ext, B.bh, B.bv]) { cam.detachPostProcess(q); q.dispose(cam); } }
-					this.grade = null; this.crt = null; this.horizon = null;
+					this.grade = null; this.crt = null;
 					if (game.crt && game.crt.enabled) { game.crt.setEnabled(false); game.crt.setEnabled(true); }      // (a TV de tubo volta à passada própria)
 				} else if (game.crt && game.crt.postProcess === pp) game.crt.setEnabled(false);
 				const P = cam._postProcesses;

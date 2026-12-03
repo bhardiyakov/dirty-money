@@ -255,19 +255,20 @@ class TrafficManager {
                 car._lodDt = 0;
                 if (car.courier) Couriers.update(car, Math.min(d0, 0.1));
                 car.update(Math.min(d0, 0.1), env);
-                if (car.mode === 'drive' && !car.keep && car.stuck > 25 && hypot(car.position.x - pp.x, car.position.z - pp.z) > 30) this._relocate(car, 'drive');
-                if (car.mode === 'abandoned' && !car.keep && hypot(car.position.x - pp.x, car.position.z - pp.z) > Config.traffic.abandonDist) this._relocate(car, 'parked');
+                if (car.mode === 'drive' && !car.keep && car.stuck > 25 && hypot(car.position.x - pp.x, car.position.z - pp.z) > 30 && Zones.hidden(car.position.x, car.position.z, 4)) this._relocate(car, 'drive');
+                if (car.mode === 'abandoned' && !car.keep && hypot(car.position.x - pp.x, car.position.z - pp.z) > Config.traffic.abandonDist && Zones.hidden(car.position.x, car.position.z, 4)) this._relocate(car, 'parked');
                 continue;
             }
             if (car.courier) Couriers.update(car, dt);
             car.update(dt, env);
 
             // Carro largado na pista: some (vira estacionado em outra vaga) quando o jogador se afasta.
-            if (car.mode === 'abandoned' && !car.keep && hypot(car.position.x - pp.x, car.position.z - pp.z) > Config.traffic.abandonDist) {      // (seus carros e os de vitrine: Garage/Dealers cuidam)
+            // (só some fora da tela ou além do esmaecer da vida — Zones.hidden: nunca na frente de quem olha)
+            if (car.mode === 'abandoned' && !car.keep && hypot(car.position.x - pp.x, car.position.z - pp.z) > Config.traffic.abandonDist && Zones.hidden(car.position.x, car.position.z, 4)) {      // (seus carros e os de vitrine: Garage/Dealers cuidam)
                 this._relocate(car, 'parked');
             }
             // Preso por tempo demais sem motivo: reposiciona longe do jogador.
-            if (car.mode === 'drive' && !car.keep && car.stuck > 25 && hypot(car.position.x - pp.x, car.position.z - pp.z) > 30) {
+            if (car.mode === 'drive' && !car.keep && car.stuck > 25 && hypot(car.position.x - pp.x, car.position.z - pp.z) > 30 && Zones.hidden(car.position.x, car.position.z, 4)) {
                 this._relocate(car, 'drive');
             }
         }

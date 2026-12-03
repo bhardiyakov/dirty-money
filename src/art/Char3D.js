@@ -175,8 +175,11 @@ const Char3D = {
 			uniform vec3 tint;           // dia/noite (SpriteMaterial.sharedTint)
 			uniform float shade;         // 1 ao sol, ~0,66 na sombra de um prédio
 			uniform vec4 silhouette;     // raio-X (XRaySilhouette): cor chapada e força
+			uniform float fade;          // ESMAECER (Zones.life × nascimento): 1 inteiro, 0 sumiu — pontilhado ordenado 4×4 na tela
+			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (dot(vC, vC) > 1.0) discard;
+				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
 				#ifdef SIL
 				gl_FragColor = vec4(silhouette.rgb * silhouette.a, silhouette.a); return;
 				#endif
@@ -251,6 +254,7 @@ const Char3D = {
 			uniform vec3 tint;
 			uniform float shade;
 			uniform vec4 silhouette;
+			uniform float fade;          // ESMAECER (ver o shader dos pontos)
 			uniform vec3 sunL;
 			uniform vec3 eye;
 			varying vec3 vF;
@@ -345,7 +349,9 @@ const Char3D = {
 				if (shirt.y > 0.5 && abs(z - (17.4 - 0.065 * x * x)) < 0.55 && y > 0.0 && ax < 7.5 && (isM(m, M_SHIRT) || isM(m, M_SKIN) || isM(m, M_ACC))) m = M_GOLD;
 				return m;
 			}
+			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
+				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
 				#ifdef SIL
 				// (os pés rente ao chão: cortados POR PIXEL — jogar o vértice para fora da tela esticava o triângulo até a borda numa faixa)
 				if (vZ < 12.0) discard;
@@ -477,6 +483,13 @@ const Char3D = {
 		if (P && P !== a.lift) return m.getAbsolutePosition();
 		const o = this._pos || (this._pos = new BABYLON.Vector3());
 		return o.set(m.position.x, m.position.y + (P ? P.position.y : 0), m.position.z);
+	},
+	// O quanto o NPC aparece (0..1): o esmaecer da borda do raio da vida (Zones.life) × o de quem acabou de nascer ou ser reposicionado
+	// (SpriteActor._born: entra em BORN_S segundos).
+	BORN_S: 0.9,
+	alphaOf(a) {
+		const m = a.mesh, z = typeof Zones !== 'undefined' ? Zones.life(m.position.x, m.position.z) : 1;
+		return a._born ? z * Math.min(1, (performance.now() - a._born) / (this.BORN_S * 1000)) : z;
 	},
 	// Altura do chão acima do asfalto em (x, z): a calçada (Config.city.curbHeight) dentro de um quarteirão, fora da pista; 0 no resto.
 	surfaceAt(x, z) {
@@ -892,9 +905,9 @@ class Char3DBlob {
 		let i = 0;
 		for (const b of Char3DBlob.list) {
 			if (!b._on || !b.root.isEnabled()) continue;
-			const p = b.root.position, o = i * 16;
-			B[o] = 1; B[o + 1] = 0; B[o + 2] = 0; B[o + 3] = 0; B[o + 4] = 0; B[o + 5] = 1; B[o + 6] = 0; B[o + 7] = 0;
-			B[o + 8] = 0; B[o + 9] = 0; B[o + 10] = 1; B[o + 11] = 0; B[o + 12] = p.x; B[o + 13] = p.y + b.position.y; B[o + 14] = p.z; B[o + 15] = 1;
+			const p = b.root.position, o = i * 16, k = b.root._fade === undefined ? 1 : b.root._fade;      // (a mancha encolhe junto com o esmaecer)
+			B[o] = k; B[o + 1] = 0; B[o + 2] = 0; B[o + 3] = 0; B[o + 4] = 0; B[o + 5] = 1; B[o + 6] = 0; B[o + 7] = 0;
+			B[o + 8] = 0; B[o + 9] = 0; B[o + 10] = k; B[o + 11] = 0; B[o + 12] = p.x; B[o + 13] = p.y + b.position.y; B[o + 14] = p.z; B[o + 15] = 1;
 			i++;
 		}
 		g.thinInstanceCount = n;
@@ -994,7 +1007,7 @@ class Char3DActor {
 		const sh = poly ? 'char3dPoly' : 'char3d';
 		const m = new BABYLON.ShaderMaterial(name, this.scene, { vertex: sh, fragment: sh }, {
 			attributes: poly ? ['position', 'p2', 'sk', 'mt', 'fp', 'in1', 'n2', 'ux'] : ['position', 'ip', 'in1', 'p2', 'n2', 'sk', 'mt', 'fa', 'fb'],
-			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport'].concat(poly ? ['face', 'face2', 'shirt'] : []),
+			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport', 'fade'].concat(poly ? ['face', 'face2', 'shirt'] : []),
 			samplers: poly ? ['ramps', 'palette', 'clothTex', 'hairTex'] : ['ramps', 'palette'],
 			defines,
 			needAlphaBlending: !!sil,
@@ -1030,6 +1043,7 @@ class Char3DActor {
 		e.setFloat2('viewport', Char3D._view.w || 1280, Char3D._view.h || 720);
 		e.setFloat('splat', M.spacing * M.unit * (this.C.splat || 2.1) * (M.splatK || 1));
 		e.setFloat('shade', this.actor.shade || 1);
+		e.setFloat('fade', this._alpha === undefined ? 1 : this._alpha);
 		e.setFloat('expr', B === this._B ? this._expr || 0 : 0);
 		e.setFloat('groundY', this.root.position.y - (M.lift || 0) + 0.03);      // (o chão: sem a subida do modelo)
 		if (this.pal) e.setFloat('row', this.actor.npcRow || 0);
@@ -1129,6 +1143,11 @@ class Char3DActor {
 		if (!this._built || M.failed || !vis || !c.npc) { this._hide3d(); this._show2d(true); return; }
 		// FORA DA CÂMERA (NPCs): nem desenha nem calcula a pose (a malha está no espaço dos ossos, sem caixa útil: o corte é pela posição)
 		if (this.pal && !this._inView(a)) { this._hide3d(); this._show2d(false); return; }
+		// ESMAECER (NPCs): na borda do raio da vida (Zones.life) e ao nascer / ser reposicionado (SpriteActor._born, NPC.relocate) o boneco
+		// entra e sai num pontilhado em ~0,9 s — ninguém surge nem some inteiro na tela. Sumiu de vez: nem desenha nem calcula a pose.
+		this._alpha = this.pal ? Char3D.alphaOf(a) : 1;
+		this.root._fade = this._alpha;
+		if (this._alpha <= 0.004) { this._hide3d(); this._show2d(false); return; }
 		const key = c.name + ':' + (c.weapon || 'none');
 		let K = M.clip(key);
 		// (o gerador não tem esse clipe com essa arma: o mesmo sem arma; nem esse, parado — continua 3D em vez de voltar ao 2,5D)

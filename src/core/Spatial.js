@@ -60,6 +60,28 @@ const Zones = {
 	// e, ao sair, é reciclado para essa faixa (TrafficManager) — como no GTA. Não depende do zoom atual (dar zoom não acorda ninguém).
 	ar: 139, sr: 76,
 	asleep(x, z) { const dx = x - this.cx, dz = z - this.cz; return dx * dx + dz * dz > this.ar * this.ar; },
+	// O ESMAECER DA VIDA (3ª pessoa): ninguém PISCA na borda do raio da vida. De lifeA a lifeB m do foco, pessoas e veículos se desfazem
+	// num pontilhado (Char3D, CarArt3D: life × o nascimento — born) e além de lifeB não aparecem. lifeB fica dentro do recorte do
+	// RenderCuller e antes do anel onde o trânsito nasce (sr): o carro novo entra ao longe já esmaecido, o pedestre reposicionado idem,
+	// e quem se afasta some aos poucos — nunca inteiro de uma vez no meio da tela. (Câmera de cima, interiores: 1e9 = sem esmaecer.)
+	lifeA: 1e9, lifeB: 1e9,
+	life(x, z) {
+		const dx = x - this.cx, dz = z - this.cz, d2 = dx * dx + dz * dz, a = this.lifeA, b = this.lifeB;
+		if (d2 <= a * a) return 1;
+		if (d2 >= b * b) return 0;
+		const t = (Math.sqrt(d2) - a) / (b - a);
+		return 1 - t * t * (3 - 2 * t);
+	},
+	// Escondido de quem olha? Além do esmaecer, ou fora da câmera (uma esfera de r m, à altura y do chão + 1, contra os planos do frustum).
+	// Quem some (reciclado, reposicionado, desmanchado) só some assim — e quem aparece, só aparece assim.
+	hidden(x, z, r = 2.5) {
+		if (this.life(x, z) < 0.03) return true;
+		const sc = this.camera && this.camera.getScene && this.camera.getScene(), F = sc && sc.frustumPlanes;
+		if (!F || !F.length) return false;
+		const y = (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0) + 1;
+		for (const P of F) if (P.normal.x * x + P.normal.y * y + P.normal.z * z + P.d < -r) return true;
+		return false;
+	},
 
 	update(game) {
 		const cam = game.camera, eng = game.gameEngine.engine, asp = eng.getAspectRatio(cam.camera), g = cam.groundHalf(cam.view, asp);
@@ -72,6 +94,9 @@ const Zones = {
 		// depois de ar. Os pisos (114 / 215 m) são os da bolha antiga (a da câmera alta no zoom máximo), que o trânsito já conhecia.
 		const F = Config.camera.chase.far;
 		this.sr = Math.max(114, F + 6); this.ar = Math.max(215, F + 70);
+		// (o esmaecer: os últimos ~25% do chão à vista, terminando 8 m além dele — dentro do recorte de Zones.hx/hz e antes de sr)
+		if (cam.tilted && (cam.chase || 0) > 0.5) { this.lifeB = Math.min(g.x, g.z) + 8; this.lifeA = this.lifeB - Math.max(18, this.lifeB * 0.25); }
+		else this.lifeA = this.lifeB = 1e9;
 		this.frame++;
 		this.count = this._cnt.slice(); this._cnt[0] = this._cnt[1] = this._cnt[2] = 0;
 	},

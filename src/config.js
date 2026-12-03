@@ -48,7 +48,7 @@ const Config = {
 		// PERSONAGENS EM 3D (art/Char3D.js): o mesmo boneco do atlas, montado ao vivo na GPU com o esqueleto do gerador — visto de
 		// qualquer ângulo pela câmera. splat = tamanho de cada ponto (× o espaçamento). npc: os NPCs MAIS
 		// PERTO do jogador ficam 3D (até `max` — o nível gráfico decide: core/Graphics.js npc3d —, num raio de `radius` m); os outros seguem 2,5D.
-		trails: { on: true, keep: 0.5, speedFrom: 25, speedTo: 40, horizonBand: 0.22, horizonPx: 2.5 },   // o BORRÃO do GTA SA (render/Trails.js): rastro só em velocidade alta (m/s), desfoque só no horizonte. `?blur=0` desliga.
+		trails: { on: true, keep: 0.5, speedFrom: 25, speedTo: 40 },   // o RASTRO do GTA SA (render/Trails.js): só em velocidade alta (m/s); o horizonte fica nítido. `?blur=0` desliga.
 		char3d: { on: true, player: true, poly: true, spacing: 1.0, splat: 2.1, blend: true, npc: { on: true, max: 999, radius: 400, spacing: 1.3, farSpacing: 2.2, farThin: 0.75, veryFarThin: 0.22, nearDist: 17, midDist: 32 }, npcShadow: false },
 		npcDirs: 16,           // direções desenhadas dos personagens 2,5D. Perfil leve: 8 (só as páginas pares dos atlas; os visuais do guarda-roupa saem com 8)
 		// CHÃO com as fotos CC0 (art/GroundPhotos.js, etapa 3): o pintado de sempre + o grão das fotos + o relevo delas. `?chao=0` volta
@@ -123,12 +123,18 @@ const Config = {
 		chase: {
 			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 1.0,
 			near: 55, far: 125, shadowAhead: 18, shadowHalf: 40,
+			// haze: o teto da névoa no horizonte com céu limpo (0..1 — CompassCamera.haze): o longe nunca vira um borrão da cor do céu; os
+			// prédios e morros do fim (lod/Skyline.js) aparecem esmaecidos nessa mesma névoa. Tempo fechado e nuvem sobem até 1.
+			haze: 0.76,
 			// Carro (CompassCamera._aimYaw): derrapando, a câmera olha slipFollow para onde o carro VAI (a velocidade) em vez do nariz; na curva,
 			// se adianta para o rumo de daqui a lookAhead s.
 			slipFollow: 0.75, lookAhead: 0.22,
 			// A PÉ, a mesma câmera, mais perto: footBack m atrás do personagem (correndo: + footRunBack até footRef m/s), ele footDrop graus
 			// abaixo do centro da tela; a altura do olhar é a da FootCamera (foot3p.pitch). O zoom do jogador aproxima ou afasta (×).
-			footBack: 6.6, footDrop: 9, footRunBack: 1.6, footRef: 7, footRoof: 1.8, footZoomMin: 0.6, footZoomMax: 2.2,
+			// NA ALTURA DO OMBRO: com o olhar padrão (foot3p.pitch 5°) o olho fica a back × tan(pitch + footDrop) ≈ 1,6 m do chão — logo acima
+			// do ombro do personagem, olhando quase reto para a frente (o horizonte e a rua inteira à vista); nunca abaixo de footEyeMin m.
+			// Olhando mais para baixo (mouse/analógico ↕), ela sobe em órbita como antes.
+			footBack: 6.6, footDrop: 9, footRunBack: 1.6, footRef: 7, footRoof: 1.8, footEyeMin: 1.25, footZoomMin: 0.6, footZoomMax: 2.2,
 			// NÃO ATRAVESSA PAREDE (CompassCamera._collide): o segmento da cabeça de quem ela segue até ela é testado contra os sólidos do mapa
 			// (prédios, muros, contêineres — CityGrid, mais altos que minH m) e, nos interiores 3D, contra as paredes da sala. Bateu: ela vem
 			// para a frente do sólido (pad m antes dele) na hora; liberou, volta devagar (ease 1/s). Perto dele o plano de corte encolhe.
@@ -146,7 +152,7 @@ const Config = {
 		// baixo do horizonte; pitchMin..pitchMax pelo mouse/analógico ↕ — de quase rente ao chão, vendo o horizonte, a quase de cima); seguir: depois de followDelay s sem mexer, andando, ela vai às costas do
 		// personagem (followRate 1/s até followSpeed m/s; parada abaixo de followMinSpeed; |rumo − câmera| > noFlip rad = vindo na direção
 		// dela: não dá meia-volta). lookPitchMouse: graus por px arrastado; lookPitchPad: graus/s com o analógico no fim.
-		foot3p: { on: true, pitch: 12, pitchMin: 4, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
+		foot3p: { on: true, pitch: 5, pitchMin: 2, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
 	},
 
 	// Relógio do jogo: 24h do jogo duram `cycleSeconds` reais. Começa no fim da tarde para
@@ -178,7 +184,7 @@ const Config = {
 		// Visual de console HD (PS3): imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), contraste e cor mais cheios, pretos
 		// firmes, o alto em curva suave e a vinheta de lente; o brilho de verdade (Lighting.setBloom) faz o resto. (Antes: contraste 1,03,
 		// saturação 0,86, desfoque 0,22, pretos 0,025, vinheta 0,18 — o visual de filme lavado.) `?suave=0` tira o desfoque e o brilho.
-		gradeParams: { contrast: 1.08, saturation: 0.98, soften: 0.07, tilt: 2.2, bloom: 0.55, lift: 0.012, roll: 0.34, warm: 0.025, vignette: 0.24 },
+		gradeParams: { contrast: 1.08, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.012, roll: 0.34, warm: 0.025, vignette: 0.24 },
 		// O CÉU DE VERDADE na perseguição (render/SkyDome.js): degradê, sol, nuvens, lua e estrelas; `?ceu=0` volta à cor lisa.
 		dome: true,
 		// LUZ DE VERDADE À NOITE (render/NightLights.js, etapa 6; em todos os presets — `?noite=0` volta às poças pintadas): postes,
@@ -508,6 +514,10 @@ const Config = {
 		// Mundo grande: o trânsito só existe PERTO do jogador. Quem passa de `recycleDist` reaparece numa rua entre spawnMin e spawnMax.
 		spawnMin: 90, spawnMax: 170, recycleDist: 205, relocPerSec: 3,
 		rio: true,             // regras do Rio (world/RioTraffic.js): binários de mão única, sem esquerda da avenida, viagens com destino, pico
+		// FECHADA (vehicle/Fechada.js): rápido demais para o mundo acompanhar — o raio da vida (Zones.lifeB) passa em menos de edgeTime s,
+		// e nunca abaixo de minSpeed m/s — por hold s seguidos: um motorista à frente (approach m/s até o jogador chegar a react s dele)
+		// fecha o jogador e freia. Acaba com o jogador abaixo de stopSpeed m/s (parou ou bateu); a próxima, depois de cooldown s.
+		cutoff: { on: true, minSpeed: 30, edgeTime: 3.4, hold: 2, cooldown: 15, react: 2.3, stopSpeed: 8, approach: 9 },
 	},
 
 	// Semáforos dos cruzamentos (ciclo: eixo N-S, depois eixo L-O).
@@ -641,6 +651,9 @@ const Config = {
 		buildMs: 3,                    // ms por quadro para montar o mapa de longe (em fatias, logo depois da carga)
 		terrainAlt: 150, terrainMul: 0.65,     // acima de terrainAlt m o terreno em pedaços carrega em 65% do raio
 		physicsAlt: 40,                // acima disto o Havok para de ganhar colisores (o avião bate pela conta dele)
+		nightFine: 140, nightMid: 320, // no voo à noite: o miúdo e a vegetação encolhem (as luzes de longe — lod/CityLights.js — seguram a cidade)
+		skyline: true,                 // o anel de prédios e morros no fim do horizonte (lod/Skyline.js; `?silhueta=0` desliga)
+		cityLights: true,              // à noite, as janelas do mapa de longe e um ponto de luz por poste e casa (lod/CityLights.js; `?luzes=0`)
 	},
 
 	weather: {
