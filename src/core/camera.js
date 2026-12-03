@@ -312,6 +312,7 @@ class CompassCamera {
 			this.manYaw = wrap(this.manYaw + d); this._lookIdle = 0;
 		} else { this.userYaw = wrap(this.userYaw + d); this._lookIdle = 0; if (typeof FootCamera !== 'undefined' && FootCamera.on) FootCamera.yaw = this.userYaw, FootCamera.idle = 0; }
 		this.yaw = wrap(this.yaw + d);
+		CompassCamera.yaw = this.yaw + this.roll;                                   // (a base do andar — moveYaw — já no giro novo, sem esperar o quadro)
 		this._latch = null;                                                         // (a base do andar volta a ser a da tela)
 	}
 

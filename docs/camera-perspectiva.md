@@ -92,19 +92,22 @@ muda.
 
 ## Medido (Chromium por software, 1280×720, 15h, céu limpo)
 
-Antes: câmera alta, névoa a 110 m. Agora: câmera de 3ª pessoa, horizonte a 650 m (High) e 220 m (Low).
+Antes: câmera alta, névoa a 110 m (High) e 80 m (Low). Agora: câmera de 3ª pessoa, horizonte a 650 m (High) e 220 m (Low).
 
 | Nível · lugar | Antes: desenhos / triângulos | Agora: desenhos / triângulos |
 |---|---|---|
 | High · favela | 276 / 1,10 M | 542 / 1,39 M |
 | High · centro | 243 / 0,65 M | 441 / 0,82 M |
 | High · Lagoa | 159 / 0,35 M | 424 / 0,67 M |
-| Low · favela | LOW_FAV |
-| Low · centro | LOW_CEN |
-| Low · Lagoa | LOW_LAG |
+| Low · favela | 131 / 0,60 M | 181 / 0,70 M |
+| Low · centro | 143 / 0,54 M | 149 / 0,54 M |
+| Low · Lagoa | 80 / 0,22 M | 143 / 0,29 M |
 
-O horizonte cresce 6× com 1,6× a 2,7× as chamadas de desenho. Numa placa que não aguenta, o regulador encolhe o horizonte antes de
-a qualidade automática mexer na imagem.
+- **High**: o horizonte cresce 6×, as chamadas de desenho 1,6× a 2,7× e os triângulos 1,3× a 1,9×.
+- **Low**: o horizonte cresce 2,75×, as chamadas de desenho 1,0× a 1,8× e os triângulos 1,0× a 1,3×.
+
+O mapa de longe custa 9 mil a 37 mil triângulos em vista. Numa placa que não aguenta, o regulador encolhe o horizonte antes de a
+qualidade automática mexer na imagem.
 
 ## Testes
 
