@@ -23,6 +23,7 @@ class Aim {
 	static get AIM_HEIGHT() { return 1.2; }       // the ground under the reticle is taken at chest height (2.5D: what the eye points at)
 	static get STICK_REACH() { return 0.42; }     // full stick = the reticle this fraction of the screen's short side away from the player
 	static get HIGH() { return 2.5; }             // targets this high (m) or flying: the shot goes over the buildings, only at them
+	static get FAR() { return 80; }               // mira acima do horizonte (3ª pessoa) ou longe demais: o ponto fica a tantos m do jogador
 
 	constructor(game) {
 		this.g = game;
@@ -231,10 +232,10 @@ class Aim {
 	// What is drawn under the screen point (sx, sy), or null: a person by the line from the feet to the head as drawn (the standing
 	// sprite), the helicopter by its body in the air, a car by its body. People win over a car under them.
 	_pick(sx, sy) {
-		const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1, ppm = this._pxPerM();
+		const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1;
 		let best = null, bs = 1;
 		this._forTargets((t, kind, y) => {
-			const P = t.position;
+			const P = t.position, ppm = this._pxPerM(P);
 			let d, r;
 			if (kind === 'person') {
 				const a = this._screen(P.x, y + 0.2, P.z), b = this._screen(P.x, y + 1.7 * S, P.z);
@@ -251,24 +252,37 @@ class Aim {
 	}
 
 	// ------------------------------------------------------------------ tela
-	// Pixels of the window per metre of camera-facing size (orthographic 2.5D: constant across the screen).
-	_pxPerM() {
-		const cv = this.g.scene.getEngine().getRenderingCanvas(), view = this.g.camera.view;
-		return (cv ? cv.getBoundingClientRect().height : window.innerHeight) / (2 * Math.max(1, view));
+	// Pixels da janela por metro de tamanho virado para a câmera, no ponto P do chão ({x, z}; sem P, no jogador). Na câmera de 3ª pessoa
+	// (perspectiva) cai com a distância do olho; na de cima dos interiores pintados, pela altura vista.
+	_pxPerM(P) {
+		const cv = this.g.scene.getEngine().getRenderingCanvas(), H = cv ? cv.getBoundingClientRect().height : window.innerHeight;
+		const gc = this.g.camera, cam = this.g.scene.activeCamera;
+		if (cam && cam.fov && !gc.flat) {
+			const q = P || this.g.player.position, e = cam.globalPosition, y = (typeof Relief !== 'undefined' ? Relief.at(q.x, q.z) : 0) + 1;
+			return H / (2 * Math.tan(cam.fov / 2) * Math.max(2, Math.hypot(q.x - e.x, y - e.y, q.z - e.z)));
+		}
+		return H / (2 * Math.max(1, gc.view));
 	}
 	_segDist(px, py, a, b) {
 		const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((px - a.x) * vx + (py - a.y) * vy) / l2));
 		return Math.hypot(px - (a.x + vx * u), py - (a.y + vy * u));
 	}
-	// Ground point under a window point (the camera ray × the plane at the player's chest height), or null.
+	// Ground point under a window point (the camera ray × the plane at the player's chest height), or null. Com a câmera de 3ª pessoa o
+	// raio pode subir (mira acima do horizonte) ou cair longe demais: aí vale o ponto a Aim.FAR m do jogador na direção do raio.
 	_groundAt(sx, sy) {
 		const sc = this.g.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas();
 		if (!cam || !cv) return null;
 		const r = cv.getBoundingClientRect();
-		const ray = sc.createPickingRay(sx - r.left, sy - r.top, BABYLON.Matrix.Identity(), cam);
-		if (Math.abs(ray.direction.y) < 1e-4) return null;
-		const h = typeof CompassCamera !== 'undefined' && CompassCamera.tilted ? this._chestY() : 0, t = (h - ray.origin.y) / ray.direction.y;
-		return t > 0 ? { x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t } : null;
+		const ray = sc.createPickingRay(sx - r.left, sy - r.top, BABYLON.Matrix.Identity(), cam), D = ray.direction;
+		const h = typeof CompassCamera !== 'undefined' && CompassCamera.tilted ? this._chestY() : 0, t = Math.abs(D.y) < 1e-4 ? -1 : (h - ray.origin.y) / D.y;
+		const P = this.g.player && this.g.player.position, F = Aim.FAR;
+		if (t > 0) {
+			const x = ray.origin.x + D.x * t, z = ray.origin.z + D.z * t;
+			if (!P || Math.hypot(x - P.x, z - P.z) <= F) return { x, z };
+		}
+		const l = Math.hypot(D.x, D.z);
+		if (!P || l < 1e-4) return null;
+		return { x: P.x + D.x / l * F, z: P.z + D.z / l * F };
 	}
 	// (Throwables: the ground under the mouse cursor.)
 	_mouseGround() { const inp = this.g.input; return inp.mouseX >= 0 ? this._groundAt(inp.mouseX, inp.mouseY) : null; }
@@ -292,7 +306,7 @@ class Aim {
 		}
 		const at = this.point || p, dist = Math.max(2, Math.hypot(at.x - p.x, at.z - p.z));
 		const spread = W.spread * this.spreadMul() * (W.pellets > 1 ? 0.8 : 1);
-		const rad = Math.max(11, Math.min(90, dist * Math.tan(spread) * this._pxPerM()));
+		const rad = Math.max(11, Math.min(90, dist * Math.tan(spread) * this._pxPerM(at)));
 		el.style.display = 'block';
 		this._retC = c; this._retT = performance.now();                       // (o marcador de acerto aparece aqui)
 		el.style.transform = `translate(${c.x - rad}px, ${c.y - rad}px)`;

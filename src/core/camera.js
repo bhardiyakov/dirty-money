@@ -1,54 +1,42 @@
 // ============================================================================
-// CompassCamera — câmera "bússola": quase vertical, norte SEMPRE pra cima,
-// SEMPRE centrada no alvo (jogador ou carro), com perspectiva leve.
+// CompassCamera — A CÂMERA DO JOGO, de TERCEIRA PESSOA (o jogo é todo em 3D): atrás e um pouco acima de quem anda ou dirige, olhando
+// de leve para baixo (Config.camera.chase.tilt / a altura do olhar da FootCamera), com o HORIZONTE no alto da tela.
 //
-// Por que o personagem nunca fica escondido: o ponto de fuga da perspectiva
-// está exatamente em cima do alvo, então o topo de cada prédio é projetado
-// PARA FORA do centro — nunca por cima de quem está no centro. Os prédios
-// mostram só um pouco das laterais (sensação de cidade 3D) sem esconder nada
-// que esteja mais perto do centro do que eles.
+// GEOMETRIA (_applyFov): `back` m atrás do alvo, quem ela segue `drop` graus abaixo do centro da tela — a altura sai daí
+// (back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m). `focus` é o ponto do chão no centro da tela (à frente do alvo:
+// _chLead) e `dist` a distância da câmera até ele, ao longo do raio do olhar. Em velocidade ela recua e abre o campo de visão.
 //
-// Altura fixa + FOV variável: o zoom muda o FOV, então a "força" da perspectiva
-// (inclinação dos prédios por unidade de mundo) não muda ao dar zoom.
+// ATÉ ONDE SE VÊ — dois alcances, de propósito separados:
+//   • o HORIZONTE (_horizon: lod/Horizon.js — pelo aparelho, regulado pelo ritmo dos quadros; no voo cresce com a altitude e a
+//     velocidade): o fim da névoa de distância (da cor do céu) e o recorte da câmera (maxZ) logo depois. O detalhe de verdade vai até
+//     a faixa big do lod/Horizon; dali ao horizonte, o mapa de longe (lod/FarProxy.js, ligado pelo lod/AirLod.js);
+//   • o RAIO DA VIDA (_chaseFar: Config.camera.chase.far, por nível): o chão "à vista" para quem vive nele — groundHalf, a bolha do
+//     trânsito e dos pedestres (core/Spatial.js), as luzes da noite, o recorte do RenderCuller. A paisagem passa dele; a vida, não.
 //
-// DIRIGINDO (Config.camera.carCompass): a câmera gira atrás do veículo, suave (Config.camera.carSmooth: acompanha a direção dele aos
-// poucos, conforme a velocidade) ou como uma bússola, em passos de 90° — só quando o veículo vira uma esquina ou faz o retorno
-// (Config.camera.carTurnTrigger), nunca a cada desvio — para a frente dele ficar para cima, e se adianta
-// na direção dele, deixando o carro mais ao sul da tela (vê-se mais do que vem pela frente).
-// O giro atual fica em CompassCamera.yaw (rad, 0 = norte em cima, +X = leste): os personagens 2,5D (SpriteActor), a ordem de
-// desenho deles (NpcArt) e o minimapa acompanham.
+// NÃO ATRAVESSA PAREDE (_collide, Config.camera.chase.collide): o segmento da cabeça de quem ela segue até ela é testado contra os
+// sólidos do mapa (CityGrid) — ou as paredes da sala 3D —; bateu, ela vem para a frente do sólido na hora e volta devagar quando libera.
+// Também não entra no terreno nem no morro do Cristo (sobe por cima e mira para baixo).
 //
-// A PÉ, a câmera é de TERCEIRA PESSOA (core/FootCamera.js: órbita com giro e altura do olhar, seguir devagar às costas, movimento
-// relativo a ela) — independente do que vem abaixo para os veículos; este arquivo só a posiciona (follow lê FootCamera.yaw, tiltDeg o pitch).
+// DIRIGINDO: a câmera gira atrás do veículo, suave (Config.camera.carSmooth: acompanha a direção dele aos poucos, conforme a
+// velocidade; derrapando olha para onde ele vai, na curva se adianta — _aimYaw) ou em passos de 90° (carTurnTrigger). O giro atual
+// fica em CompassCamera.yaw (rad, 0 = olhando para o norte, +X = leste): o minimapa e quem desenha pela câmera acompanham.
+//
+// A PÉ, a órbita da FootCamera (core/FootCamera.js: giro e altura do olhar, seguir devagar às costas, movimento relativo a ela) — este
+// arquivo só a posiciona (follow lê FootCamera.yaw, tiltDeg o pitch).
 //
 // GIRO 360° PELO JOGADOR (turn; Game._look: analógico direito, botão direito do mouse arrastando, dois dedos torcidos no
 // celular): a pé, a câmera fica para onde ele a virou (userYaw — começa no norte; ao descer de um veículo, fica a direção de onde ela
 // estava). Dirigindo, o giro do jogador TOMA a câmera (manual: ela fica parada no mundo, em manYaw, como a pé — o giro automático do
 // veículo para de mexer nela) e só a DEVOLVE depois de lookHold s sem mexer e com o giro solto (lookHeld: botão do mouse, dedo ou
-// analógico ainda segurando; Config.camera): aí ela anda suave até a direção atrás do veículo e o automático volta. Uma coisa ou a
-// outra, nunca as duas somadas (antes a olhada era somada à direção do veículo: o carro virando no meio da olhada girava a tela por
-// cima do giro do jogador). O giro do jogador entra na hora, sem a suavização. Nos interiores (setFlat) não gira: a arte é pintada
-// para o norte em cima.
-//
-// ZOOM AUTOMÁTICO (setAutoZoom, Config.camera.footZoom/carZoom/speedZoom): a pé a câmera se aproxima; no veículo ela se afasta
-// proporcionalmente à velocidade (vê-se mais longe quando se anda rápido). Multiplica o zoom escolhido pelo jogador, sem passar de maxView.
+// analógico ainda segurando; Config.camera): aí ela anda suave até a direção atrás do veículo e o automático volta. O giro do jogador
+// entra na hora, sem a suavização.
 //
 // BALANÇO ao dirigir (_bounce, Config.camera.bounce; desliga em Ajustes): a câmera vai presa ao veículo por uma MOLA — arrancando ela
 // fica para trás, freando passa à frente, nas curvas é jogada para fora e inclina um pouco junto, e quando a força some passa do ponto
-// e assenta. Em velocidade o asfalto ainda dá trancos (o zoom pulsa de leve) e trepida. Batida forte = solavanco (somado ao tremor).
+// e assenta. Em velocidade o asfalto ainda dá trancos e trepida. Batida forte = solavanco (somado ao tremor).
 //
-// 2.5D MODE (Config.camera.tilted, the default; `?cam=top` = top-down everywhere): the same camera turned ORTHOGRAPHIC and tilted Config.camera.tilt degrees above the
-// horizon, looking north from the south — the angle the character atlases were rendered at, so a standing sprite shows its art 1:1.
-// `view` is then the half-height of the view plane; `focus` is the ground point at the centre of the screen (the camera itself sits
-// `distance` back along its ray) and groundHalf() the visible ground for culling. Buildings south of the player can now hide him (the
-// X-ray silhouette shows him). Interiors and the safe house hold the top-down camera (setFlat): their art is painted for it.
-//
-// PERSPECTIVE (Config.camera.persp — the default; `?cam=ortho` = the orthographic one; strength `&fov=N`, 30° by default): the 2.5D
-// camera with a perspective projection instead of the orthographic one — everything above holds (sprites standing, the same angle,
-// turn, lead, zoom and bounce). The field of view is
-// fixed and the camera sits `dist` back along its ray, chosen so that the plane through `focus` shows exactly `view` (the size of
-// the player on screen does not change); zoomed in, it never comes closer than perspMinDist (above the rooftops), the field of view
-// narrows instead. The edge cut, the visible ground (groundHalf) and the depth bias of the standing sprites follow the projection.
+// INTERIORES PINTADOS (lojas, a safe house) e o modo de decorar: a câmera DE CIMA (setFlat — a arte deles é pintada para ela, norte em
+// cima, a Config.camera.height u; o zoom e o zoom automático valem só nela). As salas 3D usam a de 3ª pessoa, como a rua.
 // ============================================================================
 
 class CompassCamera {
@@ -63,16 +51,18 @@ class CompassCamera {
 		this.manYaw = 0;           // dirigindo, manual: a direção que o jogador deu à câmera (rad)
 		this._lookIdle = 0;        // s desde o último giro do jogador (a câmera volta para trás do veículo depois de Config.camera.lookHold)
 		this.lookHeld = false;     // o jogador segura o giro (botão do mouse, dedo ou analógico): a olhada não volta (Game._look)
-		this.lead = 0;             // adianto na direção do veículo (fração de `view`)
+		this.lead = 0;             // (da câmera alta de antes: sempre 0 — o adianto da 3ª pessoa é _chLead)
 		this.autoMul = 1;          // zoom automático (a pé aproxima, veículo rápido afasta): ver setAutoZoom
 		this.bounceMul = 1;        // pulso do zoom pelos trancos do asfalto (balanço ao dirigir)
 		this.roll = 0;             // inclinação (rad) somada ao giro nas curvas (balanço ao dirigir)
 		this._bs = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, pvx: 0, pvz: 0, ph: 0, h: 0, vh: 0, r: 0, vr: 0, yr: 0, bumpT: 0, t: 0, veh: null };
-		this.chase = 0;            // perseguição (0 = a câmera alta de sempre, 1 = atrás do veículo, baixa e perto): ver o topo
+		this.chase = 1;            // 1 = a câmera de 3ª pessoa (lá fora e nas salas 3D); 0 = a de cima dos interiores pintados (setFlat)
 		this._chS = 0;             // velocidade do veículo na perseguição (0..1 de speedRef, suavizada)
 		this._chBike = false;      // moto/bicicleta: a câmera mais perto e mais baixa
-		this._chLead = 0;          // perseguição: quanto à frente do veículo fica o centro da tela (m)
-		this._footHold = 0;        // a pé: s andando numa direção longe da câmera (footDelay antes de começar a virar)
+		this._chLead = 0;          // quanto à frente do alvo fica o centro da tela (m)
+		this._chFoot = true;       // a pé (as medidas da FootCamera) ou num veículo
+		this._chRoof = Config.camera.chase.footRoof; this._chLen = 0;
+		this._coll = 1;            // colisão: fração da distância até a câmera que está livre (1 = nenhum sólido no caminho)
 		CompassCamera.yaw = 0;
 
 		const c = Config.camera;
@@ -80,7 +70,7 @@ class CompassCamera {
 			new BABYLON.Vector3(this.target.x, c.height, this.target.z), scene);
 		this.camera.inputs.clear();            // câmera TRAVADA: nenhum input mexe nela.
 		this.focus = { x: this.target.x, z: this.target.z };      // ground point at the centre of the screen (shake and bounce included)
-		this.flat = false;                     // interiors / safe house: the top-down camera even in 2.5D mode (setFlat)
+		this.flat = false;                     // interiores pintados / safe house: a câmera de cima (setFlat)
 		this._tilted = null;
 		CompassCamera.current = this;
 
@@ -88,18 +78,17 @@ class CompassCamera {
 		this._applyMode();
 	}
 
-	// 2.5D (tilted orthographic) right now? Config.camera.tilted, except where setFlat holds the top-down camera.
-	get tilted() { return !!Config.camera.tilted && !this.flat; }
-	// 2.5D with the perspective projection (Config.camera.persp) right now?
-	get persp() { return this.tilted && !!Config.camera.persp; }
-	// How far back along its ray the 2.5D camera sits (m): fixed for the orthographic one; the perspective one, _applyFov.
-	get dist() { return this.persp ? this._dist || Config.camera.distance : Config.camera.distance; }
-	// Inclinação de agora (graus acima do horizonte): a de sempre (Config.camera.tilt) ou, dirigindo, descendo até a da perseguição.
-	get tiltDeg() { const C = Config.camera; return C.tilt + (this.chaseTilt - C.tilt) * this.chase; }
-	// Inclinação da perseguição: a do carro; na moto/bicicleta um pouco mais alta (o piloto é um desenho 2,5D, feito para ser visto de cima).
+	// A câmera de 3ª pessoa agora? (false só nos interiores pintados: a de cima — setFlat.) "tilted"/"persp": os nomes de quando havia a
+	// câmera alta 2,5D e a de cima; quem desenha pela câmera (SpriteActor, Aim, WaterFx) ainda pergunta por eles.
+	get tilted() { return !this.flat; }
+	get persp() { return !this.flat; }
+	// Distância da câmera ao ponto do chão no centro da tela (m), ao longo do raio do olhar (_applyFov).
+	get dist() { return this._dist || 12; }
+	// Quantos graus abaixo do horizonte ela olha: a pé, a altura do olhar da FootCamera; no veículo, a do Config (no voo, subindo).
+	get tiltDeg() { return this.chaseTilt; }
 	get chaseTilt() { const H = Config.camera.chase; if (this._chFoot && typeof FootCamera !== 'undefined' && FootCamera.on) return FootCamera.pitchDeg; return H.tilt + (this._chBike ? H.bikeTilt : 0) + ((this.airTilt || H.tilt) - H.tilt) * (this.airK || 0); }
-	// AVIÃO (Game: pilotando um vehicle/Plane): a câmera olha mais para a frente e a névoa se afasta com a altitude e a velocidade —
-	// lá de cima se vê a paisagem (o longe é a malha única do mapa: lod/FarWorld.js). k: 0..1 (entra e sai suave), alt: m acima do
+	// VOO (Game: pilotando avião ou helicóptero; o paraquedas): a câmera olha mais de cima e o horizonte se afasta com a altitude e a
+	// velocidade — lá de cima se vê a paisagem (o longe é o mapa de longe: lod/FarProxy.js). k: 0..1 (entra e sai suave), alt: m acima do
 	// chão, spd: m/s. Refaz o campo de visão e a névoa (barato: só números).
 	setAir(k, alt = 0, spd = 0) {
 		const kk = Math.max(0, Math.min(1, k)), a = Math.max(0, alt), v = Math.max(0, spd);
@@ -115,35 +104,42 @@ class CompassCamera {
 		const w = W ? 1 - (1 - W.fogMul) * (0.6 + 0.4 * k) : 1, c = typeof CloudField !== 'undefined' ? CloudField.inside : 0;
 		return w * (1 - 0.82 * c);
 	}
-	// Até onde se vê na perseguição (a névoa): no avião, bem mais longe (cresce com a altitude e com a velocidade).
+	// O RAIO DA VIDA (m, do olho): até onde o chão conta como "à vista" para pessoas, trânsito e luzes (no voo, bem mais longe).
 	_chaseFar() { const H = Config.camera.chase, k = this.airK || 0; return (H.far + k * (260 + (this.airAlt || 0) * 2.4 + (this.airSpd || 0) * 1.6)) * this._vis(); }
-	_chaseNear() { const H = Config.camera.chase, k = this.airK || 0, c = typeof CloudField !== 'undefined' ? CloudField.inside : 0; return (H.near + k * (90 + (this.airAlt || 0) * 1.5)) * this._vis() * (1 - 0.6 * c); }      // (a pé: a altura do olhar da câmera de 3ª pessoa)
+	// O HORIZONTE (m, do olho): o fim da névoa — o do aparelho (lod/Horizon.js) e, no voo, mais longe com a altitude e a velocidade.
+	_horizon() {
+		const k = this.airK || 0, F = typeof Horizon !== 'undefined' ? Horizon.effective() : Config.camera.chase.far;
+		return Math.max(this._chaseFar(), (F + k * (260 + (this.airAlt || 0) * 2.4 + (this.airSpd || 0) * 1.6)) * this._vis());
+	}
+	// Onde a névoa começa: 40% do horizonte (no voo, mais longe; dentro de uma nuvem, bem perto).
+	_horizonNear() {
+		const k = this.airK || 0, c = typeof CloudField !== 'undefined' ? CloudField.inside : 0, F = typeof Horizon !== 'undefined' ? Horizon.effective() : Config.camera.chase.far;
+		return (F * 0.4 + k * (90 + (this.airAlt || 0) * 1.5)) * this._vis() * (1 - 0.6 * c);
+	}
+	// Interior pintado (lojas, safe house, decorar): a câmera de cima; saindo, a de 3ª pessoa NA HORA (sem passagem pela de cima).
 	setFlat(on) {
 		if (on === this.flat) return;
 		this.flat = on;
-		// interior (câmera de cima): sem perseguição NA HORA — a névoa de distância dela, lida pelos personagens (NpcArt) e pelo céu
-		// (DayNight) em CompassCamera.chase, apagava todo mundo na cor do céu (a câmera de cima fica a 150 m: tudo além do fim da névoa)
-		if (on) {
-			this.chase = 0; CompassCamera.chase = 0;
-			if (typeof NpcArt !== 'undefined' && NpcArt._fogSync) NpcArt._fogSync();      // (o relógio dos personagens só anda lá fora: desliga a névoa deles já)
-		}
+		this.chase = on ? 0 : 1; CompassCamera.chase = this.chase;
+		this._collD = null; this._coll = 1;
+		// (a câmera de cima não tem a névoa de distância: lida pelos personagens (NpcArt) e pelo céu (DayNight) em CompassCamera.chase, ela
+		// apagaria todo mundo na cor do céu — a câmera de cima fica a 150 m)
+		if (on && typeof NpcArt !== 'undefined' && NpcArt._fogSync) NpcArt._fogSync();
 		this._applyMode();
 	}
 
-	// Projection and fixed pose of the current mode. Top-down: perspective looking straight down, north (+Z) up the screen (hence the
-	// upVector, or lookAt degenerates). 2.5D: orthographic; pose written every frame by _pose.
+	// Projeção e pose fixa de cada modo. De cima: perspectiva olhando reto para baixo, norte (+Z) para o alto da tela (daí o upVector,
+	// senão o lookAt degenera). 3ª pessoa: pose escrita a cada quadro por _pose.
 	_applyMode() {
 		const tilted = this.tilted, cam = this.camera;
 		if (tilted === this._tilted) return;
 		this._tilted = tilted;
 		CompassCamera.tilted = tilted;
+		cam.mode = BABYLON.Camera.PERSPECTIVE_CAMERA;
 		if (tilted) {
-			cam.mode = Config.camera.persp ? BABYLON.Camera.PERSPECTIVE_CAMERA : BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
 			cam.upVector = new BABYLON.Vector3(0, 1, 0);
-			cam.minZ = 1;
-			cam.maxZ = Config.camera.distance + 250;
+			cam.minZ = Config.camera.chase.minZ;
 		} else {
-			cam.mode = BABYLON.Camera.PERSPECTIVE_CAMERA;
 			cam.upVector = new BABYLON.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 			cam.rotation = new BABYLON.Vector3(Math.PI / 2, 0, 0);
 			cam.position.y = Config.camera.height;
@@ -154,69 +150,42 @@ class CompassCamera {
 		this._pose(this.focus.x, this.focus.z);
 	}
 
-	// Projection that frames `view`: top-down, the vertical FOV that shows `view` units of ground above/below the target; 2.5D, the
-	// orthographic half-height of the view plane (one unit there = one unit of a camera-facing sprite).
+	// Projeção. De cima: o campo de visão vertical que mostra `view` u de chão acima e abaixo do alvo. 3ª pessoa: ver o topo (GEOMETRIA).
 	_applyFov() {
 		const cam = this.camera;
-		if (!this.tilted) { cam.fov = 2 * Math.atan(this.view / Config.camera.height); this._applyFog(0, 1); return; }
-		const v = this.view, a = this.engine.getAspectRatio(cam);
-		if (this.persp) {
-			const C = Config.camera, e = this.tiltDeg * Math.PI / 180;
-			let D = Math.max(C.perspMinDist, v / Math.tan(C.perspFov * Math.PI / 360)), fov = 2 * Math.atan(v / D);
-			const k = this.chase;
-			if (k > 0) {                                                                // (perseguição: baixa e perto, atrás do veículo — ver o topo)
-				const H = C.chase, ec = this.chaseTilt * Math.PI / 180, s = this._chS, bk = this._chBike;
-				const back = this._chFoot ? (H.footBack + H.footRunBack * s) * Math.max(H.footZoomMin, Math.min(H.footZoomMax, this.zoomMul || 1))
-					: H.back + H.speedBack * s + (bk ? H.bikeBack : 0) + Math.max(0, (this._chLen || 0) - 5.6) * 0.8;
-				const hgt = Math.max(back * Math.tan(Math.min(1.45, ec + H.drop * Math.PI / 180)), (this._chRoof || 0) + 1.5) * this.bounceMul;
-				const Dc = hgt / Math.sin(ec), fc = (H.fov + H.speedFov * s) * Math.PI / 180;
-				// até onde se vê o chão (m à frente do centro da tela): o raio do alto da tela, limitado pela névoa — a área que entra no recorte
-				this._chReach = Math.min(this._chaseFar(), hgt / Math.tan(Math.max(0.03, ec - fc / 2)) - hgt / Math.tan(ec) + (this.airAlt || 0) * (this.airK || 0) * 2) + 10;
-				this._chLead = hgt / Math.tan(ec) - back;
-				D += (Dc - D) * k; fov += (fc - fov) * k;
-			}
-			this._dist = D;
-			cam.fov = fov;
-			const h = D * Math.sin(e);                                                  // (height of the camera: nothing comes nearer than the rooftops)
-			cam.minZ = k > 0 ? Math.max(C.chase.minZ, Math.max(1, (h - C.tallest - 6) * 0.8) * (1 - k)) : Math.max(1, (h - C.tallest - 6) * 0.8);
-			// (voando: o avião fica a 6+ m da câmera — o plano de perto em 4 m triplica a precisão da profundidade lá a 1–2 km, onde o mapa
-			// inteiro aparece: sem z-fighting entre chão, quadra e prédio de longe)
-			if (this.airK > 0) cam.minZ = Math.max(cam.minZ, 1.4 + 2.6 * this.airK);
-			cam.maxZ = D + 250 + this._chaseFar() * k + (this.airAlt || 0) * (this.airK || 0);
-			// ALCANCE JUSTO (Config.perf.tightFar — Low e celular): na perseguição a névoa mede a distância do OLHO e o que passa do fim dela
-			// sai inteiro na cor do céu — invisível. O recorte termina logo depois (antes ia 250 m além: prédios, árvores e postes desenhados
-			// para sair da cor da névoa). O céu (SkyDome) é desenhado no fundo de qualquer jeito.
-			if (Config.perf.tightFar && k > 0) { const tight = this._chaseFar() * 1.05 + 12; cam.maxZ += (Math.min(cam.maxZ, tight) - cam.maxZ) * k; }
-			this._applyFog(v, a);
-			this._pose(this.focus.x, this.focus.z);
-			return;
-		}
-		cam.orthoTop = v; cam.orthoBottom = -v; cam.orthoRight = v * a; cam.orthoLeft = -v * a;
-		this._applyFog(v, a);
+		if (!this.tilted) { cam.fov = 2 * Math.atan(this.view / Config.camera.height); this._applyFog(); return; }
+		const C = Config.camera, H = C.chase, ec = Math.max(2, this.chaseTilt) * Math.PI / 180, s = this._chS, bk = this._chBike;
+		const back = this._chFoot ? (H.footBack + H.footRunBack * s) * Math.max(H.footZoomMin, Math.min(H.footZoomMax, this.zoomMul || 1))
+			: H.back + H.speedBack * s + (bk ? H.bikeBack : 0) + Math.max(0, (this._chLen || 0) - 5.6) * 0.8;
+		const drop = (this._chFoot ? H.footDrop : H.drop) * Math.PI / 180;
+		const hgt = Math.max(back * Math.tan(Math.min(1.45, ec + drop)), (this._chRoof || 0) + 1.5) * this.bounceMul;
+		const D = hgt / Math.sin(ec), fc = (H.fov + H.speedFov * s) * Math.PI / 180, top = ec - fc / 2;
+		// até onde se vê o chão (m à frente do centro da tela): o raio do alto da tela — acima do horizonte, até a vida; no voo, mais
+		this._chReach = (top > 0.02 ? Math.min(this._chaseFar(), hgt / Math.tan(top) - hgt / Math.tan(ec)) : this._chaseFar()) + (this.airAlt || 0) * (this.airK || 0) * 2 + 10;
+		this._chLead = hgt / Math.tan(ec) - back;
+		this._dist = D;
+		cam.fov = fc;
+		// (perto de uma parede — _collide — o plano de corte encolhe junto: a câmera chega a ~1 m da cabeça dele)
+		cam.minZ = Math.max(0.15, Math.min(H.minZ, (this._collNear || H.minZ)));
+		// (voando: o avião fica a 6+ m da câmera — o plano de perto em 4 m triplica a precisão da profundidade lá a 1–2 km, onde o mapa
+		// inteiro aparece: sem z-fighting entre chão, quadra e prédio de longe)
+		if (this.airK > 0) cam.minZ = Math.max(cam.minZ, 1.4 + 2.6 * this.airK);
+		// o recorte termina logo depois do horizonte: a névoa mede a distância do OLHO e o que passa do fim dela sai inteiro na cor do céu
+		// (o céu — SkyDome — é desenhado no fundo de qualquer jeito)
+		cam.maxZ = this._horizon() * 1.03 + 15 + (this.airAlt || 0) * (this.airK || 0);
+		this._applyFog();
+		this._pose(this.focus.x, this.focus.z);
 	}
 
-	// 2.5D edge cut: linear scene fog whose "distance" is how far toward the nearest screen edge a pixel is (CompassCamera.EDGE_FOG,
-	// installed below), in view units — fogStart/fogEnd are fractions of the half-height `view`, and the density slot (unused by linear
-	// fog) carries the aspect ratio. With the 2.5D camera enabled the fog mode stays on even while an interior holds the top-down camera
-	// (view = 0: the cut moves out of reach), because frozen materials keep the fog define they were compiled with.
+	// A névoa de DISTÂNCIA do olho (da cor do céu — DayNight): do começo ao fim do horizonte. O modo LINEAR fica sempre ligado (os
+	// materiais congelados guardam o define com que foram compilados): na câmera de cima ela só é levada para fora de alcance.
+	// (A densidade −1000 diz ao EDGE_FOG, abaixo, para medir a distância do olho.)
 	static get NO_FOG() { return 1e7; }
-	_applyFog(view, aspect) {
-		const sc = this.scene, C = Config.camera, mode = C.tilted ? BABYLON.Scene.FOGMODE_LINEAR : BABYLON.Scene.FOGMODE_NONE;
-		if (sc.fogMode !== mode) sc.fogMode = mode;
-		if (!C.tilted) return;
-		if (!view) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; return; }
-		const plain = typeof GpuCheck !== 'undefined' && GpuCheck.fogPlain;              // (a névoa do Babylon: só a de distância, na perseguição)
-		if (plain && !(this.persp && this.chase >= 0.5)) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; return; }
-		if (this.persp && this.chase >= 0.5) {                                          // (perseguição: névoa de DISTÂNCIA, da cor do céu — EDGE_FOG,
-			sc.fogStart = this._chaseNear(); sc.fogEnd = this._chaseFar(); sc.fogDensity = -1000;  //  densidade −1000 = medir a distância do olho)
-			return;
-		}
-		if (this.persp) {                                                               // (perspective: screen position = view-space x, y ÷ depth;
-			const t = Math.tan(this.camera.fov / 2);                                    //  a negative density tells EDGE_FOG to divide)
-			sc.fogStart = t * C.fogStart; sc.fogEnd = t * C.fogEnd; sc.fogDensity = -aspect;
-			return;
-		}
-		sc.fogStart = view * C.fogStart; sc.fogEnd = view * C.fogEnd; sc.fogDensity = aspect;
+	_applyFog() {
+		const sc = this.scene;
+		if (sc.fogMode !== BABYLON.Scene.FOGMODE_LINEAR) sc.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
+		if (!this.tilted) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; return; }
+		sc.fogStart = this._horizonNear(); sc.fogEnd = this._horizon(); sc.fogDensity = -1000;
 	}
 
 	// Altura do chão em (x, z): o relevo e, em cima do platô, o morro do Cristo (a câmera passa por cima dos dois).
@@ -225,23 +194,26 @@ class CompassCamera {
 		if (typeof Corcovado !== 'undefined' && Corcovado.built) h += Corcovado.hmWorld(x, z);
 		return h;
 	}
-	// Places the camera so that ground point (x, z) is at the centre of the screen.
+	// Põe a câmera de modo que o ponto do chão (x, z) fique no centro da tela.
 	_pose(x, z) {
 		const cam = this.camera;
 		this.focus.x = x; this.focus.z = z;
 		CompassCamera.chase = this.chase;
 		if (!this.tilted) { cam.position.x = x; cam.position.z = z; return; }
-		const e = this.tiltDeg * Math.PI / 180, D = this.dist, yaw = this.yaw;
-		CompassCamera.tiltDeg = this.tiltDeg; CompassCamera.chase = this.chase;
+		const e = Math.max(2, this.tiltDeg) * Math.PI / 180, D = this.dist, yaw = this.yaw;
+		CompassCamera.tiltDeg = this.tiltDeg;
 		cam.rotation.set(e, yaw, this.roll);
 		// (relevo: o "chão" do centro da tela está na altura do morro onde o alvo está — this.lift, suavizado em follow)
-		const hd = D * Math.cos(e), cx = x - hd * Math.sin(yaw), cz = z - hd * Math.cos(yaw);
-		let cy = D * Math.sin(e) + (this.lift || 0);
+		const hd = D * Math.cos(e);
+		let cx = x - hd * Math.sin(yaw), cz = z - hd * Math.cos(yaw), cy = D * Math.sin(e) + (this.lift || 0);
+		// NÃO ATRAVESSA PAREDE: vem para a frente do sólido entre a cabeça dele e ela (o olhar continua o mesmo)
+		const k = this._collide(cx, cy, cz);
+		if (k < 1) { const px = this._pivX, pz = this._pivZ, py = (this.lift || 0) + this._pivH; cx = px + (cx - px) * k; cy = py + (cy - py) * k; cz = pz + (cz - pz) * k; }
 		// A câmera NÃO ENTRA no terreno nem no morro do Cristo: subindo uma encosta, o chão atrás dele fica mais alto que ela — ela sobe por
 		// cima e mira para baixo, no mesmo ponto (o personagem não some atrás do morro).
-		if (!this.flat && this.chase > 0.3 && typeof Relief !== 'undefined' && Relief.on) {
-			const g = this._groundAt(cx, cz) + 1.6;
-			if (g > cy) { cy = g; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, hd)); }
+		if (!this.flat && typeof Relief !== 'undefined' && Relief.on) {
+			const g = this._groundAt(cx, cz) + 1.2;
+			if (g > cy) { cy = g; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		}
 		cam.position.set(cx, cy, cz);
 		// O "para cima" da câmera, recalculado A CADA QUADRO pelo giro de agora. O Babylon (TargetCamera) só o refaz quando rotation.z — a
@@ -253,23 +225,53 @@ class CompassCamera {
 		BABYLON.Vector3.TransformNormalToRef(BABYLON.Axis.Y, M, cam.upVector);
 	}
 
-	// Half extents of the visible ground (across and along the screen), for culling, spawning and the shadow window. 2.5D: the ground
-	// is foreshortened by sin(tilt), and building tops beyond the bottom edge still show (tallest·cot(tilt)). view/aspect default to now.
-	// Perspective: the ground seen is a trapezoid, wider and longer toward the top of the screen — the half extents of the box around
-	// `focus` that holds it (the far side, which is the larger one), plus the same margin for the building tops.
-	groundHalf(view = this.view, aspect = this.engine.getAspectRatio(this.camera), chase = this.chase) {
+	// COLISÃO (Config.camera.chase.collide): fração (0..1] do segmento da cabeça de quem ela segue (_pivX/_pivZ/_pivH, postos por follow)
+	// até a câmera (cx, cy, cz) que está livre. Os sólidos são caixas (x0..x1, z0..z1, do chão até h m): os do mapa (CityGrid — prédios,
+	// muros, contêineres; os baixos, os finos e os paredões do relevo ficam de fora: o terreno é tratado em _pose) ou as paredes da sala
+	// 3D. Bateu: na hora (nunca se vê através da parede); liberou: volta devagar (ease). Voando, não testa.
+	_collide(cx, cy, cz) {
+		const Q = Config.camera.chase.collide;
+		this._collNear = 0;
+		if (!Q || !Q.on || this.flat || this._pivX == null || (this.airK || 0) > 0.2) { this._coll = 1; this._collD = null; return 1; }
+		const px = this._pivX, pz = this._pivZ, py = (this.lift || 0) + this._pivH, dx = cx - px, dy = cy - py, dz = cz - pz;
+		const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (len < 0.5) return 1;
+		const inside = typeof Interiors !== 'undefined' && Interiors.active, R = typeof Relief !== 'undefined' && Relief.on && !inside;
+		const list = inside ? Interiors.obstacles || [] : CityGrid.obstaclesAround((px + cx) / 2, (pz + cz) / 2, len / 2 + 1);
+		let t = 1;
+		for (let i = 0; i < list.length; i++) {
+			const o = list[i];
+			if (o.cliff || o.bridgeRail || o.h < Q.minH || (o.x1 - o.x0 < 0.6 && o.z1 - o.z0 < 0.6)) continue;
+			if (px > o.x0 && px < o.x1 && pz > o.z0 && pz < o.z1) continue;            // (ele está dentro da caixa — em cima do telhado, num vão: não conta)
+			let top = o._camTop;
+			if (top === undefined) top = o._camTop = (R ? Relief.at((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) : 0) + o.h;
+			let t0 = 0, t1 = t;
+			if (Math.abs(dx) < 1e-9) { if (px <= o.x0 || px >= o.x1) continue; }
+			else { let a = (o.x0 - px) / dx, b = (o.x1 - px) / dx; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+			if (Math.abs(dz) < 1e-9) { if (pz <= o.z0 || pz >= o.z1) continue; }
+			else { let a = (o.z0 - pz) / dz, b = (o.z1 - pz) / dz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+			if (Math.abs(dy) < 1e-9) { if (py >= top) continue; }
+			else { const c = (top - py) / dy; if (dy > 0) { if (c < t1) t1 = c; } else if (c > t0) t0 = c; if (t0 >= t1) continue; }
+			if (t0 < t) t = t0;
+		}
+		// distância livre (m), com a folga antes da parede — nunca colada na cabeça dele
+		const want = t < 1 ? Math.max(0.9, Math.min(len, t * len - Q.pad)) : len, dt = Math.min(0.1, this._dtCam || 0.016);
+		let d = this._collD == null ? want : this._collD;
+		if (want < d) d = want;                                                       // (bateu: na hora)
+		else d += (want - d) * (1 - Math.exp(-Q.ease * dt));                          // (liberou: volta devagar)
+		if (len - d < 0.02) d = len;
+		this._collD = d >= len ? null : d;
+		this._coll = Math.min(1, d / len);
+		if (this._coll < 1) this._collNear = Math.max(0.15, d * 0.3);
+		return this._coll;
+	}
+
+	// O CHÃO "À VISTA" (metades, em volta de `focus`) para o recorte, o nascimento de pessoas e carros e a janela das sombras: na 3ª pessoa,
+	// até o raio da vida (o chão do alto da tela, quando ele não vai tão longe); na câmera de cima, o retângulo da tela.
+	groundHalf(view = this.view, aspect = this.engine.getAspectRatio(this.camera)) {
 		if (!this.tilted) return { x: view * aspect, z: view };
-		const e = Config.camera.tilt * Math.PI / 180;
-		if (this.persp && chase > 0) {                                              // (perseguição: o chão até a névoa, à frente e dos lados)
-			const g = this.groundHalf(view, aspect, 0), F = Math.min(this._chaseFar() - 12, this._chReach || 1e9);
-			return { x: g.x + (F - g.x) * chase, z: g.z + (F - g.z) * chase };
-		}
-		if (this.persp) {
-			const C = Config.camera, D = Math.max(C.perspMinDist, view / Math.tan(C.perspFov * Math.PI / 360)), a = Math.atan(view / D);
-			const h = D * Math.sin(e), lo = Math.max(0.15, e - a), far = h / Math.tan(lo) - h / Math.tan(e), near = h / Math.tan(e) - h / Math.tan(e + a);
-			return { x: h / Math.sin(lo) * Math.cos(a) * Math.tan(a) * aspect, z: Math.max(far, near) + C.tallest / Math.tan(e) };
-		}
-		return { x: view * aspect, z: view / Math.sin(e) + Config.camera.tallest / Math.tan(e) };
+		const F = Math.max(24, Math.min(this._chaseFar() - 12, this._chReach || 1e9));
+		return { x: F, z: F };
 	}
 
 	// Metade da altura visível de fato: o zoom do jogador × o de interiores (HouseView: 1 fora, 0,5 dentro da casa) × o automático
@@ -326,35 +328,35 @@ class CompassCamera {
 
 	// FICOU A PÉ (desceu, pulou ou foi arremessado do carro, da moto, do barco; saiu do helicóptero): a câmera volta ao estado de quando o
 	// jogo abre — o mesmo "reset" que ela ganha ao entrar num veículo, ao contrário. Nada do veículo sobra: o rumo dele (a câmera vira, suave,
-	// para o norte em cima — Config.camera.footExitNorth — ou fica onde estava), a altura do olhar do carro (volta à padrão a pé NA HORA), o
-	// balanço e a inclinação das curvas, o adianto para a frente do carro, o zoom da velocidade, a distância/altura de trás do carro, o giro
-	// tomado pelo jogador e a base travada do andar. Antes só o rumo era trocado — e mal: a 3ª pessoa ficava na direção do carro.
+	// para o norte — Config.camera.footExitNorth — ou fica onde estava), a altura do olhar do carro (volta à padrão a pé NA HORA), o
+	// balanço e a inclinação das curvas, o zoom da velocidade, a distância/altura de trás do carro, o giro tomado pelo jogador e a base
+	// travada do andar.
 	resetFoot() {
 		const C = Config.camera, H = C.chase, wrap = CompassCamera.wrap;
 		const yaw0 = C.footExitNorth ? 0 : wrap(this.yaw);
 		this.userYaw = yaw0;
 		if (typeof FootCamera !== 'undefined') { FootCamera.reset(yaw0); FootCamera.pitch = null; FootCamera._ease = false; }
-		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._footHold = 0; this._latch = null;
+		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._latch = null;
 		this._hPrev = null; this._yrS = 0;
 		this.lead = 0; this.roll = 0; this._shake = 0; this._kx = this._kz = this._kvx = this._kvz = 0;
 		const S = this._bs; S.x = S.z = S.vx = S.vz = S.r = S.vr = S.h = S.vh = S.ax = S.az = S.yr = 0; S.veh = null; this.bounceMul = 1;
-		this._chFoot = !!H.foot; this._chBike = false; this._chRoof = H.footRoof; this._chLen = 0; this._chS = 0;
+		this._chFoot = true; this._chBike = false; this._chRoof = H.footRoof; this._chLen = 0; this._chS = 0;
 		this.autoMul = CompassCamera.autoZoomGoal(null);
 		this.resets = (this.resets || 0) + 1;
 		this._applyFov();
-		if (this.chase >= 0.5) this._applyFog(this.view, this.engine.getAspectRatio(this.camera));
 	}
 
-	// Acompanha o alvo (suavização independente de framerate; alta = colada). `vehicle`: dirigindo — modo bússola (ver o topo).
+	// Acompanha o alvo (suavização independente de framerate; alta = colada). `vehicle`: dirigindo (atrás dele, girando com ele); onFoot:
+	// a pé (a órbita da FootCamera; `walker` = quem anda, para o seguir devagar às costas). Sem nenhum dos dois (interior pintado,
+	// decorar), só acompanha.
 	follow(targetPos, dt, vehicle = null, walker = null, onFoot = false) {
 		const C = Config.camera, wrap = CompassCamera.wrap;
+		this._dtCam = dt;
 		const vis = this._vis();                                    // (o clima ou uma nuvem mudou a visibilidade: refaz a névoa e o alcance)
 		if (Math.abs(vis - (this._visL === undefined ? 1 : this._visL)) > 0.01) { this._visL = vis; this._applyFov(); }
-		let goalYaw = 0, goalLead = 0;
-		// Perseguição: dirigindo (carro, moto, barco) e A PÉ (H.foot), com a câmera em perspectiva, ela desce para trás de quem anda ou
-		// dirige; num interior volta para a alta. A velocidade (suavizada) recua a câmera e abre o campo de visão.
-		const H = C.chase, foot = !vehicle && onFoot && H.foot && !this.flat;
-		const chGoal = (vehicle || foot) && C.carCompass && H.on && this.persp ? 1 : 0;
+		let goalYaw = 0;
+		// a velocidade (suavizada) recua a câmera e abre o campo de visão; o veículo dá a altura (o teto) e o comprimento
+		const H = C.chase, foot = !vehicle && onFoot && !this.flat;
 		if (foot) {
 			const wv = walker && walker.velocity, ws = wv ? Math.hypot(wv.x, wv.z) : 0;
 			this._chS += (Math.min(1, ws / H.footRef) - this._chS) * (1 - Math.exp(-1.5 * dt));
@@ -366,16 +368,12 @@ class CompassCamera {
 			this._chS += (sp - this._chS) * (1 - Math.exp(-1.5 * dt));
 			this._chBike = !!vehicle.isBike;
 			const G = vehicle.visual && vehicle.visual.lampGeom;                     // (van, ônibus, caminhão: a câmera sobe e recua junto)
-			this._chRoof = G && G.roof ? G.roof : 1.9; this._chLen = vehicle.visual && vehicle.visual.hl ? vehicle.visual.hl * 2 : 5.5;
+			this._chRoof = vehicle.camRoof || (G && G.roof ? G.roof : 1.9); this._chLen = vehicle.camLen || (vehicle.visual && vehicle.visual.hl ? vehicle.visual.hl * 2 : 5.5);
 		}
-		if (this.chase !== chGoal || (this.chase > 0 && (vehicle || foot))) {
-			const was = this.chase >= 0.5;
-			this.chase += (chGoal - this.chase) * (1 - Math.exp(-H.lerp * dt));
-			if (Math.abs(chGoal - this.chase) < 0.004) this.chase = chGoal;
-			this._applyFov();
-			if (was !== this.chase >= 0.5) this._applyFog(this.view, this.engine.getAspectRatio(this.camera));
-		}
-		if (vehicle && C.carCompass) {
+		// quem ela segue (a colisão testa o caminho da cabeça dele até ela): a pé, a altura da cabeça; no veículo, perto do teto
+		this._pivX = targetPos.x; this._pivZ = targetPos.z; this._pivH = this._chFoot ? H.collide.head : Math.max(1.2, (this._chRoof || 1.9) * 0.85);
+		if (!this.flat && (vehicle || foot)) this._applyFov();
+		if (vehicle) {
 			const f = vehicle.fwdToRef(this._f || (this._f = new BABYLON.Vector3()));
 			const h = f.x * f.x + f.z * f.z > 1e-4 ? Math.atan2(f.x, f.z) : null;
 			// carSmooth: a câmera vai atrás do carro, girando com ele aos poucos — mais rápido quanto mais rápido ele anda, parado ela
@@ -383,7 +381,7 @@ class CompassCamera {
 			// dela mais que carTurnTrigger (virou uma esquina, fez o retorno). Ao entrar no carro, parte da direção dele.
 			if (this._carVeh !== vehicle) { this._carVeh = vehicle; this._carYaw = h != null ? h : this.yaw; this.manual = false; this._lookIdle = 0; this._hPrev = null; this._yrS = 0; }
 			else if (h != null && C.carSmooth) {
-				const k = C.carYawLerp * (1 + C.chase.yawBoost * this.chase) * Math.min(1, (vehicle.speed || 0) / C.carYawSpeed);
+				const k = C.carYawLerp * (1 + C.chase.yawBoost) * Math.min(1, (vehicle.speed || 0) / C.carYawSpeed);
 				this._carYaw = wrap(this._carYaw + wrap(this._aimYaw(vehicle, h, dt) - this._carYaw) * (1 - Math.exp(-k * dt)));
 			} else if (h != null) {
 				const off = wrap(h - this._carYaw);
@@ -398,39 +396,24 @@ class CompassCamera {
 				else this.manYaw = wrap(this.manYaw + off * (1 - Math.exp(-C.lookReturn * dt)));
 			}
 			goalYaw = this.manual ? this.manYaw : this._carYaw;
-			goalLead = C.carLead;
 		} else {
-			const F3 = typeof FootCamera !== 'undefined' && FootCamera.on;
 			if (this._carVeh) this.resetFoot();                                          // desceu do veículo: tudo volta ao "a pé" do começo (resetFoot)
-			// A pé: anda numa direção (virou a rua) → a câmera vai aos poucos para as COSTAS dele. Só depois de footDelay s andando assim,
-			// mais rápido quanto mais rápido ele anda, e nunca logo depois de o jogador girar a câmera com a mão (lookHold).
 			this._lookIdle = this.lookHeld ? 0 : this._lookIdle + dt;
-			const wv = walker && walker.velocity, ws = wv ? Math.hypot(wv.x, wv.z) : 0, tp = this.chase > 0.5;
-			const ff = C.footFollow > 0 ? C.footFollow + (C.footFollowChase - C.footFollow) * this.chase : 0, fd = C.footDelay + (C.footDelayChase - C.footDelay) * this.chase;
-			// (3ª pessoa: segue o RUMO do corpo — para onde ele está virado —, já a partir de um passo; a câmera alta segue a velocidade)
-			const rf = tp && walker && walker.root ? walker.root.rotation.y : null, dir = rf != null && ws > 0.4 ? rf : (ws > 0.01 ? Math.atan2(wv.x, wv.z) : null);
-			if (F3 && !this.flat) { FootCamera.update(dt, walker, this.lookHeld); this.userYaw = FootCamera.yaw; this._footHold = 0; }      // (a câmera de 3ª pessoa: ver FootCamera)
-			else if (C.footAutoYaw && ff > 0 && !this.flat && dir != null && ws > (tp ? 0.4 : 1.2) && this._lookIdle > (tp ? C.lookHold * 0.6 : C.lookHold)) {
-				const off = wrap(dir - this.userYaw);
-				if (Math.abs(off) > (tp ? 0.02 : 0.12)) this._footHold += dt;          // (começa longe; depois de começar, vai até alinhar)
-				else if (Math.abs(off) < 0.02) this._footHold = 0;
-				if (this._footHold > fd) this.userYaw = wrap(this.userYaw + off * (1 - Math.exp(-ff * Math.min(1, ws / C.footYawSpeed) * dt)));
-			} else this._footHold = 0;
+			if (!this.flat && typeof FootCamera !== 'undefined' && FootCamera.on) { FootCamera.update(dt, walker, this.lookHeld); this.userYaw = FootCamera.yaw; }      // (a órbita: ver FootCamera)
 			goalYaw = this.flat ? 0 : this.userYaw;
 		}
 		const d = wrap(goalYaw - this.yaw);
-		// interiores: norte em cima na hora (e, ao sair, a direção de antes na hora — atrás da transição); no resto, suave
+		// interiores pintados: norte em cima na hora (e, ao sair, a direção de antes na hora — atrás da transição); no resto, suave
 		if (this.flat || this._wasFlat) this.yaw = goalYaw;
 		else this.yaw = wrap(this.yaw + d * (1 - Math.exp(-C.yawLerp * dt)));
 		this._wasFlat = this.flat;
 		if (Math.abs(wrap(goalYaw - this.yaw)) < 1e-4) this.yaw = goalYaw;
-		this.lead += (goalLead - this.lead) * (1 - Math.exp(-C.leadLerp * dt));
-		const bo = this._bounce(vehicle, dt);
+		const bo = this._bounce(vehicle && !vehicle.isChopper ? vehicle : null, dt);      // (avião e helicóptero: sem os trancos do asfalto)
 		CompassCamera.yaw = this.yaw + this.roll;
-		// Adianto (fração da meia-altura): para a frente do VEÍCULO, e some conforme o jogador olha em volta — o giro é em torno do
-		// veículo. (Ia para o "cima" da tela: girando a câmera dirigindo, o carro descrevia um arco de ~8 m pela tela e ia parar na borda.)
+		// O centro da tela fica _chLead m à frente de quem ela segue — no veículo, para a frente DELE, e some conforme o jogador olha em
+		// volta (o giro é em torno do veículo: girando a câmera dirigindo, o carro não descreve um arco pela tela).
 		const la = vehicle && this._carVeh ? this._carYaw : this.yaw, lk = vehicle && this._carVeh ? Math.max(0, Math.cos(this.lookYaw)) : 1;
-		const sy = Math.sin(la), cy = Math.cos(la), L = (this.lead * this.view * (1 - this.chase) + (vehicle || foot ? this._chLead * this.chase : 0)) * lk;
+		const sy = Math.sin(la), cy = Math.cos(la), L = (vehicle || foot ? this._chLead : 0) * lk;
 		if (!this.tilted) this.camera.upVector.set(Math.sin(this.yaw + this.roll), 0, Math.cos(this.yaw + this.roll));
 		const t = 1 - Math.exp(-C.followLerp * dt);
 		this.target.x += (targetPos.x + sy * L - this.target.x) * t;
@@ -468,7 +451,7 @@ class CompassCamera {
 	//     da curva antes.
 	_aimYaw(vehicle, h, dt) {
 		const H = Config.camera.chase, wrap = CompassCamera.wrap;
-		if (vehicle.isBike || (vehicle.spec && vehicle.spec.boat)) { this._hPrev = null; this._yrS = 0; return h; }
+		if (vehicle.isBike || vehicle.isChopper || (vehicle.spec && vehicle.spec.boat)) { this._hPrev = null; this._yrS = 0; return h; }      // (helicóptero: anda de lado — a câmera fica no nariz)
 		const v = vehicle.velocity, sp = Math.hypot(v.x, v.z);
 		if (sp > 4 && H.slipFollow) {
 			const off = wrap(Math.atan2(v.x, v.z) - h);
@@ -525,8 +508,8 @@ class CompassCamera {
 		return out;
 	}
 
-	// Ponto do chão (x, z) → posição na tela (0..1, y para baixo), sem a perspectiva (boa o bastante perto do centro). 2.5D: the
-	// orthographic projection itself.
+	// Ponto do chão (x, z) → posição na tela (0..1, y para baixo): a projeção da câmera (na de cima, sem a perspectiva — boa o bastante
+	// perto do centro).
 	screenUV(x, z, aspect) {
 		if (this.tilted) {
 			const cam = this.camera, p = BABYLON.Vector3.Project(this._uvP || (this._uvP = new BABYLON.Vector3()).set(x, typeof Relief !== 'undefined' && !this.flat ? Relief.at(x, z) : 0, z), BABYLON.Matrix.IdentityReadOnly, cam.getTransformationMatrix(), this._uvV || (this._uvV = new BABYLON.Viewport(0, 0, 1, 1)));
@@ -617,10 +600,10 @@ class CompassCamera {
 	}
 }
 
-// Babylon's fog measures the distance from the eye, which under a tilted orthographic camera fogs mostly the top of the screen. This
-// version (same include, same uniforms) makes LINEAR fog measure the distance toward the nearest screen edge instead: in an orthographic
-// view, view-space x and y are screen positions, and vFogInfos.w (the density, unused by linear fog) holds the aspect ratio. With the
-// perspective camera the density is −aspect: x and y are divided by the depth (view-space z) first.
+// A névoa LINEAR do jogo (mesmo include, mesmos uniformes do Babylon): com a densidade −1000 (a câmera de 3ª pessoa — _applyFog) ela mede
+// a DISTÂNCIA DO OLHO em m (length(vFogDistance)), não só a profundidade: o horizonte é um círculo, não uma parede que gira com a câmera.
+// (O outro ramo — a distância até a borda da tela, com a proporção da tela na densidade — era o recorte da câmera alta 2,5D de antes;
+// fica para quem ainda passa uma densidade positiva.)
 CompassCamera.EDGE_FOG = `#ifdef FOG
 #define FOGMODE_NONE 0.
 #define FOGMODE_EXP 1.
@@ -655,10 +638,10 @@ float CalcFogFactor()
 CompassCamera.BJS_FOG = BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration;      // (a do Babylon: o modo compatível do core/GpuCheck.js volta a ela)
 BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration = CompassCamera.EDGE_FOG;
 
-CompassCamera.tiltDeg = 56;      // inclinação de agora (graus): os personagens em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)
-CompassCamera.chase = 0;         // perseguição (0..1): a névoa e o céu da cor do horizonte (DayNight)
-CompassCamera.yaw = 0;      // giro atual da bússola (rad): lido pelos sprites 2,5D, pela ordem de desenho e pelo minimapa
-CompassCamera.tilted = false;      // the game camera is in 2.5D (tilted orthographic) mode right now: sprites stand up (SpriteActor)
+CompassCamera.tiltDeg = 12;      // quantos graus abaixo do horizonte a câmera olha agora: os desenhos em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)
+CompassCamera.chase = 0;         // 1 = a câmera de 3ª pessoa (a névoa de distância e o céu da cor do horizonte — DayNight, SkyDome); 0 = a de cima
+CompassCamera.yaw = 0;      // giro atual da câmera (rad): lido pelo minimapa e por quem desenha virado para ela
+CompassCamera.tilted = false;      // a câmera de 3ª pessoa agora (false = a de cima dos interiores pintados): os desenhos 2,5D ficam em pé (SpriteActor)
 CompassCamera.current = null;      // the game camera (culling and batching outside the game loop read its focus and ground extent)
 // The fake 2.5D of the top-down camera (drawings lying on the ground, the art seen from `tilt`): one metre of height is drawn cos(tilt)
 // metres to the north, and a circle on the ground is squashed to sin(tilt). The 2.5D camera projects for real: both go away.

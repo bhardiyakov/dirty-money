@@ -92,7 +92,7 @@ class SpriteActor {
 	// (que o deixava ~20% menor que o 3D a 42°; medido). k = Config.art.standDepth (0,17: medido com o boneco 3D ao lado do 2,5D).
 	static get BAKE_TILT() { return 56; }
 	static get STAND_SCALE() {
-		const t = (typeof CompassCamera !== 'undefined' && CompassCamera.tiltDeg) || (typeof Config !== 'undefined' && Config.camera.tilt) || 56;
+		const t = (typeof CompassCamera !== 'undefined' && CompassCamera.tiltDeg) || (typeof Config !== 'undefined' && Config.camera.chase.tilt) || 56;
 		const c = Math.min(80, t) * Math.PI / 180, e = SpriteActor.BAKE_TILT * Math.PI / 180;
 		const k = typeof Config !== 'undefined' && Config.art && Config.art.standDepth !== undefined ? Config.art.standDepth : 0.17;
 		return (1 + k * Math.tan(c)) / (Math.cos(e) + k * Math.sin(e));

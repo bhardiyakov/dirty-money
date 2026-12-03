@@ -10,6 +10,9 @@
 //   hd       the screen's density (up to 3×) MSAA 8×          4096          16 directions, 1 GB, 16× SSAA      full               60
 // (MSAA = the scene's geometry edges, render/Smooth.js — 8× only while the frame is ≤ 4 Mpx; SSAA = up to that many samples per pixel
 // inside the characters' own shader, NpcArt: MSAA cannot smooth the inside of a sprite.)
+// HORIZONTE (lod/Horizon.js — até onde a paisagem aparece na câmera de 3ª pessoa: começo / mínimo / máximo, o regulador anda entre os
+// dois pelo ritmo dos quadros): Mínimo 140 (100–200) m · Low 220 (150–320) · Medium 380 (240–600) · High 650 (380–1000) · HD 1000
+// (550–1600) · celular modesto 280 / 200. O detalhe de verdade vai até a faixa big do nível; dali ao horizonte, o mapa de longe.
 //
 // Automatic: a weak GPU (software renderers, old Mali / Adreno / PowerVR / Intel HD), very little memory or very few cores = low; a phone
 // or tablet, ≤ 4 GB, ≤ 4 cores or integrated graphics (Intel UHD / Iris, AMD Radeon Graphics / Vega) = medium; anything else = high (HD is
@@ -29,14 +32,14 @@ const Graphics = {
 	// trânsito do Low, a névoa a 50 m, fachadas só com molduras e ar-condicionado, sem peças nos telhados nem pássaros, 3D das pessoas só
 	// até 32 m (além disso já é névoa), terreno num raio de 130 m. Escolhido sozinho em aparelho muito fraco (detect) ou quando a
 	// qualidade automática esgotou a escada de processador na sessão anterior (gfxMinNext).
-	MIN: { renderScale: 0.5, crowd: 0.25, chaseFar: 45, npc3dPolyR: 32, vegDensity: 0.4, fineCull: 0.75, colliderRadius: 140, vramMB: 48, lodBias: 2.2, npcNear: 6 },
+	MIN: { renderScale: 0.5, crowd: 0.25, chaseFar: 45, horizon: [140, 100, 200], lod: [40, 75, 130], npc3dPolyR: 32, vegDensity: 0.4, colliderRadius: 140, vramMB: 48, lodBias: 2.2, npcNear: 6 },
 	// (Low: 0,56 = os 75% de antes × os 75% que a TV de tubo tirava por cima, quando ela vinha ligada por padrão — o aparelho fraco
 	// continua desenhando a mesma quantidade de pixels com a imagem limpa.)
 	PRESETS: {
-		low: { renderScale: 0.56, smooth: false, shadows: false, shadowSize: 512, npcDirs: 8, npcNear: 8, npcAA: 1, npcHalf: true, vramMB: 160, uploadMB: 1, crowd: 0.5, colliderRadius: 160, fps: 30, chaseFar: 80, maxPx: 1.5e6, npc3d: 0, npc3dR: 0, npc3dPoly: 12, npc3dPolyR: 40, lodBias: 1.7, pom: false, pcf: 'low', trimChunk: 128, vegCell: 256, shadowEvery: 1, tightFar: true, fineCull: 0.85, vegDensity: 0.6 },
-		medium: { renderScale: 1, dprCap: 1.5, smooth: true, msaa: 2, bloom: true, shadows: true, shadowSize: 1024, npcDirs: 8, npcNear: 12, npcAA: 2, vramMB: 256, uploadMB: 1, crowd: 0.7, colliderRadius: 190, fps: 30, chaseFar: 95, maxPx: 1.8e6, npc3d: 6, npc3dR: 26, npc3dPoly: 999, npc3dPolyR: 70, lodBias: 1.25, pom: false, pcf: 'low', trimChunk: 128, vegCell: 256, shadowEvery: 2, fineCull: 1 },
-		high: { renderScale: 1, dprCap: 2, smooth: true, msaa: 4, bloom: true, shadows: true, shadowSize: 2048, npcDirs: 16, npcNear: 17, npcAA: 3, vramMB: 640, uploadMB: 3, crowd: 1, colliderRadius: 220, fps: 60, chaseFar: 110, hdCar: true, maxPx: 4.2e6, npc3d: 12, npc3dR: 36, npc3dPoly: 999, npc3dPolyR: 100, pom: true, pcf: 'medium', trimChunk: 64, vegCell: 128, shadowEvery: 1 },
-		hd: { renderScale: 1, dprCap: 3, smooth: true, msaa: 8, bloom: true, shadows: true, shadowSize: 4096, npcDirs: 16, npcNear: 22, npcAA: 4, vramMB: 1024, uploadMB: 4, crowd: 1, colliderRadius: 220, fps: 60, chaseFar: 125, hdCar: true, npc3d: 24, npc3dR: 50, npc3dPoly: 999, npc3dPolyR: 130, lodBias: 0.85, pom: true, pcf: 'high', trimChunk: 64, vegCell: 128, shadowEvery: 1 },
+		low: { renderScale: 0.56, smooth: false, shadows: false, shadowSize: 512, npcDirs: 8, npcNear: 8, npcAA: 1, npcHalf: true, vramMB: 160, uploadMB: 1, crowd: 0.5, colliderRadius: 160, fps: 30, chaseFar: 80, horizon: [220, 150, 320], lod: [60, 110, 200], maxPx: 1.5e6, npc3d: 0, npc3dR: 0, npc3dPoly: 12, npc3dPolyR: 40, lodBias: 1.7, pom: false, pcf: 'low', trimChunk: 128, vegCell: 256, shadowEvery: 1, tightFar: true, vegDensity: 0.6 },
+		medium: { renderScale: 1, dprCap: 1.5, smooth: true, msaa: 2, bloom: true, shadows: true, shadowSize: 1024, npcDirs: 8, npcNear: 12, npcAA: 2, vramMB: 256, uploadMB: 1, crowd: 0.7, colliderRadius: 190, fps: 30, chaseFar: 95, horizon: [380, 240, 600], lod: [100, 190, 340], maxPx: 1.8e6, npc3d: 6, npc3dR: 26, npc3dPoly: 999, npc3dPolyR: 70, lodBias: 1.25, pom: false, pcf: 'low', trimChunk: 128, vegCell: 256, shadowEvery: 2 },
+		high: { renderScale: 1, dprCap: 2, smooth: true, msaa: 4, bloom: true, shadows: true, shadowSize: 2048, npcDirs: 16, npcNear: 17, npcAA: 3, vramMB: 640, uploadMB: 3, crowd: 1, colliderRadius: 220, fps: 60, chaseFar: 110, horizon: [650, 380, 1000], lod: [150, 280, 500], hdCar: true, maxPx: 4.2e6, npc3d: 12, npc3dR: 36, npc3dPoly: 999, npc3dPolyR: 100, pom: true, pcf: 'medium', trimChunk: 64, vegCell: 128, shadowEvery: 1 },
+		hd: { renderScale: 1, dprCap: 3, smooth: true, msaa: 8, bloom: true, shadows: true, shadowSize: 4096, npcDirs: 16, npcNear: 22, npcAA: 4, vramMB: 1024, uploadMB: 4, crowd: 1, colliderRadius: 220, fps: 60, chaseFar: 125, horizon: [1000, 550, 1600], lod: [200, 380, 750], hdCar: true, npc3d: 24, npc3dR: 50, npc3dPoly: 999, npc3dPolyR: 130, lodBias: 0.85, pom: true, pcf: 'high', trimChunk: 64, vegCell: 128, shadowEvery: 1 },
 	},
 	// GPUs that cannot carry the high preset (WEBGL_debug_renderer_info): software rasterisers and old mobile/integrated chips.
 	// ("Microsoft Basic Render Driver" / WARP: o Windows sem driver de vídeo ou com a aceleração do navegador desligada — desenha na CPU)
@@ -89,8 +92,8 @@ const Graphics = {
 	// cidade desenhada), atlas dos personagens 2,5D em meia resolução (um quarto da memória) e orçamento de 64 MB. Mais (Graphics.apply): personagens 3D só os mais perto, sem
 	// espelho na água, fachadas sem a paralaxe de ~15 leituras por pixel, árvores com menos detalhe, sem a vegetação rasteira.
 	PHONE: {
-		medium: { dprCap: 1.25, maxPx: 0.85e6, msaa: 2, bloom: false, shadows: false, npcDirs: 8, npcNear: 10, npcAA: 2, npcHalf: true, vramMB: 64, crowd: 0.5, fps: 30, chaseFar: 75, tightFar: true, fineCull: 0.9, vegDensity: 0.75 },
-		low: { vramMB: 48, chaseFar: 70, npcNear: 8 },
+		medium: { dprCap: 1.25, maxPx: 0.85e6, msaa: 2, bloom: false, shadows: false, npcDirs: 8, npcNear: 10, npcAA: 2, npcHalf: true, vramMB: 64, crowd: 0.5, fps: 30, chaseFar: 75, horizon: [280, 180, 420], lod: [80, 150, 260], tightFar: true, vegDensity: 0.75 },
+		low: { vramMB: 48, chaseFar: 70, horizon: [200, 140, 280], lod: [55, 100, 180], npcNear: 8 },
 	},
 	// Ajustes › Taxa de quadros: 'auto' (o do preset), 30 ou 60.
 	FPS_CHOICES: ['auto', 30, 60],
@@ -185,7 +188,6 @@ const Graphics = {
 		P.noPom = !p.pom; A.pcf = p.pcf || 'medium';
 		A.smooth = p.smooth; A.msaa = p.msaa || 0; A.npcDirs = p.npcDirs; A.npcAA = p.npcAA || 1; A.vramMB = p.vramMB; A.uploadMB = p.uploadMB; A.npcHalf = !!p.npcHalf;
 		this._crowd(p.crowd);
-		// câmera de perseguição: até onde se vê dirigindo (a névoa de distância começa na metade) — o horizonte custa desenhos e triângulos
 		if (A.char3d && A.char3d.npc) A.char3d.npc.nearDist = p.npcNear || 17;
 		// NPCs EM 3D (bonecos de pontos — art/Char3D.js): só os mais perto. Cada um são milhares de quadradinhos com esqueleto no vertex
 		// shader; sem limite (antes: 999 num raio de 400 m) o centro tinha 84 deles e eles eram 57% do quadro. Os outros seguem no 2,5D
@@ -206,16 +208,19 @@ const Graphics = {
 		// chegar —, então o orçamento delas na placa cai para no máximo 128 MB; antes elas ocupavam ~630 MB no High sem ninguém ver)
 		if (A.char3d && A.char3d.on !== false) A.vramMB = Math.min(A.vramMB, 128);
 		A.hdCar = !!p.hdCar;                                       // (o carro dirigido em alta definição: ~50 mil triângulos — Game._hdDrive)
+		// O RAIO DA VIDA (chaseFar: pessoas, trânsito e a lógica deles em volta da câmera) e, à parte, o HORIZONTE da paisagem pelo aparelho
+		// (lod/Horizon.js: [começo, mínimo, máximo] do fim da névoa e as faixas do detalhe [fine, mid, big] — além de big, o mapa de longe).
 		if (p.chaseFar && Config.camera.chase) { Config.camera.chase.far = p.chaseFar; Config.camera.chase.near = Math.round(p.chaseFar * 0.45); }
+		P.horizon = (p.horizon || [400, 250, 600]).slice(); P.lod = (p.lod || [110, 200, 360]).slice(); P.horizonFixed = 0; P.detailK = 1;
 		// MENOS MALHAS no Low e no Medium (notebook, celular): acabamentos em pedaços de 128 u e vegetação em células de 256 u — medido, a
 		// CPU do render cai de 9,2 para 7,0 ms no centro e de 8,4 para 4,6 ms na favela (5.700 → 3.800 malhas; cada malha custa avaliar,
 		// ligar o material e desenhar). High/HD (placa dedicada: triângulo é barato) ficam nos pedaços menores. E a SOMBRA do Medium é
 		// redesenhada a cada 2 quadros (GameEngine.update: o sol só acompanha a câmera nesses quadros — sem desalinhar).
 		if (Config.world && p.trimChunk) Config.world.trimChunk = p.trimChunk;
 		P.vegCell = p.vegCell || 0; P.shadowEvery = p.shadowEvery || 1;
-		// APARELHO FRACO (Low; o celular modesto, abaixo): o recorte termina no fim da névoa (tightFar), o detalhe miúdo sai antes dela
-		// (fineCull: fração do fim da névoa da perseguição — lod/AirLod.js, no chão) e a mata do terreno é menos densa (vegDensity)
-		P.tightFar = !!p.tightFar; P.fineCull = p.fineCull || 0; P.vegDensity = p.vegDensity || 1;
+		// APARELHO FRACO (Low; o celular modesto, abaixo): os itens do chão só até perto do fim da vida (tightFar — world/Pickups) e a mata do
+		// terreno é menos densa (vegDensity)
+		P.tightFar = !!p.tightFar; P.vegDensity = p.vegDensity || 1;
 		// (aparelho fraco: pedestres e carros NA TELA mas longe do jogador com a lógica a cada 2 quadros — NPCManager/TrafficManager)
 		P.halfFar = this.level === 'low' || !!this.phoneOn;
 		// (aparelho fraco desde a abertura: a pose de quem está de meia distância para longe a cada 2, 3 e 4 quadros — Char3D.LOD_EVERY — e a
@@ -251,9 +256,9 @@ const Graphics = {
 		}
 		if (P.lite && typeof document !== 'undefined') document.documentElement.classList.add('no-blur');      // (no frosted-glass panels: ver Theme)
 		// O NÍVEL como ficou (antes dos ajustes avançados): é o "Automático" de cada linha de Ajustes › Gráficos avançados
-		this.base = { renderScale: P.renderScale, chaseFar: Config.camera.chase ? Config.camera.chase.far : 80, shadows: !!P.shadows, shadowSize: P.shadowSize,
+		this.base = { renderScale: P.renderScale, chaseFar: Config.camera.chase ? Config.camera.chase.far : 80, horizon: P.horizon[0], shadows: !!P.shadows, shadowSize: P.shadowSize,
 			msaa: A.smooth ? A.msaa || 0 : 0, smooth: A.smooth !== false, bloom: !!P.bloom, waterMirror: P.waterMirror !== false, pom: !P.noPom, cover: P.cover !== false,
-			vegDensity: P.vegDensity, fineCull: P.fineCull, lodBias: P.lodBias || 1, clouds: true };
+			vegDensity: P.vegDensity, detailK: 1, lodBias: P.lodBias || 1, clouds: true };
 		this._custom(P, A);
 	},
 	// AJUSTES › GRÁFICOS AVANÇADOS (ui/GraphicsMenu.js): o que a pessoa trocou por cima do nível — settings.gfx { chave: valor }; sem a
@@ -263,7 +268,7 @@ const Graphics = {
 		const c = this.custom(), has = (k) => c[k] !== undefined && c[k] !== 'auto' && c[k] !== null;
 		this.bootCustom = Object.assign({}, c);
 		if (has('scale')) P.renderScale = Math.max(0.3, Math.min(1, +c.scale || 1));
-		if (has('dist') && Config.camera.chase) { Config.camera.chase.far = +c.dist; Config.camera.chase.near = Math.round(+c.dist * 0.45); }
+		if (has('dist')) P.horizonFixed = Math.max(60, +c.dist || 0);                // (o horizonte fixo: o regulador do lod/Horizon.js para)
 		if (has('shadows')) { P.shadows = c.shadows !== 'off'; if (c.shadows === 'low') P.shadowSize = 1024; else if (c.shadows === 'high') P.shadowSize = 2048; }
 		A.aaOff = false;
 		if (has('aa')) { const n = +c.aa || 0; A.aaOff = n === 0; if (n > 0) { A.msaa = n; A.smooth = true; } }      // (0 = sem antisserrilhado, o resto do visual suave fica)
@@ -272,7 +277,7 @@ const Graphics = {
 		if (has('pom')) P.noPom = !c.pom;
 		if (has('cover')) P.cover = !!c.cover;
 		if (has('veg')) P.vegDensity = +c.veg;
-		if (has('detail')) P.fineCull = +c.detail;
+		if (has('detail')) P.detailK = +c.detail;
 		if (has('npc')) P.lodBias = +c.npc;
 		P.clouds = has('clouds') ? !!c.clouds : true;
 	},

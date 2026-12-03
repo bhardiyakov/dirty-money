@@ -74,30 +74,11 @@ const Config = {
 	},
 
 	camera: {
-		// "Bússola": norte sempre pra cima, sempre centrada no alvo. Perspectiva leve
-		// (câmera alta + FOV estreito): prédios mostram um pouco das laterais, mas como o
-		// ponto de fuga fica EM CIMA do alvo, os telhados se projetam para fora e nunca
-		// o escondem.
-		height: 150,           // altura da câmera (u). Maior = perspectiva mais sutil.
-		// 2.5D camera (the default; `?cam=top` = the old top-down camera everywhere): tilted `tilt` degrees above the horizon — the angle the
-		// character atlases were rendered at (tools/asset_baker) — looking north from the south. Interiors and the safe house keep the
-		// top-down camera above (their art is painted for it). `distance` = how far back along the view ray it sits (depth range only).
-		tilted: !(typeof location !== 'undefined' && /[?&]cam=top\b/.test(location.search)),
-		tilt: 56,
-		distance: 150,
-		// PERSPECTIVE (the default; `?cam=ortho` = the orthographic 2.5D camera of before; `&fov=N` picks the strength in degrees): the
-		// same tilted camera — angle, turn, lead, zoom, bounce — with a real perspective projection (CompassCamera._applyFov). At the ground point in the centre of the screen it frames exactly
-		// the same `view` as the orthographic one (the player keeps his size on screen); what is nearer the camera grows, what is farther
-		// shrinks. perspFov = vertical field of view (deg): bigger = stronger. The camera never comes closer than perspMinDist along its
-		// ray (its height stays above the tallest building): zoomed in, the field of view narrows instead.
-		persp: !(typeof location !== 'undefined' && /[?&]cam=ortho\b/.test(location.search)),
-		perspFov: (typeof location !== 'undefined' && +(location.search.match(/[?&]fov=(\d+(?:\.\d+)?)/) || [])[1]) || 30,      // (escolhida: a "forte")
-		perspMinDist: 60,
-		tallest: 42,           // tallest building (m): its top shows up to tallest·cot(tilt) beyond the bottom edge — culling margin
-		// 2.5D edge cut (scene fog, CompassCamera._applyFog): the world fades into the background colour from `fogStart` to `fogEnd` of
-		// the way from the centre of the screen to its nearest edge — nothing past the immediate surroundings shows or pops in.
-		fogStart: 0.86,
-		fogEnd: 1.0,
+		// A CÂMERA DO JOGO É DE TERCEIRA PESSOA (o jogo é todo em 3D — core/camera.js e core/FootCamera.js): atrás e um pouco acima de quem
+		// anda ou dirige, olhando de leve para baixo, com o HORIZONTE no alto da tela (até onde ele vai: lod/Horizon.js, pelo aparelho). Não
+		// atravessa parede (chase.collide). Só os interiores PINTADOS (lojas, a safe house) e o modo de decorar usam a câmera de cima
+		// (CompassCamera.setFlat: a arte deles é pintada para ela, norte em cima, a `height` u).
+		height: 150,           // (câmera de cima dos interiores pintados) altura (u)
 		viewHalf: 15,          // metade da altura visível no chão (zoom padrão).
 		minView: 8,            // zoom máximo (aproximado).
 		maxView: 34,           // zoom mínimo (afastado).
@@ -112,10 +93,8 @@ const Config = {
 		speedRef: 38,          // m/s (≈ 137 km/h): acima disso o afastamento já é o máximo
 		zoomOutLerp: 1.4,
 		zoomInLerp: 0.9,
-		// Dirigindo: câmera "bússola" — gira com o veículo (frente sempre para cima) e o deixa mais ao sul da tela. A pé, ela fica para
-		// onde o jogador a girou (360°: lookPad/lookMouse abaixo; no celular, dois dedos torcidos).
-		carCompass: true,
-		carLead: 0.45,         // adianto à frente do veículo (fração da meia-altura visível): 0,45 = carro a ~72% da altura da tela
+		// Dirigindo: a câmera gira com o veículo (fica atrás dele). A pé, ela fica para onde o jogador a girou (360°: lookPad/lookMouse
+		// abaixo; no celular, dois dedos torcidos) e a órbita da FootCamera.
 		carSmooth: true,       // gira suave atrás do veículo (false = em passos de 90°, com carTurnTrigger)
 		carYawLerp: 1.6,       // rapidez com que a direção da câmera alcança a do veículo (carSmooth), já em velocidade
 		carYawSpeed: 10,       // m/s: abaixo disso a câmera gira mais devagar (parado não gira — manobras não balançam a tela)
@@ -129,41 +108,32 @@ const Config = {
 		lookMouse: 0.006,
 		lookHold: 2.0,
 		lookReturn: 2.2,
-		leadLerp: 2.5,         // rapidez com que o adianto entra (ao entrar no carro) e sai (ao descer)
 		// BALANÇO ao dirigir (CompassCamera._bounce): a câmera presa ao veículo por uma mola. lag = deslocamento (u) por m/s² de
 		// aceleração (arrancada, freada, curva), até maxAcc; stiff/damp = a mola (pouco amortecida: passa do ponto e assenta);
 		// roll = inclinação (rad) por rad/s de giro, até rollMax; bump = força dos trancos do asfalto (pulso no zoom, mola hStiff/hDamp);
 		// rumble = trepidação (u) a partir de rumbleRef m/s.
 		bounce: { lag: 0.07, maxAcc: 22, accLerp: 10, stiff: 26, damp: 3.6, roll: 0.012, rollMax: 0.03, bump: 0.18, hStiff: 60, hDamp: 6, rumble: 0.05, rumbleRef: 30 },
-		// PERSEGUIÇÃO (3ª pessoa dirigindo carro e moto — CompassCamera: chase): a câmera desce para trás do veículo e gira com ele, mas fica
-		// INCLINADA tilt graus acima do horizonte — entre a alta (56°, o ângulo em que os personagens 2,5D foram desenhados; padrão 45°) e a de jogo de
-		// corrida: abaixo de ~35° pedestres e piloto, desenhados vistos de cima, ficam estranhos na rua. back = quanto atrás do veículo (m) e
-		// drop = quantos graus abaixo do centro da tela o veículo fica (a altura sai daí: back × tan(tilt + drop)); fov = campo de visão
-		// vertical (graus); em velocidade (até speedRef) ela recua speedBack m e abre speedFov graus; na moto/bicicleta, bikeBack m mais perto.
-		// Veículo comprido recua junto. O que chega a menos de minZ m dela é cortado (um poste rente à câmera não tampa a tela). near/far = a
-		// névoa de distância (m da câmera; o alcance por preset em Graphics). yawBoost = quanto mais rápido ela gira atrás dele (×);
-		// lerp = rapidez da passagem a pé ↔ veículo. `?persegue=0` = a câmera alta de antes também dirigindo; `?persegue=N` (graus) = outra inclinação.
+		// A CÂMERA DE 3ª PESSOA (CompassCamera: dirigindo carro, moto, barco, avião e helicóptero; a pé, com a órbita da FootCamera): atrás
+		// do veículo, girando com ele, olhando tilt graus para baixo (o horizonte aparece no alto da tela: o campo de visão vertical é fov).
+		// back = quanto atrás do veículo (m) e drop = quantos graus abaixo do centro da tela o veículo fica (a altura sai daí:
+		// back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m); em velocidade (até speedRef) ela recua speedBack m e abre
+		// speedFov graus; na moto/bicicleta, bikeBack m mais perto. Veículo comprido recua junto. O que chega a menos de minZ m dela é
+		// cortado. near/far = o RAIO DA VIDA (m): pessoas, trânsito e itens existem e se mexem até ele (Graphics, por nível; o trânsito nasce
+		// além dele) — a paisagem vai mais longe (o horizonte: lod/Horizon.js). yawBoost = quanto mais rápido ela gira atrás do veículo (×).
 		chase: {
-			on: !(typeof location !== 'undefined' && /[?&]persegue=0\b/.test(location.search)),
-			tilt: (typeof location !== 'undefined' && +(location.search.match(/[?&]persegue=(\d+(?:\.\d+)?)/) || [])[1]) || 45,
-			back: 8.5, drop: 11, fov: 50, speedBack: 3, speedFov: 6, bikeBack: -1.5, bikeTilt: 0, yawBoost: 0.9, minZ: 1.4,
-			near: 55, far: 125, lerp: 1.8, shadowAhead: 18, shadowHalf: 40,
+			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 1.0,
+			near: 55, far: 125, shadowAhead: 18, shadowHalf: 40,
 			// Carro (CompassCamera._aimYaw): derrapando, a câmera olha slipFollow para onde o carro VAI (a velocidade) em vez do nariz; na curva,
 			// se adianta para o rumo de daqui a lookAhead s.
 			slipFollow: 0.75, lookAhead: 0.22,
-			// A PÉ, a mesma câmera (a mesma inclinação e o mesmo campo de visão dos veículos), mais perto: footBack m atrás do personagem
-			// (corrida: + footRunBack até footRef m/s), o zoom do jogador aproxima ou afasta (×). `?ape=alto` = a câmera alta de antes a pé.
-			foot: !(typeof location !== 'undefined' && /[?&]ape=alto\b/.test(location.search)), footBack: 7.8, footRunBack: 1.8, footRef: 7, footRoof: 1.8,
-			footZoomMin: 0.6, footZoomMax: 2.2,
+			// A PÉ, a mesma câmera, mais perto: footBack m atrás do personagem (correndo: + footRunBack até footRef m/s), ele footDrop graus
+			// abaixo do centro da tela; a altura do olhar é a da FootCamera (foot3p.pitch). O zoom do jogador aproxima ou afasta (×).
+			footBack: 6.6, footDrop: 9, footRunBack: 1.6, footRef: 7, footRoof: 1.8, footZoomMin: 0.6, footZoomMax: 2.2,
+			// NÃO ATRAVESSA PAREDE (CompassCamera._collide): o segmento da cabeça de quem ela segue até ela é testado contra os sólidos do mapa
+			// (prédios, muros, contêineres — CityGrid, mais altos que minH m) e, nos interiores 3D, contra as paredes da sala. Bateu: ela vem
+			// para a frente do sólido (pad m antes dele) na hora; liberou, volta devagar (ease 1/s). Perto dele o plano de corte encolhe.
+			collide: { on: true, pad: 0.4, minH: 1.4, ease: 3.5, head: 1.5 },
 		},
-		// A PÉ: a câmera gira sozinha para as COSTAS do personagem quando ele anda numa direção por um tempo (virou a rua) — devagar e só
-		// andando (parado ou dando passos curtos ela não mexe). O jogador ainda gira a mão (e aí ela espera lookHold s para voltar a seguir).
-		// footFollow: rapidez (1/s) a pé, até footYawSpeed m/s; footDelay = s andando na direção nova antes de começar a virar.
-		footFollow: 1.1, footYawSpeed: 3, footDelay: 0.8,
-		// footAutoYaw: liga o giro automático acima (e o da 3ª pessoa, footFollowChase). DESLIGADO (como no GTA SA): a pé a câmera só
-		// ACOMPANHA a posição do personagem — andando de um lado para o outro ela não gira para as costas dele; quem gira é o jogador
-		// (mouse, dedo, analógico direito). Junto com worldMove, cima no analógico é sempre o mesmo lado do mapa e da tela.
-		footAutoYaw: false,
 		// footExitNorth: ao descer de um veículo, a câmera a pé ZERA (volta para o norte em cima, suave) em vez de ficar na direção em
 		// que o veículo estava — o giro do veículo não se soma ao andar a pé.
 		footExitNorth: true,
@@ -172,15 +142,11 @@ const Config = {
 		// ele anda). false = o controle relativo à câmera de antes (cima = para onde a câmera olha). Vale também para o rolamento, para a mira
 		// pelo analógico direito / pelo botão de tiro arrastado no celular e para a direção de arremesso.
 		worldMove: false,      // (a câmera A PÉ é de terceira pessoa — foot3p: o analógico é relativo a ela, como no GTA SA e no Zelda)
-		// A PÉ: câmera de TERCEIRA PESSOA (core/FootCamera.js), independente da de dirigir. pitch: a altura do olhar (graus acima do
-		// horizonte; pitchMin..pitchMax pelo mouse/analógico ↕); seguir: depois de followDelay s sem mexer, andando, ela vai às costas do
+		// A PÉ: a órbita da câmera de TERCEIRA PESSOA (core/FootCamera.js), independente da de dirigir. pitch: a altura do olhar (graus para
+		// baixo do horizonte; pitchMin..pitchMax pelo mouse/analógico ↕ — de quase rente ao chão, vendo o horizonte, a quase de cima); seguir: depois de followDelay s sem mexer, andando, ela vai às costas do
 		// personagem (followRate 1/s até followSpeed m/s; parada abaixo de followMinSpeed; |rumo − câmera| > noFlip rad = vindo na direção
 		// dela: não dá meia-volta). lookPitchMouse: graus por px arrastado; lookPitchPad: graus/s com o analógico no fim.
-		foot3p: { on: true, pitch: 42, pitchMin: 26, pitchMax: 64, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
-		// TERCEIRA PESSOA (a câmera de perseguição a pé, o padrão): como no GTA SA — a câmera vai SEMPRE para as costas do personagem
-		// enquanto ele anda, sem esperar (virou para a direita: ela gira junto e fica atrás dele). O controle segue worldMove (acima): os
-		// eixos do mapa por padrão — a câmera só acompanha, não decide para onde ele anda. Parado, ela fica onde está (o jogador ainda gira à mão).
-		footFollowChase: 3.4, footDelayChase: 0,
+		foot3p: { on: true, pitch: 12, pitchMin: 4, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
 	},
 
 	// Relógio do jogo: 24h do jogo duram `cycleSeconds` reais. Começa no fim da tarde para
@@ -663,14 +629,16 @@ const Config = {
 	// Chuva NÃO é diária: cada dia do jogo sorteia se chove (rainDayChance); dia seco = céu limpo. Dia chuvoso tem 1–2 episódios
 	// (episodesPerRainyDay) de episodeHours horas do jogo (1 h = 30 s reais), em horas aleatórias, com pico sorteado por peakWeights
 	// (garoa → pico → garoa). O 1º dia chove com firstDayChance, logo no começo. boltEvery = intervalo dos raios na tempestade (s).
-	// LOD do voo (lod/AirLod.js): raios (m, do olho) das três camadas e quando ligam. Escala pelo nível gráfico (AirLod.scale).
+	// LOD do voo (lod/AirLod.js): raios (m, do olho) das três camadas e quando ligam. Escala pelo nível gráfico (AirLod.scale). No chão
+	// as faixas são as do horizonte do aparelho (lod/Horizon.js; o nível gráfico em core/Graphics.js: lod [fine, mid, big]); no voo,
+	// o maior dos dois. `on: false` (ou `?lodvoo=0`): no ar nada sai da tela.
 	lod: {
 		on: true,
 		onAlt: 45, offAlt: 30,         // liga acima de onAlt m do chão (com a câmera de voo), desliga abaixo de offAlt (histerese)
 		fine: 240,                     // detalhe miúdo (acabamento, meio-fio, vitrine, fios, postes, pontos de ônibus, brilhos)
 		mid: 520,                      // vegetação, pátios e degradês do chão
 		big: 950,                      // paredes, telhados, ruas e calçadas — além disto, o mapa de longe (lod/FarProxy.js)
-		buildMs: 3,                    // ms por quadro para montar o mapa de longe (em fatias, a partir da decolagem)
+		buildMs: 3,                    // ms por quadro para montar o mapa de longe (em fatias, logo depois da carga)
 		terrainAlt: 150, terrainMul: 0.65,     // acima de terrainAlt m o terreno em pedaços carrega em 65% do raio
 		physicsAlt: 40,                // acima disto o Havok para de ganhar colisores (o avião bate pela conta dele)
 	},

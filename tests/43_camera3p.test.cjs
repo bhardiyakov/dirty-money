@@ -1,8 +1,7 @@
-// CÂMERA EM 3ª PESSOA (core/camera.js, Config.camera.chase / footFollow): dirigindo, a câmera desce para trás do veículo (mais baixa e
-// perto, numa inclinação em que os personagens 2,5D ainda ficam bem, com a névoa de distância); A PÉ, a mesma perspectiva, mais perto (`?ape=alto` = a alta
-// a pé); `?persegue=0` = a câmera alta de antes em tudo. A pé, andando numa direção
-// ela gira sozinha para as costas do personagem — sem mudar para onde ele anda (a base do andar fica travada enquanto a tecla é a mesma).
-// Os carros perto da câmera ganham a sombra de contato (CarArt3D._ct).
+// CÂMERA DE 3ª PESSOA (core/camera.js, Config.camera.chase / foot3p — a única lá fora): dirigindo, a câmera fica atrás do veículo, baixa e
+// perto, com a névoa de distância até o horizonte; A PÉ, a mesma perspectiva, mais perto (FootCamera: o olhar dela). A pé, andando numa
+// direção ela gira sozinha para as costas do personagem — sem mudar para onde ele anda (a base do andar fica travada enquanto a tecla é a
+// mesma). Os carros perto da câmera ganham a sombra de contato (CarArt3D._ct). No helicóptero, a mesma câmera atrás dele, na altura dele.
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -40,7 +39,7 @@ module.exports = {
         c.ok(d.y < 16 && d.v > 0.55 && d.v < 0.95, `mais baixa e perto: a ${d.y.toFixed(1)} m do chão, o carro na metade de baixo da tela (v ${d.v && d.v.toFixed(2)})`);
         c.ok(d.fog < -500, 'névoa de distância (do olho) na perseguição');
         c.ok(d.ct >= 1, `sombra de contato debaixo dos carros perto (${d.ct})`);
-        // desce do carro: a pé, a MESMA perspectiva (Config.camera.chase.foot) — atrás do personagem, na mesma inclinação, mais perto
+        // desce do carro: a pé, a MESMA perspectiva — atrás do personagem, mais perto, no olhar da FootCamera
         await page.evaluate(() => { const b = game.activeCar; b.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true); game.player.teleport(new BABYLON.Vector3(b.position.x + 3, 0, b.position.z)); });
         await gameWait(page, 4, 120000);
         const f = await cam(), fp = await page.evaluate(() => { const C = game.camera, uv = C.screenUV(game.player.position.x, game.player.position.z, 1); return { v: uv.v, d: C.dist }; });
@@ -77,19 +76,27 @@ module.exports = {
         c.noErrors(errors, 'camera3p');
         await close();
 
-        // ?persegue=0: dirigindo, a câmera alta de antes
-        ({ page, errors, close } = await boot(ctx, { query: 'persegue=0' }));
-        const L2 = await page.evaluate(place);
-        await page.evaluate(drive, L2);
-        await gameWait(page, 2, 60000);
-        const o = await cam();
-        c.ok(o.chase === 0 && Math.abs(o.tilt - 56) < 0.5, `?persegue=0: a câmera alta de antes também dirigindo (${o.tilt.toFixed(1)}°)`);
-        // e a pé também (a perseguição desligada inteira)
-        await page.evaluate(() => { const b = game.activeCar; b.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true); });
-        await gameWait(page, 2, 60000);
-        const oa = await cam();
-        c.ok(oa.chase === 0, `?persegue=0: a pé, a câmera alta (perseguição ${oa.chase.toFixed(2)})`);
-        c.noErrors(errors, 'camera3p ?persegue=0');
+        // NO HELICÓPTERO: a mesma câmera de 3ª pessoa, atrás dele e na altura dele; subindo, a névoa e o alcance abrem com a altitude
+        ({ page, errors, close } = await boot(ctx));
+        const hl = await page.evaluate(() => {
+            Tutorial.skip(); game.gps = null; game.player.invulnerable = true;
+            const ch = game.choppers && game.choppers.find((c) => !c.isPlane && c.alive);
+            if (!ch) return null;
+            game.player.teleport(new BABYLON.Vector3(ch.position.x + 2, 0, ch.position.z)); game.camera.snapTo(game.player.position);
+            game._boardChopper(ch);
+            return { fog0: game.scene.fogEnd };
+        });
+        if (c.ok(!!hl, 'achou um helicóptero')) {
+            await gameWait(page, 1, 60000);
+            const g0 = await page.evaluate(() => { const ch = game.chopper, C = game.camera, cam = C.camera, uv = C.screenUV(ch.position.x, ch.position.z, 1); return { mode: game.mode, chase: C.chase, tilt: C.tiltDeg, y: cam.position.y - (C.lift || 0), alt: ch.alt, air: C.airK || 0, fog: game.scene.fogEnd }; });
+            c.ok(g0.mode === 'heli' && g0.chase === 1 && g0.tilt < 30 && g0.air < 0.05, `pousado no helicóptero: a câmera de 3ª pessoa (olhar ${g0.tilt.toFixed(1)}°, voo ${g0.air.toFixed(2)})`);
+            // sobe: a câmera vai junto (fica na altura dele) e o horizonte abre
+            await page.evaluate(() => { const ch = game.chopper; ch.state = 'flying'; ch.rpm = 1; ch.alt = ch.floor + 60; ch.vy = 0; });
+            await gameWait(page, 2, 120000);
+            const g1 = await page.evaluate(() => { const ch = game.chopper, C = game.camera, cam = C.camera, uv = C.screenUV(ch.position.x, ch.position.z, 1); return { y: cam.position.y, lift: C.lift || 0, alt: ch.alt, air: C.airK || 0, fog: game.scene.fogEnd, v: uv.v }; });
+            c.ok(g1.lift > g1.alt * 0.8 && g1.y > g1.alt && g1.air > 0.9 && g1.fog > g0.fog * 1.2, `voando a ${g1.alt.toFixed(0)} m: a câmera vai junto (${(g1.y).toFixed(0)} m) e a névoa abre (${g0.fog.toFixed(0)} → ${g1.fog.toFixed(0)} m)`);
+        }
+        c.noErrors(errors, 'camera3p no helicóptero');
         await close();
     },
 };

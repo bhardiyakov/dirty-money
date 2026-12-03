@@ -68,9 +68,10 @@ const Zones = {
 		this.hz = g.z + this.margin;
 		this.hx = g.x + this.margin;
 		if (cam.yaw) this.hx = this.hz = Math.hypot(g.x, g.z) + this.margin;      // câmera girada (bússola): o quadrado que cobre a tela em qualquer ângulo
-		const gm = cam.groundHalf(Config.camera.maxView, Math.max(1, asp), 0), hd = Math.hypot(gm.x, gm.z);      // meia-diagonal da tela no zoom máximo (da câmera alta: a bolha não encolhe na de perseguição — a pé, o alcance dela é curto)
-		this.sr = hd + 6; this.ar = 2 * hd;
-		if (cam.chase > 0) { const F = Config.camera.chase.far; this.sr = Math.max(this.sr, F + 6); this.ar = Math.max(this.ar, F + 70); }      // (perseguição: o trânsito nasce além da névoa)
+		// O trânsito nasce além do raio da vida (Config.camera.chase.far — o horizonte da paisagem é outra conta: lod/Horizon.js) e dorme
+		// depois de ar. Os pisos (114 / 215 m) são os da bolha antiga (a da câmera alta no zoom máximo), que o trânsito já conhecia.
+		const F = Config.camera.chase.far;
+		this.sr = Math.max(114, F + 6); this.ar = Math.max(215, F + 70);
 		this.frame++;
 		this.count = this._cnt.slice(); this._cnt[0] = this._cnt[1] = this._cnt[2] = 0;
 	},
@@ -126,6 +127,14 @@ class RenderCuller {
 
 	// Registra as malhas estáticas que existem agora (fim da carga). Malhas com alwaysSelectAsActiveMesh ou gigantes (mar, lotes de
 	// brilho) ficam como dinâmicas: são candidatas sempre.
+	// Raio do anel do horizonte (m do olho): a faixa das grandes do LOD (lod/AirLod.js), nunca além do recorte da câmera. 0 = sem anel
+	// (interior, LOD desligado: só o retângulo da vida, como antes).
+	static ringR(cam) {
+		if (typeof AirLod === 'undefined' || !AirLod._groundOn) return 0;
+		const R = AirLod.R.big, z = cam.maxZ || 0;
+		return Math.ceil(Math.min(Number.isFinite(R) ? R : z, z) / 32) * 32;
+	}
+
 	build() {
 		for (const m of this.scene.meshes) if (!this.staticSet.has(m)) this._insert(m, false);
 		this._built = true;
@@ -210,7 +219,13 @@ class RenderCuller {
 		const game = cam === Zones.camera, px = game ? Zones.cx : cam.position.x, pz = game ? Zones.cz : cam.position.z, hz = Zones.hz + 6, hx = Zones.hx + 6;
 		if (!inWorld(px, pz)) return { data: sc.meshes, length: sc.meshes.length };      // (câmera fora do mundo: o laço da grade não terminaria)
 		const c = this.cell, i0 = Math.floor((px - hx) / c), i1 = Math.floor((px + hx) / c), j0 = Math.floor((pz - hz) / c), j1 = Math.floor((pz + hz) / c);
-		const range = i0 + ',' + i1 + ',' + j0 + ',' + j1;
+		// O ANEL DO HORIZONTE: além do retângulo da vida, até a faixa das grandes do LOD (lod/AirLod.js — o horizonte do aparelho), entram só
+		// as malhas COM FAIXA de detalhe (_lodBand: paredes, telhados, ruas, chão, mata — o DetailCuller esconde as que passam da faixa
+		// delas). Pessoas, carros e props ficam no retângulo. Medido em células (64 m) a partir do olho.
+		const RR = game ? RenderCuller.ringR(cam) : 0, eye = cam.globalPosition || cam.position, ex = eye.x, ez = eye.z;
+		let r0 = i0, r1 = i1, s0 = j0, s1 = j1;
+		if (RR > 0 && inWorld(ex, ez)) { r0 = Math.min(i0, Math.floor((ex - RR) / c)); r1 = Math.max(i1, Math.floor((ex + RR) / c)); s0 = Math.min(j0, Math.floor((ez - RR) / c)); s1 = Math.max(j1, Math.floor((ez + RR) / c)); }
+		const range = i0 + ',' + i1 + ',' + j0 + ',' + j1 + '|' + r0 + ',' + r1 + ',' + s0 + ',' + s1;
 		// QUADROS DO MEIO (2 de cada 3): só refiltram a lista anterior (~150 a 200 malhas) em vez de varrer as ~600 dinâmicas e a área
 		// de novo — medido, a varredura custava ~1 ms por quadro no Low (memória fria de centenas de malhas escondidas). Quem acabou de
 		// aparecer entra em até 2 quadros (66 ms, e os bonecos já ligam com folga fora da tela); quem saiu do retângulo fica até 2 quadros
@@ -229,11 +244,14 @@ class RenderCuller {
 			this._range = range;
 			area.length = 0;
 			const st = ++this._stamp;
-			for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+			for (let i = r0; i <= r1; i++) for (let j = s0; j <= s1; j++) {
 				const arr = this.grid.get(this._key(i, j));
 				if (!arr) continue;
-				for (const m of arr) if (m._cullStamp !== st && !m.isDisposed()) { m._cullStamp = st; area.push(m); }
+				const inner = i >= i0 && i <= i1 && j >= j0 && j <= j1;
+				for (const m of arr) if (m._cullStamp !== st && (inner || m._lodBand) && !m.isDisposed()) { m._cullStamp = st; area.push(m); }
 			}
+			// (os marcos do horizonte — o Cristo, o Pão de Açúcar — a quilômetros: sempre)
+			if (RR > 0 && typeof DetailCuller !== 'undefined') for (const m of DetailCuller.FAR) if (m._cullStamp !== st && !m.isDisposed()) { m._cullStamp = st; area.push(m); }
 		}
 		// estáticas da área + dinâmicas cuja RAIZ (o nó que o jogo/física move) está no retângulo. Malha grande ou com vértices em
 		// coordenadas de mundo (raio local > 40 u) e as marcadas alwaysSelectAsActiveMesh entram sempre. (Quem fica de fora não tem a

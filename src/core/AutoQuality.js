@@ -104,7 +104,7 @@ class AutoQuality {
 		const H = Config.camera && Config.camera.chase;
 		if (id === 'anim' && typeof Char3D !== 'undefined') { Char3D.LOD_EVERY = Char3D.LOD_EVERY[1] > 1 ? [1, 2, 4, 6] : [1, 2, 3, 4]; if (!Char3D.safe) Char3D.lodBias *= 1.3; }
 		else if (id === 'life' && typeof Life !== 'undefined') Life.forceLow = true;
-		else if ((id === 'dist' || id === 'dist2') && H) { H.far = Math.min(H.far, Math.max(Config.perf.minimal ? 36 : 50, Math.round(H.far * 0.85))); H.near = Math.round(H.far * 0.45); }      // (−15%, até 50 m — 36 no Mínimo; nunca aumenta)
+		else if ((id === 'dist' || id === 'dist2') && H) { H.far = Math.min(H.far, Math.max(Config.perf.minimal ? 36 : 50, Math.round(H.far * 0.85))); H.near = Math.round(H.far * 0.45); if (typeof Horizon !== 'undefined') Horizon.capMax(0.85); }      // (a vida −15%, até 50 m — 36 no Mínimo; nunca aumenta — e o teto do horizonte junto)
 		else if (id === 'pecas') {
 			const sc = this.g.scene;
 			if (typeof Walls3D !== 'undefined') { Walls3D.minimal = true; if (Walls3D._built) Walls3D._tick(sc, true); }
@@ -195,6 +195,8 @@ class AutoQuality {
 			console.log('[QUALIDADE] desempenho baixo: teto de 60 → 30 FPS');
 			return;
 		}
+		// Antes de tirar qualquer coisa da imagem, o horizonte encolhe (lod/Horizon.js: menos paisagem desenhada; até o mínimo do nível).
+		if (typeof Horizon !== 'undefined' && Horizon.giveBack()) return;
 		// CPU no limite (o trabalho do quadro passa de 85% do tempo dele): os degraus de processador primeiro — os de placa não ajudam
 		if (this.gpuSteps && typeof Perf !== 'undefined' && Perf.frameAvg > 1000 / Config.perf.fpsCap * 0.85 && this.cpuLevel < AutoQuality.CPU_STEPS.length) { this._cpuDown(); return; }
 		const next = this._next();

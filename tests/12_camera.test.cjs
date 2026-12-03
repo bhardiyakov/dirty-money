@@ -7,7 +7,7 @@ const { boot, gameWait, leave } = require('./lib.cjs');
 module.exports = {
     name: 'camera',
     async run(ctx, c) {
-        const { page, errors, close } = await boot(ctx, { outside: false, query: 'ape=alto' });      // (a câmera alta a pé; a de perseguição a pé: 43_camera3p)
+        const { page, errors, close } = await boot(ctx, { outside: false });      // (a câmera de 3ª pessoa: a única lá fora — 34_perspectiva, 43_camera3p)
         // lat: distância (m) do centro da tela ao eixo do veículo dirigido — olhando em volta, ele não sai do meio
         const cam = () => page.evaluate(() => {
             const C = game.camera, v = game.mode === 'car' && game.activeCar, f = v && v.fwdToRef(new BABYLON.Vector3());
@@ -173,10 +173,10 @@ module.exports = {
 
         // 8) celular: um dedo não gira (o polegar escorregando de um botão virava o mundo); dois dedos: pinça = zoom, torcer = gira; o botão
         // de bússola ao lado do radar volta o norte para cima
-        const M = await boot(ctx, { touch: true, width: 844, height: 390, query: 'ape=alto' });
+        const M = await boot(ctx, { touch: true, width: 844, height: 390 });
         const tp2 = M.page;
-        // (os gestos: o giro automático para as costas de quem anda — Config.camera.footFollow — fica de fora, o joystick anda um pouco)
-        await tp2.evaluate(() => { Tutorial.skip(); game.player.invulnerable = true; Config.camera.footFollow = 0; Config.camera.foot3p.followRate = 0; });
+        // (os gestos: o giro automático para as costas de quem anda — Config.camera.foot3p.followRate — fica de fora, o joystick anda um pouco)
+        await tp2.evaluate(() => { Tutorial.skip(); game.player.invulnerable = true; Config.camera.foot3p.followRate = 0; });
         // (os créditos de abertura — #studio — ainda podem estar por cima, pegando o toque, logo depois de carregar)
         await tp2.waitForFunction(() => { const s = document.getElementById('studio'); return !s || s.classList.contains('out') || getComputedStyle(s).display === 'none'; }, null, { timeout: 30000 }).catch(() => {});
         const cdp = await tp2.context().newCDPSession(tp2);

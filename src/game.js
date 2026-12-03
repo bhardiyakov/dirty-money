@@ -518,6 +518,7 @@ class Game {
 		// com o dt real entre eles.
 		let last = performance.now();
 		this.autoQuality = new AutoQuality(this);
+		if (typeof Horizon !== 'undefined') Horizon.init();                  // (o regulador do horizonte: lod/Horizon.js)
 		// Medição de desempenho: `?perf` = painel do render e da GPU no canto (core/RenderStats.js); `?bench` = o benchmark de rota fixa
 		// (tools/Bench.js) roda sozinho depois da carga e mostra a tabela para copiar.
 		const q = location.search;
@@ -534,6 +535,7 @@ class Game {
 			if (Pool.active || Truco.active || Porrinha.active || Domino.active) { last = now; return; }  // mini-jogos do bar: o mundo para por completo
 			HangProbe.mark('laço: AutoQuality');
 			this.autoQuality.tick((now - last) / 1000, this.menu.isOpen);
+			if (typeof Horizon !== 'undefined') Horizon.tick((now - last) / 1000, this.menu.isOpen);
 			// (Perf.fixedDt: medição — cada quadro anda um tempo de jogo fixo, como se o jogo rodasse a 1/fixedDt FPS; ver tests/perf.cjs)
 			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1), 0.05);
 			last = now;
@@ -1441,7 +1443,7 @@ class Game {
 	// lados, bordas redondas). Com a câmera baixa e perto, atrás dele, é o objeto maior da tela. Desceu (ou trocou de carro): o de antes
 	// volta ao modelo do jogo. O arquivo (~350 KB) só é baixado na 1ª vez que se entra num carro daquele modelo.
 	_hdDrive() {
-		const car = this.mode === 'car' && Config.camera.chase.on && Config.art.hdCar ? this.activeCar : null, v = car && car.visual;
+		const car = this.mode === 'car' && Config.art.hdCar ? this.activeCar : null, v = car && car.visual;
 		const cur = this._hdVis;
 		if (cur && cur !== v) { if (cur._ldId) { cur.modelId = cur._ldId; cur._ldId = null; } this._hdVis = null; }
 		if (!v || v === this._hdVis || v.kind !== 'car' || typeof CarArt3D === 'undefined' || !v.modelId || /@hd$/.test(v.modelId)) return;
@@ -1624,8 +1626,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			pl.root.rotation.y = ch.heading;
 			this.camera.setFlat(false);
 			this._camVeh = true;
-			if (ch.isPlane) { this.camera.footLift = Math.max(0, ch.alt); this.camera.setAir(Math.min(1, (this.camera.airK || 0) + dt * 1.5), ch.alt, ch.v); this.camera.follow(ch.position, dt, ch); }      // (avião: a câmera de perseguição, na altura dele)
-			else this.camera.follow(ch.position, dt);
+			// a câmera de 3ª pessoa atrás dele, na altura dele; no voo (avião sempre; helicóptero acima de 2 m do chão/telhado) ela abre a
+			// névoa e o alcance com a altitude (CompassCamera.setAir) — pousado, volta ao horizonte do chão
+			const up = ch.isPlane || ch.alt - (ch.floor || 0) > 2, k = this.camera.airK || 0;
+			this.camera.footLift = Math.max(0, ch.alt);
+			this.camera.setAir(up ? Math.min(1, k + dt * 1.5) : Math.max(0, k - dt * 1.5), ch.alt, ch.isPlane ? ch.v : ch.speed);
+			this.camera.follow(ch.position, dt, ch);
 		}
 	}
 
