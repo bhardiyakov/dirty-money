@@ -67,8 +67,9 @@ const Char3D = {
 		const m = typeof location !== 'undefined' && /[?&]estilo3d=(\w+)/.exec(location.search);
 		return (m && m[1]) || this.C.style || 'real';
 	},
-	// O MODELO do corpo: 'base' (o padrão — o modelo low poly de peças de tools/asset_baker/personagem_base: o jogador com 50% mais
-	// polígonos que os NPCs, com olhos, nariz, boca, orelhas e dedos) ou 'realista' (a malha do MakeHuman de antes). Config.art.char3d.modelo;
+	// O MODELO do corpo: 'base' (o padrão — o modelo arredondado de poucos lados de tools/asset_baker/personagem_base, no visual dos
+	// personagens de GTA San Andreas: normais suaves, oclusão assada, as peças de cada roupa; o jogador com 50% mais polígonos que os
+	// NPCs, com olhos, sobrancelhas e boca modelados) ou 'realista' (a malha do MakeHuman de antes). Config.art.char3d.modelo;
 	// ?modelo=realista força.
 	get modelo() {
 		const m = typeof location !== 'undefined' && /[?&]modelo=(base|realista)\b/.exec(location.search);

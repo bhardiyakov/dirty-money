@@ -1,9 +1,11 @@
-// MODELO BASE DOS PERSONAGENS (docs/personagens-3d.md, "Modelo base"): o 'motor' novo (tools/asset_baker/personagem_base/
-// build_character.py) gera o corpo, o cabelo e a mochila em peças low poly de face chapada, por nível de detalhe, e o gerador encaixa
-// essa malha nos ossos dele — todos os clipes, roupas, paletas, níveis e expressões continuam.
+// MODELO BASE DOS PERSONAGENS (docs/personagens-3d.md, "Modelo base"): o 'motor' (tools/asset_baker/personagem_base/
+// build_character.py) gera o corpo, o cabelo e a mochila em peças arredondadas de poucos lados (o visual dos personagens de GTA San
+// Andreas: normais suaves, pesos de 2 ossos, oclusão assada), por nível de detalhe, e o gerador encaixa essa malha nos ossos dele —
+// todos os clipes, roupas, paletas, níveis e expressões continuam.
 // Confere: no Node, o jogador (nível hero) com ~50% mais triângulos que o NPC mais detalhado (L0 = npc) e o rosto modelado (olhos,
-// íris, sobrancelhas, nariz, boca, orelhas e dedos: o shader não pinta o rosto por cima); cada nível mais leve que o anterior; a
-// mochila do modelo; G.MODELO = 'realista' volta à malha antiga. No jogo: o jogador e os NPCs no modelo base, nos níveis certos.
+// íris, sobrancelhas, boca: o shader não pinta o rosto por cima); cada nível mais leve que o anterior; o corpo feminino; as peças de
+// cada roupa (bermuda, bota, paletó, regata); os membros com as proporções do modelo; a oclusão assada; a mochila do modelo;
+// G.MODELO = 'realista' volta à malha antiga. No jogo: o jogador e os NPCs no modelo base, nos níveis certos.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { boot, gameWait } = require('./lib.cjs');
 
@@ -44,11 +46,30 @@ module.exports = {
         for (let t = 0; t < H.tris; t++) { const b = H.bones[H.sk[t * 9]]; if (b === 'head') head++; else if (/^hand/.test(b)) hand++; }
         let headN = 0, handN = 0;
         for (let t = 0; t < N.tris; t++) { const b = N.bones[N.sk[t * 9]]; if (b === 'head') headN++; else if (/^hand/.test(b)) handN++; }
-        c.ok(head > headN * 1.5 && hand > handN, `detalhe vai para a cabeça (${head} × ${headN}: nariz, boca, orelhas, olhos) e as mãos (${hand} × ${handN}: dedos)`);
+        c.ok(head > headN * 1.5 && hand > handN, `detalhe vai para a cabeça (${head} × ${headN}: olhos, sobrancelhas, boca) e as mãos (${hand} × ${handN})`);
         const mid = body(spec, 'mid'), far = body(spec, 'far'), tiny = body(spec, 'tiny');
         c.ok(N.tris > mid.tris && mid.tris > far.tris && far.tris > tiny.tris, `níveis dos NPCs: ${N.tris} > ${mid.tris} > ${far.tris} > ${tiny.tris}`);
+        // corpo feminino: o mesmo número de faces, outra forma (quadril mais largo que os ombros; no homem, o contrário)
         const fem = body(Object.assign({}, spec, { gender: 'f' }), 'npc');
-        c.ok(fem.tris !== N.tris, `corpo feminino do modelo (${fem.tris} × ${N.tris})`);
+        const wid = (L, bone) => { let w = 0; for (let i = 0; i < L.n; i++) if (L.bones[L.sk[i * 3]] === bone) w = Math.max(w, Math.abs(L.p1[i * 3])); return w; };
+        const hm = wid(N, 'pelvis') / wid(N, 'chest'), hf = wid(fem, 'pelvis') / wid(fem, 'chest');
+        c.ok(hf > hm + 0.1, `corpo feminino do modelo: quadril/ombros ${hf.toFixed(2)} × ${hm.toFixed(2)} no masculino`);
+        // as peças de cada roupa (e.only): bermuda = perna de fora, bota = cano na canela, paletó = colete e camisa por dentro, regata = sem manga
+        const on = (L, re, mat) => { let k = 0; for (let i = 0; i < L.n; i += 3) if (re.test(L.bones[L.sk[i * 3]]) && L.mt[i] === mat) k++; return k; };
+        const sh = body(Object.assign({}, spec, { bottom: 'shorts', shoes: 'sneaker' }), 'npc'), ja = body(Object.assign({}, spec, { top: 'jacket' }), 'npc'), tk = body(Object.assign({}, spec, { top: 'tank' }), 'npc');
+        c.ok(on(sh, /^shin/, G.M.jeans) === 0 && on(sh, /^shin/, G.M.skin) > 50 && on(N, /^shin/, G.M.jeans) > 50, `bermuda: a canela de fora (${on(sh, /^shin/, G.M.skin)} faces de pele; de calça, ${on(N, /^shin/, G.M.jeans)} de jeans)`);
+        c.ok(on(N, /^shin/, G.M.shoe) > 30 && on(sh, /^shin/, G.M.shoe) === 0, `bota com cano na canela (${on(N, /^shin/, G.M.shoe)} faces), tênis sem`);
+        c.ok(on(ja, /^chest/, G.M.accent) > 20 && on(N, /^chest/, G.M.accent) === 0, `paletó aberto: colete e camisa por dentro na cor de destaque (${on(ja, /^chest/, G.M.accent)} faces)`);
+        // (na regata, só a borda do ombro do tronco — que segue o braço — fica no osso do braço; a manga desce)
+        const sleeve = (L) => { let k = 0, low = 0; for (let i = 0; i < L.n; i += 3) if (/^uarm/.test(L.bones[L.sk[i * 3]]) && L.mt[i] === G.M.shirt) { k++; low = Math.min(low, L.p1[i * 3 + 2], L.p1[i * 3 + 5], L.p1[i * 3 + 8]); } return { k, low }; };
+        const sk = sleeve(tk), sn = sleeve(N);
+        c.ok(sk.low > -2 && sn.k > 20 && sn.low < -5, `regata sem manga (pano no braço só na borda do ombro: ${sk.k} faces até ${sk.low.toFixed(1)}); camiseta com manga curta (${sn.k} faces até ${sn.low.toFixed(1)})`);
+        // proporções do modelo nos membros (seção na escala do comprimento: braço, canela e mão não engrossam até a caixa das formas)
+        const F = G.meshFit('m', 'base'), near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b));
+        const prop = ['uarm_R', 'farm_R', 'thigh_R', 'shin_R'].every((b) => near(F[b].s[0], F[b].s[2] * G.shapeFor(b)[2]) && near(F[b].s[1], F[b].s[2] * G.shapeFor(b)[2]));
+        c.ok(prop && near(F.hand_R.s[0], F.hand_R.s[2]) && near(F.foot_R.s[0], F.foot_R.s[1]), 'braços, pernas, mãos e pés com as proporções do modelo (escala única por osso)');
+        let ao = 0; for (let i = 0; i < N.n; i++) ao += N.ao[i];
+        c.ok(ao / N.n > 0.05 && ao / N.n < 0.5, `oclusão assada do modelo por vértice (média ${(ao / N.n).toFixed(2)})`);
         const bag = G.lowBody(Object.assign({}, spec, { bag: 'backpack' }), undefined, true, 'npc'), sem = G.lowBody(spec, undefined, true, 'npc');
         c.ok(mats(bag).has(G.M.bag) && bag.tris - sem.tris >= 100, `mochila do modelo (+${bag.tris - sem.tris} triângulos)`);
         G.MODELO = 'realista';
