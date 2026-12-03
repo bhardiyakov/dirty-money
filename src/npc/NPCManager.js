@@ -136,13 +136,14 @@ class NPCManager {
     }
     // O ponto do chão (a 1 m de altura, no relevo daquele lugar) aparece na tela? Projeta na tela: dentro do retângulo, na frente da
     // câmera e aquém do fim do esmaecer da vida (Zones.life: além dele ninguém é desenhado — a névoa da paisagem fica bem mais longe).
-    _inView(x, z, V = this._viewer()) {
+    // (mx: a folga dos lados, em fração da largura da tela — 0,3 = "logo ali fora da beirada")
+    _inView(x, z, V = this._viewer(), mx = 0.02) {
         if (!V) return false;
         if (V.chase && typeof Zones !== 'undefined' && Zones.life(x, z) < 0.03) return false;
         const p = this._vp || (this._vp = new BABYLON.Vector3()), o = this._vo || (this._vo = new BABYLON.Vector3());
         p.set(x, (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0) + 1, z);
         BABYLON.Vector3.ProjectToRef(p, BABYLON.Matrix.IdentityReadOnly, V.M, V.vp, o);
-        return o.z > 0 && o.z < 1 && o.x > -0.02 && o.x < 1.02 && o.y > -0.02 && o.y < 1.02;
+        return o.z > 0 && o.z < 1 && o.x > -mx && o.x < 1 + mx && o.y > -0.02 && o.y < 1.02;
     }
     // Lugar ESCONDIDO para alguém aparecer: fora da tela, ou ao fundo, além do esmaecer da vida. (Não achou em 10 tentativas: o último
     // lugar — e o nascimento esmaecido, SpriteActor._born, disfarça a entrada.)
@@ -169,30 +170,37 @@ class NPCManager {
         return Math.max(2, Math.round(Math.min(t, this.npcs.length * 0.4)));
     }
     // Faltou gente na tela: traz quem está fora da vista (os mais longe primeiro) para a ENTRADA da cena — ao fundo, na névoa (vem
-    // chegando), ou logo fora da beirada da tela (entra andando). Até 4 por vez, a cada meio segundo.
+    // chegando), ou logo fora da beirada da tela (entra andando). Até 4 por vez, a cada meio segundo. Quem entrou pela beirada e ainda
+    // está chegando já conta (senão a tela passava da meta), e com a câmera girando ou a tela quase vazia a entrada é a do fundo.
     _fillView(dt) {
         this._fvT = (this._fvT || 0) - dt;
         if (this._fvT > 0) return;
         this._fvT = 0.5;
         const g = typeof window !== 'undefined' && window.game, V = this._viewer();
         if (!g || !V || (typeof Interiors !== 'undefined' && Interiors.active)) return;
+        // a câmera girando (mais de ~9° desde a última vez): quem entrasse pela beirada da vista de agora ficaria fora da vista final
+        const cam = CompassCamera.current && CompassCamera.current.camera, fw = cam && cam.getDirection ? cam.getDirection(BABYLON.Axis.Z) : null, yw = fw ? Math.atan2(fw.x, fw.z) : 0;
+        const turning = this._fvYaw != null && Math.abs(CompassCamera.wrap(yw - this._fvYaw)) > 0.15;
+        this._fvYaw = yw;
         const f = this.nav.focus, spare = [];
-        let vis = 0;
+        let vis = 0, pend = 0;
         for (const npc of this.npcs) {
             if (!npc.alive) continue;
             if (this._inView(npc.position.x, npc.position.z, V)) { vis++; continue; }
+            // (quem acabou de entrar pela beirada e ainda está logo ali fora, andando para dentro: já conta, e não é levado de novo)
+            if (npc._incoming && npc._fresh > 0 && this._inView(npc.position.x, npc.position.z, V, 0.3)) { pend++; continue; }
             if (this._calm(npc) && !npc.mugger && !npc.thief && /^(WANDER|IDLE|JOG)$/.test(npc.state)) spare.push(npc);
         }
         const want = this.visTarget();
         this.visible = vis; this.visWant = want;
-        if (vis >= want || !spare.length) return;
+        if (vis + pend >= want || !spare.length) return;
         spare.sort((a, b) => hypot(b.position.x - f.x, b.position.z - f.z) - hypot(a.position.x - f.x, a.position.z - f.z));
         this._aspect = g.gameEngine && g.gameEngine.engine ? g.gameEngine.engine.getAspectRatio(CompassCamera.current.camera) : 1.6;
-        for (let i = 0, k = Math.min(4, want - vis, spare.length); i < k; i++) {
-            const E = this._entry(V);
+        for (let i = 0, k = Math.min(4, want - vis - pend, spare.length); i < k; i++) {
+            const E = this._entry(V, turning || vis < want * 0.6);
             if (!E) break;
             const n = spare[i];
-            n.relocate(E.p, null, this._style(E.p, null)); n._fresh = 3;
+            n.relocate(E.p, null, this._style(E.p, null)); n._fresh = 3; n._incoming = !this._inView(E.p.x, E.p.z, V);
             const to = this.nav.closestPoint(new BABYLON.Vector3(E.to.x, 0, E.to.z), 6);
             if (to && n.gotoTarget) n.gotoTarget(to);                                         // (anda para dentro da cena)
             this.filled = (this.filled || 0) + 1;
@@ -224,12 +232,23 @@ class NPCManager {
         return best;
     }
     // Entrada da cena: a pessoa aparece AO FUNDO — no chão da tela lá longe, já dentro do esmaecer da borda do raio da vida (Zones.life:
-    // entra em pontilhado, pequena) — e vem andando para perto; ou logo FORA da beirada (dos lados), já andando para dentro da cena. Sem
-    // nenhum dos dois, o chão à vista mesmo (o nascimento esmaecido disfarça). Devolve { p, to } (onde aparece e para onde vai) ou null.
-    _entry(V) {
+    // entra em pontilhado, pequena) — e vem andando para perto; ou logo FORA da beirada (dos lados), perto (7–27 m), já andando para
+    // dentro da cena — no dia a dia (urgent falso) 75% das vezes esta primeiro: a gente chega perto do jogador, não só lá do fundo, e o
+    // banco, o ponto e a conversa têm quem passe. Faltando muita gente na tela de uma vez (girou a câmera, teleporte: urgent), o fundo
+    // primeiro — quem entra pela beirada leva 1–2 s para aparecer. Sem nenhum dos dois, o chão à vista mesmo (o nascimento esmaecido
+    // disfarça). Devolve { p, to } (onde aparece e para onde vai) ou null.
+    _entry(V, urgent = false) {
         const f = this.nav.focus, snap = (q) => { if (!q) return null; const c = this.nav.closestPoint(new BABYLON.Vector3(q.x, 0, q.z), 5); return c && this.nav.walk(c.x, c.z) && NPC.offRoad(c.x, c.z) && hypot(c.x - f.x, c.z - f.z) > 7 ? c : null; };
         const mid = this._screenGround(0.5, 0.6) || f, Z = typeof Zones !== 'undefined' ? Zones : null;
         const A = Z && Z.lifeB < 1e8 ? Z.lifeA : 50, B = Z && Z.lifeB < 1e8 ? Z.lifeB : 70;
+        const side = () => {                                                              // logo fora da beirada, dos lados
+            for (let k = 0; k < 12; k++) {
+                const r = Math.random(), c = snap(this._groundAt(Math.random() < 0.5 ? -0.04 : 1.04, 7 + 20 * r * r));      // (rente à borda, mais perto que longe: entra na tela em 1–2 s)
+                if (c && !this._inView(c.x, c.z, V)) return { p: c, to: { x: mid.x + (Math.random() - 0.5) * 10, z: mid.z + (Math.random() - 0.5) * 10 } };
+            }
+            return null;
+        };
+        if (!urgent && Math.random() < 0.75) { const E = side(); if (E) return E; }
         let any = null;
         for (let k = 0; k < 20; k++) {                                                    // ao fundo: primeiro no esmaecer, depois qualquer chão à vista
             const d = k < 12 ? A + (B - A) * (0.3 + 0.65 * Math.random()) : 12 + Math.random() * Math.max(1, B - 12);
@@ -239,11 +258,7 @@ class NPCManager {
             if (!Z || Z.life(c.x, c.z) < 0.7) return E;
             if (!any) any = E;
         }
-        for (let k = 0; k < 16; k++) {                                                    // logo fora da beirada, dos lados
-            const side = Math.random() < 0.5 ? -0.1 : 1.1, c = snap(this._screenGround(side, 0.25 + Math.random() * 0.6));
-            if (c && !this._inView(c.x, c.z, V)) return { p: c, to: { x: mid.x + (Math.random() - 0.5) * 10, z: mid.z + (Math.random() - 0.5) * 10 } };
-        }
-        return any;
+        return side() || any;
     }
 
     // env = { playerPos, wanted (nível), chasers: [{ position, car: bool }] }
