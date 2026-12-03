@@ -113,7 +113,9 @@ const Fechada = {
             if (!live) { this._end('aborted', !c || c.destroyed ? 'sumiu' : c.controlled ? 'tomado' : c.wrecked ? 'batido' : T.vm.vehicles.indexOf(c) < 0 ? 'reciclado' : 'modo ' + c.mode); return; }
             const dx = c.position.x - p.x, dz = c.position.z - p.z, along = dx * f.x + dz * f.z, side = Math.abs(dx * f.z - dz * f.x);
             if (along < -(c.halfLen || 2) - 6) { this._end('passed'); return; }
-            if (S.t > 14 || side > 16) { this._end('aborted', S.t > 14 ? 'demorou' : 'saiu da linha ' + side.toFixed(0) + ' m'); return; }      // (o jogador virou para outro lado)
+            // (o jogador virou para outro lado: o carro saiu do cone à frente dele — 16 m ou ~19° do eixo; a 100 m, 7° de volante já dão 12 m)
+            const wide = side > Math.max(16, along * 0.35);
+            if (S.t > 14 || wide) { this._end('aborted', S.t > 14 ? 'demorou' : 'saiu da linha ' + side.toFixed(0) + ' m'); return; }
             if (along < sp * (C.react || 2.3) + 10) this._cut(c, p);
             return;
         }
