@@ -128,7 +128,7 @@ const Char3D = {
 		const i = a._faceIdx, R = J.rostos[i];
 		if (!R || (R.f ? 1 : 0) !== (f[1] > 0.5 ? 1 : 0)) return;
 		m.setTexture('faceAtlas', J.tex);
-		m.setVector4('faceTx', new BABYLON.Vector4(i % J.cols, Math.floor(i / J.cols), 1 / J.cols, 1));
+		m.setVector4('faceTx', new BABYLON.Vector4(i % J.cols, Math.floor(i / J.cols), 1 / J.cols, J.rows));
 		m.setVector4('faceTx2', new BABYLON.Vector4(R.pele[0] / 255, R.pele[1] / 255, R.pele[2] / 255, M.mouthZ !== undefined ? M.mouthZ : 1.5));
 		// VARIAÇÕES (fixas por ator): o tom da pele ±22% e, nos homens cujo rosto não tem barba, a barba da ficha ou barba por fazer;
 		// cicatriz em ~1 de cada 10
@@ -317,7 +317,7 @@ const Char3D = {
 			uniform vec3 face2;          // máscara (1 touca ninja, 2 bandana), tamanho do rosto (G.TOON.face), rosto MODELADO (1: olhos, sobrancelhas e boca em polígonos — o jogador do modelo base)
 			uniform float expr;          // expressão do quadro (0 = a da ficha, 1–5 = G.FACES)
 			uniform sampler2D faceAtlas; // TEXTURA DE ROSTO (assets/personagens/rostos.jpg): rostos alinhados no mesmo molde, numa grade
-			uniform vec4 faceTx;         // a célula do rosto (coluna, linha), 1 ÷ colunas, ligado (0: o rosto pintado de sempre)
+			uniform vec4 faceTx;         // a célula do rosto (coluna, linha), 1 ÷ colunas, linhas do atlas de rostos vivos (0: o rosto pintado de sempre)
 			uniform vec4 faceTx2;        // a cor média da pele do rosto (a pele do corpo segue ela) e a altura da boca no espaço da cabeça
 			uniform vec4 faceVar;        // VARIAÇÕES do rosto de textura: tom da pele (× brilho), barba por fazer (força), cicatriz, barba da ficha (1 cheia, 2 cavanhaque, 3 bigode)
 			uniform vec4 shirt;          // estampa (1 listras horizontais, 2 verticais, 3 floral, 4 camisa de time, 5 logo), corrente, botões (1 de tecido, 2 de metal), zíper
@@ -487,7 +487,9 @@ const Char3D = {
 						vec2 fu = vec2(0.49895 - vF.x * 0.034578, 0.33333 + (10.2 - vF.z) * (0.37342 / max(10.2 - faceTx2.w, 1.0)));
 						if (isM(mt0, M_SKIN) || isM(mt0, M_EYE) || isM(mt0, M_EYEW)) {
 							faceA = (1.0 - smoothstep(0.30, 0.46, length((fu - 0.5) * vec2(1.0, 0.92)))) * smoothstep(-3.0, 5.0, vF.y) * (1.0 - smoothstep(0.86, 0.95, fu.y));
-							faceC = texture2D(faceAtlas, (faceTx.xy + clamp(fu, 0.004, 0.996)) * faceTx.z).rgb * skinK(faceVar.x);
+							float dead = isM(expr, 5.0) ? faceTx.w : 0.0;                   // (olhos fechados — caído, morto: a MESMA foto de olhos fechados e boca relaxada, na metade de baixo do atlas)
+							vec2 cl = clamp(fu, 0.004, 0.996);
+							faceC = texture2D(faceAtlas, vec2((faceTx.x + cl.x) * faceTx.z, (faceTx.y + cl.y + dead) / (2.0 * faceTx.w))).rgb * skinK(faceVar.x);
 							faceC = faceMarks(faceC, fu);
 							mt0 = M_SKIN;
 						}

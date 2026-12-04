@@ -246,7 +246,7 @@ o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma
 Os NPCs usam um **rosto de foto** em vez do rosto pintado por pixel: uma silhueta de cabeça padrão e dezenas de texturas de rosto
 alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de modelar um rosto por personagem.
 
-- **Atlas**: `assets/personagens/rostos.jpg` (6 × 6 rostos de 256 px) e `rostos.json` (por rosto: a cor média da pele, se é feminino,
+- **Atlas**: `assets/personagens/rostos.jpg` (6 × 6 rostos de 256 px, e embaixo os mesmos de olhos fechados) e `rostos.json` (por rosto: a cor média da pele, se é feminino,
   se já tem barba; e qual é o do jogador, que os NPCs não sorteiam). Feito por `tools/asset_baker/personagem_base/texturas/rostos/`:
   `alinhar.py` recorta e alinha as imagens (pontos do rosto pelo MediaPipe: olhos e boca vão para os mesmos pixels; o que falta e o
   fundo viram a cor da pele do próprio rosto) e `atlas.py` monta o atlas. Para pôr rostos novos: alinhar, conferir a lista de
@@ -260,5 +260,9 @@ alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de mod
 - **Variações** (fixas por ator, no shader): o tom da pele ±22% (mais escuro fica mais quente), e nos homens cujo rosto não tem
   barba, a barba da ficha (cheia, cavanhaque, bigode) ou barba por fazer (~35%); cicatriz em ~1 de cada 10. A cor da barba é a do
   cabelo da variante.
-- **Limitações**: o rosto de textura não muda com a expressão do clipe (raiva, medo, dor). `Config.art.char3d.faceTex = false` ou
+- **Morto** (a única expressão do rosto de textura): quando o clipe pede olhos fechados (caído, o fim do clipe de morte), o shader
+  usa a MESMA foto com os olhos fechados e a boca relaxada, sem sorriso — a metade de baixo do atlas, feita por `morto.py` (as
+  pálpebras pelo MediaPipe: o olho é preenchido com a pele em volta e ganha a linha dos cílios; os cantos da boca descem até o meio
+  dos lábios). O jogador, de rosto modelado, já fechava os olhos.
+- **Limitações**: fora a morte, o rosto de textura não muda com a expressão do clipe (raiva, medo, dor). `Config.art.char3d.faceTex = false` ou
   `?rosto=0` na URL voltam ao rosto pintado.
