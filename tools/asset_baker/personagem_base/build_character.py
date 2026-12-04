@@ -568,10 +568,13 @@ def hairline_y(style, a):
     return float(t[i] + (t[(i + 1) % 360] - t[i]) * (d - int(d)))
 
 
-def hair_cap(style, keys, rings, sides, scale, weight_fn, crown=0.04, pole=(0, 1.836, -0.030)):
-    """A casca do cabelo: cada coluna nasce na linha de implantação e sobe, SOBRE a superfície do crânio, até a coroa.
-    A superfície é a do próprio loft da cabeça (amostrada densa): os anéis dele são inclinados (perpendiculares à curva do centro), então
-    fatias horizontais em y deixavam o crânio até 16 mm por fora do cabelo no alto da cabeça."""
+def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, bump_freq=(5.0, 5.0), tufts=(), top=1.832):
+    """O cabelo como VOLUME que cresce da própria cabeça: cada coluna nasce na linha de implantação, em cima da pele (espessura ~0 na
+    raiz, como um chanfro), e engrossa até `thick` (+ `crown` no alto) ao longo da normal do crânio. Sem borda solta nem peça separada.
+    bump: relevo em gomos (crespo, ondas); tufts: (anel, coluna, comprimento) — vértices puxados para fora e para cima, formando os
+    espetos DA PRÓPRIA malha (a pirâmide de triângulos em volta do vértice), em vez de cones soltos.
+    A superfície do crânio é a do loft da cabeça (amostrada densa): os anéis dele são inclinados, e fatias horizontais deixavam o crânio
+    até 16 mm por fora do cabelo."""
     keys = sorted(keys, key=lambda r: r[1])
     NR, NS = 90, 72
     ref = loft("R", "R", keys, NR, NS, lambda _p: {"Head": 1.0})
@@ -593,7 +596,7 @@ def hair_cap(style, keys, rings, sides, scale, weight_fn, crown=0.04, pole=(0, 1
             pts.append(grid[i0, j] * (1.0 - fi) + grid[i0 + 1, j] * fi)
         return pts[0] * (1.0 - fj) + pts[1] * fj
 
-    vertices, weights = [], []
+    vertices, weights, normals = [], [], []
     for i in range(rings):
         t = i / (rings - 1)
         for j in range(sides):
@@ -601,13 +604,25 @@ def hair_cap(style, keys, rings, sides, scale, weight_fn, crown=0.04, pole=(0, 1
             yb = hairline_y(style, a)
             pt = surface(a, yb + (ytop - yb) * t)
             cz = float(np.interp(pt[1], path[:, 1], path[:, 2]))
-            sc = scale + crown * t ** 3
-            point = np.array([pt[0] * sc, pt[1], cz + (pt[2] - cz) * sc])
-            vertices.append(point)
-            weights.append(weight_fn(point))
+            n = pt - np.array([0.0, 1.69, cz])
+            n /= np.linalg.norm(n)
+            th = thick * (0.10 + 0.90 * smoothstep(t / 0.45)) * (1.0 + crown * t ** 2)
+            if bump:                                  # gomos: células de relevo em volta e ao longo (crespo, ondas)
+                cell = abs(math.sin(bump_freq[0] * a * 0.5)) * abs(math.sin(bump_freq[1] * math.pi * t))
+                th *= 1.0 + bump * (2.0 * cell - 1.0) * smoothstep(t / 0.3)
+            vertices.append(pt + n * th)
+            normals.append(n)
+            weights.append(weight_fn(vertices[-1]))
+    for ring, col, length in tufts:                  # espetos: o vértice sai da malha para fora e para cima
+        k = ring * sides + col % sides
+        up = np.array([0.0, 1.0, 0.0])
+        d = normals[k] * 0.55 + up * 0.85
+        vertices[k] = vertices[k] + d / np.linalg.norm(d) * length
+        weights[k] = weight_fn(vertices[k])
+    pole = np.array([0.0, top, -0.030])
     pole_index = len(vertices)
-    vertices.append(np.array(pole, dtype=float))
-    weights.append(weight_fn(np.array(pole, dtype=float)))
+    vertices.append(pole)
+    weights.append(weight_fn(pole))
     triangles = []
     for i in range(rings - 1):
         for j in range(sides):
@@ -977,28 +992,23 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
     style = HAIR_STYLE
 
-    rings_h, sides_h = pick(8, 7, 6, 5, 4), pick(30, 24, 18, 12, 8)
-    if style == "espetado":
-        add(hair_cap("normal", hair_keys, rings_h, sides_h, 1.09, head_weights), "hair")
-        spikes = [
-            (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
-            (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
-            (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
-            (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
-        ]
-        spikes = [(x, z, dx * 1.15, dy * 1.18, dz * 1.15) for x, z, dx, dy, dz in spikes][:pick(10, 8, 6, 4, 0)]
-        for x, z, dx, dy, dz in spikes:
-            base = (x, 1.79, z)
-            add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
-    elif style == "raspado":                         # rente: uma casca fina colada ao crânio
-        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 1.05, head_weights, crown=0.025, pole=(0, 1.838, -0.030)), "hair")
-    elif style == "crespo":                          # crespo/black power: casca volumosa (o relevo vem da textura de cachos)
-        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 1.15, head_weights, crown=0.05, pole=(0, 1.846, -0.030)), "hair")
-    elif style == "ondulado":                        # médio/longo: cobre as orelhas, cai atrás do pescoço e afina nas pontas
+    rings_h, sides_h = pick(13, 10, 7, 5, 4), pick(36, 28, 20, 12, 8)
+    if style == "espetado":                          # volume curto + espetos puxados da própria malha (sem cones soltos)
+        n = rings_h
+        tufts = [(n - 3, j, 0.048) for j in range(0, sides_h, 3)] + [(n - 5, j + 1, 0.040) for j in range(0, sides_h, 4)] \
+            + [(n - 7, j + 2, 0.030) for j in range(0, sides_h, 4)]
+        tufts = tufts if lod <= 2 else tufts[:sides_h // 3]
+        add(hair_cap("normal", hair_keys, rings_h, sides_h, 0.020, head_weights, crown=0.8, tufts=tufts), "hair")
+    elif style == "raspado":                         # rente: só uma camada fina, quase na pele
+        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 0.007, head_weights, crown=0.4, top=1.826), "hair")
+    elif style == "crespo":                          # crespo/black power: muito volume, em gomos
+        add(hair_cap("baixo", hair_keys, rings_h + 2, sides_h + 8, 0.052, head_weights, crown=0.55, bump=0.20, bump_freq=(7.0, 3.0),
+                     top=1.850), "hair")
+    elif style == "ondulado":                        # médio/longo: volume que cai, cobre as orelhas e afina nas pontas
         keys = [[0, 1.430, -0.072, 0.050, 0.056], [0, 1.470, -0.070, 0.074, 0.084], [0, 1.525, -0.058, 0.088, 0.100],
                 [0, 1.575, -0.045, 0.094, 0.108], [0, 1.616, -0.030, 0.096, 0.110], [0, 1.650, -0.015, 0.097, 0.112]] \
                + [k for k in HEAD_KEYS if k[1] >= 1.688]
-        add(hair_cap("longo", keys, pick(14, 11, 9, 6, 4), sides_h, 1.10, head_weights), "hair")
+        add(hair_cap("longo", keys, rings_h + 3, sides_h, 0.030, head_weights, crown=0.5, bump=0.22, bump_freq=(7.0, 4.0)), "hair")
 
     # ---- Backpack
     bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
