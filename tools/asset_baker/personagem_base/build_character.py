@@ -992,17 +992,18 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
     style = HAIR_STYLE
 
-    rings_h, sides_h = pick(13, 10, 7, 5, 4), pick(36, 28, 20, 12, 8)
+    # (malha enxuta: a silhueta e o volume vêm da casca; os fios, o brilho e os cachos vêm da TEXTURA do estilo — texturas/cabelo.py)
+    rings_h, sides_h = pick(8, 6, 5, 4, 3), pick(24, 18, 14, 10, 8)
     if style == "espetado":                          # volume curto + espetos puxados da própria malha (sem cones soltos)
         n = rings_h
-        tufts = [(n - 3, j, 0.048) for j in range(0, sides_h, 3)] + [(n - 5, j + 1, 0.040) for j in range(0, sides_h, 4)] \
-            + [(n - 7, j + 2, 0.030) for j in range(0, sides_h, 4)]
-        tufts = tufts if lod <= 2 else tufts[:sides_h // 3]
+        tufts = [(n - 2, j, 0.050) for j in range(0, sides_h, pick(3, 3, 2, 2, 99))]
+        if lod <= 1:
+            tufts += [(n - 4, j + 1, 0.040) for j in range(0, sides_h, 4)]
         add(hair_cap("normal", hair_keys, rings_h, sides_h, 0.020, head_weights, crown=0.8, tufts=tufts), "hair")
     elif style == "raspado":                         # rente: só uma camada fina, quase na pele
         add(hair_cap("baixo", hair_keys, rings_h, sides_h, 0.007, head_weights, crown=0.4, top=1.826), "hair")
     elif style == "crespo":                          # crespo/black power: muito volume, em gomos
-        add(hair_cap("baixo", hair_keys, rings_h + 2, sides_h + 8, 0.052, head_weights, crown=0.55, bump=0.20, bump_freq=(7.0, 3.0),
+        add(hair_cap("baixo", hair_keys, rings_h + 1, sides_h + 6, 0.052, head_weights, crown=0.55, bump=0.20, bump_freq=(7.0, 3.0),
                      top=1.850), "hair")
     elif style == "ondulado":                        # médio/longo: volume que cai, cobre as orelhas e afina nas pontas
         keys = [[0, 1.430, -0.072, 0.050, 0.056], [0, 1.470, -0.070, 0.074, 0.084], [0, 1.525, -0.058, 0.088, 0.100],
