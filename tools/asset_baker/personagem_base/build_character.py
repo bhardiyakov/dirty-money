@@ -526,6 +526,13 @@ def head_front(x, y):
     return cz + rv * math.sqrt(max(0.0, 1.0 - (x / ru) ** 2))
 
 
+def head_side(y, z):
+    """O lado do crânio (x) na altura y e na profundidade z: a elipse da seção da cabeça. Onde a orelha nasce."""
+    k = np.array(HEAD_KEYS)
+    cz, ru, rv = (float(np.interp(y, k[:, 1], k[:, c])) for c in (2, 3, 4))
+    return ru * math.sqrt(max(0.0, 1.0 - ((z - cz) / rv) ** 2))
+
+
 def torso_weights(p):
     """O tronco pela altura; no alto do ombro, a borda de fora segue o braço como a manga (do peito em |x| 0,15 ao braço em 0,24),
     sumindo abaixo da axila. Só no peito, o canto do ombro ficava parado quando o braço desce e aparecia como um degrau em cima da manga
@@ -725,8 +732,13 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         elif lod <= 2:                       # (NPC: o globo do olho, pintado pelo shader com o olho e a expressão do clipe)
             add(ellipsoid("Body", "Eyes", (ex, ey, 0.109), (0.014, 0.008, 0.008), head_weights, pick(0, 6, 5), pick(0, 3, 2)), "eye")
         if lod <= 2:
-            add(ellipsoid("Body", "Skin", (0.087 * s, 1.656, -0.014), (0.012, 0.038, 0.020), head_weights,
-                          pick(6, 5, 4), pick(3, 2, 2)), "skin")
+            ear = ellipsoid("Body", "Skin", (0.087 * s, 1.656, -0.014), (0.012, 0.038, 0.020), head_weights,
+                            pick(8, 6, 4), pick(4, 3, 2))
+            # a orelha nasce da cabeça: cada vértice é medido a partir do lado do crânio naquela altura/profundidade (6 mm para dentro
+            # dele na raiz, 18 mm para fora na borda) — a borda da orelha é a intersecção com a cabeça, sem fresta
+            for v in ear.vertices:
+                v[0] = s * (head_side(v[1], v[2]) + (abs(v[0]) - 0.087) + 0.006)
+            add(ear, "skin")
     if hero:                                 # lábios (de cima e de baixo)
         add(ellipsoid("Body", "Lips", (0, 1.6105, head_front(0, 1.6105) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
         add(ellipsoid("Body", "Lips", (0, 1.6015, head_front(0, 1.6015) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
