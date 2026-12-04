@@ -83,6 +83,7 @@ MATERIALS_HERO = {
     "Lips": "#B9675A",
 }
 MATERIAL_NAMES = list(MATERIALS.keys())
+HAIR_STYLE = "espetado"      # estilos: espetado (o do jogo), raspado, crespo, ondulado
 
 
 # ---------------------------------------------------------------- skeleton
@@ -881,25 +882,56 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
                      [0.785, 1.384, 0.080, 0.010, 0.010]]
             add(loft("Body", "Skin", mirror_keys(thumb, s), pick(4, 3, 3), pick(8, 6, 5), weights, ref=(0, 1, 0)), "skin")
 
-    # ---- Hair: shell that drops toward the nape, plus faceted spikes
+    # ---- Hair: um estilo por vez (HAIR_STYLE; o padrão, 'espetado', é o do jogo). Cada estilo tem a sua textura de fios (texturas/cabelo.py).
     hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
+    style = HAIR_STYLE
 
     def hairline(point, ring_t, angle):
         raise_amount = (0.0825 + 0.0825 * math.sin(angle)) * (1.0 - ring_t)
         return point + np.array([0.0, raise_amount, 0.0])
 
-    add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.09,
-             deform=hairline, poles=(None, (0, 1.836, -0.030))), "hair")
-    spikes = [
-        (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
-        (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
-        (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
-        (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
-    ]
-    spikes = [(x, z, dx * 1.15, dy * 1.18, dz * 1.15) for x, z, dx, dy, dz in spikes][:pick(10, 8, 6, 4, 0)]
-    for x, z, dx, dy, dz in spikes:
-        base = (x, 1.79, z)
-        add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
+    def hairline_long(point, ring_t, angle):         # (só a frente sobe: a testa aparece; as laterais e a nuca ficam cobertas)
+        return point + np.array([0.0, 0.17 * max(0.0, math.sin(angle)) ** 1.5 * (1.0 - ring_t), 0.0])
+
+    sides_h = pick(16, 14, 10, 8, 6)
+    if style == "espetado":
+        add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), sides_h, head_weights, cap_start=False, scale=1.09,
+                 deform=hairline, poles=(None, (0, 1.836, -0.030))), "hair")
+        spikes = [
+            (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
+            (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
+            (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
+            (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
+        ]
+        spikes = [(x, z, dx * 1.15, dy * 1.18, dz * 1.15) for x, z, dx, dy, dz in spikes][:pick(10, 8, 6, 4, 0)]
+        for x, z, dx, dy, dz in spikes:
+            base = (x, 1.79, z)
+            add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
+    elif style == "raspado":                         # rente: uma casca fina colada ao crânio (a linha do cabelo um pouco mais baixa)
+        def hairline_buzz(point, ring_t, angle):
+            return point + np.array([0.0, (0.060 + 0.080 * max(0.0, math.sin(angle))) * (1.0 - ring_t), 0.0])
+
+        add(loft("Hair", "Hair", hair_keys, pick(9, 8, 6, 5, 4), pick(20, 16, 12, 8, 6), head_weights, cap_start=False, scale=1.055,
+                 deform=hairline_buzz, poles=(None, (0, 1.832, -0.030))), "hair")
+    elif style == "crespo":                          # crespo/black power: uma nuvem de gomos (casca com mais anéis e lados e relevo)
+        def hairline_crespo(point, ring_t, angle):
+            lift = (0.040 + 0.075 * max(0.0, math.sin(angle))) * (1.0 - ring_t)
+            return point + np.array([0.0, lift, 0.0])
+
+        add(loft("Hair", "Hair", hair_keys, pick(10, 9, 7, 6, 4), pick(20, 16, 12, 8, 6), head_weights, cap_start=False, scale=1.17,
+                 deform=hairline_crespo, poles=(None, (0, 1.850, -0.030))), "hair")
+    elif style == "ondulado":                        # médio/longo ondulado: cobre as orelhas e cai atrás do pescoço, afinando nas pontas
+        keys = [[0, 1.430, -0.072, 0.050, 0.056], [0, 1.470, -0.070, 0.074, 0.084], [0, 1.525, -0.058, 0.088, 0.100],
+                [0, 1.575, -0.045, 0.094, 0.108], [0, 1.616, -0.030, 0.096, 0.110], [0, 1.650, -0.015, 0.097, 0.112]] \
+               + [k for k in HEAD_KEYS if k[1] >= 1.688]
+
+        def hairline_long(point, ring_t, angle):
+            x, y, z = point
+            wave = 0.006 * math.sin(9.0 * ring_t * math.pi + 2.0 * angle)          # (a borda ondula)
+            return np.array([x * (1.0 + wave / 0.09), y + 0.20 * max(0.0, math.sin(angle)) ** 2 * (1.0 - ring_t), z])
+
+        add(loft("Hair", "Hair", keys, pick(14, 11, 9, 6, 4), pick(22, 18, 12, 8, 6), head_weights, cap_start=True, scale=1.10,
+                 deform=hairline_long, poles=((0, 1.43, -0.072), (0, 1.836, -0.030))), "hair")
 
     # ---- Backpack
     bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
