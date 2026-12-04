@@ -83,7 +83,7 @@ MATERIALS_HERO = {
     "Lips": "#B9675A",
 }
 MATERIAL_NAMES = list(MATERIALS.keys())
-HAIR_STYLE = "espetado"      # estilos: espetado (o do jogo), raspado, crespo, ondulado
+HAIR_STYLE = "espetado"      # estilos: espetado (o do jogo), raspado, crespo, ondulado; longos/presos: longo, rabo, coque, blackpower
 
 
 # ---------------------------------------------------------------- skeleton
@@ -126,12 +126,35 @@ PROPORTIONS = {
     "LowerLeg":   (1.30, 0.93, 1.30),
     "Foot":       (1.28, 1.25, 1.32),
 }
+# FEMININO: o MESMO esqueleto (as juntas são as do masculino: os clipes e o encaixe do jogo valem igual) e só a SEÇÃO das peças muda —
+# tronco, pescoço, braços e pernas mais finos, sem o volume de músculo do mockup; a bacia e a coxa ficam mais largas que o resto
+# (o quadril). A cabeça é a mesma escala (o molde das texturas de rosto).
+PROPORTIONS_F = {
+    "Hips":       (1.16, 1.00, 1.10),
+    "Spine":      (1.04, 1.00, 1.02),
+    "Chest":      (1.10, 1.00, 1.06),
+    "Neck":       (1.02, 1.00, 1.02),
+    "Head":       (1.24, 1.24, 1.24),
+    "UpperArm":   (1.00, 1.10, 1.10),
+    "LowerArm":   (1.00, 1.06, 1.06),
+    "Hand":       (1.30, 1.30, 1.30),
+    "UpperLeg":   (1.26, 0.93, 1.24),
+    "LowerLeg":   (1.10, 0.93, 1.10),
+    "Foot":       (1.12, 1.25, 1.14),
+}
 
 
 def _bone_scale(name):
     if not PROPORTIONS:
         return np.ones(3)
     return np.array(PROPORTIONS[name.split(".")[0]]) if name != "Root" else np.ones(3)
+
+
+def _local_scale(name):
+    """A escala da SEÇÃO das peças em volta da junta (a da ficha feminina, quando é ela; as juntas seguem _bone_scale)."""
+    if _FEM[0] and PROPORTIONS and name != "Root":
+        return np.array(PROPORTIONS_F[name.split(".")[0]])
+    return _bone_scale(name)
 
 
 def _bone_maps(offset_y):
@@ -169,22 +192,23 @@ def shape_head(points, weights, kind=None):
         if y < 1.545 or abs(x) > 0.2 or w.get("Head", 0.0) + w.get("Neck", 0.0) < 0.5 or w.get("Chest", 0.0) > 0.5:
             continue
         cz = 0.012
+        fem = _FEM[0]
         # seção levemente quadrada na mandíbula (cantos do maxilar); a largura e o queixo já vêm das seções
         jaw = smoothstep((y - 1.552) / 0.03) * (1.0 - smoothstep((y - 1.62) / 0.05))
         dx, dz = x, z - cz
         r = math.hypot(dx, dz)
         if r > 1e-6:
-            k = 1.0 + (0.03 + 0.06 * jaw) * (2.0 * dx * dz / (r * r)) ** 2
+            k = 1.0 + ((0.01 + 0.0 * jaw) if fem else (0.03 + 0.06 * jaw)) * (2.0 * dx * dz / (r * r)) ** 2
             dx, dz = dx * k, dz * k
         z2, y2 = cz + dz, y
         # arcada da sobrancelha (leve): os olhos em 1,69 ficam um pouco fundos
         front = smoothstep(z2 / 0.08) if z2 > 0 else 0.0
-        z2 += 0.008 * math.exp(-((y - 1.715) / 0.014) ** 2) * front
+        z2 += (0.003 if fem else 0.008) * math.exp(-((y - 1.715) / 0.014) ** 2) * front
         # nariz: uma crista TRIANGULAR no próprio rosto (sem peça separada, colada na malha): do osso entre os olhos (y 1,686) desce
         # crescendo até a ponta (1,638) e volta ao rosto sob o nariz (1,6155); a largura cresce da ponte para a base (triângulo visto de frente)
         if 1.6155 < y < 1.686 and z2 > 0.05:
-            h = float(np.interp(y, [1.6155, 1.638, 1.686], [0.0, 0.0255, 0.0]))
-            wn = float(np.interp(y, [1.6155, 1.686], [0.046, 0.006]))
+            h = float(np.interp(y, [1.6155, 1.638, 1.686], [0.0, 0.020 if fem else 0.0255, 0.0]))      # (feminino: nariz menor e fino)
+            wn = float(np.interp(y, [1.6155, 1.686], [0.036 if fem else 0.046, 0.005 if fem else 0.006]))
             z2 += h * max(0.0, 1.0 - abs(dx) / wn)
         out[i] = (dx, y2, z2)
         if kind == "m:brow":                 # sobrancelha grossa e franzida: a ponta de dentro desce, a de fora sobe
@@ -202,6 +226,8 @@ def shape_points(points, weights, only=None, kind=None):
         ax = abs(x)
         # tronco: só onde o vértice é do tronco (os ossos do tronco) e acima da bacia
         tw = sum(v for b, v in w.items() if b in TORSO_BONES) * smoothstep((y - 0.95) / 0.05)
+        if _FEM[0]:
+            tw *= 0.25
         if tw > 1e-4 and ax < 0.30 and not (ax > 0.20 and 1.28 < y < 1.5 and sum(v for b, v in w.items() if b.startswith(("Upper", "Lower"))) > 0.5):
             fw = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_W))
             fd = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_D))
@@ -210,7 +236,7 @@ def shape_points(points, weights, only=None, kind=None):
         # braços: raio em torno do eixo do braço, a partir do ombro (entra suave entre |x| 0,20 e 0,26)
         if ax > 0.20 and ax < 0.75 and abs(y - 1.40) < 0.16 and abs(z) < 0.16:
             k = float(np.interp(ax, ARM_SHAPE_X, ARM_SHAPE_R))
-            k = 1.0 + (k - 1.0) * smoothstep((ax - 0.20) / 0.06)
+            k = 1.0 + (k - 1.0) * smoothstep((ax - 0.20) / 0.06) * (0.2 if _FEM[0] else 1.0)
             if only == "S":                  # (a manga curta abraça o braço: no original a boca da manga era 30% mais larga que o braço)
                 k *= 1.0 - 0.16 * smoothstep((ax - 0.20) / 0.14)
             out[i, 1] = 1.40 + (y - 1.40) * k
@@ -225,7 +251,7 @@ def warp_points(points, weights, offset_y=0.0):
     for i, (p, w) in enumerate(zip(points, weights)):
         q = np.zeros(3)
         for bone, wt in w.items():
-            q += wt * (newpos[bone] + _bone_scale(bone) * (p - ORIG_BONE_WORLD[bone]))
+            q += wt * (newpos[bone] + _local_scale(bone) * (p - ORIG_BONE_WORLD[bone]))
         out[i] = q
     return out
 
@@ -510,6 +536,31 @@ HEAD_KEYS = [
     [0, 1.807, -0.025, 0.046, 0.046],  # t 0,96
     [0, 1.818, -0.030, 0.016, 0.020],  # t 1,00  topo
 ]
+HEAD_KEYS_M = HEAD_KEYS
+# Cabeça FEMININA: a mesma altura de olhos, boca e topo (as texturas de rosto usam o mesmo molde), crânio ~4% menor, mandíbula e queixo
+# bem mais estreitos e menos fundos (o "V" suave do rosto), queixo pequeno e arredondado; maçãs do rosto quase da largura do masculino.
+HEAD_KEYS_F = [
+    [0, 1.552, 0.077, 0.017, 0.024],   # base do queixo (menor, mais alta)
+    [0, 1.566, 0.071, 0.034, 0.036],   # queixo
+    [0, 1.590, 0.047, 0.054, 0.063],   # boca / mandíbula (estreita)
+    [0, 1.616, 0.039, 0.064, 0.076],   # base do nariz
+    [0, 1.643, 0.029, 0.074, 0.090],
+    [0, 1.670, 0.019, 0.080, 0.101],   # maçãs do rosto
+    [0, 1.688, 0.011, 0.083, 0.107],   # olhos
+    [0, 1.715, 0.004, 0.087, 0.106],   # têmporas
+    [0, 1.750, -0.007, 0.086, 0.099],
+    [0, 1.786, -0.019, 0.073, 0.078],
+    [0, 1.807, -0.025, 0.044, 0.045],
+    [0, 1.818, -0.030, 0.016, 0.020],
+]
+_FEM = [False]
+
+
+def use_head(fem):
+    """Escolhe a silhueta da cabeça (masculina ou feminina) para as funções que leem HEAD_KEYS (rosto, orelha, cabelo, shape_head)."""
+    global HEAD_KEYS
+    HEAD_KEYS = HEAD_KEYS_F if fem else HEAD_KEYS_M
+    _FEM[0] = bool(fem)
 
 
 
@@ -542,6 +593,11 @@ HAIRLINES = {
                (30, 1.664), (40, 1.728), (55, 1.762), (68, 1.768), (80, 1.758), (90, 1.753)],
     "baixo": [(-90, 1.596), (-70, 1.606), (-50, 1.630), (-30, 1.680), (-10, 1.706), (5, 1.702), (14, 1.676), (22, 1.636),
               (30, 1.650), (40, 1.710), (55, 1.742), (68, 1.750), (80, 1.744), (90, 1.741)],
+    # (feminina: testa arredondada, sem as entradas do "M")
+    "fem": [(-90, 1.600), (-70, 1.612), (-50, 1.640), (-30, 1.688), (-10, 1.712), (5, 1.706), (14, 1.684), (22, 1.664),
+            (30, 1.676), (40, 1.704), (55, 1.732), (68, 1.750), (80, 1.758), (90, 1.761)],
+    "longo2": [(-90, 1.300), (-70, 1.305), (-50, 1.330), (-30, 1.385), (-10, 1.480), (5, 1.555), (14, 1.585), (22, 1.625),
+               (30, 1.668), (40, 1.704), (55, 1.732), (68, 1.750), (80, 1.758), (90, 1.761)],
     "longo": [(-90, 1.440), (-70, 1.455), (-50, 1.480), (-30, 1.510), (-10, 1.530), (5, 1.550), (14, 1.570), (22, 1.600),
               (32, 1.660), (42, 1.725), (55, 1.760), (68, 1.768), (80, 1.758), (90, 1.753)],
 }
@@ -793,6 +849,7 @@ GROUPS = ({"s", "p"}, {"b", "n"}, {"j", "t"}, {"L", "S", "a", "r"})
 
 def build_parts(detail="hero", body="m", outfit=None):
     """As peças do modelo já com as proporções do mockup (_build_parts_raw + escala por osso)."""
+    use_head(body == "f")
     parts = _build_parts_raw(detail, body, outfit)
     if PROPORTIONS:
         off = foot_offset()
@@ -1010,6 +1067,24 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
                 [0, 1.575, -0.045, 0.094, 0.108], [0, 1.616, -0.030, 0.096, 0.110], [0, 1.650, -0.015, 0.097, 0.112]] \
                + [k for k in HEAD_KEYS if k[1] >= 1.688]
         add(hair_cap("longo", keys, rings_h + 3, sides_h, 0.030, head_weights, crown=0.5, bump=0.22, bump_freq=(7.0, 4.0)), "hair")
+    elif style == "longo":                           # liso longo: cai reto até o meio das costas, achatado atrás, cobre as orelhas
+        # (a "cortina" de trás fica larga embaixo, como cabelo que cai sobre as costas; dos lados, mechas grossas na frente dos ombros)
+        keys = [[0, 1.300, -0.100, 0.118, 0.050], [0, 1.360, -0.094, 0.122, 0.064], [0, 1.430, -0.080, 0.118, 0.082],
+                [0, 1.500, -0.064, 0.110, 0.098], [0, 1.570, -0.046, 0.104, 0.110], [0, 1.625, -0.030, 0.100, 0.114],
+                [0, 1.660, -0.015, 0.099, 0.115]] + [k for k in HEAD_KEYS if k[1] >= 1.688]
+        add(hair_cap("longo2", keys, rings_h + 4, sides_h, 0.024, head_weights, crown=0.5, bump=0.06, bump_freq=(12.0, 2.0)), "hair")
+    elif style in ("rabo", "coque"):                 # preso: rente ao crânio (puxado para trás) + o rabo de cavalo ou o coque
+        add(hair_cap("fem", hair_keys, rings_h, sides_h, 0.011, head_weights, crown=0.3, top=1.828), "hair")
+        if style == "rabo":                          # sai da nuca alta e cai pelas costas, afinando (um tubo da mesma cor: o elástico some nele)
+            tail = [[0, 1.735, -0.105, 0.020, 0.020], [0, 1.725, -0.122, 0.030, 0.028], [0, 1.680, -0.140, 0.034, 0.030],
+                    [0, 1.600, -0.146, 0.030, 0.026], [0, 1.520, -0.140, 0.022, 0.019], [0, 1.455, -0.128, 0.010, 0.009]]
+            add(loft("Hair", "Hair", tail, pick(8, 6, 5, 4, 3), pick(10, 8, 6, 5, 4), head_weights), "hair")
+        else:                                        # coque no alto de trás da cabeça, afundado na casca
+            add(ellipsoid("Hair", "Hair", (0, 1.792, -0.082), (0.044, 0.038, 0.040), head_weights, pick(12, 10, 8, 6, 5),
+                          pick(7, 6, 5, 4, 3)), "hair")
+    elif style == "blackpower":                      # crespo volumoso redondo (afro): bem mais espesso, sobe e abre dos lados
+        add(hair_cap("fem", hair_keys, rings_h + 1, sides_h + 6, 0.072, head_weights, crown=0.30, bump=0.12, bump_freq=(9.0, 3.0),
+                     top=1.890), "hair")
 
     # ---- Backpack
     bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
