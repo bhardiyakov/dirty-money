@@ -129,7 +129,7 @@ const Char3D = {
 		if (!R || (R.f ? 1 : 0) !== (f[1] > 0.5 ? 1 : 0)) return;
 		m.setTexture('faceAtlas', J.tex);
 		m.setVector4('faceTx', new BABYLON.Vector4(i % J.cols, Math.floor(i / J.cols), 1 / J.cols, 1));
-		m.setVector4('faceTx2', new BABYLON.Vector4(R.pele[0] / 255, R.pele[1] / 255, R.pele[2] / 255, f[11] !== undefined ? f[11] : 1.5));
+		m.setVector4('faceTx2', new BABYLON.Vector4(R.pele[0] / 255, R.pele[1] / 255, R.pele[2] / 255, M.mouthZ !== undefined ? M.mouthZ : 1.5));
 		// VARIAÇÕES (fixas por ator): o tom da pele ±22% e, nos homens cujo rosto não tem barba, a barba da ficha ou barba por fazer;
 		// cicatriz em ~1 de cada 10
 		if (!a._faceVar) {
@@ -486,7 +486,7 @@ const Char3D = {
 						// marcaria os triângulos, e fora do oval a textura já é a cor da pele, então a emenda não aparece.
 						vec2 fu = vec2(0.49895 - vF.x * 0.034578, 0.33333 + (10.2 - vF.z) * (0.37342 / max(10.2 - faceTx2.w, 1.0)));
 						if (isM(mt0, M_SKIN) || isM(mt0, M_EYE) || isM(mt0, M_EYEW)) {
-							faceA = (1.0 - smoothstep(0.30, 0.46, length((fu - 0.5) * vec2(1.0, 0.92)))) * smoothstep(2.0, 8.0, vF.y) * (1.0 - smoothstep(0.86, 0.95, fu.y));
+							faceA = (1.0 - smoothstep(0.30, 0.46, length((fu - 0.5) * vec2(1.0, 0.92)))) * smoothstep(-3.0, 5.0, vF.y) * (1.0 - smoothstep(0.86, 0.95, fu.y));
 							faceC = texture2D(faceAtlas, (faceTx.xy + clamp(fu, 0.004, 0.996)) * faceTx.z).rgb * skinK(faceVar.x);
 							faceC = faceMarks(faceC, fu);
 							mt0 = M_SKIN;
@@ -945,7 +945,7 @@ class Char3DModel {
 			if (this.thin < 1) this.body.forcedInstanceCount = Math.max(1, Math.ceil(c.n * this.thin));
 		} else this.body = null;
 		if (c.poly) {
-			this.poly = this._tris('c3d_poly' + this.mid, c.poly); this.tris = c.poly.n / 3; this.face = c.poly.face || [0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+			this.poly = this._tris('c3d_poly' + this.mid, c.poly); this.tris = c.poly.n / 3; this.face = c.poly.face || [0, 0, 0, 0, 0, 1, 0, 0, 0, 0]; this.mouthZ = c.poly.mouthZ;
 			for (const [name, t] of Object.entries(c.poly.tex || {})) Char3D.texAdd(this.scene, name, t);
 			this.texs = c.poly.texs || {};
 		}

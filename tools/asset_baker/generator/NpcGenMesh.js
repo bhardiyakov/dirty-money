@@ -713,7 +713,7 @@ function NpcGenMesh(G) {
                 o++;
             }
         }
-        return { bones: BONES, n, tris: tris.length, p1, p2, sk, mt, tn, fp, nr1, nr2, ux, ao, texs, face: faceOf(s, base && L0 === 'hero').concat([F.head.mz]), scale: s.scale || 1, modelo: base ? 'base' : 'realista', nivel: L0 };
+        return { bones: BONES, n, tris: tris.length, p1, p2, sk, mt, tn, fp, nr1, nr2, ux, ao, texs, face: faceOf(s, base && L0 === 'hero'), mouthZ: F.head.mz, scale: s.scale || 1, modelo: base ? 'base' : 'realista', nivel: L0 };
     }
     // TEXTURA DE DETALHE no low poly. Os índices simplificados (bakelow.cjs) usam um vértice por POSIÇÃO (a solda antes de simplificar):
     // numa costura do mapa UV, o mesmo lugar tem 2+ vértices com UVs diferentes. uvGroups: posição → os vértices dela; uvPick: para cada
@@ -955,7 +955,7 @@ function NpcGenMesh(G) {
         return [s.eyes === 'angry' ? 1 : 0, s.gender === 'f' ? 1 : 0, { beard: 1, goatee: 2, mustache: 3 }[s.beard] || 0, s.glasses ? 1 : 0,
             { balaclava: 1, bandana: 2 }[s.mask] || 0, (G.TOON && G.TOON.face) || 1,
             { stripes_h: 1, stripes_v: 2, floral: 3, jersey: 4, logo: 5 }[s.pattern] || 0, s.chain ? 1 : 0,
-            t === 'polo' || t === 'social' ? 1 : t === 'uniform' || t === 'uniform_long' ? 2 : 0, t === 'hoodie' || s.zip ? 1 : 0, geo ? 1 : 0];      // (+ o 12º, a altura da boca no molde do rosto: lowBody)
+            t === 'polo' || t === 'social' ? 1 : t === 'uniform' || t === 'uniform_long' ? 2 : 0, t === 'hoodie' || s.zip ? 1 : 0, geo ? 1 : 0];
     }
 
     // Partes do corpo trocadas pela malha (nome da parte geométrica).

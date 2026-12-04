@@ -252,7 +252,7 @@ alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de mod
   fundo viram a cor da pele do próprio rosto) e `atlas.py` monta o atlas. Para pôr rostos novos: alinhar, conferir a lista de
   femininos/barba em `atlas.py` e rodar de novo.
 - **Projeção** (shader `char3dPoly`): de frente, no espaço da cabeça — os olhos em x ±5,4 e z 10,2 (onde o encaixe do modelo põe os
-  olhos) e a boca na altura que o encaixe mede nos lábios do modelo (o 12º número da ficha do rosto, `face[11]`). A borda some pela
+  olhos) e a boca na altura que o encaixe mede nos lábios do modelo (`mouthZ`, que vem do Worker junto com a ficha do rosto). A borda some pela
   posição (frente da cabeça e o oval do molde), nunca pela face chapada (que marcaria os triângulos).
 - **Pele**: com rosto de textura, toda a pele do corpo usa a cor do rosto (pescoço, braços e mãos no mesmo tom), com a mesma luz.
 - **Sorteio**: cada NPC sorteia um rosto do sexo dele, fixo para o ator (vale em todos os níveis de detalhe). Máscara ou óculos na
