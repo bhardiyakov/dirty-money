@@ -148,7 +148,7 @@ class Helicopter {
         if (snipe) this._snipe(dt, dP, pp, m, H.sniper);
         else if (this.sees && m.level >= H.fireFrom && m.weaponsFree && dP < H.fireRange && this.fireCd <= 0) {
             const ang = Math.atan2(pp.x + m.playerVel.x * 0.25 - p.x, pp.z + m.playerVel.z * 0.25 - p.z);
-            m.combat.fire({ x: p.x, z: p.z, angle: ang, owner: 'police', ref: this, fly: true, spreadMul: (1.7 + dP * 0.04) * m.moveSpread }, 'smg');
+            m.combat.fire({ x: p.x, z: p.z, angle: ang, owner: 'police', ref: this, at: this.game.mode === 'car' && this.game.activeCar ? this.game.activeCar : this.game.player, spreadMul: (1.7 + dP * 0.04) * m.moveSpread }, 'smg');
             if (this.burst <= 0) this.burst = 6;
             this.burst--;
             this.fireCd = this.burst > 0 ? 0.11 : 1.3 + Math.random() * 0.9;
@@ -178,7 +178,7 @@ class Helicopter {
         this._laser(pp, u);
         if (this.aimT < S.aim) return;
         const p = this.position, ang = Math.atan2(pp.x + m.playerVel.x * 0.1 - p.x, pp.z + m.playerVel.z * 0.1 - p.z);
-        m.combat.fire({ x: p.x, z: p.z, angle: ang, owner: 'police', ref: this, fly: true, spreadMul: S.spread * m.moveSpread, dmgMul: S.dmgMul }, 'revolver');
+        m.combat.fire({ x: p.x, z: p.z, angle: ang, owner: 'police', ref: this, at: this.game.mode === 'car' && this.game.activeCar ? this.game.activeCar : this.game.player, spreadMul: S.spread * m.moveSpread, dmgMul: S.dmgMul }, 'revolver');
         this.snipes = (this.snipes || 0) + 1;
         this.aimT = 0;
         this.fireCd = S.gap[0] + Math.random() * S.gap[1];

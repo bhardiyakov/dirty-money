@@ -940,6 +940,7 @@ class Player {
                 if (e > 0 && e < 1.2) { this.onDeck = true; this.deckH = e; }       // só pelo PÉ da rampa (embaixo do tabuleiro não sobe)
             }
         }
+        if (!!this.actor.under !== !!this.underBridge) { this.actor.under = !!this.underBridge; this.actor._lx = NaN; }      // (sob a ponte: no terreno, não no tabuleiro)
         if (this.baseY !== wasY && !this._glide && !this.rag) this.actor.mesh.position.y = this.baseY;
         // No viaduto o sprite vai para a camada 1, junto do tabuleiro (as estruturas 'x' de lá cobrem a camada 0 inteira): desenha
         // depois dele e, estando mais alto, passa no teste de profundidade — como os carros que andam lá em cima.

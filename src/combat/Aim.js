@@ -11,8 +11,8 @@
 // o LT segurado e o analógico parado, TRAVA no alvo mais perto à frente (o mesmo enquanto valer). O mouse é sempre manual.
 // RETORNO DE ACERTO: cada bala que pega em alguém mostra o marcador (✕) na mira com um estalo; derrubou, ele fica vermelho e maior.
 // Targets are found on the SCREEN, where they are drawn — a helicopter high in the air, someone on a deck or a roof, a car — not on
-// the ground under the reticle; a shot at something high up flies over the buildings and only hits that target. With nothing under
-// the reticle, the shot goes to the ground point under it (at chest height).
+// the ground under the reticle. MIRA 3D: o tiro vai ao PONTO do mundo sob o retículo — o peito do alvo, ou onde o raio da câmera bate
+// primeiro (chão, parede, telhado; mirando o céu, longe no alto): a bala sobe e desce em linha reta até lá (Combat.fire aim3).
 // PONTARIA — quanto o personagem acerta. Vem das habilidades do ramo COMBATE: "Mão firme" (dispersão) e "Olho de águia" (mira):
 //   • a mira FIRMA com o tempo parado mirando (de 0,85 s a 0,35 s): o círculo da mira encolhe até a dispersão mínima;
 //   • a dispersão mínima cai com a pontaria; andar abre o círculo; cada tiro dá um coice que desfirma um pouco (menos com pontaria).
@@ -22,7 +22,6 @@
 class Aim {
 	static get AIM_HEIGHT() { return 1.2; }       // the ground under the reticle is taken at chest height (2.5D: what the eye points at)
 	static get STICK_REACH() { return 0.42; }     // full stick = the reticle this fraction of the screen's short side away from the player
-	static get HIGH() { return 2.5; }             // targets this high (m) or flying: the shot goes over the buildings, only at them
 	static get FAR() { return 80; }               // mira acima do horizonte (3ª pessoa) ou longe demais: o ponto fica a tantos m do jogador
 
 	constructor(game) {
@@ -30,6 +29,7 @@ class Aim {
 		this.active = false;        // steady aim (right mouse button / LT)
 		this.target = null;         // what is under the reticle (person, helicopter, car) or null
 		this.point = null;          // ground point the shot goes to when there is no target
+		this.point3 = null;         // o ponto do mundo mirado (altura de verdade): o peito do alvo ou onde o raio da câmera bate
 		this.heading = 0;           // aim direction (rad, 0 = north/+z)
 		this.settle = 0;            // 0 = the gun just came up · 1 = steady
 		this.source = null;         // where the reticle comes from: 'mouse' | 'stick' | 'touch' | null
@@ -60,7 +60,8 @@ class Aim {
 		this.active = inp.aimHeld;
 		this.source = src.kind;
 		this.target = this._pick(src.x, src.y);
-		const at = this.target ? this.target.position : this._groundAt(src.x, src.y);
+		this.point3 = this.target ? Combat.chestOf(this.target) : this._worldAt(src.x, src.y);
+		const at = this.target ? this.target.position : (this.point3 || this._groundAt(src.x, src.y));
 		this.point = at ? { x: at.x, z: at.z } : null;
 		if (this.point) {
 			const want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
@@ -76,7 +77,7 @@ class Aim {
 	_release() {
 		const p = this.g.player;
 		if (this.source || this.active) { p.aimHeading = null; p.aimFree = false; }
-		this.active = false; this.settle = 0; this.target = null; this.point = null; this.source = null; this.autoFire = false; this._lock = null;
+		this.active = false; this.settle = 0; this.target = null; this.point = null; this.point3 = null; this.source = null; this.autoFire = false; this._lock = null;
 		this.ret.style.display = 'none';
 		this._cursor(false);
 	}
@@ -184,11 +185,11 @@ class Aim {
 		if (this.point) return Math.atan2(this.point.x - x, this.point.z - z);
 		return heading;
 	}
-	// Extra options of the shot: at a target high up (the helicopter, someone on a roof or deck) the bullet flies over the buildings
-	// and only that target can be hit.
-	shotOpts() {
+	// O ponto 3D do tiro (Combat.fire aim3): o peito do alvo sob o retículo, ou o ponto do mundo sob ele; null = reto na altura do peito.
+	shotPoint() {
 		const t = this.target;
-		return t && this._alive(t) && (this._targetKind === 'air' || this._targetY >= Aim.HIGH) ? { over: true, only: t } : null;
+		if (t && this._alive(t)) return Combat.chestOf(t);
+		return this.point3;
 	}
 
 	// Multiplicador da dispersão da arma para o próximo tiro (já com a habilidade Mão firme).
@@ -283,6 +284,28 @@ class Aim {
 		const l = Math.hypot(D.x, D.z);
 		if (!P || l < 1e-4) return null;
 		return { x: P.x + D.x / l * F, z: P.z + D.z / l * F };
+	}
+	// MIRA 3D: o ponto do mundo sob o ponto da janela — o raio da câmera, a partir do jogador, até bater no chão (relevo), numa parede ou
+	// telhado (CityGrid: caixas com a altura delas) — {x, y (absoluta), z}. Não bateu em nada (céu): o ponto a Aim.FAR m do jogador no
+	// raio. Câmera de cima (sem perspectiva inclinada): null — o tiro segue reto na altura do peito.
+	_worldAt(sx, sy) {
+		if (typeof CompassCamera === 'undefined' || !CompassCamera.tilted) return null;
+		const sc = this.g.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas(), P = this.g.player && this.g.player.position;
+		if (!cam || !cv || !P) return null;
+		const r = cv.getBoundingClientRect();
+		const ray = sc.createPickingRay(sx - r.left, sy - r.top, BABYLON.Matrix.Identity(), cam), O = ray.origin, D = ray.direction;
+		// começa onde o raio passa pelo jogador (o que fica entre a câmera e ele não conta)
+		const py = Combat.ground(P.x, P.z) + this._chestY();
+		let t = Math.max(0, (P.x - O.x) * D.x + (py - O.y) * D.y + (P.z - O.z) * D.z);
+		const end = t + 160;
+		while (t < end) {
+			const x = O.x + D.x * t, y = O.y + D.y * t, z = O.z + D.z * t, gr = Combat.ground(x, z);
+			if (y <= gr) return { x, y: gr + 0.05, z };
+			if (y - gr < 60) for (const o of CityGrid.obstaclesNear(x, z)) if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) return { x, y, z };
+			if (Math.hypot(x - P.x, z - P.z) > Aim.FAR && D.y >= -0.02) return { x, y, z };          // (céu: longe no alto)
+			t += t < 40 ? 0.5 : 1.2;
+		}
+		return { x: O.x + D.x * end, y: O.y + D.y * end, z: O.z + D.z * end };
 	}
 	// (Throwables: the ground under the mouse cursor.)
 	_mouseGround() { const inp = this.g.input; return inp.mouseX >= 0 ? this._groundAt(inp.mouseX, inp.mouseY) : null; }

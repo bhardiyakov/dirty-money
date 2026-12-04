@@ -565,6 +565,36 @@ const RoadPlan = {
         return 0;
     },
 
+    // ALTURA DAS PONTES (Relief.deck): o tabuleiro sobe em rampa (BRIDGE_RAMP u) a partir de onde a ÁGUA começa — a cabeceira em
+    // terra fica no chão, a orla segue passando rente — até BRIDGE_H no vão (barcos passam por baixo). 0 fora do tabuleiro
+    // (pista, calçadas e muretas). Todas as pontes do plano são L-O.
+    BRIDGE_H: 7,
+    BRIDGE_RAMP: 45,
+    bridgeSpans() {
+        if (this._bsp) return this._bsp;
+        const out = [];
+        for (const e of this.edges || []) {
+            if (e.cls !== 'bridge' || e.v) continue;
+            const x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS, zm = e.a.z, half = e.w / 2 + 3 + 0.5;
+            let w0 = x0, w1 = x1;
+            while (w0 < x1 && WorldMap.isLand(w0, zm)) w0 += 1;
+            while (w1 > w0 && WorldMap.isLand(w1, zm)) w1 -= 1;
+            out.push({ x0, x1, w0, w1, zm, z0: zm - half, z1: zm + half });
+        }
+        if (out.length) this._bsp = out;
+        return out;
+    },
+    bridgeH(x, z) {
+        if (!this.edges) return 0;
+        const S = this._bsp || this.bridgeSpans();
+        for (let i = 0; i < S.length; i++) {
+            const s = S[i];
+            if (z < s.z0 || z > s.z1 || x <= s.w0 || x >= s.w1) continue;
+            return this.BRIDGE_H * Math.min(1, (x - s.w0) / this.BRIDGE_RAMP, (s.w1 - x) / this.BRIDGE_RAMP);
+        }
+        return 0;
+    },
+
     // Sobre o tabuleiro de uma ponte (pista + calçadas)? Para a física/nado tratarem como terra firme.
     onBridge(x, z) {
         const B = this._bridges || (this._bridges = this.edges.filter((e) => e.cls === 'bridge').map((e) => {

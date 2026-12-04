@@ -680,7 +680,7 @@ const NpcArt = {
 				// farol de um carro, na frente de uma vitrine)
 				if (lfP.w > 0.0) {
 					vec2 lfUV = (vG - lfP.xy) * lfP.z + 0.5;
-					if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) c.rgb += c.rgb * texture2D(lfTex, lfUV).rgb * lfP.w * 0.85;
+					if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) c.rgb += c.rgb * 0.8 * (vec3(1.0) - exp(-texture2D(lfTex, lfUV).rgb * lfP.w * 1.05));      // (satura macio, como no mundo)
 				}
 				if (fogP.z > 0.5) c.rgb = mix(c.rgb, fogC * c.a, clamp((vFd - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (pré-multiplicado)
 				gl_FragColor = c;

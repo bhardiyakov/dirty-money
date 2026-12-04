@@ -675,46 +675,65 @@ class WorldBuilder {
         }
     }
 
-    // As PONTES: tabuleiro de asfalto com calçada de 3 u de cada lado, mureta de concreto e pilares na água. O tabuleiro fica
-    // rente ao chão (y 0,22) para o jogador e os carros (física plana) andarem em cima dele sem "afundar".
-    // Materiais próprios ('b…': mesmas texturas das ruas) na camada 0, como o chão — não os 'x…' das estruturas que ficam ACIMA de
-    // quem passa (viaduto, coberturas), que desenham por cima dos sprites: na ponte, carros, pedestres e o jogador sumiam. Tudo que
-    // anda nela está acima de 0,22 e aparece. Quem passa POR BAIXO (barco rebaixado a y 0,1 em Boat.update; jogador nadando,
-    // Player.underBridge) fica atrás do tabuleiro pela profundidade, e o vão em cima dele some (RoofCut nos 'b…').
+    // As PONTES: tabuleiro de asfalto com calçada de 3 u de cada lado, mureta de concreto e pilares na água. O tabuleiro fica NO ALTO
+    // (Relief.deck / RoadPlan.bridgeH): rente ao chão na cabeceira em terra, sobe em rampa a partir de onde a água começa e fica a
+    // BRIDGE_H u no vão — barcos e quem nada passam por baixo. A física segue plana: quem anda em cima é desenhado na altura do tabuleiro
+    // pelo relevo (Relief.at soma o tabuleiro); quem está embaixo (Player.underBridge, barco) fica no terreno (Relief.ground).
+    // Por baixo: a laje (viga de 1,1 m) e as muretas descendo até o fundo dela (a borda do tabuleiro vista de lado), pilares na água.
+    // Quem nada ou navega por baixo vê sumir o vão em cima dele (RoofCut nos 'b…').
     // Mureta: obstáculo pulável (cai na água) que quem está na água atravessa por baixo; na física, camada 8 (barco não bate).
     _bridges() {
-        const h = 0.22;
-        const conc = [0.62, 0.62, 0.6], dark = [0.2, 0.22, 0.26], paint = [0.78, 0.62, 0.18];
+        const h = 0.22, SLAB = 1.1;
+        const conc = [0.62, 0.62, 0.6], under = [0.42, 0.42, 0.41], dark = [0.2, 0.22, 0.26], paint = [0.78, 0.62, 0.18];
+        const uv0 = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        // caixa com o fundo e o topo inclinados ao longo de x (A0/A1 em x = a; B0/B1 em x = b)
+        const sbox = (bt, a, b, z0, z1, A0, A1, B0, B1, col) => {
+            bt.quad([a, A1, z1], [b, B1, z1], [a, A1, z0], [b, B1, z0], [0, 1, 0], uv0, col);
+            bt.quad([a, A0, z0], [b, B0, z0], [a, A0, z1], [b, B0, z1], [0, -1, 0], uv0, col);
+            bt.quad([b, B1, z1], [a, A1, z1], [b, B0, z1], [a, A0, z1], [0, 0, 1], uv0, col);
+            bt.quad([a, A1, z0], [b, B1, z0], [a, A0, z0], [b, B0, z0], [0, 0, -1], uv0, col);
+            bt.quad([b, B1, z0], [b, B1, z1], [b, B0, z0], [b, B0, z1], [1, 0, 0], uv0, col);
+            bt.quad([a, A1, z1], [a, A1, z0], [a, A0, z1], [a, A0, z0], [-1, 0, 0], uv0, col);
+        };
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'bridge') continue;
             const hw = e.w / 2, SW = 3;
-            const x0 = e.a.x + (e.v ? 0 : e.a.hwNS), x1 = e.b.x - (e.v ? 0 : e.b.hwNS), z0 = e.a.z + (e.v ? e.a.hwEW : 0), z1 = e.b.z - (e.v ? e.b.hwEW : 0);
+            const x0 = e.a.x + (e.v ? 0 : e.a.hwNS), x1 = e.b.x - (e.v ? 0 : e.b.hwNS);
             if (e.v) continue;                                                            // (as pontes do plano são todas L-O)
-            const zm = e.a.z, MAXP = 96, n = Math.max(1, Math.ceil((x1 - x0) / MAXP));
-            // Quem nada ou navega por baixo vê sumir o vão em cima dele (trechos de 12 u, ativados a até 9 u).
+            const zm = e.a.z, yAt = (x) => (typeof Relief !== 'undefined' ? Relief.deck(x, zm) : 0) + h;
             const zw = hw + SW + 0.6;
             for (let xs = x0; xs < x1 - 0.01; xs += 12) {
                 const xe = Math.min(x1, xs + 12);
                 RoofCut.add([xs, zm - zw, xe, zm + zw], [xs - 9, zm - zw - 0.5, xe + 9, zm + zw + 0.5], h - 0.06, h - 0.06);
             }
-            for (let k = 0; k < n; k++) {
-                const a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n;
-                this._batch('broad', a, zm).top(a, zm - hw, b, zm + hw, h, (x, z) => [x / 8, ((zm + hw) - z) / e.w]);                   // pista
+            // em pedaços de 4 u (as rampas inclinadas; no vão, retos) — pista, calçadas, laje e muretas
+            const flat = (p, q) => Math.abs(yAt(p) - yAt(q)) < 1e-4 && Math.abs(yAt((p + q) / 2) - yAt(p)) < 1e-4;
+            for (let a = x0; a < x1 - 0.01;) {
+                let b = Math.min(x1, a + 4);
+                while (b < x1 - 0.01 && flat(a, Math.min(x1, b + 4)) && b - a < 48) b = Math.min(x1, b + 4);      // (trecho plano: peças maiores)
+                const ya = yAt(a), yb = yAt(b);
+                const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 8, ((zm + hw) - z) / e.w];
+                road.quad([a, ya, zm + hw], [b, yb, zm + hw], [a, ya, zm - hw], [b, yb, zm - hw], [0, 1, 0], [uvR(a, zm + hw), uvR(b, zm + hw), uvR(a, zm - hw), uvR(b, zm - hw)]);
                 for (const s of [-1, 1]) {
-                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW;
-                    this._batch('bsidewalk', a, zm).top(a, za, b, zb, h + 0.02, (x, z) => [x / 4, z / 4]);                                  // calçada
-                    this._batch('bcurb', a, zm).walls(a, za, b, zb, 0, h + 0.02, () => [0, 0]);
+                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4];
+                    this._batch('bsidewalk', a, zm).quad([a, ya + 0.02, zb], [b, yb + 0.02, zb], [a, ya + 0.02, za], [b, yb + 0.02, za], [0, 1, 0], [uvS(a, zb), uvS(b, zb), uvS(a, za), uvS(b, za)]);
                 }
-                // Muretas (concreto com faixa amarela no topo) nos dois lados + postes de proteção a cada 12 u.
+                const tr = this._batch('btrim', a, zm);
+                sbox(tr, a, b, zm - hw - SW, zm + hw + SW, ya - SLAB, ya - 0.04, yb - SLAB, yb - 0.04, under);                  // laje
                 for (const s of [-1, 1]) {
                     const zc = zm + s * (hw + SW + 0.2);
-                    this._batch('btrim', a, zm).solid(a, zc - 0.2, b, zc + 0.2, h, h + 1.0, conc);
-                    this._batch('btrim', a, zm).solid(a, zc - 0.21, b, zc + 0.21, h + 0.95, h + 1.02, paint);
+                    sbox(tr, a, b, zc - 0.2, zc + 0.2, ya - SLAB - 0.05, ya + 1.0, yb - SLAB - 0.05, yb + 1.0, conc);          // mureta (e a borda da laje)
+                    sbox(tr, a, b, zc - 0.21, zc + 0.21, ya + 0.95, ya + 1.02, yb + 0.95, yb + 1.02, paint);
                 }
+                a = b;
             }
-            // Pilares (escuros) saindo da água, a cada 40 u: aparecem pela perspectiva sob as bordas do tabuleiro.
+            // Pilares (escuros) saindo da água, a cada 40 u, até o fundo da laje (com o cabeçote atravessado sob ela).
             for (let x = x0 + 20; x < x1 - 10; x += 40) {
-                for (const s of [-1, 1]) this._batch('btrim', x, zm).solid(x - 1.2, zm + s * (hw + SW - 1) - 1.2, x + 1.2, zm + s * (hw + SW - 1) + 1.2, -2, h, dark);
+                const y = yAt(x) - SLAB;
+                if (y < -0.5) continue;
+                const tr = this._batch('btrim', x, zm);
+                for (const s of [-1, 1]) tr.solid(x - 1.2, zm + s * (hw + SW - 1) - 1.2, x + 1.2, zm + s * (hw + SW - 1) + 1.2, -2, y, dark);
+                if (y > 1.2) tr.solid(x - 1.0, zm - hw - SW + 0.3, x + 1.0, zm + hw + SW - 0.3, y - 0.8, y, dark);              // cabeçote
             }
             // Colisão: muretas viram sólidos (a pé e de carro).
             for (const s of [-1, 1]) {

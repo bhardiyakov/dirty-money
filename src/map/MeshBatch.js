@@ -274,7 +274,7 @@ class MeshBatch {
         const R = Relief, P = this.pos, A = this.anc;
         this._tessellate(Config.relief.tess);
         for (let v = 0, n = P.length / 3; v < n; v++) {
-            let h = A && A[v] === A[v] ? A[v] : R.at(P[v * 3], P[v * 3 + 2]);
+            let h = A && A[v] === A[v] ? A[v] : R.ground(P[v * 3], P[v * 3 + 2]);      // (só o terreno: o tabuleiro das pontes é construído na altura dele)
             if (clamp) h = clamp(P[v * 3], P[v * 3 + 2], h);
             P[v * 3 + 1] += h;
         }
