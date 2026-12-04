@@ -863,6 +863,12 @@ Vehicle.levelOf = (e) => {
     return e.underBridge ? Vehicle.UNDER : (e.onDeck ? (e.deckH || 0) : 0);           // jogador / pedestre
 };
 Vehicle.sameLevel = (a, b) => Math.abs(Vehicle.levelOf(a) - Vehicle.levelOf(b)) < 1.5;
+// MEIO de quem está no mundo: 'water' (barco, quem nada, quem está sob a ponte) ou 'land'. Barco e nadador nunca encostam em quem
+// anda ou dirige em terra — nem em cima da ponte: na borda do tabuleiro o nível (levelOf) ainda era 0 para o barco que chegava e ele
+// atropelava quem estava lá em cima.
+Vehicle.medium = (e) => (e && (e.isBoat || e.swimming || e.underBridge) ? 'water' : 'land');
+// CONTATO de verdade (empurrão, atropelamento): mesmo meio E mesmo nível. (sameLevel sozinho vale para "ao alcance": embarcar do píer.)
+Vehicle.canTouch = (a, b) => Vehicle.medium(a) === Vehicle.medium(b) && Vehicle.sameLevel(a, b);
 // Camada de obstáculo do trânsito (TrafficCar compara com a do carro: 0 chão, 1 viaduto, -1 água sob a ponte).
 Vehicle.layerOfLevel = (lv) => (lv > 2.2 ? 1 : lv < -0.5 ? -1 : 0);
 

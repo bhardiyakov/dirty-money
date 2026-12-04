@@ -3225,7 +3225,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const people = this.policeManager ? this.npcManager.npcs.concat(this.policeManager.officers) : this.npcManager.npcs;
 		let hit = false;
 		for (const n of people) {
-			if (!n.alive || n.rag || !n.position || !Vehicle.sameLevel(n, pl)) continue;      // (sob a ponte: quem anda lá em cima não esbarra)
+			if (!n.alive || n.rag || !n.position || !Vehicle.canTouch(n, pl)) continue;      // (sob a ponte: quem anda lá em cima não esbarra)
 			const q = n.position, dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz, rr = R + ((n.params && n.params.radius) || 0.4);
 			if (d2 >= rr * rr || d2 < 1e-6) continue;
 			const d = Math.sqrt(d2), over = rr - d, ux = dx / d, uz = dz / d, into = -(v.x * ux + v.z * uz);

@@ -56,12 +56,12 @@ class Collisions {
 
             const lv = Vehicle.levelOf(car);                                // (viaduto / ponte: só pega quem está no MESMO nível)
             ctx.lv = lv;
-            if (onFoot && Math.abs(Vehicle.levelOf(pl) - lv) < 1.5) this._player(ctx, pl);
+            if (onFoot && Vehicle.canTouch(car, pl)) this._player(ctx, pl);      // (barco × quem está em terra / na ponte: nunca)
             // Pedestres, policiais e traficantes perto do carro: andando rápido, atropela; senão (parado, manobrando, andando devagar), o
             // casco é sólido e empurra. A grade é montada uma vez por quadro: cada carro consulta só a vizinhança.
             if (!built) { built = true; this._fill(npcs, offs, gang); }
             for (const e of this._grid.query(c.x, c.z, reach, this._q)) {
-                if (!e.alive || e.rag || Math.abs(Vehicle.levelOf(e) - lv) >= 1.5) continue;
+                if (!e.alive || e.rag || !Vehicle.canTouch(car, e)) continue;
                 const r = e._ck ? 0.45 : 0.4;
                 if (moving && this._victim(ctx, e, r, Collisions.KINDS[e._ck])) continue;
                 this._solid(ctx, e, r);
