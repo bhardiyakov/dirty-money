@@ -534,6 +534,97 @@ def head_side(y, z):
     return ru * math.sqrt(max(0.0, 1.0 - ((z - cz) / rv) ** 2))
 
 
+# Linha de implantação do cabelo (altura y do limite do cabelo por ângulo em volta da cabeça; a = 90° é a testa, 0° a orelha, −90° a nuca;
+# o outro lado é o espelho). "M" nos cantos da testa (entradas), costeleta na frente da orelha, a linha passa por cima da orelha e desce
+# até a nuca. Cada estilo tem a sua; a tabela é suavizada (desfoque circular), sem degraus.
+HAIRLINES = {
+    "normal": [(-90, 1.598), (-70, 1.610), (-50, 1.640), (-30, 1.690), (-10, 1.716), (5, 1.712), (14, 1.690), (22, 1.656),
+               (30, 1.664), (40, 1.728), (55, 1.762), (68, 1.768), (80, 1.758), (90, 1.753)],
+    "baixo": [(-90, 1.596), (-70, 1.606), (-50, 1.630), (-30, 1.680), (-10, 1.706), (5, 1.702), (14, 1.676), (22, 1.636),
+              (30, 1.650), (40, 1.710), (55, 1.742), (68, 1.750), (80, 1.744), (90, 1.741)],
+    "longo": [(-90, 1.440), (-70, 1.455), (-50, 1.480), (-30, 1.510), (-10, 1.530), (5, 1.550), (14, 1.570), (22, 1.600),
+              (32, 1.660), (42, 1.725), (55, 1.760), (68, 1.768), (80, 1.758), (90, 1.753)],
+}
+_HAIRLINE_TABLES = {}
+
+
+def hairline_y(style, a):
+    """Altura da linha de implantação no ângulo a (rad; 0 = lado direito, 90° = testa), com o lado de trás espelhado."""
+    if style not in _HAIRLINE_TABLES:
+        pts = HAIRLINES[style]
+        deg = np.arange(0, 360)
+        f = np.where(np.cos(np.radians(deg)) < 0, 180 - deg, deg)          # (espelha o lado de trás: o ângulo vira o do lado da frente)
+        f = (f + 180) % 360 - 180                                           # em [-180, 180)
+        f = np.clip(f, -90, 90)
+        xs, ys = zip(*pts)
+        table = np.interp(f, xs, ys)
+        k = np.exp(-0.5 * (np.arange(-12, 13) / 5.0) ** 2)
+        k /= k.sum()
+        pad = np.concatenate([table[-12:], table, table[:12]])
+        _HAIRLINE_TABLES[style] = np.convolve(pad, k, mode="valid")
+    d = (math.degrees(a) % 360.0)
+    t = _HAIRLINE_TABLES[style]
+    i = int(d) % 360
+    return float(t[i] + (t[(i + 1) % 360] - t[i]) * (d - int(d)))
+
+
+def hair_cap(style, keys, rings, sides, scale, weight_fn, crown=0.04, pole=(0, 1.836, -0.030)):
+    """A casca do cabelo: cada coluna nasce na linha de implantação e sobe, SOBRE a superfície do crânio, até a coroa.
+    A superfície é a do próprio loft da cabeça (amostrada densa): os anéis dele são inclinados (perpendiculares à curva do centro), então
+    fatias horizontais em y deixavam o crânio até 16 mm por fora do cabelo no alto da cabeça."""
+    keys = sorted(keys, key=lambda r: r[1])
+    NR, NS = 90, 72
+    ref = loft("R", "R", keys, NR, NS, lambda _p: {"Head": 1.0})
+    grid = np.array(ref.vertices[:NR * NS]).reshape(NR, NS, 3)
+    ys_col = [np.maximum.accumulate(grid[:, j, 1]) for j in range(NS)]
+    path = catmull_rom(keys, 240)
+    ytop = 1.820
+
+    def surface(a, y):
+        jf = a / (2.0 * math.pi) * NS
+        j0 = int(jf) % NS
+        j1 = (j0 + 1) % NS
+        fj = jf - int(jf)
+        pts = []
+        for j in (j0, j1):
+            idx = float(np.interp(y, ys_col[j], np.arange(NR)))
+            i0 = min(int(idx), NR - 2)
+            fi = idx - i0
+            pts.append(grid[i0, j] * (1.0 - fi) + grid[i0 + 1, j] * fi)
+        return pts[0] * (1.0 - fj) + pts[1] * fj
+
+    vertices, weights = [], []
+    for i in range(rings):
+        t = i / (rings - 1)
+        for j in range(sides):
+            a = 2.0 * math.pi * j / sides
+            yb = hairline_y(style, a)
+            pt = surface(a, yb + (ytop - yb) * t)
+            cz = float(np.interp(pt[1], path[:, 1], path[:, 2]))
+            sc = scale + crown * t ** 3
+            point = np.array([pt[0] * sc, pt[1], cz + (pt[2] - cz) * sc])
+            vertices.append(point)
+            weights.append(weight_fn(point))
+    pole_index = len(vertices)
+    vertices.append(np.array(pole, dtype=float))
+    weights.append(weight_fn(np.array(pole, dtype=float)))
+    triangles = []
+    for i in range(rings - 1):
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            triangles += [(i * sides + j, i * sides + j2, (i + 1) * sides + j2), (i * sides + j, (i + 1) * sides + j2, (i + 1) * sides + j)]
+    for j in range(sides):
+        triangles.append(((rings - 1) * sides + j, (rings - 1) * sides + (j + 1) % sides, pole_index))
+    centre = np.array([0.0, 1.70, 0.0])
+    fixed = []
+    for tri in triangles:               # (todas para fora: o cabelo é uma casca convexa em volta da cabeça)
+        a_, b_, c_ = (vertices[n] for n in tri)
+        if np.dot(np.cross(b_ - a_, c_ - a_), (a_ + b_ + c_) / 3.0 - centre) < 0:
+            tri = (tri[0], tri[2], tri[1])
+        fixed.append(tri)
+    return Part("Hair", "Hair", vertices, fixed, weights)
+
+
 def torso_weights(p):
     """O tronco pela altura; no alto do ombro, a borda de fora segue o braço como a manga (do peito em |x| 0,15 ao braço em 0,24),
     sumindo abaixo da axila. Só no peito, o canto do ombro ficava parado quando o braço desce e aparecia como um degrau em cima da manga
@@ -886,17 +977,9 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
     style = HAIR_STYLE
 
-    def hairline(point, ring_t, angle):
-        raise_amount = (0.0825 + 0.0825 * math.sin(angle)) * (1.0 - ring_t)
-        return point + np.array([0.0, raise_amount, 0.0])
-
-    def hairline_long(point, ring_t, angle):         # (só a frente sobe: a testa aparece; as laterais e a nuca ficam cobertas)
-        return point + np.array([0.0, 0.17 * max(0.0, math.sin(angle)) ** 1.5 * (1.0 - ring_t), 0.0])
-
-    sides_h = pick(16, 14, 10, 8, 6)
+    rings_h, sides_h = pick(8, 7, 6, 5, 4), pick(30, 24, 18, 12, 8)
     if style == "espetado":
-        add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), sides_h, head_weights, cap_start=False, scale=1.09,
-                 deform=hairline, poles=(None, (0, 1.836, -0.030))), "hair")
+        add(hair_cap("normal", hair_keys, rings_h, sides_h, 1.09, head_weights), "hair")
         spikes = [
             (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
             (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
@@ -907,31 +990,15 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         for x, z, dx, dy, dz in spikes:
             base = (x, 1.79, z)
             add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
-    elif style == "raspado":                         # rente: uma casca fina colada ao crânio (a linha do cabelo um pouco mais baixa)
-        def hairline_buzz(point, ring_t, angle):
-            return point + np.array([0.0, (0.060 + 0.080 * max(0.0, math.sin(angle))) * (1.0 - ring_t), 0.0])
-
-        add(loft("Hair", "Hair", hair_keys, pick(9, 8, 6, 5, 4), pick(20, 16, 12, 8, 6), head_weights, cap_start=False, scale=1.055,
-                 deform=hairline_buzz, poles=(None, (0, 1.832, -0.030))), "hair")
-    elif style == "crespo":                          # crespo/black power: uma nuvem de gomos (casca com mais anéis e lados e relevo)
-        def hairline_crespo(point, ring_t, angle):
-            lift = (0.040 + 0.075 * max(0.0, math.sin(angle))) * (1.0 - ring_t)
-            return point + np.array([0.0, lift, 0.0])
-
-        add(loft("Hair", "Hair", hair_keys, pick(10, 9, 7, 6, 4), pick(20, 16, 12, 8, 6), head_weights, cap_start=False, scale=1.17,
-                 deform=hairline_crespo, poles=(None, (0, 1.850, -0.030))), "hair")
-    elif style == "ondulado":                        # médio/longo ondulado: cobre as orelhas e cai atrás do pescoço, afinando nas pontas
+    elif style == "raspado":                         # rente: uma casca fina colada ao crânio
+        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 1.05, head_weights, crown=0.025, pole=(0, 1.838, -0.030)), "hair")
+    elif style == "crespo":                          # crespo/black power: casca volumosa (o relevo vem da textura de cachos)
+        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 1.15, head_weights, crown=0.05, pole=(0, 1.846, -0.030)), "hair")
+    elif style == "ondulado":                        # médio/longo: cobre as orelhas, cai atrás do pescoço e afina nas pontas
         keys = [[0, 1.430, -0.072, 0.050, 0.056], [0, 1.470, -0.070, 0.074, 0.084], [0, 1.525, -0.058, 0.088, 0.100],
                 [0, 1.575, -0.045, 0.094, 0.108], [0, 1.616, -0.030, 0.096, 0.110], [0, 1.650, -0.015, 0.097, 0.112]] \
                + [k for k in HEAD_KEYS if k[1] >= 1.688]
-
-        def hairline_long(point, ring_t, angle):
-            x, y, z = point
-            wave = 0.006 * math.sin(9.0 * ring_t * math.pi + 2.0 * angle)          # (a borda ondula)
-            return np.array([x * (1.0 + wave / 0.09), y + 0.20 * max(0.0, math.sin(angle)) ** 2 * (1.0 - ring_t), z])
-
-        add(loft("Hair", "Hair", keys, pick(14, 11, 9, 6, 4), pick(22, 18, 12, 8, 6), head_weights, cap_start=True, scale=1.10,
-                 deform=hairline_long, poles=((0, 1.43, -0.072), (0, 1.836, -0.030))), "hair")
+        add(hair_cap("longo", keys, pick(14, 11, 9, 6, 4), sides_h, 1.10, head_weights), "hair")
 
     # ---- Backpack
     bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
