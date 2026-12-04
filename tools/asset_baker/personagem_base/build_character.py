@@ -158,8 +158,46 @@ ARM_SHAPE_R = [1.00, 1.22, 1.24, 1.08, 0.92, 1.16, 0.96, 0.86, 1.00]
 TORSO_BONES = ("Hips", "Spine", "Chest", "Neck")
 
 
-def shape_points(points, weights, only=None):
+def shape_head(points, weights, kind=None):
+    """O rosto do mockup (coordenadas originais): mandíbula e queixo quadrados e fortes, arcada da sobrancelha saliente (olhos
+    fundos embaixo dela), maçã do rosto, nariz mais largo e sobrancelha franzida. Vale para o que é da cabeça (rosto, olhos, sobrancelhas,
+    lábios, orelhas e o cabelo, que acompanha o crânio) — as peças mexem pela mesma função, então o que está encostado no rosto continua encostado."""
     out = points.copy()
+    for i, (p, w) in enumerate(zip(points, weights)):
+        x, y, z = p
+        if y < 1.545 or abs(x) > 0.2 or w.get("Head", 0.0) + w.get("Neck", 0.0) < 0.5 or w.get("Chest", 0.0) > 0.5:
+            continue
+        cz = 0.012
+        # seção mais quadrada (a elipse vira um retângulo de cantos arredondados): puxa as diagonais para fora, forte na mandíbula
+        jaw = smoothstep((y - 1.552) / 0.03) * (1.0 - smoothstep((y - 1.62) / 0.06))
+        square = 0.05 + 0.17 * jaw
+        dx, dz = x, z - cz
+        r = math.hypot(dx, dz)
+        if r > 1e-6:
+            k = 1.0 + square * (2.0 * dx * dz / (r * r)) ** 2
+            dx, dz = dx * k, dz * k
+        # mandíbula mais larga nos cantos, queixo para a frente e mais baixo
+        dx *= 1.0 + 0.12 * jaw
+        if dz > 0:
+            dz *= 1.0 + 0.24 * smoothstep((1.63 - y) / 0.07)
+        z2 = cz + dz
+        y2 = y - 0.010 * smoothstep((1.60 - y) / 0.05) * (1.0 if dz > 0 else 0.3)
+        # arcada da sobrancelha: sobe a testa para a frente em y≈1,72 (os olhos em 1,69 ficam fundos)
+        front = smoothstep(z2 / 0.08) if z2 > 0 else 0.0
+        z2 += 0.016 * math.exp(-((y - 1.722) / 0.014) ** 2) * front
+        # maçã do rosto
+        dx *= 1.0 + 0.05 * math.exp(-((y - 1.655) / 0.025) ** 2)
+        out[i] = (dx, y2, z2)
+        if kind == "m:brow":                 # sobrancelha grossa e franzida: a ponta de dentro desce, a de fora sobe
+            out[i, 1] += 0.50 * (abs(x) - 0.040) - 0.003
+            out[i, 2] -= 0.006
+        elif kind in ("m:eyew", "m:eye"):    # (olho um pouco para dentro da arcada)
+            out[i, 2] -= 0.002
+    return out
+
+
+def shape_points(points, weights, only=None, kind=None):
+    out = shape_head(points, weights, kind)
     for i, (p, w) in enumerate(zip(points, weights)):
         x, y, z = p
         ax = abs(x)
@@ -641,7 +679,7 @@ def build_parts(detail="hero", body="m", outfit=None):
             if p.mesh == "Backpack":
                 p.vertices = warp_points(p.vertices, p.weights, off)
             else:
-                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only), p.weights, off)
+                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only, p.kind[0] if p.kind else None), p.weights, off)
     return parts
 
 
@@ -670,8 +708,8 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
                       poles=((0, 1.545, 0.025), (0, 1.821, 0.003)))
     add(parts_head, "skin")
     if lod <= 2:
-        nose_keys = [[0, 1.672, 0.100, 0.012, 0.022], [0, 1.665, 0.118, 0.014, 0.020],
-                     [0, 1.655, 0.130, 0.012, 0.012], [0, 1.652, 0.134, 0.006, 0.006]]
+        nose_keys = [[0, 1.672, 0.100, 0.015, 0.026], [0, 1.665, 0.118, 0.019, 0.024],
+                     [0, 1.655, 0.131, 0.018, 0.016], [0, 1.652, 0.136, 0.010, 0.009]]
         add(loft("Body", "Skin", nose_keys, pick(4, 3, 3), pick(8, 6, 5), head_weights, ref=(0, 1, 0), cap_start=False), "skin")
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
@@ -679,7 +717,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
             ez = head_front(ex, ey)
             add(ellipsoid("Body", "EyeWhite", (ex, ey, ez - 0.0045), (0.0165, 0.0085, 0.006), head_weights, 8, 3), "m:eyew")
             add(ellipsoid("Body", "Iris", (ex - 0.001 * s, ey, ez + 0.0005), (0.0075, 0.0075, 0.0035), head_weights, 8, 3), "m:eye")
-            add(ellipsoid("Body", "Hair", (0.040 * s, 1.712, head_front(0.040 * s, 1.712) - 0.003), (0.024, 0.005, 0.008),
+            add(ellipsoid("Body", "Hair", (0.040 * s, 1.712, head_front(0.040 * s, 1.712) - 0.003), (0.029, 0.0105, 0.011),
                           head_weights, 6, 3), "m:brow")
         elif lod <= 2:                       # (NPC: o globo do olho, pintado pelo shader com o olho e a expressão do clipe)
             add(ellipsoid("Body", "Eyes", (ex, ey, 0.109), (0.014, 0.008, 0.008), head_weights, pick(0, 6, 5), pick(0, 3, 2)), "eye")
@@ -834,7 +872,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         raise_amount = (0.0825 + 0.0825 * math.sin(angle)) * (1.0 - ring_t)
         return point + np.array([0.0, raise_amount, 0.0])
 
-    add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.07,
+    add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.09,
              deform=hairline, poles=(None, (0, 1.836, 0.003))), "hair")
     spikes = [
         (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
@@ -842,7 +880,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
         (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
     ]
-    spikes = spikes[:pick(10, 8, 6, 4, 0)]
+    spikes = [(x, z, dx * 1.15, dy * 1.18, dz * 1.15) for x, z, dx, dy, dz in spikes][:pick(10, 8, 6, 4, 0)]
     for x, z, dx, dy, dz in spikes:
         base = (x, 1.79, z)
         add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
