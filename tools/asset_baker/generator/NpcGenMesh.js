@@ -32,6 +32,8 @@ function NpcGenMesh(G) {
     const baseOn = () => !!BASE && G.MODELO !== 'realista';
     // cabelos da ficha que o modelo base faz (o curto espetado dele); os outros estilos ficam com a forma geométrica (também facetada)
     const BASE_HAIR = { short: 1, side: 1, quiff: 1 };
+    // o CHANEL do modelo base (o cabelo da referência) e as variações dele, feitos na cabeça de cada corpo (BASE.hairStyles[estilo][nível][corpo])
+    const BASE_HAIR_STYLE = { bob: 'chanel', bob_fringe: 'chanel_franja', long: 'chanel_longo', pixie: 'chanel_curto' };
     // portes (a seção de cada osso, x = largura, y = profundidade; o modelo base não tem os alvos de forma do MakeHuman)
     const BASE_BODY = { slim: { chest: [0.9, 0.9], pelvis: [0.92, 0.92], limb: [0.86, 0.86] }, heavy: { chest: [1.2, 1.25], pelvis: [1.2, 1.22], limb: [1.13, 1.13] },
         muscular: { chest: [1.13, 1.08], pelvis: [1.0, 1.0], limb: [1.14, 1.14], leg: [1.06, 1.06] } };
@@ -237,6 +239,14 @@ function NpcGenMesh(G) {
         H.s = [5.4 / ex, (14.3 + 11.8) / (yf - yb), 0];
         H.o = [-H.s[0] * ec[0], 14.3 - H.s[1] * yf, 10.2];
         H.ez = ec[2]; H.sUp = (25.4 - 10.2) / (top - H.Om[2] - ec[2]); H.sDn = (10.2 + 1.6) / (ec[2] - zc);
+        // a BOCA no espaço da cabeça (o molde das texturas de rosto: olhos em (±5,4; 10,2) e a boca aqui): o centro dos lábios do nível
+        // hero (só ele os tem); sem lábios (a malha realista), a proporção de um rosto (boca a 74% dos olhos ao queixo)
+        H.mz = 10.2 - 0.74 * 11.8;
+        if (src === 'base' && BASE.lods.hero && BASE.lods.hero[key]) {
+            let mzs = 0, mn = 0;
+            for (const e of BASE.lods.hero[key]) { if (e.mat !== 'm:mouth') continue; const m = meshOf(e); for (let v = 0; v < m.n; v++) { mzs += m.pos[v * 3 + 2]; mn++; } }
+            if (mn) H.mz = 10.2 + H.sDn * (mzs / mn - H.Om[2] - ec[2]);
+        }
         return (_fit[fk] = F);
     }
 
@@ -591,16 +601,19 @@ function NpcGenMesh(G) {
         const want = base ? outfitOf(s) : null;                                        // (modelo base: só as peças da roupa da ficha)
         const meshes = C.meshes.filter((e) => !want || !e.only || want.has(e.only)).map((e) => [e, meshOf(e), e.mat]);
         const hairName = !s.hair || s.hair === 'bald' || s.mask === 'balaclava' ? null : HAIR[s.hair];
-        const meshHair = base ? !!(hairName && BASE_HAIR[s.hair]) : !!(hairName && DATA.hairs[hairName]);
-        if (meshHair && base) for (const e of BASE.hairs[L0]) meshes.push([e, meshOf(e), 'hair']);      // (o curto espetado do modelo)
+        const HS = base && hairName && BASE.hairStyles && BASE.hairStyles[BASE_HAIR_STYLE[s.hair]];
+        const styleHair = HS ? (HS[L0] || HS.npc)[key] : null;                         // (o chanel e as variações: na cabeça do corpo do NPC)
+        const meshHair = base ? !!(hairName && (BASE_HAIR[s.hair] || styleHair)) : !!(hairName && DATA.hairs[hairName]);
+        if (styleHair) for (const e of styleHair) meshes.push([e, meshOf(e), 'hair', 1]);
+        else if (meshHair && base) for (const e of BASE.hairs[L0]) meshes.push([e, meshOf(e), 'hair']);      // (o curto espetado do modelo)
         else if (meshHair) meshes.push([DATA.hairs[hairName], meshOf(DATA.hairs[hairName]), 'hair']);
         const baseBag = base && s.bag === 'backpack';                                  // a mochila do modelo (no lugar da geométrica)
         if (baseBag) for (const e of BASE.bags[L0]) meshes.push([e, meshOf(e), e.mat]);
         const cut = s.head in G.HAT_CUT && G.HAT_CUT[s.head] < 90 ? G.HAT_CUT[s.head] : Infinity;      // (de chapéu: o cabelo acima dele sai, como nos pontos)
-        for (const [e, m, kind] of meshes) {
+        for (const [e, m, kind, ownFit] of meshes) {
             const pos = new Float32Array(m.pos);
             if (m.morph) for (let k = 0; k < 3; k++) if (mw[k]) { const D = m.morph[k]; for (let i = 0; i < pos.length; i++) pos[i] += mw[k] * D[i]; }
-            const I = (idxFor && idxFor(e)) || m.idx, Fv = kind === 'hair' ? (base ? fitFor('m', 'base') : fitFor('m')) : F, tone0 = e.tone || 0;
+            const I = (idxFor && idxFor(e)) || m.idx, Fv = kind === 'hair' && !ownFit ? (base ? fitFor('m', 'base') : fitFor('m')) : F, tone0 = e.tone || 0;
             const vert = new Map(), UVG = m.uv && m.tex ? uvGroups(m) : null, AOv = base ? m.ao || null : idxFor && idxFor.baked ? lowAO(e) : null;
             // TEXTURA DE DETALHE (a do pacote: dobras da camiseta, desgaste e costuras do jeans, mechas do cabelo): só nas faces do tecido
             // da própria peça (a perna de bermuda e o braço de regata são a calça/camiseta pintadas de pele: sem jeans na pele)
@@ -630,7 +643,7 @@ function NpcGenMesh(G) {
                 // (1: o rosto) e no peito (2: a estampa), que o shader pinta por pixel
                 const sid = b1 === 'head' ? 1 : b1 === 'chest' && kind !== 'hair' ? 2 : 0;
                 // n1/n2: a NORMAL do vértice da malha (luz suave) no espaço de cada osso, com o esticão (a normal escala ao contrário)
-                r = { p1, p2, b1, b2, w, mat, o: [o1[0], o1[1], o1[2]], n: [on1[0], on1[1], on1[2]], h: sid ? [o1[0], o1[1], o1[2], sid] : null, n1: nScale(on1, sh1), n2: nScale(on2, sh2), ao: AOv ? AOv[v] / 255 : 0 };
+                r = { p1, p2, b1, b2, w, mat, rp: base ? [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]] : null, o: [o1[0], o1[1], o1[2]], n: [on1[0], on1[1], on1[2]], h: sid ? [o1[0], o1[1], o1[2], sid] : null, n1: nScale(on1, sh1), n2: nScale(on2, sh2), ao: AOv ? AOv[v] / 255 : 0 };
                 vert.set(v, r);
                 return r;
             };
@@ -648,6 +661,7 @@ function NpcGenMesh(G) {
                 for (const x of mine) for (let q = 0; q < 3; q++) { cen[q] += x.o[q] / mine.length; nr[q] += x.n[q]; }
                 const T = { v: [a, b, c], mat, tone: 0, tone0, kind, bone, cen, nr };
                 if (slot && (slot === 2 || (cloth && cloth.has(mat)))) { T.uv = uvPick(m, UVG, I[t], I[t + 1], I[t + 2]); T.slot = slot; T.mean = texMean(m); T.tex = m.tex.name; }
+                else if (base && FABRIC[mat] && a.rp && b.rp && c.rp) T.fab = FABRIC[mat];      // (modelo base: o TECIDO procedural do shader)
                 tris.push(T);
             }
         }
@@ -700,17 +714,23 @@ function NpcGenMesh(G) {
             for (const x of t.v) {
                 p1.set(x.p1, o * 3); p2.set(x.p2 || x.p1, o * 3); nr1.set(x.n1, o * 3); nr2.set(x.n2 || x.n1, o * 3);
                 if (t.slot) { const c = t.v.indexOf(x); ux[o * 4] = t.uv[c * 2]; ux[o * 4 + 1] = t.uv[c * 2 + 1]; ux[o * 4 + 2] = t.slot; ux[o * 4 + 3] = t.mean; texs[t.slot] = t.tex; }
+                // TECIDO (modelo base, sem UV): a posição do canto no corpo em repouso (metros, eixos do gerador: x lado, y frente, z cima)
+                // e o tipo (3 malha, 4 jeans, 5 couro, 6 lona) — o shader desenha a trama, as costuras e as dobras por pixel
+                else if (t.fab) { ux[o * 4] = (x.rp[0] + 1) / 2; ux[o * 4 + 1] = x.rp[2] / 2; ux[o * 4 + 2] = t.fab; ux[o * 4 + 3] = (x.rp[1] + 1) / 2; }
                 sk[o * 3] = BI[x.b1]; sk[o * 3 + 1] = BI[x.b2]; sk[o * 3 + 2] = x.w; mt[o] = t.mat; tn[o] = t.tone; ao[o] = x.ao || 0;
                 if (same) fp.set(x.h, o * 4);
                 o++;
             }
         }
-        return { bones: BONES, n, tris: tris.length, p1, p2, sk, mt, tn, fp, nr1, nr2, ux, ao, texs, face: faceOf(s, base && L0 === 'hero'), scale: s.scale || 1, modelo: base ? 'base' : 'realista', nivel: L0 };
+        return { bones: BONES, n, tris: tris.length, p1, p2, sk, mt, tn, fp, nr1, nr2, ux, ao, texs, face: faceOf(s, base && L0 === 'hero'), mouthZ: F.head.mz, scale: s.scale || 1, modelo: base ? 'base' : 'realista', nivel: L0 };
     }
     // TEXTURA DE DETALHE no low poly. Os índices simplificados (bakelow.cjs) usam um vértice por POSIÇÃO (a solda antes de simplificar):
     // numa costura do mapa UV, o mesmo lugar tem 2+ vértices com UVs diferentes. uvGroups: posição → os vértices dela; uvPick: para cada
     // face, a combinação de UVs dos cantos que fica mais junta (a do mesmo pedaço do mapa) — sem a textura esticada de um lado ao outro.
     const CLOTH_SHIRT = new Set([M.shirt, M.accent, M.accent2]), CLOTH_JEANS = new Set([M.jeans]);
+    // o tecido de cada material do modelo base (o tipo do desenho procedural no shader: 3 malha, 4 jeans/sarja, 5 couro, 6 lona)
+    const FABRIC = { [M.shirt]: 3, [M.accent]: 3, [M.accent2]: 3, [M.sock]: 3, [M.jeans]: 4, [M.cargo]: 4, [M.shoe]: 5, [M.glove]: 5,
+        [M.strap]: 5, [M.bag]: 6, [M.vest]: 6 };
     function uvGroups(m) {
         if (m._uvg) return m._uvg;
         const key = new Map(), g = new Map();

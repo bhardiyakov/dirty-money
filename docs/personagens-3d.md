@@ -240,3 +240,88 @@ já tem o esqueleto, os ~100 clipes (armas, briga, carro, gestos, expressões), 
 textura com instâncias; carregar o GLB por personagem perderia tudo isso e custaria uma malha com esqueleto por NPC. Os GLBs ficam como
 o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma geometria.
 
+
+## Corpo sem peças encaixadas (dezembro/2026)
+
+- **Solda** (`apply_weld`, `Part.weld`): depois das proporções, a raiz de um membro vai para a superfície da peça onde ele nasce. O
+  alvo é calculado na forma original e passa pela mesma forma/escala por osso da peça-mãe, então as superfícies coincidem no modelo final.
+  `Part.weld_parent` faz a normal da raiz seguir a da peça-mãe (`part_normals`), sem a quina de luz na emenda.
+- **Quadril**: o alto de cada perna (calça e bermuda) vira a metade da seção da bacia (um "D", reto no meio do corpo) e sobe até
+  debaixo do cinto — bacia e pernas formam uma calça só, sem o degrau no quadril. (No nível `tiny`, sem cinto, fica o tubo simples.)
+- **Ombro**: a raiz da manga (e do braço, na regata) assenta no tronco e a sombra é contínua; o tubo não aparece cravado.
+- **Punho**: braço de pele e mão são um tubo só (marca `a`); na manga comprida a mão vai sozinha (marca `L`), com o pulso no punho.
+
+## Cabeça e pescoço numa peça só (dezembro/2026)
+
+- `build_character.py`: a cabeça e o pescoço são **um único loft** (`HEAD_KEYS` = `_JAW_*` + `_SKULL_*`), com anéis horizontais
+  (`loft(..., level=True)`): do pescoço (dentro da gola) sobe a garganta, a parte de baixo da mandíbula vira para a frente quase na
+  horizontal, o **queixo se projeta** (mento, com o sulco acima dele), lábio de baixo, base do nariz e o crânio. Atrás, a nuca sobe
+  direto até a base do crânio. Sem costura no queixo nem na nuca — como o nariz e a orelha, que já nasciam do rosto.
+- `jaw_taper` afina a frente da elipse na mandíbula (o "U" visto de baixo: largo no ângulo, estreito no queixo); `head_neck_weights`
+  pesa por altura (peito → pescoço → cabeça) e manda para a cabeça tudo o que fica à frente do pescoço (a mandíbula não estica ao virar).
+- Masculino: queixo forte e saliente; feminino: menor e arredondado, pescoço mais fino. Nos níveis `mid`/`far`/`tiny` o loft usa só
+  algumas seções escolhidas (garganta, base do queixo, queixo), para o queixo não sumir. ~7% mais triângulos.
+- A casca do cabelo (`hair_cap`) amostra o crânio com os mesmos anéis horizontais.
+
+## Rostos de textura (dezembro/2026)
+
+Os NPCs usam um **rosto de foto** em vez do rosto pintado por pixel: uma silhueta de cabeça padrão e dezenas de texturas de rosto
+alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de modelar um rosto por personagem.
+
+- **Atlas**: `assets/personagens/rostos.jpg` (6 × 6 rostos de 256 px, e embaixo os mesmos de olhos fechados) e `rostos.json` (por rosto: a cor média da pele, se é feminino,
+  se já tem barba; e qual é o do jogador, que os NPCs não sorteiam). Feito por `tools/asset_baker/personagem_base/texturas/rostos/`:
+  `alinhar.py` recorta e alinha as imagens (pontos do rosto pelo MediaPipe: olhos e boca vão para os mesmos pixels; o que falta e o
+  fundo viram a cor da pele do próprio rosto) e `atlas.py` monta o atlas. Para pôr rostos novos: alinhar, conferir a lista de
+  femininos/barba em `atlas.py` e rodar de novo.
+- **Projeção** (shader `char3dPoly`): de frente, no espaço da cabeça — os olhos em x ±5,4 e z 10,2 (onde o encaixe do modelo põe os
+  olhos) e a boca na altura que o encaixe mede nos lábios do modelo (`mouthZ`, que vem do Worker junto com a ficha do rosto). A borda some pela
+  posição (frente da cabeça e o oval do molde), nunca pela face chapada (que marcaria os triângulos).
+- **Pele**: com rosto de textura, toda a pele do corpo usa a cor do rosto (pescoço, braços e mãos no mesmo tom), com a mesma luz.
+- **Sorteio**: cada NPC sorteia um rosto do sexo dele, fixo para o ator (vale em todos os níveis de detalhe). Máscara ou óculos na
+  ficha: fica o rosto pintado. O jogador continua com o rosto modelado.
+- **Variações** (fixas por ator, no shader): o tom da pele ±22% (mais escuro fica mais quente), e nos homens cujo rosto não tem
+  barba, a barba da ficha (cheia, cavanhaque, bigode) ou barba por fazer (~35%); cicatriz em ~1 de cada 10. A cor da barba é a do
+  cabelo da variante.
+- **Morto** (a única expressão do rosto de textura): quando o clipe pede olhos fechados (caído, o fim do clipe de morte), o shader
+  usa a MESMA foto com os olhos fechados e a boca relaxada, sem sorriso — a metade de baixo do atlas, feita por `morto.py` (as
+  pálpebras pelo MediaPipe: o olho é preenchido com a pele em volta e ganha a linha dos cílios; os cantos da boca descem até o meio
+  dos lábios). O jogador, de rosto modelado, já fechava os olhos.
+- **Limitações**: fora a morte, o rosto de textura não muda com a expressão do clipe (raiva, medo, dor). `Config.art.char3d.faceTex = false` ou
+  `?rosto=0` na URL voltam ao rosto pintado.
+
+## Estética de desenho (dezembro/2026)
+
+Personagem e NPCs seguem duas referências estilizadas (homem "herói", mulher "cartoon"), mantendo o gerador
+procedural, as roupas, os cabelos, as LODs e as animações.
+
+- **Homem** (`PROPORTIONS`): tronco e peito largos, trapézio alto até perto das orelhas (`shape_points`, só no
+  masculino), braços e pernas grossos, mãos e botas grandes, cabeça proporcionalmente menor.
+- **Mulher** (`PROPORTIONS_F`): cabeça grande (×1,42), ombros e cintura estreitos, quadril largo, pernas finas e pés
+  pequenos. O esqueleto continua o mesmo (as juntas vêm do masculino); a peça cabeça+pescoço não recebe a modelagem do
+  tronco (`shape_kind = "neck"`), para o pescoço não virar um colar.
+- **Rostos de desenho**: `tools/asset_baker/personagem_base/texturas/rostos/desenho.py [semente]` pinta os 36 rostos do
+  atlas (`assets/personagens/rostos.jpg`, metade de cima vivos e de baixo mortos — olhos fechados, boca neutra) e grava
+  `rostos.json` (`"estilo": "desenho"`, sem barba pintada: a barba continua vindo do shader). Variam tom de pele (9),
+  íris, tamanho e inclinação dos olhos, sobrancelhas (grossas e anguladas nos homens), nariz, boca/batom, sardas,
+  rugas e blush. O molde (olhos e boca) é o mesmo das fotos, então `Char3D.js` não muda.
+
+### Formato do rosto e cabelo chanel (dezembro/2026)
+
+- **Formato da cabeça**: o masculino ficou mais largo e menos alto (`Head` 1,14 × 1,04 × 1,12), com a mandíbula e o queixo largos e
+  quadrados (`_JAW_M` mais largo, `jaw_taper` 0,16). O feminino ficou redondo nas maçãs e afina para um queixo pequeno (`Head`
+  1,52 × 1,36 × 1,44, `_JAW_F` estreito embaixo, `jaw_taper` 0,32). Olhos e boca continuam na mesma altura (o molde dos rostos).
+- **Chanel** (o cabelo da referência feminina) e variações em `hair_cap`: `chanel` (risca no meio, franja aberta para os lados, reto
+  até o queixo), `chanel_franja` (franja reta na sobrancelha), `chanel_longo` (até o ombro) e `chanel_curto` (na altura da orelha).
+  Presos só à cabeça. `--tudo` grava cada um por nível e corpo em `modelo_base.js` (`hairStyles`), e o `NpcGenMesh.js` usa no lugar
+  dos cabelos geométricos da ficha: `bob` → chanel, `bob_fringe` → chanel_franja, `long` → chanel_longo, `pixie` → chanel_curto.
+
+### Tecido das roupas (dezembro/2026)
+
+Sem polígono novo: no modelo base, cada canto de roupa leva no atributo `ux` a posição dele no corpo em repouso (metros, eixos
+do gerador) e o tipo de tecido (`FABRIC` no `NpcGenMesh.js`: 3 malha — camiseta, meia; 4 jeans/sarja — calça, cargo; 5 couro —
+calçado, luva, alça; 6 lona — mochila, colete). O shader (`fabric()` no `Char3D.js`) acha o eixo da região (braço, perna, tronco)
+e a volta em torno dele e desenha por pixel: as colunas do tricô, a sarja diagonal com fios irregulares e o desbotado da frente da
+coxa, a costura do lado com pesponto, o grão do couro, a trama da lona e as DOBRAS (cotovelo, axila, joelho, virilha, cintura, o
+jeans amontoado no tornozelo), mais a sombra do pano que entra no cinto e debaixo do braço. A trama some com a distância
+(`fwidth`) antes de serrilhar. O tipo de textura em `ux.z` agora vai ÷ 8 (1 tecido do pacote, 2 cabelo, 3–6 tecido procedural).
+Atenção: comentários dentro do GLSL com `=` ou símbolos como `−`/`π` quebraram a compilação no Babylon — evite.

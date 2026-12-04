@@ -204,7 +204,7 @@ function c3Poly(M, BI, level) {
 		tex[name] = { w: t.w, h: t.h, d };
 		C3.texSent.add(name);
 	}
-	return { n, p1: L.p1, p2: L.p2, n1: L.nr1, n2: L.nr2, sk, mt, fp: L.fp, ux: L.ux, texs: L.texs, tex, face: L.face, modelo: L.modelo, nivel: L.nivel };
+	return { n, p1: L.p1, p2: L.p2, n1: L.nr1, n2: L.nr2, sk, mt, fp: L.fp, ux: L.ux, texs: L.texs, tex, face: L.face, mouthZ: L.mouthZ, modelo: L.modelo, nivel: L.nivel };
 }
 // O ESTILO do boneco 3D (m.style — Config.art.char3d.style): 'real' (o padrão: proporções de gente, rosto sem o tamanho de desenho) ou
 // 'igual3d' (o mesmo dos desenhos 2,5D). Estes Workers só montam bonecos 3D: o estilo vale para todos os modelos deles; troca antes do 1º.

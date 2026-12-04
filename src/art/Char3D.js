@@ -91,6 +91,54 @@ const Char3D = {
 		if (!this._white || this._white.getScene() !== scene) this._white = new BABYLON.RawTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, BABYLON.Engine.TEXTUREFORMAT_RGBA, scene, false);
 		return this._white;
 	},
+	// TEXTURAS DE ROSTO dos NPCs (docs/personagens-3d.md, "Rostos de textura"): um atlas de rostos alinhados no mesmo molde
+	// (assets/personagens/rostos.jpg; os dados em rostos.json: a cor da pele de cada um e se é feminino), feito por
+	// tools/asset_baker/personagem_base/texturas/rostos/atlas.py. Cada NPC sorteia um rosto do sexo dele (fixo para o ator) e a pele
+	// do corpo segue a do rosto. Config.art.char3d.faceTex (ligado); ?rosto=0 volta ao rosto pintado.
+	_noFace: new BABYLON.Vector4(0, 0, 1, 0),
+	get faceTexOn() {
+		const q = typeof location !== 'undefined' ? location.search : '';
+		if (/[?&]rosto=0\b/.test(q)) return false;
+		return this.C.faceTex !== false;
+	},
+	faceAtlas(scene) {
+		if (this._faces !== undefined || !this.faceTexOn) return this._faces || null;
+		this._faces = null;
+		fetch('assets/personagens/rostos.json').then((r) => r.json()).then((J) => {
+			const T = new BABYLON.Texture('assets/personagens/rostos.jpg', scene, false, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, () => {
+				this._faces = J;
+				J.tex = T;
+				J.pool = [[], []];                                                   // (masculinos, femininos; sem o rosto do jogador)
+				J.rostos.forEach((f, i) => { if (i !== J.jogador) J.pool[f.f ? 1 : 0].push(i); });
+			});
+			T.wrapU = T.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; T.name = 'c3d_rostos';
+		}).catch((e) => console.warn('Char3D: sem atlas de rostos', e && e.message));
+		return null;
+	},
+	// liga o rosto de textura no material do ator (uma vez, quando o atlas está pronto): o rosto é sorteado por ator, do sexo dele
+	faceBind(m, A) {
+		const J = this.faceAtlas(A.scene), M = A.model, f = M && M.face;
+		if (!J || !f) return;
+		m._faceOn = true;
+		if (f[4] > 0.5 || f[3] > 0.5 || f[10] > 0.5) return;                   // (máscara ou óculos: fica o rosto pintado; rosto modelado: o jogador)
+		const pool = J.pool[f[1] > 0.5 ? 1 : 0];
+		if (!pool.length) return;
+		const a = A.actor;
+		if (a._faceIdx === undefined) a._faceIdx = pool[(Math.random() * pool.length) | 0];
+		const i = a._faceIdx, R = J.rostos[i];
+		if (!R || (R.f ? 1 : 0) !== (f[1] > 0.5 ? 1 : 0)) return;
+		m.setTexture('faceAtlas', J.tex);
+		m.setVector4('faceTx', new BABYLON.Vector4(i % J.cols, Math.floor(i / J.cols), 1 / J.cols, J.rows));
+		m.setVector4('faceTx2', new BABYLON.Vector4(R.pele[0] / 255, R.pele[1] / 255, R.pele[2] / 255, M.mouthZ !== undefined ? M.mouthZ : 1.5));
+		// VARIAÇÕES (fixas por ator): o tom da pele ±22% e, nos homens cujo rosto não tem barba, a barba da ficha ou barba por fazer;
+		// cicatriz em ~1 de cada 10
+		if (!a._faceVar) {
+			const rnd = Math.random, man = !R.f && !R.barba;
+			a._faceVar = [1 + (rnd() - 0.5) * 0.44, man && !f[2] && rnd() < 0.35 ? 0.5 + 0.5 * rnd() : 0, rnd() < 0.1 ? 1 : 0, man ? f[2] || 0 : 0];
+		}
+		const v = a._faceVar;
+		m.setVector4('faceVar', new BABYLON.Vector4(v[0], v[1], v[2], v[3]));
+	},
 	_shader() {
 		if (BABYLON.Effect.ShadersStore.char3dVertexShader) return;
 		BABYLON.Effect.ShadersStore.char3dVertexShader = `
@@ -236,7 +284,7 @@ const Char3D = {
 				#ifdef SIL
 				wp.xyz += normalize(eye - wp.xyz) * 0.06;                        // (os pés rente ao chão: o fragmento corta — vZ)
 				#endif
-				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 2.0 + 0.5), ux.w); vAo = sk.w / 255.0; vZ = p.z;
+				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 8.0 + 0.5), ux.w); vAo = sk.w / 255.0; vZ = p.z;
 				vec3 nn = xn(b1, in1.xyz);
 				if (w2 > 0.0) nn = mix(nn, xn(b2, n2.xyz), w2);
 				vN = (world * vec4(nn.x, nn.z, nn.y, 0.0)).xyz;                  // (direção: só a rotação do mundo)
@@ -268,6 +316,10 @@ const Char3D = {
 			uniform vec4 face;           // a ficha: cara fechada, feminino, barba (1 cheia, 2 cavanhaque, 3 bigode), óculos
 			uniform vec3 face2;          // máscara (1 touca ninja, 2 bandana), tamanho do rosto (G.TOON.face), rosto MODELADO (1: olhos, sobrancelhas e boca em polígonos — o jogador do modelo base)
 			uniform float expr;          // expressão do quadro (0 = a da ficha, 1–5 = G.FACES)
+			uniform sampler2D faceAtlas; // TEXTURA DE ROSTO (assets/personagens/rostos.jpg): rostos alinhados no mesmo molde, numa grade
+			uniform vec4 faceTx;         // a célula do rosto (coluna, linha), 1 ÷ colunas, linhas do atlas de rostos vivos (0: o rosto pintado de sempre)
+			uniform vec4 faceTx2;        // a cor média da pele do rosto (a pele do corpo segue ela) e a altura da boca no espaço da cabeça
+			uniform vec4 faceVar;        // VARIAÇÕES do rosto de textura: tom da pele (× brilho), barba por fazer (força), cicatriz, barba da ficha (1 cheia, 2 cavanhaque, 3 bigode)
 			uniform vec4 shirt;          // estampa (1 listras horizontais, 2 verticais, 3 floral, 4 camisa de time, 5 logo), corrente, botões (1 de tecido, 2 de metal), zíper
 			const float M_SKIN = 1.0, M_HAIR = 2.0, M_SHIRT = 3.0, M_EYE = 12.0, M_EYEW = 13.0, M_MOUTH = 14.0, M_CHROME = 17.0, M_BROW = 18.0, M_HAT = 21.0, M_ACC = 22.0, M_BEARD = 23.0, M_GOLD = 24.0, M_LENS = 25.0, M_ACC2 = 29.0;
 			bool isM(float a, float b) { return abs(a - b) < 0.5; }
@@ -349,6 +401,100 @@ const Char3D = {
 				if (shirt.y > 0.5 && abs(z - (17.4 - 0.065 * x * x)) < 0.55 && y > 0.0 && ax < 7.5 && (isM(m, M_SHIRT) || isM(m, M_SKIN) || isM(m, M_ACC))) m = M_GOLD;
 				return m;
 			}
+			// O TOM da pele do rosto de textura (e do corpo, que segue ele): mais escuro fica mais quente, mais claro mais neutro
+			vec3 skinK(float k) { return pow(vec3(k), vec3(0.85, 1.0, 1.18)); }
+			float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+			float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0)), f.x), f.y); }
+			// MARCAS por cima do rosto de textura, nas coordenadas do molde (u para a direita da imagem, v para baixo: olhos em v 0,333,
+			// base do nariz ~0,62, boca em 0,707, queixo ~0,92). A barba segue o rosto: bigode do nariz ao lábio, a linha da bochecha subindo
+			// em diagonal até a costeleta e o queixo, com borda macia e fios (ruído alongado na vertical), sem cobrir os lábios
+			vec3 faceMarks(vec3 c, vec2 g) {
+				float dx = abs(g.x - 0.5), y = g.y;
+				float lips = smoothstep(0.85, 1.15, sq((g.x - 0.506) / 0.092) + sq((y - 0.716) / 0.022));
+				float top = dx < 0.11 ? 0.618 + 0.6 * dx * dx : mix(0.64, 0.47, clamp((dx - 0.11) / 0.20, 0.0, 1.0));
+				if (dx > 0.31) top = mix(0.47, 0.36, clamp((dx - 0.31) / 0.04, 0.0, 1.0));
+				float side = 1.0 - smoothstep(0.33, 0.37, dx);
+				float region = smoothstep(top, top + 0.025, y) * side * lips;
+				float must = region * (1.0 - smoothstep(0.70 + 0.4 * dx, 0.715 + 0.4 * dx, y)) * (1.0 - smoothstep(0.13, 0.16, dx));
+				float chinR = region * smoothstep(0.735, 0.755, y);
+				float strands = vnoise(g * vec2(260.0, 90.0)), clump = vnoise(g * 22.0);
+				vec3 hc = vec3(0.07, 0.055, 0.045);
+				#ifdef PAL
+				hc = texture2D(palette, vec2((M_HAIR * 8.0 + 1.5) / 256.0, (row + 0.5) / palRows)).rgb;
+				#endif
+				if (faceVar.y > 0.0) {                                            // (barba por fazer: sombra granulada, mais forte no queixo e no buço)
+					float st = smoothstep(top + 0.03, top + 0.07, y) * side * lips;
+					c = mix(c, hc, st * faceVar.y * (0.28 + 0.30 * smoothstep(0.35, 0.75, vnoise(g * 330.0))));
+				}
+				float bd = faceVar.w, m = 0.0;
+				if (isM(bd, 1.0)) m = region;
+				else if (isM(bd, 2.0)) m = max(must, chinR * (1.0 - smoothstep(0.10, 0.14, dx)));
+				else if (isM(bd, 3.0)) m = must;
+				if (m > 0.0) c = mix(c, hc * (0.75 + 0.5 * strands), m * clamp(0.62 + 0.35 * strands + 0.2 * clump, 0.0, 0.96));
+				if (faceVar.z > 0.5) {                                            // (cicatriz: um corte claro e rosado na sobrancelha e na maçã do rosto, com a borda escura)
+					vec2 a = vec2(0.255, 0.20), b = vec2(0.35, 0.50), ab = b - a;
+					float t = clamp(dot(g - a, ab) / dot(ab, ab), 0.0, 1.0), d = length(g - a - ab * t) / (0.6 + 0.4 * sin(t * 3.14159));
+					c *= 1.0 - 0.25 * (smoothstep(0.004, 0.010, d) - smoothstep(0.010, 0.016, d));
+					c = mix(c, c * vec3(1.35, 1.05, 1.0) + vec3(0.10, 0.05, 0.05), 1.0 - smoothstep(0.003, 0.009, d));
+				}
+				return c;
+			}
+			// TECIDO procedural (o modelo base não tem UV): pela posição no corpo em repouso, cada região tem um eixo (braço: x; perna e
+			// tronco: z) e uma volta em torno dele (arco, em metros; a emenda da volta cai na costura de baixo/de dentro). Malha (3): as
+			// colunas do tricô e as carreiras; jeans (4): a sarja diagonal, os fios irregulares, o desbotado da frente e a costura dupla
+			// pespontada do lado; couro (5): o grão; lona (6): a trama. DOBRAS (o volume): no cotovelo, na axila, no joelho, na cintura e
+			// o jeans amontoado no tornozelo. Tudo vira um fator de luz (det) — sem polígono novo.
+			float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+			float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+				return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
+			float aa(float per, float w) { return 1.0 - smoothstep(0.25 * per, 0.6 * per, w); }
+			float fabric(float kind, vec3 p, float w) {
+				float ax = abs(p.x), a, c, R, fold = 0.0;
+				bool arm = ax > 0.21 && p.z > 1.20, leg = !arm && p.z < 0.84;
+				if (arm) { R = 0.055; a = ax; c = atan(p.y, p.z - 1.375) * R; }              // (volta do braço: a emenda embaixo)
+				else if (leg) { R = 0.075; a = p.z; c = atan(p.y, ax - 0.114) * R; }        // (perna: a emenda no lado de dentro)
+				else { R = 0.16; a = p.z; c = atan(p.y, ax) * R; }  // (tronco: no lado, a costura)
+				float ang = c / R;
+				float lo = fn(vec2(c * 18.0, a * 9.0)) - 0.5;                               // (irregularidade grande: o pano não é chapado)
+				float d = 1.0 + 0.08 * lo;
+				if (kind < 3.5) {                                                           // MALHA (camiseta, meia)
+					float per = 0.0045;
+					d += 0.07 * aa(per, w) * (abs(fract(c / per) - 0.5) * 4.0 - 1.0) * (0.6 + 0.4 * sin(a / per * 6.2832));
+					d += 0.03 * aa(per * 3.0, w) * sin(a / (per * 1.5) * 6.2832);
+				} else if (kind < 4.5) {                                                    // JEANS (sarja)
+					float per = 0.0055;
+					d += 0.11 * aa(per, w) * (abs(fract((c + a) / per) - 0.5) * 4.0 - 1.0);
+					d += 0.12 * aa(0.02, w) * (fn(vec2(c * 220.0, a * 6.0)) - 0.5);           // (fios grossos e finos: riscos ao longo da perna)
+					if (leg) {
+						d += 0.10 * smoothstep(0.3, 1.2, cos(ang - 1.5708)) * smoothstep(0.30, 0.62, a) * (1.0 - smoothstep(0.66, 0.80, a)) * fn(vec2(c * 9.0, a * 5.0));
+						float sd = abs(c);                                                  // (a costura de fora: a dobra escura e o pesponto claro)
+						d -= 0.16 * (1.0 - smoothstep(0.0015, 0.0035, sd));
+						d += 0.22 * aa(0.008, w) * step(0.45, fract(a / 0.008)) * (1.0 - smoothstep(0.0008, 0.0018, abs(sd - 0.0055)));
+						fold += sin(a / 0.022 * 3.1416 + 4.0 * fn(vec2(c * 30.0, 1.0))) * (1.0 - smoothstep(0.10, 0.26, a)) * smoothstep(0.04, 0.10, a);
+						fold += 0.7 * sin(a / 0.03 * 3.1416 + 2.0 * fn(vec2(c * 25.0, 7.0))) * smoothstep(0.6, 1.0, cos(ang - 1.5708)) * exp(-pow((a - 0.79) / 0.035, 2.0));
+					}
+				} else if (kind < 5.5) {                                                    // COURO (sapato, luva, alça)
+					d += 0.07 * aa(0.004, w) * (fn(vec2(c, a) * 380.0) - 0.5) + 0.04 * (fn(vec2(c, a) * 60.0) - 0.5);
+				} else {                                                                    // LONA (mochila, colete)
+					float per = 0.004;
+					d += 0.06 * aa(per, w) * sin(c / per * 6.2832) * sin(a / per * 6.2832);
+				}
+				if (kind < 4.5) {
+					if (arm) {                                                              // (cotovelo e axila)
+						fold += sin((a - 0.55) / 0.02 * 3.1416 + 3.0 * fn(vec2(c * 30.0, 3.0))) * exp(-pow((a - 0.55) / 0.045, 2.0));
+						fold += 0.8 * sin((a + c * 0.8) / 0.025 * 3.1416) * smoothstep(0.4, 1.0, -sin(ang)) * exp(-pow((a - 0.27) / 0.04, 2.0));
+					} else if (leg) fold += sin((a - 0.50) / 0.022 * 3.1416 + 3.0 * fn(vec2(c * 28.0, 5.0))) * exp(-pow((a - 0.50) / 0.05, 2.0)) * 0.9;
+					else {                                                                  // (tronco: o pano junta na cintura e cai em pregas)
+						fold += 0.8 * sin(a / 0.03 * 3.1416 + 3.0 * fn(vec2(c * 14.0, 9.0))) * exp(-pow((a - 1.02) / 0.05, 2.0));
+						fold += 0.5 * sin(c / 0.05 * 3.1416 + 2.0 * fn(vec2(a * 6.0, 2.0))) * (1.0 - smoothstep(1.05, 1.30, a));
+						d -= 0.10 * (1.0 - smoothstep(0.002, 0.004, abs(c)));
+						d -= 0.14 * (1.0 - smoothstep(0.93, 1.01, a));                     // (o pano que entra no cinto: sombra)
+						d -= 0.12 * smoothstep(0.15, 0.20, ax) * (1.0 - smoothstep(1.22, 1.32, a)) * smoothstep(1.10, 1.22, a);      // (debaixo do braço)
+					}
+					d += 0.20 * fold * aa(0.03, w);
+				}
+				return clamp(d, 0.6, 1.4);
+			}
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
@@ -363,11 +509,13 @@ const Char3D = {
 				// TEXTURA DE DETALHE: a luz do tecido/da mecha sobre a cor da paleta (a média da peça = 1), e o recorte do cartão de cabelo
 				float det = 1.0;
 				#ifndef SAFE
-				if (vX.z > 0.5) {
+				vec3 rp = vec3(vX.x * 2.0 - 1.0, vX.w * 2.0 - 1.0, vX.y * 2.0);          // (tecido: o ponto no corpo em repouso, em metros)
+				float rpw = length(fwidth(rp));                                     // (o tamanho do pixel nele: a trama some antes de serrilhar)
+				if (vX.z > 0.5 && vX.z < 2.5) {
 					vec4 tx = vX.z < 1.5 ? texture2D(clothTex, vX.xy) : texture2D(hairTex, vX.xy);
 					if (tx.a < 0.5) discard;
 					det = clamp(tx.r / max(vX.w, 0.05), 0.55, 1.35);
-				}
+				} else if (vX.z > 2.5) det = fabric(vX.z, rp, rpw);
 				vec3 fx = dFdx(vF), fy = dFdy(vF);                                // (fora de qualquer "if": derivadas valem em todo pixel)
 				#endif
 				vec3 V = normalize(eye - vW);
@@ -383,12 +531,27 @@ const Char3D = {
 				float lev = 0.55 + 3.1 * (0.12 + 0.22 * sky + 0.7 * dif);         // (céu por cima, sol com a luz que dobra um pouco: 1,0 a 3,9 dos 5 tons)
 				#endif
 				float mt0 = floor(vMt.x + 0.5), tone = vMt.y;                    // (tom da face: estampa, dano)
+				float faceA = 0.0;
+				vec3 faceC = vec3(0.0);
 				#ifndef SAFE
 				if (vS > 0.5) {                                                   // (cabeça: o rosto, peito: a estampa — por pixel)
 					vec3 nf = normalize(cross(fx, fy));
 					bool head = vS < 1.5;
 					if (dot(nf, vF - (head ? vec3(0.0, -2.0, 12.0) : vec3(0.0, 0.0, 9.0))) < 0.0) nf = -nf;      // (para fora)
-					if (head) mt0 = faceMat(mt0, vF, nf, tone); else mt0 = shirtMat(mt0, vF, nf);
+					if (head && faceTx.w > 0.5) {
+						// TEXTURA DE ROSTO: projeção de frente no molde (olhos em x ±5,4 e z 10,2 do espaço da cabeça, a boca em faceTx2.w), na
+						// célula do rosto no atlas. A borda some pela posição (frente da cabeça, oval do molde) — nada pela face chapada, que
+						// marcaria os triângulos, e fora do oval a textura já é a cor da pele, então a emenda não aparece.
+						vec2 fu = vec2(0.49895 - vF.x * 0.034578, 0.33333 + (10.2 - vF.z) * (0.37342 / max(10.2 - faceTx2.w, 1.0)));
+						if (isM(mt0, M_SKIN) || isM(mt0, M_EYE) || isM(mt0, M_EYEW)) {
+							faceA = (1.0 - smoothstep(0.30, 0.46, length((fu - 0.5) * vec2(1.0, 0.92)))) * smoothstep(-3.0, 5.0, vF.y) * (1.0 - smoothstep(0.86, 0.95, fu.y));
+							float dead = isM(expr, 5.0) ? faceTx.w : 0.0;                   // (olhos fechados — caído, morto: a MESMA foto de olhos fechados e boca relaxada, na metade de baixo do atlas)
+							vec2 cl = clamp(fu, 0.004, 0.996);
+							faceC = texture2D(faceAtlas, vec2((faceTx.x + cl.x) * faceTx.z, (faceTx.y + cl.y + dead) / (2.0 * faceTx.w))).rgb * skinK(faceVar.x);
+							faceC = faceMarks(faceC, fu);
+							mt0 = M_SKIN;
+						}
+					} else if (head) mt0 = faceMat(mt0, vF, nf, tone); else mt0 = shirtMat(mt0, vF, nf);
 				}
 				#endif
 				float occ = vAo * (vS > 0.5 && vS < 1.5 ? 0.35 : 1.0);           // (no rosto, pouca: a boca e as órbitas da malha são fundas, e o rosto é pintado)
@@ -398,6 +561,13 @@ const Char3D = {
 				vec3 c = mix(texture2D(palette, vec2((m * 8.0 + i0 + 0.5) / 256.0, y)).rgb, texture2D(palette, vec2((m * 8.0 + i1 + 0.5) / 256.0, y)).rgb, lev - i0);
 				#else
 				vec3 c = texture2D(ramps, vec2((lev + 0.5) / 5.0, (mt0 + 0.5) / 32.0)).rgb;
+				#endif
+				#ifndef SAFE
+				if (faceTx.w > 0.5) {                                             // (com textura de rosto: a pele do corpo todo na cor do rosto, com a mesma luz)
+					float L = 0.58 + 0.15 * lev;                                     // (a foto já traz a luz dela: a luz da cena entra mais leve, sem estourar a pele clara)
+					if (isM(mt0, M_SKIN)) c = faceTx2.rgb * skinK(faceVar.x) * L;
+					c = mix(c, faceC * L, faceA);
+				}
 				#endif
 				gl_FragColor = vec4(c * det * tint * shade, 1.0);
 			}`;
@@ -811,7 +981,7 @@ class Char3DModel {
 			if (P.fp) { fp[o] = Math.round(P.fp[o] * 64); fp[o + 1] = Math.round(P.fp[o + 1] * 64); fp[o + 2] = Math.round(P.fp[o + 2] * 64); fp[o + 3] = P.fp[o + 3]; }
 			const N1 = P.n1, N2 = P.n2 || P.n1;
 			if (N1) { n1[o] = q8(N1[o3]); n1[o + 1] = q8(N1[o3 + 1]); n1[o + 2] = q8(N1[o3 + 2]); n2[o] = q8(N2[o3]); n2[o + 1] = q8(N2[o3 + 1]); n2[o + 2] = q8(N2[o3 + 2]); }
-			if (P.ux) { ux[o] = q16(P.ux[o]); ux[o + 1] = q16(P.ux[o + 1]); ux[o + 2] = q16(P.ux[o + 2] / 2); ux[o + 3] = q16(P.ux[o + 3]); }
+			if (P.ux) { ux[o] = q16(P.ux[o]); ux[o + 1] = q16(P.ux[o + 1]); ux[o + 2] = q16(P.ux[o + 2] / 8); ux[o + 3] = q16(P.ux[o + 3]); }
 		}
 		vb(P.p2, 'p2', 3, VB.FLOAT); vb(sk, 'sk', 4, VB.UNSIGNED_BYTE); vb(mt, 'mt', 4, VB.BYTE); vb(fp, 'fp', 4, VB.SHORT);
 		vb(n1, 'in1', 4, VB.BYTE, true); vb(n2, 'n2', 4, VB.BYTE, true); vb(ux, 'ux', 4, VB.UNSIGNED_SHORT, true);
@@ -835,7 +1005,7 @@ class Char3DModel {
 			if (this.thin < 1) this.body.forcedInstanceCount = Math.max(1, Math.ceil(c.n * this.thin));
 		} else this.body = null;
 		if (c.poly) {
-			this.poly = this._tris('c3d_poly' + this.mid, c.poly); this.tris = c.poly.n / 3; this.face = c.poly.face || [0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+			this.poly = this._tris('c3d_poly' + this.mid, c.poly); this.tris = c.poly.n / 3; this.face = c.poly.face || [0, 0, 0, 0, 0, 1, 0, 0, 0, 0]; this.mouthZ = c.poly.mouthZ;
 			for (const [name, t] of Object.entries(c.poly.tex || {})) Char3D.texAdd(this.scene, name, t);
 			this.texs = c.poly.texs || {};
 		}
@@ -1007,8 +1177,8 @@ class Char3DActor {
 		const sh = poly ? 'char3dPoly' : 'char3d';
 		const m = new BABYLON.ShaderMaterial(name, this.scene, { vertex: sh, fragment: sh }, {
 			attributes: poly ? ['position', 'p2', 'sk', 'mt', 'fp', 'in1', 'n2', 'ux'] : ['position', 'ip', 'in1', 'p2', 'n2', 'sk', 'mt', 'fa', 'fb'],
-			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport', 'fade'].concat(poly ? ['face', 'face2', 'shirt'] : []),
-			samplers: poly ? ['ramps', 'palette', 'clothTex', 'hairTex'] : ['ramps', 'palette'],
+			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport', 'fade'].concat(poly ? ['face', 'face2', 'shirt', 'faceTx', 'faceTx2', 'faceVar'] : []),
+			samplers: poly ? ['ramps', 'palette', 'clothTex', 'hairTex', 'faceAtlas'] : ['ramps', 'palette'],
 			defines,
 			needAlphaBlending: !!sil,
 		});
@@ -1029,6 +1199,9 @@ class Char3DActor {
 			m.setVector4('face', new BABYLON.Vector4(f[0], f[1], f[2], f[3])); m.setVector3('face2', new BABYLON.Vector3(f[4], f[5], f[10] || 0)); m.setVector4('shirt', new BABYLON.Vector4(f[6] || 0, f[7] || 0, f[8] || 0, f[9] || 0));
 			const T = this.model.texs || {};
 			m.setTexture('clothTex', Char3D.tex(this.scene, T[1])); m.setTexture('hairTex', Char3D.tex(this.scene, T[2]));
+			// (o rosto de textura: só nos NPCs — o jogador tem o rosto modelado; ligado no bind, quando o atlas chega)
+			m.setTexture('faceAtlas', Char3D.tex(this.scene, null)); m.setVector4('faceTx', Char3D._noFace); m.setVector4('faceTx2', Char3D._noFace); m.setVector4('faceVar', Char3D._noFace);
+			if (pal) m._faceOf = this;
 		}
 		return m;
 	}
@@ -1047,6 +1220,7 @@ class Char3DActor {
 		e.setFloat('expr', B === this._B ? this._expr || 0 : 0);
 		e.setFloat('groundY', this.root.position.y - (M.lift || 0) + 0.03);      // (o chão: sem a subida do modelo)
 		if (this.pal) e.setFloat('row', this.actor.npcRow || 0);
+		if (m._faceOf && !m._faceOn) Char3D.faceBind(m, this);
 		if (m === (this._sh3 && this._sh3.material)) e.setVector4('silhouette', Char3D._shadowV.set(0, 0, 0, 0.42 * (this._sun || 0)));
 	}
 	// RAIO-X (render/XRaySilhouette.js): o jogador visto ATRÁS do que o esconde, em silhueta dourada — as mesmas duas cópias do 2,5D,

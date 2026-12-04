@@ -83,6 +83,8 @@ MATERIALS_HERO = {
     "Lips": "#B9675A",
 }
 MATERIAL_NAMES = list(MATERIALS.keys())
+HAIR_STYLE = "espetado"      # estilos: espetado (o do jogo), raspado, crespo, ondulado; longos/presos: longo, rabo, coque, blackpower
+HAIR_STYLES_GAME = ("chanel", "chanel_franja", "chanel_longo", "chanel_curto")   # os cabelos do jogo além do espetado (NpcGenMesh)
 
 
 # ---------------------------------------------------------------- skeleton
@@ -105,9 +107,180 @@ for side, sign in (("L", 1.0), ("R", -1.0)):
         (f"Foot.{side}", f"LowerLeg.{side}", (0.10 * sign, 0.09, 0.0)),
     ]
 
+BONE_PARENT = {name: parent for name, parent, _ in BONES}
+ORIG_BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
+
+# ---------------------------------------------------------------- proporções (mockup de referência)
+# Escala por osso (eixos do mundo, na T-pose: os braços ficam no eixo x, as pernas no y, os pés no z), em torno da junta do osso.
+# Cada vértice recebe a mistura (pelos pesos de skin) das escalas dos seus ossos, e os ossos filhos seguem o osso pai: o modelo
+# continua um corpo só, com as juntas no lugar certo para as animações e para o encaixe do jogo. PROPORTIONS = None volta ao original.
+PROPORTIONS = {
+    # (estética de herói estilizado: peito fundo e largo, trapézio alto, braços, pernas, mãos e botas grandes, cabeça menor)
+    "Hips":       (1.14, 1.00, 1.16),
+    "Spine":      (1.24, 1.00, 1.28),
+    "Chest":      (1.40, 1.00, 1.42),
+    "Neck":       (1.45, 1.00, 1.40),
+    "Head":       (1.14, 1.04, 1.12),
+    "UpperArm":   (1.00, 1.72, 1.72),
+    "LowerArm":   (1.00, 1.62, 1.62),
+    "Hand":       (1.85, 1.85, 1.85),
+    "UpperLeg":   (1.62, 0.93, 1.55),
+    "LowerLeg":   (1.55, 0.93, 1.50),
+    "Foot":       (1.42, 1.35, 1.30),
+}
+# FEMININO: o MESMO esqueleto (as juntas são as do masculino: os clipes e o encaixe do jogo valem igual) e só a SEÇÃO das peças muda —
+# tronco, pescoço, braços e pernas mais finos, sem o volume de músculo do mockup; a bacia e a coxa ficam mais largas que o resto
+# (o quadril). A cabeça é maior (estilo desenho); o molde do rosto acompanha o osso Head.
+PROPORTIONS_F = {
+    # (estilizada: cabeça grande, pescoço fino, ombros e cintura estreitos, quadril marcado, braços, pernas e pés finos)
+    "Hips":       (1.18, 1.00, 1.12),
+    "Spine":      (0.92, 1.00, 0.96),
+    "Chest":      (0.98, 1.00, 1.00),
+    "Neck":       (0.84, 1.00, 0.86),
+    "Head":       (1.52, 1.36, 1.44),
+    "UpperArm":   (1.00, 0.95, 0.95),
+    "LowerArm":   (1.00, 0.90, 0.90),
+    "Hand":       (1.15, 1.15, 1.15),
+    "UpperLeg":   (1.04, 0.93, 1.02),
+    "LowerLeg":   (0.86, 0.93, 0.88),
+    "Foot":       (0.95, 1.10, 0.95),
+}
+
+
+def _bone_scale(name):
+    if not PROPORTIONS:
+        return np.ones(3)
+    return np.array(PROPORTIONS[name.split(".")[0]]) if name != "Root" else np.ones(3)
+
+
+def _local_scale(name):
+    """A escala da SEÇÃO das peças em volta da junta (a da ficha feminina, quando é ela; as juntas seguem _bone_scale)."""
+    if _FEM[0] and PROPORTIONS and name != "Root":
+        return np.array(PROPORTIONS_F[name.split(".")[0]])
+    return _bone_scale(name)
+
+
+def _bone_maps(offset_y):
+    """newpos[osso] e a escala de cada osso: M_b(p) = newpos[b] + S_b * (p - oldpos[b])."""
+    newpos = {}
+    for name, parent, _ in BONES:
+        if parent is None:
+            newpos[name] = ORIG_BONE_WORLD[name].copy()
+        else:
+            old = ORIG_BONE_WORLD[name]
+            newpos[name] = newpos[parent] + _bone_scale(parent) * (old - ORIG_BONE_WORLD[parent]) + (
+                np.array([0.0, offset_y, 0.0]) if parent == "Root" else 0.0)
+    return newpos
+
+
+# ---------------------------------------------------------------- forma do tronco e dos braços (antes da escala por osso)
+# Perfis em coordenadas ORIGINAIS do modelo. Tronco: multiplicador da largura (x) e da profundidade (z) por altura — cintura mais
+# estreita, peito, dorsal e trapézio altos (corpo em V). Braços: multiplicador do raio por |x| ao longo do braço (T-pose, eixo y=1,40, z=0)
+# — deltoide, bíceps, cotovelo fino, antebraço forte, pulso fino.
+TORSO_SHAPE_Y = [0.94, 1.00, 1.10, 1.20, 1.30, 1.38, 1.44, 1.50]
+TORSO_SHAPE_W = [0.92, 0.86, 0.88, 1.02, 1.16, 1.24, 1.30, 1.50]
+TORSO_SHAPE_D = [0.95, 0.92, 0.95, 1.05, 1.16, 1.16, 1.06, 1.10]
+ARM_SHAPE_X = [0.20, 0.26, 0.34, 0.42, 0.48, 0.56, 0.64, 0.70, 0.74]
+ARM_SHAPE_R = [1.00, 1.22, 1.24, 1.08, 0.92, 1.16, 0.96, 0.86, 1.00]
+TORSO_BONES = ("Hips", "Spine", "Chest", "Neck")
+
+
+def shape_head(points, weights, kind=None):
+    """O rosto do mockup (coordenadas originais): mandíbula e queixo quadrados e fortes, arcada da sobrancelha saliente (olhos
+    fundos embaixo dela), maçã do rosto, nariz mais largo e sobrancelha franzida. Vale para o que é da cabeça (rosto, olhos, sobrancelhas,
+    lábios, orelhas e o cabelo, que acompanha o crânio) — as peças mexem pela mesma função, então o que está encostado no rosto continua encostado."""
+    out = points.copy()
+    for i, (p, w) in enumerate(zip(points, weights)):
+        x, y, z = p
+        if y < 1.545 or abs(x) > 0.2 or w.get("Head", 0.0) + w.get("Neck", 0.0) < 0.5 or w.get("Chest", 0.0) > 0.5:
+            continue
+        cz = 0.012
+        fem = _FEM[0]
+        # seção levemente quadrada na mandíbula (cantos do maxilar); a largura e o queixo já vêm das seções
+        jaw = smoothstep((y - 1.552) / 0.03) * (1.0 - smoothstep((y - 1.62) / 0.05))
+        dx, dz = x, z - cz
+        r = math.hypot(dx, dz)
+        if r > 1e-6:
+            k = 1.0 + ((0.01 + 0.0 * jaw) if fem else (0.03 + 0.06 * jaw)) * (2.0 * dx * dz / (r * r)) ** 2
+            dx, dz = dx * k, dz * k
+        z2, y2 = cz + dz, y
+        # arcada da sobrancelha (leve): os olhos em 1,69 ficam um pouco fundos
+        front = smoothstep(z2 / 0.08) if z2 > 0 else 0.0
+        z2 += (0.003 if fem else 0.008) * math.exp(-((y - 1.715) / 0.014) ** 2) * front
+        # nariz: uma crista TRIANGULAR no próprio rosto (sem peça separada, colada na malha): do osso entre os olhos (y 1,686) desce
+        # crescendo até a ponta (1,638) e volta ao rosto sob o nariz (1,6155); a largura cresce da ponte para a base (triângulo visto de frente)
+        if 1.6155 < y < 1.686 and z2 > 0.05:
+            h = float(np.interp(y, [1.6155, 1.638, 1.686], [0.0, 0.020 if fem else 0.0255, 0.0]))      # (feminino: nariz menor e fino)
+            wn = float(np.interp(y, [1.6155, 1.686], [0.036 if fem else 0.046, 0.005 if fem else 0.006]))
+            z2 += h * max(0.0, 1.0 - abs(dx) / wn)
+        out[i] = (dx, y2, z2)
+        if kind == "m:brow":                 # sobrancelha grossa e franzida: a ponta de dentro desce, a de fora sobe
+            out[i, 1] += 0.50 * (abs(x) - 0.040) - 0.003
+            out[i, 2] -= 0.006
+        elif kind in ("m:eyew", "m:eye"):    # (olho um pouco para dentro da arcada)
+            out[i, 2] -= 0.002
+    return out
+
+
+def shape_points(points, weights, only=None, kind=None):
+    out = shape_head(points, weights, kind)
+    for i, (p, w) in enumerate(zip(points, weights)):
+        x, y, z = p
+        ax = abs(x)
+        # tronco: só onde o vértice é do tronco (os ossos do tronco) e acima da bacia
+        tw = sum(v for b, v in w.items() if b in TORSO_BONES) * smoothstep((y - 0.95) / 0.05)
+        if kind == "neck":                   # (a peça cabeça + pescoço: a forma do tronco — o trapézio largo no alto — não vale nela)
+            tw = 0.0
+        if _FEM[0]:
+            tw *= 0.25
+        if tw > 1e-4 and ax < 0.30 and not (ax > 0.20 and 1.28 < y < 1.5 and sum(v for b, v in w.items() if b.startswith(("Upper", "Lower"))) > 0.5):
+            fw = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_W))
+            fd = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_D))
+            out[i, 0] = x * (1.0 + (fw - 1.0) * tw)
+            out[i, 2] = z * (1.0 + (fd - 1.0) * tw)
+            if not _FEM[0] and y > 1.36 and z < 0.06:    # TRAPÉZIO alto (herói): sobe do ombro até perto da orelha, o pescoço afunda nele
+                out[i, 1] += 0.085 * tw * math.exp(-((ax - 0.095) / 0.06) ** 2) * smoothstep((y - 1.36) / 0.08) \
+                    * (1.0 - smoothstep((z + 0.02) / 0.08) * 0.6)
+        # braços: raio em torno do eixo do braço, a partir do ombro (entra suave entre |x| 0,20 e 0,26)
+        if ax > 0.20 and ax < 0.75 and abs(y - 1.40) < 0.16 and abs(z) < 0.16:
+            k = float(np.interp(ax, ARM_SHAPE_X, ARM_SHAPE_R))
+            k = 1.0 + (k - 1.0) * smoothstep((ax - 0.20) / 0.06) * (0.2 if _FEM[0] else 1.0)
+            if only == "S":                  # (a manga curta abraça o braço: no original a boca da manga era 30% mais larga que o braço)
+                k *= 1.0 - 0.04 * smoothstep((ax - 0.20) / 0.14)
+            out[i, 1] = 1.40 + (y - 1.40) * k
+            out[i, 2] = z * k
+    return out
+
+
+def warp_points(points, weights, offset_y=0.0):
+    """Aplica a escala por osso nos pontos (N,3) com os pesos de skin (lista de dict osso→peso)."""
+    newpos = _bone_maps(offset_y)
+    out = np.zeros_like(points)
+    for i, (p, w) in enumerate(zip(points, weights)):
+        q = np.zeros(3)
+        for bone, wt in w.items():
+            q += wt * (newpos[bone] + _local_scale(bone) * (p - ORIG_BONE_WORLD[bone]))
+        out[i] = q
+    return out
+
+
+_FOOT_OFFSET = [None]
+
+
+def foot_offset():
+    """O quanto descer o corpo todo para a sola ficar em y = 0 depois das escalas (calculado uma vez, com o nível mais leve)."""
+    if not PROPORTIONS:
+        return 0.0
+    if _FOOT_OFFSET[0] is None:
+        raw = _build_parts_raw("tiny", "m")
+        lowest = min(warp_points(p.vertices, p.weights)[:, 1].min() for p in raw)
+        base = min(p.vertices[:, 1].min() for p in raw)
+        _FOOT_OFFSET[0] = base - lowest
+    return _FOOT_OFFSET[0]
+
+
 BONE_INDEX = {name: i for i, (name, _, _) in enumerate(BONES)}
 BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
-BONE_PARENT = {name: parent for name, parent, _ in BONES}
 
 
 def local_translation(bone_name):
@@ -177,7 +350,7 @@ def superellipse(value, exponent):
 
 
 def loft(mesh, material, keys, rings, sides, weight_fn, exponent=2.0, ref=(0.0, 0.0, 1.0),
-         cap_start=True, cap_end=True, arc=None, deform=None, poles=None, scale=1.0, angle_offset=0.0):
+         cap_start=True, cap_end=True, arc=None, deform=None, poles=None, scale=1.0, angle_offset=0.0, level=False):
     """
     Sweep a (super)ellipse along a smooth path.
     keys: rows of [x, y, z, radius_u, radius_v]
@@ -199,6 +372,9 @@ def loft(mesh, material, keys, rings, sides, weight_fn, exponent=2.0, ref=(0.0, 
 
     tangents = []
     for i in range(rings):
+        if level:                            # (anéis horizontais: cada anel é o corte da peça naquela altura — cabeça e pescoço)
+            tangents.append(np.array([0.0, 1.0, 0.0]))
+            continue
         tangent = centers[min(i + 1, rings - 1)] - centers[max(i - 1, 0)]
         tangents.append(tangent / np.linalg.norm(tangent))
 
@@ -351,19 +527,85 @@ TORSO_KEYS_F = [
 ]
 TORSO_EXPONENT = 2.8
 
-HEAD_KEYS = [
-    [0, 1.548, 0.025, 0.030, 0.035],
-    [0, 1.555, 0.022, 0.055, 0.065],
-    [0, 1.575, 0.020, 0.072, 0.085],
-    [0, 1.605, 0.016, 0.083, 0.097],
-    [0, 1.640, 0.012, 0.092, 0.106],
-    [0, 1.680, 0.010, 0.098, 0.110],
-    [0, 1.720, 0.006, 0.099, 0.112],
-    [0, 1.760, 0.004, 0.093, 0.106],
-    [0, 1.790, 0.003, 0.078, 0.090],
-    [0, 1.810, 0.003, 0.052, 0.062],
-    [0, 1.818, 0.003, 0.020, 0.025],
+# A cabeça pelas proporções antropométricas do homem adulto (altura queixo→topo H = 0,27; o resto em fração de H):
+#   largura do crânio ≈ 0,67 H (no alto, na altura das têmporas), das maçãs ≈ 0,61 H, do ângulo da mandíbula ≈ 0,46–0,52 H, do queixo ≈ 0,2 H;
+#   profundidade (testa → nuca) ≈ 0,85 H; olhos na METADE da altura da cabeça; terços do rosto: linha do cabelo → sobrancelha → base do nariz
+#   → queixo; boca a 1/3 da base do nariz ao queixo; orelha da sobrancelha à base do nariz. De perfil, o queixo fica logo atrás da testa e a
+#   mandíbula sobe para trás até o lóbulo da orelha (é o "V" do rosto). O crânio (da base do nariz para cima), em
+#   [x, y, z do centro, meia-largura, meia-profundidade] por altura (t = (y − 1,548) / H):
+_SKULL_M = [
+    [0, 1.643, 0.030, 0.084, 0.094],   # t 0,35
+    [0, 1.670, 0.020, 0.088, 0.105],   # t 0,45  maçãs do rosto
+    [0, 1.688, 0.012, 0.089, 0.112],   # t 0,52  olhos / sobrancelha (testa em z 0,124)
+    [0, 1.715, 0.005, 0.091, 0.110],   # t 0,62  têmporas: o ponto mais largo do crânio
+    [0, 1.750, -0.006, 0.089, 0.102],  # t 0,75
+    [0, 1.786, -0.019, 0.076, 0.080],  # t 0,88
+    [0, 1.807, -0.025, 0.046, 0.046],  # t 0,96
+    [0, 1.818, -0.030, 0.016, 0.020],  # t 1,00  topo
 ]
+# CABEÇA E PESCOÇO SÃO UMA PEÇA SÓ (como o nariz e a orelha, que nascem do rosto): do pescoço (dentro da gola) sobe a garganta, a parte
+# de baixo da mandíbula vira para a frente quase na horizontal até a base do queixo, o QUEIXO se projeta (mento) com o sulco acima dele,
+# o lábio de baixo e a base do nariz — e daí o crânio. Atrás, a nuca sobe do pescoço até o osso da base do crânio. Por altura:
+# (y, frente z, nuca z, meia-largura) → seção elíptica [x, y, centro z, meia-largura, meia-profundidade], anéis horizontais.
+_JAW_M = [
+    (1.420, 0.050, -0.048, 0.058),     # base do pescoço (dentro da gola: abre para o trapézio)
+    (1.460, 0.051, -0.046, 0.054),
+    (1.500, 0.053, -0.043, 0.053),
+    (1.525, 0.058, -0.041, 0.054),     # garganta
+    (1.538, 0.071, -0.040, 0.058),     # a parte de baixo da mandíbula sobe para a frente
+    (1.548, 0.099, -0.040, 0.064),
+    (1.556, 0.117, -0.041, 0.070),     # base do queixo
+    (1.566, 0.127, -0.043, 0.075),
+    (1.578, 0.127, -0.045, 0.078),     # queixo (o ponto mais à frente)
+    (1.590, 0.120, -0.048, 0.079),     # sulco entre o queixo e o lábio
+    (1.602, 0.125, -0.052, 0.080),     # lábio de baixo
+    (1.616, 0.123, -0.058, 0.080),     # base do nariz
+]
+# Cabeça FEMININA: a mesma altura de olhos, boca e topo (as texturas de rosto usam o mesmo molde), crânio ~4% menor, pescoço mais fino,
+# mandíbula e queixo bem mais estreitos e menos fundos (o "V" suave do rosto), queixo menor e arredondado.
+_SKULL_F = [
+    [0, 1.643, 0.029, 0.085, 0.090],
+    [0, 1.670, 0.019, 0.092, 0.101],   # maçãs do rosto
+    [0, 1.688, 0.011, 0.088, 0.107],   # olhos
+    [0, 1.715, 0.004, 0.089, 0.106],   # têmporas
+    [0, 1.750, -0.007, 0.086, 0.099],
+    [0, 1.786, -0.019, 0.073, 0.078],
+    [0, 1.807, -0.025, 0.044, 0.045],
+    [0, 1.818, -0.030, 0.016, 0.020],
+]
+_JAW_F = [
+    (1.420, 0.046, -0.044, 0.052),
+    (1.460, 0.046, -0.042, 0.048),
+    (1.500, 0.048, -0.040, 0.045),
+    (1.525, 0.052, -0.038, 0.044),
+    (1.540, 0.064, -0.037, 0.045),
+    (1.550, 0.090, -0.037, 0.047),
+    (1.558, 0.107, -0.038, 0.050),
+    (1.568, 0.116, -0.040, 0.053),
+    (1.580, 0.116, -0.042, 0.057),     # queixo
+    (1.591, 0.111, -0.045, 0.061),
+    (1.603, 0.116, -0.049, 0.066),     # lábio de baixo
+    (1.616, 0.115, -0.054, 0.073),     # base do nariz
+]
+
+
+def _head_keys(jaw, skull):
+    return [[0, y, (f + b) / 2, hw, (f - b) / 2] for y, f, b, hw in jaw] + skull
+
+
+HEAD_KEYS_M = _head_keys(_JAW_M, _SKULL_M)
+HEAD_KEYS_F = _head_keys(_JAW_F, _SKULL_F)
+HEAD_KEYS = HEAD_KEYS_M
+_FEM = [False]
+
+
+def use_head(fem):
+    """Escolhe a silhueta da cabeça (masculina ou feminina) para as funções que leem HEAD_KEYS (rosto, orelha, cabelo, shape_head)."""
+    global HEAD_KEYS
+    HEAD_KEYS = HEAD_KEYS_F if fem else HEAD_KEYS_M
+    _FEM[0] = bool(fem)
+
+
 
 
 def torso_section(y_values, keys=TORSO_KEYS):
@@ -377,6 +619,141 @@ def head_front(x, y):
     k = np.array(HEAD_KEYS)
     cz, ru, rv = (float(np.interp(y, k[:, 1], k[:, c])) for c in (2, 3, 4))
     return cz + rv * math.sqrt(max(0.0, 1.0 - (x / ru) ** 2))
+
+
+def head_side(y, z):
+    """O lado do crânio (x) na altura y e na profundidade z: a elipse da seção da cabeça. Onde a orelha nasce."""
+    k = np.array(HEAD_KEYS)
+    cz, ru, rv = (float(np.interp(y, k[:, 1], k[:, c])) for c in (2, 3, 4))
+    return ru * math.sqrt(max(0.0, 1.0 - ((z - cz) / rv) ** 2))
+
+
+# Linha de implantação do cabelo (altura y do limite do cabelo por ângulo em volta da cabeça; a = 90° é a testa, 0° a orelha, −90° a nuca;
+# o outro lado é o espelho). "M" nos cantos da testa (entradas), costeleta na frente da orelha, a linha passa por cima da orelha e desce
+# até a nuca. Cada estilo tem a sua; a tabela é suavizada (desfoque circular), sem degraus.
+HAIRLINES = {
+    "normal": [(-90, 1.598), (-70, 1.610), (-50, 1.640), (-30, 1.690), (-10, 1.716), (5, 1.712), (14, 1.690), (22, 1.656),
+               (30, 1.664), (40, 1.728), (55, 1.762), (68, 1.768), (80, 1.758), (90, 1.753)],
+    "baixo": [(-90, 1.596), (-70, 1.606), (-50, 1.630), (-30, 1.680), (-10, 1.706), (5, 1.702), (14, 1.676), (22, 1.636),
+              (30, 1.650), (40, 1.710), (55, 1.742), (68, 1.750), (80, 1.744), (90, 1.741)],
+    # (feminina: testa arredondada, sem as entradas do "M")
+    "fem": [(-90, 1.600), (-70, 1.612), (-50, 1.640), (-30, 1.688), (-10, 1.712), (5, 1.706), (14, 1.684), (22, 1.664),
+            (30, 1.676), (40, 1.704), (55, 1.732), (68, 1.750), (80, 1.758), (90, 1.761)],
+    "longo2": [(-90, 1.300), (-70, 1.305), (-50, 1.330), (-30, 1.385), (-10, 1.480), (5, 1.555), (14, 1.585), (22, 1.625),
+               (30, 1.668), (40, 1.704), (55, 1.732), (68, 1.750), (80, 1.758), (90, 1.761)],
+    "longo": [(-90, 1.440), (-70, 1.455), (-50, 1.480), (-30, 1.510), (-10, 1.530), (5, 1.550), (14, 1.570), (22, 1.600),
+              (32, 1.660), (42, 1.725), (55, 1.760), (68, 1.768), (80, 1.758), (90, 1.753)],
+    # CHANEL (o da referência): a franja abre do meio para os lados (a testa aparece no meio, em "V"), desce emoldurando o rosto
+    # e cai reta dos lados e atrás até a altura do queixo (a orelha fica coberta)
+    "chanel": [(-90, 1.548), (0, 1.548), (30, 1.548), (35, 1.556), (41, 1.650), (50, 1.702), (60, 1.722), (72, 1.740), (82, 1.752),
+               (90, 1.756)],
+    # (com franja reta até a sobrancelha)
+    "chanel_franja": [(-90, 1.548), (0, 1.548), (30, 1.548), (35, 1.556), (41, 1.670), (50, 1.716), (60, 1.722), (75, 1.724),
+                      (90, 1.724)],
+    # (o chanel longo: até o ombro)
+    "chanel_longo": [(-90, 1.470), (-20, 1.472), (10, 1.478), (28, 1.490), (35, 1.520), (41, 1.640), (50, 1.702), (60, 1.722),
+                     (72, 1.740), (82, 1.752), (90, 1.756)],
+    # (o curto: na altura da orelha, a nuca mais alta)
+    "chanel_curto": [(-90, 1.592), (-30, 1.596), (0, 1.604), (28, 1.610), (35, 1.625), (42, 1.680), (55, 1.722), (70, 1.736),
+                     (90, 1.742)],
+}
+_HAIRLINE_TABLES = {}
+
+
+def hairline_y(style, a):
+    """Altura da linha de implantação no ângulo a (rad; 0 = lado direito, 90° = testa), com o lado de trás espelhado."""
+    if style not in _HAIRLINE_TABLES:
+        pts = HAIRLINES[style]
+        deg = np.arange(0, 360)
+        f = np.where(np.cos(np.radians(deg)) < 0, 180 - deg, deg)          # (espelha o lado de trás: o ângulo vira o do lado da frente)
+        f = (f + 180) % 360 - 180                                           # em [-180, 180)
+        f = np.clip(f, -90, 90)
+        xs, ys = zip(*pts)
+        table = np.interp(f, xs, ys)
+        k = np.exp(-0.5 * (np.arange(-12, 13) / (2.0 if style.startswith("chanel") else 5.0)) ** 2)   # (chanel: o corte é reto)
+        k /= k.sum()
+        pad = np.concatenate([table[-12:], table, table[:12]])
+        _HAIRLINE_TABLES[style] = np.convolve(pad, k, mode="valid")
+    d = (math.degrees(a) % 360.0)
+    t = _HAIRLINE_TABLES[style]
+    i = int(d) % 360
+    return float(t[i] + (t[(i + 1) % 360] - t[i]) * (d - int(d)))
+
+
+def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, bump_freq=(5.0, 5.0), tufts=(), top=1.832, part=0.0,
+             root=0.10):
+    """O cabelo como VOLUME que cresce da própria cabeça: cada coluna nasce na linha de implantação, em cima da pele (espessura ~0 na
+    raiz, como um chanfro), e engrossa até `thick` (+ `crown` no alto) ao longo da normal do crânio. Sem borda solta nem peça separada.
+    bump: relevo em gomos (crespo, ondas); tufts: (anel, coluna, comprimento) — vértices puxados para fora e para cima, formando os
+    espetos DA PRÓPRIA malha (a pirâmide de triângulos em volta do vértice), em vez de cones soltos.
+    A superfície do crânio é a do loft da cabeça (amostrada densa, com os mesmos anéis horizontais dela): se as duas superfícies não
+    forem feitas do mesmo jeito, o crânio fura o cabelo."""
+    keys = sorted(keys, key=lambda r: r[1])
+    NR, NS = 90, 72
+    ref = loft("R", "R", keys, NR, NS, lambda _p: {"Head": 1.0}, level=True)
+    grid = np.array(ref.vertices[:NR * NS]).reshape(NR, NS, 3)
+    ys_col = [np.maximum.accumulate(grid[:, j, 1]) for j in range(NS)]
+    path = catmull_rom(keys, 240)
+    ytop = 1.820
+
+    def surface(a, y):
+        jf = a / (2.0 * math.pi) * NS
+        j0 = int(jf) % NS
+        j1 = (j0 + 1) % NS
+        fj = jf - int(jf)
+        pts = []
+        for j in (j0, j1):
+            idx = float(np.interp(y, ys_col[j], np.arange(NR)))
+            i0 = min(int(idx), NR - 2)
+            fi = idx - i0
+            pts.append(grid[i0, j] * (1.0 - fi) + grid[i0 + 1, j] * fi)
+        return pts[0] * (1.0 - fj) + pts[1] * fj
+
+    vertices, weights, normals = [], [], []
+    for i in range(rings):
+        t = i / (rings - 1)
+        for j in range(sides):
+            a = 2.0 * math.pi * j / sides
+            yb = hairline_y(style, a)
+            pt = surface(a, yb + (ytop - yb) * t)
+            cz = float(np.interp(pt[1], path[:, 1], path[:, 2]))
+            n = pt - np.array([0.0, 1.69, cz])
+            n /= np.linalg.norm(n)
+            th = thick * (root + (1.0 - root) * smoothstep(t / 0.45)) * (1.0 + crown * t ** 2)
+            if part:                                  # risca: um sulco do meio da testa para o alto (o cabelo abre para os dois lados)
+                da = (math.degrees(a) - 90.0 + 180.0) % 360.0 - 180.0
+                th *= 1.0 - part * math.exp(-(da / 9.0) ** 2) * smoothstep((t - 0.05) / 0.25) * (1.0 - smoothstep((t - 0.85) / 0.15))
+            if bump:                                  # gomos: células de relevo em volta e ao longo (crespo, ondas)
+                cell = abs(math.sin(bump_freq[0] * a * 0.5)) * abs(math.sin(bump_freq[1] * math.pi * t))
+                th *= 1.0 + bump * (2.0 * cell - 1.0) * smoothstep(t / 0.3)
+            vertices.append(pt + n * th)
+            normals.append(n)
+            weights.append(weight_fn(vertices[-1]))
+    for ring, col, length in tufts:                  # espetos: o vértice sai da malha para fora e para cima
+        k = ring * sides + col % sides
+        up = np.array([0.0, 1.0, 0.0])
+        d = normals[k] * 0.55 + up * 0.85
+        vertices[k] = vertices[k] + d / np.linalg.norm(d) * length
+        weights[k] = weight_fn(vertices[k])
+    pole = np.array([0.0, top, -0.030])
+    pole_index = len(vertices)
+    vertices.append(pole)
+    weights.append(weight_fn(pole))
+    triangles = []
+    for i in range(rings - 1):
+        for j in range(sides):
+            j2 = (j + 1) % sides
+            triangles += [(i * sides + j, i * sides + j2, (i + 1) * sides + j2), (i * sides + j, (i + 1) * sides + j2, (i + 1) * sides + j)]
+    for j in range(sides):
+        triangles.append(((rings - 1) * sides + j, (rings - 1) * sides + (j + 1) % sides, pole_index))
+    centre = np.array([0.0, 1.70, 0.0])
+    fixed = []
+    for tri in triangles:               # (todas para fora: o cabelo é uma casca convexa em volta da cabeça)
+        a_, b_, c_ = (vertices[n] for n in tri)
+        if np.dot(np.cross(b_ - a_, c_ - a_), (a_ + b_ + c_) / 3.0 - centre) < 0:
+            tri = (tri[0], tri[2], tri[1])
+        fixed.append(tri)
+    return Part("Hair", "Hair", vertices, fixed, weights)
 
 
 def torso_weights(p):
@@ -393,8 +770,31 @@ def torso_weights(p):
 torso_weights.per_vertex = True
 
 
-def neck_weights(p):
-    return chain_weights(p[1], [(1.44, "Chest"), (1.50, "Neck"), (1.53, "Neck"), (1.58, "Head")])
+def head_neck_weights(p):
+    """A peça única cabeça + pescoço: pela altura (peito → pescoço → cabeça) e, à frente do pescoço, tudo o que é mandíbula e queixo
+    vai com a cabeça (a parte de baixo da mandíbula não estica quando a cabeça vira). Pelo ponto (per_vertex)."""
+    x, y, z = p
+    w = chain_weights(y, [(1.44, "Chest"), (1.50, "Neck"), (1.535, "Neck"), (1.585, "Head")])
+    j = smoothstep((z - 0.062) / 0.030) * smoothstep((y - 1.515) / 0.020)
+    if j > 1e-4:
+        w = {k: v * (1.0 - j) for k, v in w.items()}
+        w["Head"] = w.get("Head", 0.0) + j
+    return w
+
+
+head_neck_weights.per_vertex = True
+
+
+def jaw_taper(point, _ring_t, _angle):
+    """O corte de cada altura é uma elipse; na mandíbula, a frente dela afina para o queixo (o "U" da mandíbula visto de baixo:
+    largo no ângulo, perto da orelha, e estreito no queixo)."""
+    x, y, z = point
+    band = smoothstep((y - 1.528) / 0.020) * (1.0 - smoothstep((y - 1.600) / 0.022))
+    if band <= 0.0 or z <= 0.0:
+        return point
+    k = 0.32 if _FEM[0] else 0.16
+    f = min(1.0, z / 0.12) ** 1.5
+    return np.array([x * (1.0 - k * band * f), y, z])
 
 
 def head_weights(p):
@@ -531,6 +931,41 @@ GROUPS = ({"s", "p"}, {"b", "n"}, {"j", "t"}, {"L", "S", "a", "r"})
 
 
 def build_parts(detail="hero", body="m", outfit=None):
+    """As peças do modelo já com as proporções do mockup (_build_parts_raw + escala por osso)."""
+    use_head(body == "f")
+    parts = _build_parts_raw(detail, body, outfit)
+    if PROPORTIONS:
+        off = foot_offset()
+        for p in parts:
+            if p.mesh == "Backpack":
+                p.vertices = warp_points(p.vertices, p.weights, off)
+            else:
+                raw = np.array(p.vertices, dtype=float)
+                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only,
+                                                      getattr(p, "shape_kind", None) or (p.kind[0] if p.kind else None)), p.weights, off)
+                weld = getattr(p, "weld", None)
+                if weld is not None:
+                    p.vertices, p.weld_b = apply_weld(raw, p.vertices, weld, p.only, off)
+    return parts
+
+
+def apply_weld(raw, warped, weld, only, off):
+    """A RAIZ de um membro vira a superfície da peça onde ele nasce (malha única, sem encaixe): weld(p) dá, para o ponto original p,
+    o ponto alvo na superfície da peça-mãe (coordenadas originais), o quanto puxar (0..1) e os pesos da peça-mãe. O alvo passa pela
+    mesma forma e escala por osso da peça-mãe — as duas superfícies coincidem depois das proporções, não só antes."""
+    out = np.array(warped, dtype=float)
+    bs = np.zeros(len(raw))
+    for i, p in enumerate(raw):
+        target, b, wd = weld(p)
+        if b <= 1e-4:
+            continue
+        q = warp_points(shape_points(np.array([target]), [wd]), [wd], off)[0]
+        out[i] = out[i] * (1.0 - b) + q * b
+        bs[i] = b
+    return out, bs
+
+
+def _build_parts_raw(detail="hero", body="m", outfit=None):
     """Lista de Part. outfit = conjunto de marcas (só as peças sem marca e as dessas marcas) ou None (todas: o jogo escolhe)."""
     lod = LOD_OF[detail]
     hero = detail == "hero"
@@ -551,34 +986,39 @@ def build_parts(detail="hero", body="m", outfit=None):
         parts.append(part)
 
     # ---- Head
-    parts_head = loft("Body", "Skin", HEAD_KEYS, pick(13, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), head_weights,
-                      poles=((0, 1.545, 0.025), (0, 1.821, 0.003)))
+    # cabeça e pescoço numa malha só (sem costura no queixo nem na nuca); embaixo ela entra na gola
+    # (nos níveis baixos, só algumas das seções — escolhidas para não perder a garganta, a base do queixo e o queixo)
+    keep = {2: (0, 2, 3, 5, 7, 9, 11, 12, 14, 15, 16, 17, 18, 19), 3: (0, 3, 5, 7, 9, 11, 13, 15, 17, 19), 4: (0, 4, 6, 8, 11, 14, 17, 19)}
+    hk = HEAD_KEYS if lod <= 1 else [HEAD_KEYS[i] for i in keep[lod]]
+    parts_head = loft("Body", "Skin", hk, pick(27, 22, len(hk), len(hk), len(hk)), pick(16, 14, 10, 8, 6), head_neck_weights,
+                      cap_start=False, poles=(None, (0, 1.821, -0.030)), deform=jaw_taper, level=True)
     add(parts_head, "skin")
-    if lod <= 2:
-        nose_keys = [[0, 1.672, 0.100, 0.012, 0.022], [0, 1.665, 0.118, 0.014, 0.020],
-                     [0, 1.655, 0.130, 0.012, 0.012], [0, 1.652, 0.134, 0.006, 0.006]]
-        add(loft("Body", "Skin", nose_keys, pick(4, 3, 3), pick(8, 6, 5), head_weights, ref=(0, 1, 0), cap_start=False), "skin")
+    parts_head.shape_kind = "neck"
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
         if hero:                             # olho modelado: o branco e a íris (o rosto do jogador não é pintado pelo shader)
             ez = head_front(ex, ey)
             add(ellipsoid("Body", "EyeWhite", (ex, ey, ez - 0.0045), (0.0165, 0.0085, 0.006), head_weights, 8, 3), "m:eyew")
             add(ellipsoid("Body", "Iris", (ex - 0.001 * s, ey, ez + 0.0005), (0.0075, 0.0075, 0.0035), head_weights, 8, 3), "m:eye")
-            add(ellipsoid("Body", "Hair", (0.040 * s, 1.712, head_front(0.040 * s, 1.712) - 0.003), (0.024, 0.005, 0.008),
+            add(ellipsoid("Body", "Hair", (0.040 * s, 1.712, head_front(0.040 * s, 1.712) - 0.003), (0.029, 0.0105, 0.011),
                           head_weights, 6, 3), "m:brow")
         elif lod <= 2:                       # (NPC: o globo do olho, pintado pelo shader com o olho e a expressão do clipe)
             add(ellipsoid("Body", "Eyes", (ex, ey, 0.109), (0.014, 0.008, 0.008), head_weights, pick(0, 6, 5), pick(0, 3, 2)), "eye")
         if lod <= 2:
-            add(ellipsoid("Body", "Skin", (0.097 * s, 1.672, 0.0), (0.014, 0.026, 0.018), head_weights,
-                          pick(6, 5, 4), pick(3, 2, 2)), "skin")
+            ear = ellipsoid("Body", "Skin", (0.087 * s, 1.656, -0.014), (0.012, 0.038, 0.020), head_weights,
+                            pick(8, 6, 4), pick(4, 3, 2))
+            # a orelha nasce da cabeça: cada vértice é medido a partir do lado do crânio naquela altura/profundidade (6 mm para dentro
+            # dele na raiz, 18 mm para fora na borda) — a borda da orelha é a intersecção com a cabeça, sem fresta
+            for v in ear.vertices:
+                v[0] = s * (head_side(v[1], v[2]) + (abs(v[0]) - 0.087) + 0.006)
+            ear.is_ear = True                # (o jogo/pré-visualização acham a orelha por aqui: é onde vai a textura dela)
+            add(ear, "skin")
     if hero:                                 # lábios (de cima e de baixo)
-        add(ellipsoid("Body", "Lips", (0, 1.6085, head_front(0, 1.6085) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
-        add(ellipsoid("Body", "Lips", (0, 1.5995, head_front(0, 1.5995) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
+        add(ellipsoid("Body", "Lips", (0, 1.6105, head_front(0, 1.6105) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
+        add(ellipsoid("Body", "Lips", (0, 1.6015, head_front(0, 1.6015) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
 
     # ---- Neck and collar
     nk = 0.9 if fem else 1.0
-    neck_keys = [[0, 1.42, 0, 0.052 * nk, 0.050 * nk], [0, 1.50, 0, 0.050 * nk, 0.048 * nk], [0, 1.57, 0.005, 0.050 * nk, 0.050 * nk]]
-    add(loft("Body", "Skin", neck_keys, pick(4, 3, 3, 2, 2), pick(12, 10, 8, 6, 5), neck_weights, cap_start=False, cap_end=False), "skin")
     if lod <= 3:
         add(torus("Body", "Jacket", (0, 1.455, -0.005), 0.085 * nk, 0.080 * nk, 0.022, chest_weights,
                   pick(14, 12, 10, 8), pick(5, 4, 4, 3)), "shirt")
@@ -597,6 +1037,31 @@ def build_parts(detail="hero", body="m", outfit=None):
 
     def bust_layer(point, ring_t, angle):    # (o que vai por cima do tronco — camisa e lapelas do paletó: um pouco mais, para cobrir)
         return bust(point, ring_t, angle, 1.3)
+
+    # o braço de pele (T-pose ao longo de x: raio em y = ru, em z = rv)
+    bare = [[0.130, 1.40, 0, 0.066, 0.062], [0.200, 1.40, 0, 0.064, 0.062], [0.280, 1.40, 0, 0.056, 0.055],
+            [0.360, 1.40, 0, 0.054, 0.057], [0.430, 1.40, 0, 0.047, 0.048], [0.470, 1.40, 0, 0.045, 0.046],
+            [0.540, 1.40, 0, 0.050, 0.047], [0.620, 1.40, 0, 0.043, 0.040], [0.690, 1.40, 0, 0.034, 0.039],
+            [0.715, 1.40, 0, 0.033, 0.040]]
+    tsec = catmull_rom(tk, 240)
+    tsec = tsec[np.argsort(tsec[:, 1])]
+
+    def in_torso(x, y, z):
+        a_ = float(np.interp(y, tsec[:, 1], tsec[:, 3]))
+        c_ = float(np.interp(y, tsec[:, 1], tsec[:, 4]))
+        return y <= tsec[-1, 1] and abs(x / a_) ** TORSO_EXPONENT + abs(z / c_) ** TORSO_EXPONENT <= 1.0
+
+    def torso_exit(x, uy, uz, rmax):
+        """Onde o raio (em volta do eixo do braço, y 1,40) sai do tronco original, ou 0 se o eixo já está fora dele."""
+        if not in_torso(x, 1.40, 0.0):
+            return 0.0
+        lo, hi = 0.0, rmax
+        if in_torso(x, 1.40 + uy * hi, uz * hi):
+            return hi
+        for _ in range(28):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if in_torso(x, 1.40 + uy * mid, uz * mid) else (lo, mid)
+        return lo
 
     torso = loft("Body", "Jacket", tk, pick(12, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), torso_weights, exponent=TORSO_EXPONENT,
                  deform=bust if fem else None, poles=((0, 0.965, 0), (0, 1.495, 0)))
@@ -625,18 +1090,50 @@ def build_parts(detail="hero", body="m", outfit=None):
         add(ellipsoid("Body", "Accent", (0, 0.997, 0.121), (0.024, 0.016, 0.008), torso_weights, pick(6, 5), pick(3, 2)), "m:metal")
     pelvis_keys = [[0, 0.80, 0, 0.140, 0.090], [0, 0.84, 0, 0.175 * hk, 0.105], [0, 0.90, 0, 0.188 * hk, 0.112],
                    [0, 0.97, 0, 0.190 * hk, 0.114], [0, 1.00, 0, 0.185 * hk, 0.110]]
-    add(loft("Body", "Shorts", pelvis_keys, pick(5, 4, 4, 3, 3), pick(16, 12, 10, 8, 6), hips_weights, exponent=2.4,
-             poles=((0, 0.79, 0), (0, 1.0, 0))), "jeans")
+
+    def leg_weld(s, inset):
+        """O alto da perna (da calça, da bermuda) vira a METADE da seção da bacia: um "D" com a borda de fora na bacia e a de dentro
+        reta no meio do corpo, encostada na outra perna — bacia e pernas formam uma calça só, sem degrau no quadril."""
+        pk = np.array(pelvis_keys)
+
+        def fn(p):
+            x, y, z = p
+            b = smoothstep((y - 0.74) / 0.15)
+            if b <= 0.0:
+                return p, 0.0, None
+            yy = max(y, 0.84)
+            a_ = float(np.interp(yy, pk[:, 1], pk[:, 3])) * inset
+            c_ = float(np.interp(yy, pk[:, 1], pk[:, 4])) * inset
+            cx = 0.10 * s
+            dx, dz = x - cx, z
+            r = math.hypot(dx, dz)
+            if r < 1e-9:
+                return p, 0.0, None
+            ux, uz = dx / r, dz / r
+            inside = lambda t: abs((cx + t * ux) / a_) ** 2.4 + abs(t * uz / c_) ** 2.4 <= 1.0 and (cx + t * ux) * s >= 0.002
+            lo, hi = 0.0, 0.4
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if inside(mid) else (lo, mid)
+            return np.array([cx + lo * ux, y, lo * uz]), b, {"Hips": 1.0}
+        return fn
+    pelvis = loft("Body", "Shorts", pelvis_keys, pick(5, 4, 4, 3, 3), pick(16, 12, 10, 8, 6), hips_weights, exponent=2.4,
+                  poles=((0, 0.79, 0), (0, 1.0, 0)))
+    add(pelvis, "jeans")
 
     # ---- Legs
+    # (o alto da perna vai até debaixo do cinto e vira a metade da bacia; no nível mínimo — sem cinto e com 5 lados — fica o tubo simples)
+    leg_top = 0.978 if lod <= 3 else 0.90
     for side, s in (("L", 1.0), ("R", -1.0)):
         x = 0.10 * s
         weights = leg_weights(side)
         # bermuda: a coxa, a barra virada e a canela de pele (que desce até o tornozelo: no cano da bota ela fica escondida)
         shorts = [[x, 0.60, 0, 0.094, 0.094], [x, 0.70, 0, 0.096, 0.097],
-                  [x, 0.82, 0, 0.100, 0.100], [x, 0.90, 0, 0.100, 0.100]]
-        add(loft("Body", "Shorts", scaled_keys(shorts, hk), pick(5, 4, 3, 3, 2), pick(12, 10, 8, 6, 6), weights,
-                 cap_start=False, cap_end=False), "jeans", 0, "s")
+                  [x, 0.82, 0, 0.100, 0.100], [x, 0.90, 0, 0.100, 0.100]] + ([[x, leg_top, 0, 0.100, 0.100]] if leg_top > 0.90 else [])
+        part = loft("Body", "Shorts", scaled_keys(shorts, hk), pick(6, 5, 4, 3, 3), pick(12, 10, 8, 6, 6), weights,
+                    cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = (leg_weld(s, 1.03) if lod <= 3 else None), pelvis
+        add(part, "jeans", 0, "s")
         if lod <= 2:
             cuff = [[x, 0.595, 0, 0.099, 0.099], [x, 0.625, 0, 0.104, 0.104], [x, 0.655, 0, 0.099, 0.099]]
             add(loft("Body", "Shorts", scaled_keys(cuff, hk), pick(3, 3, 2), pick(12, 10, 8), weights,
@@ -654,9 +1151,10 @@ def build_parts(detail="hero", body="m", outfit=None):
         # calça comprida: a perna inteira, um pouco mais larga na barra (por cima do calçado)
         pants = [[x, 0.085, 0.004, 0.066, 0.070], [x, 0.14, 0.000, 0.061, 0.064], [x, 0.25, -0.004, 0.063, 0.067],
                  [x, 0.36, -0.006, 0.067, 0.071], [x, 0.50, 0.002, 0.068, 0.071], [x, 0.62, 0.000, 0.080, 0.082],
-                 [x, 0.76, 0.000, 0.093, 0.094], [x, 0.90, 0.000, 0.100, 0.100]]
-        pants_part = loft("Body", "Shorts", scaled_keys(pants, hk if fem else 1.0), pick(14, 12, 8, 6, 4), pick(12, 10, 8, 6, 5), weights,
+                 [x, 0.76, 0.000, 0.093, 0.094], [x, 0.86, 0.000, 0.100, 0.100], [x, leg_top, 0.000, 0.100, 0.100]]
+        pants_part = loft("Body", "Shorts", scaled_keys(pants, hk if fem else 1.0), pick(16, 13, 9, 7, 5), pick(12, 10, 8, 6, 5), weights,
                           cap_end=False, poles=((x, 0.095, 0.004), None))
+        pants_part.weld, pants_part.weld_parent = (leg_weld(s, 1.03) if lod <= 3 else None), pelvis
         add(pants_part, "jeans", 0, "p")
         # bota (cano até a canela) ou calçado baixo (gola no tornozelo)
         shaft = [[x, 0.06, 0, 0.064, 0.070], [x, 0.14, 0, 0.066, 0.068], [x, 0.21, 0, 0.066, 0.066],
@@ -680,6 +1178,27 @@ def build_parts(detail="hero", body="m", outfit=None):
         add(sole, "sole")
 
     # ---- Arms (T-pose along X): manga comprida, manga curta + braço de pele, ou só o braço (regata)
+    def shoulder_weld(inset):
+        """A raiz da manga (ou do braço, na regata) assenta no ombro do tronco: cada vértice, no raio em volta do eixo do braço, vai
+        para onde esse raio sai do tronco — e isso some até |x| 0,22. Com a normal (weld_parent) puxada para a do tronco, a manga
+        nasce dele em vez de parecer um tubo cravado."""
+        def fn(p):
+            x, y, z = p
+            ax = abs(x)
+            b = 1.0 - smoothstep((ax - 0.12) / 0.10)
+            dy, dz = y - 1.40, z
+            r = math.hypot(dy, dz)
+            if b <= 0.0 or r < 1e-9:
+                return p, 0.0, None
+            uy, uz = dy / r, dz / r
+            surf = torso_exit(x, uy, uz, 0.3)
+            if surf <= 0.0 or r <= surf * inset:          # (fora do alcance do tronco, ou já dentro dele: fica)
+                return p, 0.0, None
+            t = surf * inset
+            q = np.array([x, 1.40 + uy * t, uz * t])
+            return q, b, torso_weights(q)
+        return fn
+
     for side, s in (("L", 1.0), ("R", -1.0)):
         weights = arm_weights(side)
         sleeve = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
@@ -687,50 +1206,89 @@ def build_parts(detail="hero", body="m", outfit=None):
                   [0.470, 1.40, 0, 0.055, 0.054], [0.550, 1.40, 0, 0.055, 0.053],
                   [0.630, 1.40, 0, 0.050, 0.048], [0.670, 1.40, 0, 0.054, 0.052],
                   [0.705, 1.40, 0, 0.056, 0.054]]
-        add(loft("Body", "Jacket", mirror_keys(scaled_keys(sleeve, arm_k), s), pick(10, 8, 6, 5, 4), pick(10, 8, 8, 6, 5),
-                 sleeve_weights(side), cap_start=False), "shirt", 0, "L")
+        part = loft("Body", "Jacket", mirror_keys(scaled_keys(sleeve, arm_k), s), pick(12, 10, 7, 5, 4), pick(10, 8, 8, 6, 5),
+                    sleeve_weights(side), cap_start=False)
+        part.weld, part.weld_parent = shoulder_weld(0.99), torso
+        add(part, "shirt", 0, "L")
         short = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
                  [0.300, 1.40, 0, 0.068, 0.066], [0.338, 1.40, 0, 0.070, 0.068], [0.350, 1.40, 0, 0.066, 0.064]]
-        add(loft("Body", "Jacket", mirror_keys(scaled_keys(short, arm_k), s), pick(6, 5, 4, 3, 2), pick(10, 8, 8, 6, 5), weights,
-                 cap_start=False, cap_end=False), "shirt", 0, "S")
-        bare = [[0.130, 1.40, 0, 0.066, 0.062], [0.200, 1.40, 0, 0.064, 0.062], [0.280, 1.40, 0, 0.056, 0.055],
-                [0.360, 1.40, 0, 0.054, 0.057], [0.430, 1.40, 0, 0.047, 0.048], [0.470, 1.40, 0, 0.045, 0.046],
-                [0.540, 1.40, 0, 0.050, 0.047], [0.620, 1.40, 0, 0.043, 0.040], [0.690, 1.40, 0, 0.034, 0.039],
-                [0.715, 1.40, 0, 0.033, 0.040]]
+        part = loft("Body", "Jacket", mirror_keys(scaled_keys(short, arm_k), s), pick(8, 6, 5, 3, 2), pick(10, 8, 8, 6, 5), weights,
+                    cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = shoulder_weld(0.99), torso
+        add(part, "shirt", 0, "S")
         # (o braço de pele em dois: o ombro, que a manga curta esconde, só vai na regata ('r'); com a manga, ele ficava 8 mm por baixo
         # do pano e, no encaixe do jogo — o tronco no espaço do peito, o braço no do braço —, furava a camisa no alto do ombro)
-        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, 0.130, BARE_CUT, 0), arm_k), s), pick(4, 3, 2, 2, 2),
-                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "r")
-        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, BARE_CUT, 0.715, 0), arm_k), s), pick(9, 8, 6, 4, 3),
-                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "a")
+        part = loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, 0.130, BARE_CUT, 0), arm_k), s), pick(5, 4, 3, 2, 2),
+                    pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = shoulder_weld(0.97), torso      # (por baixo da cava da regata)
+        add(part, "skin", 0, "r")
         hand = [[0.700, 1.400, 0.000, 0.022, 0.033], [0.735, 1.400, 0.002, 0.027, 0.044],
                 [0.790, 1.398, 0.004, 0.027, 0.046], [0.835, 1.396, 0.004, 0.022, 0.041],
                 [0.862, 1.394, 0.004, 0.012, 0.026]]
-        add(loft("Body", "Skin", mirror_keys(hand, s), pick(7, 6, 4, 3, 3), pick(12, 8, 6, 5, 4), weights), "skin")
+        # braço de pele e mão numa peça só: o antebraço afina no pulso e abre na mão (sem o tubo da mão enfiado no do braço).
+        # Na manga comprida o braço não aparece: a mão vai sozinha, com o pulso dentro do punho da manga
+        wrist = [[0.705, 1.400, 0.001, 0.029, 0.037]]
+        arm_hand = scaled_keys(keys_between(bare, BARE_CUT, 0.690, 0), arm_k) + wrist + hand[1:]
+        add(loft("Body", "Skin", mirror_keys(arm_hand, s), pick(15, 13, 9, 6, 5), pick(10, 10, 8, 6, 5), weights,
+                 cap_start=False, poles=(None, (0.868 * s, 1.394, 0.004))), "skin", 0, "a")
+        add(loft("Body", "Skin", mirror_keys(hand, s), pick(7, 6, 4, 3, 3), pick(12, 8, 6, 5, 4), weights), "skin", 0, "L")
         if lod <= 2:
             thumb = [[0.725, 1.392, 0.030, 0.015, 0.015], [0.755, 1.388, 0.060, 0.013, 0.013],
                      [0.785, 1.384, 0.080, 0.010, 0.010]]
             add(loft("Body", "Skin", mirror_keys(thumb, s), pick(4, 3, 3), pick(8, 6, 5), weights, ref=(0, 1, 0)), "skin")
 
-    # ---- Hair: shell that drops toward the nape, plus faceted spikes
+    # ---- Hair: um estilo por vez (HAIR_STYLE; o padrão, 'espetado', é o do jogo). Cada estilo tem a sua textura de fios (texturas/cabelo.py).
     hair_keys = [k for k in HEAD_KEYS if k[1] >= 1.60]
+    style = HAIR_STYLE
 
-    def hairline(point, ring_t, angle):
-        raise_amount = (0.0825 + 0.0825 * math.sin(angle)) * (1.0 - ring_t)
-        return point + np.array([0.0, raise_amount, 0.0])
-
-    add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.07,
-             deform=hairline, poles=(None, (0, 1.836, 0.003))), "hair")
-    spikes = [
-        (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
-        (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
-        (-0.07, 0.00, -0.04, 0.04, 0.00), (0.07, 0.00, 0.04, 0.04, 0.00),
-        (-0.03, 0.08, -0.01, 0.06, 0.05), (0.03, 0.08, 0.01, 0.06, 0.05),
-    ]
-    spikes = spikes[:pick(10, 8, 6, 4, 0)]
-    for x, z, dx, dy, dz in spikes:
-        base = (x, 1.79, z)
-        add(cone("Hair", "Hair", base, (x + dx, 1.79 + dy, z + dz), 0.045, head_weights, pick(5, 4, 4, 3, 3)), "hair")
+    # (malha enxuta: a silhueta e o volume vêm da casca; os fios, o brilho e os cachos vêm da TEXTURA do estilo — texturas/cabelo.py)
+    rings_h, sides_h = pick(8, 6, 5, 4, 3), pick(24, 18, 14, 10, 8)
+    if style == "espetado":                          # volume curto + espetos puxados da própria malha (sem cones soltos)
+        n = rings_h
+        tufts = [(n - 2, j, 0.050) for j in range(0, sides_h, pick(3, 3, 2, 2, 99))]
+        if lod <= 1:
+            tufts += [(n - 4, j + 1, 0.040) for j in range(0, sides_h, 4)]
+        add(hair_cap("normal", hair_keys, rings_h, sides_h, 0.020, head_weights, crown=0.8, tufts=tufts), "hair")
+    elif style == "raspado":                         # rente: só uma camada fina, quase na pele
+        add(hair_cap("baixo", hair_keys, rings_h, sides_h, 0.007, head_weights, crown=0.4, top=1.826), "hair")
+    elif style == "crespo":                          # crespo/black power: muito volume, em gomos
+        add(hair_cap("baixo", hair_keys, rings_h + 1, sides_h + 6, 0.052, head_weights, crown=0.55, bump=0.20, bump_freq=(7.0, 3.0),
+                     top=1.850), "hair")
+    elif style == "ondulado":                        # médio/longo: volume que cai, cobre as orelhas e afina nas pontas
+        keys = [[0, 1.430, -0.072, 0.050, 0.056], [0, 1.470, -0.070, 0.074, 0.084], [0, 1.525, -0.058, 0.088, 0.100],
+                [0, 1.575, -0.045, 0.094, 0.108], [0, 1.616, -0.030, 0.096, 0.110], [0, 1.650, -0.015, 0.097, 0.112]] \
+               + [k for k in HEAD_KEYS if k[1] >= 1.688]
+        add(hair_cap("longo", keys, rings_h + 3, sides_h, 0.030, head_weights, crown=0.5, bump=0.22, bump_freq=(7.0, 4.0)), "hair")
+    elif style == "longo":                           # liso longo: cai reto até o meio das costas, achatado atrás, cobre as orelhas
+        # (a "cortina" de trás fica larga embaixo, como cabelo que cai sobre as costas; dos lados, mechas grossas na frente dos ombros)
+        keys = [[0, 1.300, -0.100, 0.118, 0.050], [0, 1.360, -0.094, 0.122, 0.064], [0, 1.430, -0.080, 0.118, 0.082],
+                [0, 1.500, -0.064, 0.110, 0.098], [0, 1.570, -0.046, 0.104, 0.110], [0, 1.625, -0.030, 0.100, 0.114],
+                [0, 1.660, -0.015, 0.099, 0.115]] + [k for k in HEAD_KEYS if k[1] >= 1.688]
+        add(hair_cap("longo2", keys, rings_h + 4, sides_h, 0.024, head_weights, crown=0.5, bump=0.06, bump_freq=(12.0, 2.0)), "hair")
+    elif style in ("rabo", "coque"):                 # preso: rente ao crânio (puxado para trás) + o rabo de cavalo ou o coque
+        add(hair_cap("fem", hair_keys, rings_h, sides_h, 0.011, head_weights, crown=0.3, top=1.828), "hair")
+        if style == "rabo":                          # sai da nuca alta e cai pelas costas, afinando (um tubo da mesma cor: o elástico some nele)
+            tail = [[0, 1.735, -0.105, 0.020, 0.020], [0, 1.725, -0.122, 0.030, 0.028], [0, 1.680, -0.140, 0.034, 0.030],
+                    [0, 1.600, -0.146, 0.030, 0.026], [0, 1.520, -0.140, 0.022, 0.019], [0, 1.455, -0.128, 0.010, 0.009]]
+            add(loft("Hair", "Hair", tail, pick(8, 6, 5, 4, 3), pick(10, 8, 6, 5, 4), head_weights), "hair")
+        else:                                        # coque no alto de trás da cabeça, afundado na casca
+            add(ellipsoid("Hair", "Hair", (0, 1.792, -0.082), (0.044, 0.038, 0.040), head_weights, pick(12, 10, 8, 6, 5),
+                          pick(7, 6, 5, 4, 3)), "hair")
+    elif style.startswith("chanel"):                 # CHANEL (o cabelo da referência) e variações: copa redonda e cheia, risca no meio, cai
+        # reto até o queixo (ou o ombro, no longo) e a ponta vira um pouco para dentro; preso só à cabeça (balança com ela, não com o pescoço)
+        low = {"chanel_longo": 1.468, "chanel_curto": 1.588}.get(style, 1.546)
+        wide = 1.0 if style != "chanel_curto" else 0.94
+        bob = [[0, low, -0.036, 0.096 * wide, 0.100 * wide], [0, low + 0.016, -0.032, 0.106 * wide, 0.114 * wide]]
+        if style == "chanel_longo":
+            bob += [[0, 1.530, -0.030, 0.106, 0.112]]
+        bob += [[0, 1.600, -0.028, 0.108 * wide, 0.122 * wide], [0, 1.645, -0.016, 0.105, 0.118], [0, 1.672, -0.010, 0.102, 0.117]]
+        keys = [k for k in bob if k[1] > low + 0.015 or k is bob[0]] + [k for k in HEAD_KEYS if k[1] >= 1.688]
+        head_only = lambda _p: {"Head": 1.0}
+        add(hair_cap(style, keys, rings_h + (4 if style == "chanel_longo" else 3), sides_h + pick(8, 6, 4, 2, 0), 0.026, head_only, crown=0.55,
+                     part=0.0 if style == "chanel_franja" else 0.55, root=0.25, top=1.846), "hair")
+    elif style == "blackpower":                      # crespo volumoso redondo (afro): bem mais espesso, sobe e abre dos lados
+        add(hair_cap("fem", hair_keys, rings_h + 1, sides_h + 6, 0.072, head_weights, crown=0.30, bump=0.12, bump_freq=(9.0, 3.0),
+                     top=1.890), "hair")
 
     # ---- Backpack
     bag_keys = [[0, 1.020, -0.205, 0.100, 0.045], [0, 1.030, -0.205, 0.138, 0.068],
@@ -771,7 +1329,21 @@ def part_normals(part):
         for index in (a, b, c):
             normals[index] += face
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    return normals / np.where(lengths < 1e-12, 1.0, lengths)
+    normals = normals / np.where(lengths < 1e-12, 1.0, lengths)
+    # (a raiz soldada de um membro sombreia como a peça-mãe: a normal vai para a da superfície onde ela assentou, na proporção da
+    # solda — sem a quina de luz na emenda, que denunciava a peça encaixada mesmo com as superfícies coincidindo)
+    wb, parent = getattr(part, "weld_b", None), getattr(part, "weld_parent", None)
+    if wb is not None and parent is not None and np.any(wb > 1e-3):
+        pn = part_normals(parent)
+        pv = np.asarray(parent.vertices)
+        for i in np.nonzero(wb > 1e-3)[0]:
+            d = np.einsum("ij,ij->i", pv - part.vertices[i], pv - part.vertices[i])
+            near = np.argsort(d)[:3]
+            m = pn[near].sum(axis=0)
+            k = min(1.0, 1.6 * float(wb[i]))
+            n = normals[i] * (1.0 - k) + m / max(np.linalg.norm(m), 1e-9) * k
+            normals[i] = n / max(np.linalg.norm(n), 1e-9)
+    return normals
 
 
 def _hemisphere(count):
@@ -1229,6 +1801,23 @@ def build_game_data(log=print):
                 data["hairs"][detail] = game_entries(parts, ("Hair",))
                 data["bags"][detail] = game_entries(parts, ("Backpack",))
             log(f"  {detail} {body}: {data['tris'][detail][body]}")
+    # os cabelos do CHANEL (o da referência) e as variações, um por estilo, nível e corpo (feitos na cabeça de cada corpo)
+    global HAIR_STYLE
+    keep = HAIR_STYLE
+    data["hairStyles"] = {}
+    try:
+        for style in HAIR_STYLES_GAME:
+            HAIR_STYLE = style
+            data["hairStyles"][style] = {}
+            for detail in DETAILS:
+                data["hairStyles"][style][detail] = {}
+                for body in ("m", "f"):
+                    parts = build_parts(detail, body, {"t", "p", "n", "S", "a"})
+                    bake_ao(parts, rays=16)
+                    data["hairStyles"][style][detail][body] = game_entries(parts, ("Hair",))
+            log(f"  cabelo {style}: {tri_count(parts, ('Hair',))} triângulos (tiny)")
+    finally:
+        HAIR_STYLE = keep
     return data
 
 
@@ -1244,6 +1833,12 @@ def write_game_js(path, data):
             "// y = frente, z = cima.\n")
     with open(path, "w", encoding="utf-8") as f:
         f.write(head + "const NPC_MESH_BASE = " + json.dumps(data, separators=(",", ":")) + ";\n")
+
+
+# (os ossos nas posições novas: depois de tudo definido, porque o deslocamento dos pés vem de montar o modelo)
+_NEW = _bone_maps(foot_offset())
+BONES = [(name, parent, tuple(_NEW[name])) for name, parent, _ in BONES]
+BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
 
 
 if __name__ == "__main__":
