@@ -241,6 +241,18 @@ textura com instâncias; carregar o GLB por personagem perderia tudo isso e cust
 o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma geometria.
 
 
+## Cabeça e pescoço numa peça só (dezembro/2026)
+
+- `build_character.py`: a cabeça e o pescoço são **um único loft** (`HEAD_KEYS` = `_JAW_*` + `_SKULL_*`), com anéis horizontais
+  (`loft(..., level=True)`): do pescoço (dentro da gola) sobe a garganta, a parte de baixo da mandíbula vira para a frente quase na
+  horizontal, o **queixo se projeta** (mento, com o sulco acima dele), lábio de baixo, base do nariz e o crânio. Atrás, a nuca sobe
+  direto até a base do crânio. Sem costura no queixo nem na nuca — como o nariz e a orelha, que já nasciam do rosto.
+- `jaw_taper` afina a frente da elipse na mandíbula (o "U" visto de baixo: largo no ângulo, estreito no queixo); `head_neck_weights`
+  pesa por altura (peito → pescoço → cabeça) e manda para a cabeça tudo o que fica à frente do pescoço (a mandíbula não estica ao virar).
+- Masculino: queixo forte e saliente; feminino: menor e arredondado, pescoço mais fino. Nos níveis `mid`/`far`/`tiny` o loft usa só
+  algumas seções escolhidas (garganta, base do queixo, queixo), para o queixo não sumir. ~7% mais triângulos.
+- A casca do cabelo (`hair_cap`) amostra o crânio com os mesmos anéis horizontais.
+
 ## Rostos de textura (dezembro/2026)
 
 Os NPCs usam um **rosto de foto** em vez do rosto pintado por pixel: uma silhueta de cabeça padrão e dezenas de texturas de rosto

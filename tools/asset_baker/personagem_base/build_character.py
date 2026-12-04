@@ -342,7 +342,7 @@ def superellipse(value, exponent):
 
 
 def loft(mesh, material, keys, rings, sides, weight_fn, exponent=2.0, ref=(0.0, 0.0, 1.0),
-         cap_start=True, cap_end=True, arc=None, deform=None, poles=None, scale=1.0, angle_offset=0.0):
+         cap_start=True, cap_end=True, arc=None, deform=None, poles=None, scale=1.0, angle_offset=0.0, level=False):
     """
     Sweep a (super)ellipse along a smooth path.
     keys: rows of [x, y, z, radius_u, radius_v]
@@ -364,6 +364,9 @@ def loft(mesh, material, keys, rings, sides, weight_fn, exponent=2.0, ref=(0.0, 
 
     tangents = []
     for i in range(rings):
+        if level:                            # (anéis horizontais: cada anel é o corte da peça naquela altura — cabeça e pescoço)
+            tangents.append(np.array([0.0, 1.0, 0.0]))
+            continue
         tangent = centers[min(i + 1, rings - 1)] - centers[max(i - 1, 0)]
         tangents.append(tangent / np.linalg.norm(tangent))
 
@@ -520,13 +523,9 @@ TORSO_EXPONENT = 2.8
 #   largura do crânio ≈ 0,67 H (no alto, na altura das têmporas), das maçãs ≈ 0,61 H, do ângulo da mandíbula ≈ 0,46–0,52 H, do queixo ≈ 0,2 H;
 #   profundidade (testa → nuca) ≈ 0,85 H; olhos na METADE da altura da cabeça; terços do rosto: linha do cabelo → sobrancelha → base do nariz
 #   → queixo; boca a 1/3 da base do nariz ao queixo; orelha da sobrancelha à base do nariz. De perfil, o queixo fica logo atrás da testa e a
-#   mandíbula sobe para trás até o lóbulo da orelha (é o "V" do rosto): por isso a seção de baixo é estreita e puxada para a frente.
+#   mandíbula sobe para trás até o lóbulo da orelha (é o "V" do rosto). O crânio (da base do nariz para cima), em
 #   [x, y, z do centro, meia-largura, meia-profundidade] por altura (t = (y − 1,548) / H):
-HEAD_KEYS = [
-    [0, 1.548, 0.082, 0.022, 0.030],   # t 0,00  base do queixo
-    [0, 1.564, 0.074, 0.043, 0.042],   # t 0,06  queixo
-    [0, 1.589, 0.046, 0.063, 0.070],   # t 0,15  boca / ângulo da mandíbula (o centro anda para trás: a frente é o queixo, o fundo a mandíbula)
-    [0, 1.616, 0.040, 0.070, 0.080],   # t 0,25  base do nariz
+_SKULL_M = [
     [0, 1.643, 0.030, 0.077, 0.094],   # t 0,35
     [0, 1.670, 0.020, 0.083, 0.105],   # t 0,45  maçãs do rosto
     [0, 1.688, 0.012, 0.086, 0.112],   # t 0,52  olhos / sobrancelha (testa em z 0,124)
@@ -536,14 +535,27 @@ HEAD_KEYS = [
     [0, 1.807, -0.025, 0.046, 0.046],  # t 0,96
     [0, 1.818, -0.030, 0.016, 0.020],  # t 1,00  topo
 ]
-HEAD_KEYS_M = HEAD_KEYS
-# Cabeça FEMININA: a mesma altura de olhos, boca e topo (as texturas de rosto usam o mesmo molde), crânio ~4% menor, mandíbula e queixo
-# bem mais estreitos e menos fundos (o "V" suave do rosto), queixo pequeno e arredondado; maçãs do rosto quase da largura do masculino.
-HEAD_KEYS_F = [
-    [0, 1.552, 0.077, 0.017, 0.024],   # base do queixo (menor, mais alta)
-    [0, 1.566, 0.071, 0.034, 0.036],   # queixo
-    [0, 1.590, 0.047, 0.054, 0.063],   # boca / mandíbula (estreita)
-    [0, 1.616, 0.039, 0.064, 0.076],   # base do nariz
+# CABEÇA E PESCOÇO SÃO UMA PEÇA SÓ (como o nariz e a orelha, que nascem do rosto): do pescoço (dentro da gola) sobe a garganta, a parte
+# de baixo da mandíbula vira para a frente quase na horizontal até a base do queixo, o QUEIXO se projeta (mento) com o sulco acima dele,
+# o lábio de baixo e a base do nariz — e daí o crânio. Atrás, a nuca sobe do pescoço até o osso da base do crânio. Por altura:
+# (y, frente z, nuca z, meia-largura) → seção elíptica [x, y, centro z, meia-largura, meia-profundidade], anéis horizontais.
+_JAW_M = [
+    (1.420, 0.050, -0.048, 0.058),     # base do pescoço (dentro da gola: abre para o trapézio)
+    (1.460, 0.051, -0.046, 0.054),
+    (1.500, 0.053, -0.043, 0.051),
+    (1.525, 0.058, -0.041, 0.050),     # garganta
+    (1.538, 0.071, -0.040, 0.051),     # a parte de baixo da mandíbula sobe para a frente
+    (1.548, 0.099, -0.040, 0.054),
+    (1.556, 0.117, -0.041, 0.058),     # base do queixo
+    (1.566, 0.127, -0.043, 0.062),
+    (1.578, 0.127, -0.045, 0.065),     # queixo (o ponto mais à frente)
+    (1.590, 0.120, -0.048, 0.067),     # sulco entre o queixo e o lábio
+    (1.602, 0.125, -0.052, 0.069),     # lábio de baixo
+    (1.616, 0.123, -0.058, 0.071),     # base do nariz
+]
+# Cabeça FEMININA: a mesma altura de olhos, boca e topo (as texturas de rosto usam o mesmo molde), crânio ~4% menor, pescoço mais fino,
+# mandíbula e queixo bem mais estreitos e menos fundos (o "V" suave do rosto), queixo menor e arredondado.
+_SKULL_F = [
     [0, 1.643, 0.029, 0.074, 0.090],
     [0, 1.670, 0.019, 0.080, 0.101],   # maçãs do rosto
     [0, 1.688, 0.011, 0.083, 0.107],   # olhos
@@ -553,6 +565,29 @@ HEAD_KEYS_F = [
     [0, 1.807, -0.025, 0.044, 0.045],
     [0, 1.818, -0.030, 0.016, 0.020],
 ]
+_JAW_F = [
+    (1.420, 0.046, -0.044, 0.052),
+    (1.460, 0.046, -0.042, 0.048),
+    (1.500, 0.048, -0.040, 0.045),
+    (1.525, 0.052, -0.038, 0.044),
+    (1.540, 0.064, -0.037, 0.045),
+    (1.550, 0.090, -0.037, 0.048),
+    (1.558, 0.107, -0.038, 0.052),
+    (1.568, 0.116, -0.040, 0.056),
+    (1.580, 0.116, -0.042, 0.059),     # queixo
+    (1.591, 0.111, -0.045, 0.061),
+    (1.603, 0.116, -0.049, 0.063),     # lábio de baixo
+    (1.616, 0.115, -0.054, 0.064),     # base do nariz
+]
+
+
+def _head_keys(jaw, skull):
+    return [[0, y, (f + b) / 2, hw, (f - b) / 2] for y, f, b, hw in jaw] + skull
+
+
+HEAD_KEYS_M = _head_keys(_JAW_M, _SKULL_M)
+HEAD_KEYS_F = _head_keys(_JAW_F, _SKULL_F)
+HEAD_KEYS = HEAD_KEYS_M
 _FEM = [False]
 
 
@@ -629,11 +664,11 @@ def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, b
     raiz, como um chanfro), e engrossa até `thick` (+ `crown` no alto) ao longo da normal do crânio. Sem borda solta nem peça separada.
     bump: relevo em gomos (crespo, ondas); tufts: (anel, coluna, comprimento) — vértices puxados para fora e para cima, formando os
     espetos DA PRÓPRIA malha (a pirâmide de triângulos em volta do vértice), em vez de cones soltos.
-    A superfície do crânio é a do loft da cabeça (amostrada densa): os anéis dele são inclinados, e fatias horizontais deixavam o crânio
-    até 16 mm por fora do cabelo."""
+    A superfície do crânio é a do loft da cabeça (amostrada densa, com os mesmos anéis horizontais dela): se as duas superfícies não
+    forem feitas do mesmo jeito, o crânio fura o cabelo."""
     keys = sorted(keys, key=lambda r: r[1])
     NR, NS = 90, 72
-    ref = loft("R", "R", keys, NR, NS, lambda _p: {"Head": 1.0})
+    ref = loft("R", "R", keys, NR, NS, lambda _p: {"Head": 1.0}, level=True)
     grid = np.array(ref.vertices[:NR * NS]).reshape(NR, NS, 3)
     ys_col = [np.maximum.accumulate(grid[:, j, 1]) for j in range(NS)]
     path = catmull_rom(keys, 240)
@@ -710,8 +745,31 @@ def torso_weights(p):
 torso_weights.per_vertex = True
 
 
-def neck_weights(p):
-    return chain_weights(p[1], [(1.44, "Chest"), (1.50, "Neck"), (1.53, "Neck"), (1.58, "Head")])
+def head_neck_weights(p):
+    """A peça única cabeça + pescoço: pela altura (peito → pescoço → cabeça) e, à frente do pescoço, tudo o que é mandíbula e queixo
+    vai com a cabeça (a parte de baixo da mandíbula não estica quando a cabeça vira). Pelo ponto (per_vertex)."""
+    x, y, z = p
+    w = chain_weights(y, [(1.44, "Chest"), (1.50, "Neck"), (1.535, "Neck"), (1.585, "Head")])
+    j = smoothstep((z - 0.062) / 0.030) * smoothstep((y - 1.515) / 0.020)
+    if j > 1e-4:
+        w = {k: v * (1.0 - j) for k, v in w.items()}
+        w["Head"] = w.get("Head", 0.0) + j
+    return w
+
+
+head_neck_weights.per_vertex = True
+
+
+def jaw_taper(point, _ring_t, _angle):
+    """O corte de cada altura é uma elipse; na mandíbula, a frente dela afina para o queixo (o "U" da mandíbula visto de baixo:
+    largo no ângulo, perto da orelha, e estreito no queixo)."""
+    x, y, z = point
+    band = smoothstep((y - 1.528) / 0.020) * (1.0 - smoothstep((y - 1.600) / 0.022))
+    if band <= 0.0 or z <= 0.0:
+        return point
+    k = 0.30 if _FEM[0] else 0.24
+    f = min(1.0, z / 0.12) ** 1.5
+    return np.array([x * (1.0 - k * band * f), y, z])
 
 
 def head_weights(p):
@@ -882,8 +940,12 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         parts.append(part)
 
     # ---- Head
-    parts_head = loft("Body", "Skin", HEAD_KEYS, pick(13, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), head_weights,
-                      poles=((0, 1.545, 0.082), (0, 1.821, -0.030)))
+    # cabeça e pescoço numa malha só (sem costura no queixo nem na nuca); embaixo ela entra na gola
+    # (nos níveis baixos, só algumas das seções — escolhidas para não perder a garganta, a base do queixo e o queixo)
+    keep = {2: (0, 2, 3, 5, 7, 9, 11, 12, 14, 15, 16, 17, 18, 19), 3: (0, 3, 5, 7, 9, 11, 13, 15, 17, 19), 4: (0, 4, 6, 8, 11, 14, 17, 19)}
+    hk = HEAD_KEYS if lod <= 1 else [HEAD_KEYS[i] for i in keep[lod]]
+    parts_head = loft("Body", "Skin", hk, pick(27, 22, len(hk), len(hk), len(hk)), pick(16, 14, 10, 8, 6), head_neck_weights,
+                      cap_start=False, poles=(None, (0, 1.821, -0.030)), deform=jaw_taper, level=True)
     add(parts_head, "skin")
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
@@ -910,8 +972,6 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
 
     # ---- Neck and collar
     nk = 0.9 if fem else 1.0
-    neck_keys = [[0, 1.42, 0, 0.052 * nk, 0.050 * nk], [0, 1.50, 0.008, 0.050 * nk, 0.048 * nk], [0, 1.57, 0.022, 0.047 * nk, 0.047 * nk]]
-    add(loft("Body", "Skin", neck_keys, pick(4, 3, 3, 2, 2), pick(12, 10, 8, 6, 5), neck_weights, cap_start=False, cap_end=False), "skin")
     if lod <= 3:
         add(torus("Body", "Jacket", (0, 1.455, -0.005), 0.085 * nk, 0.080 * nk, 0.022, chest_weights,
                   pick(14, 12, 10, 8), pick(5, 4, 4, 3)), "shirt")
