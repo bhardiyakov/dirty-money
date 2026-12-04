@@ -314,3 +314,14 @@ procedural, as roupas, os cabelos, as LODs e as animações.
   até o queixo), `chanel_franja` (franja reta na sobrancelha), `chanel_longo` (até o ombro) e `chanel_curto` (na altura da orelha).
   Presos só à cabeça. `--tudo` grava cada um por nível e corpo em `modelo_base.js` (`hairStyles`), e o `NpcGenMesh.js` usa no lugar
   dos cabelos geométricos da ficha: `bob` → chanel, `bob_fringe` → chanel_franja, `long` → chanel_longo, `pixie` → chanel_curto.
+
+### Tecido das roupas (dezembro/2026)
+
+Sem polígono novo: no modelo base, cada canto de roupa leva no atributo `ux` a posição dele no corpo em repouso (metros, eixos
+do gerador) e o tipo de tecido (`FABRIC` no `NpcGenMesh.js`: 3 malha — camiseta, meia; 4 jeans/sarja — calça, cargo; 5 couro —
+calçado, luva, alça; 6 lona — mochila, colete). O shader (`fabric()` no `Char3D.js`) acha o eixo da região (braço, perna, tronco)
+e a volta em torno dele e desenha por pixel: as colunas do tricô, a sarja diagonal com fios irregulares e o desbotado da frente da
+coxa, a costura do lado com pesponto, o grão do couro, a trama da lona e as DOBRAS (cotovelo, axila, joelho, virilha, cintura, o
+jeans amontoado no tornozelo), mais a sombra do pano que entra no cinto e debaixo do braço. A trama some com a distância
+(`fwidth`) antes de serrilhar. O tipo de textura em `ux.z` agora vai ÷ 8 (1 tecido do pacote, 2 cabelo, 3–6 tecido procedural).
+Atenção: comentários dentro do GLSL com `=` ou símbolos como `−`/`π` quebraram a compilação no Babylon — evite.
