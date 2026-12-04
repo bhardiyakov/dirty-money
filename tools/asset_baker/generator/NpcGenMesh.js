@@ -32,6 +32,8 @@ function NpcGenMesh(G) {
     const baseOn = () => !!BASE && G.MODELO !== 'realista';
     // cabelos da ficha que o modelo base faz (o curto espetado dele); os outros estilos ficam com a forma geométrica (também facetada)
     const BASE_HAIR = { short: 1, side: 1, quiff: 1 };
+    // o CHANEL do modelo base (o cabelo da referência) e as variações dele, feitos na cabeça de cada corpo (BASE.hairStyles[estilo][nível][corpo])
+    const BASE_HAIR_STYLE = { bob: 'chanel', bob_fringe: 'chanel_franja', long: 'chanel_longo', pixie: 'chanel_curto' };
     // portes (a seção de cada osso, x = largura, y = profundidade; o modelo base não tem os alvos de forma do MakeHuman)
     const BASE_BODY = { slim: { chest: [0.9, 0.9], pelvis: [0.92, 0.92], limb: [0.86, 0.86] }, heavy: { chest: [1.2, 1.25], pelvis: [1.2, 1.22], limb: [1.13, 1.13] },
         muscular: { chest: [1.13, 1.08], pelvis: [1.0, 1.0], limb: [1.14, 1.14], leg: [1.06, 1.06] } };
@@ -599,16 +601,19 @@ function NpcGenMesh(G) {
         const want = base ? outfitOf(s) : null;                                        // (modelo base: só as peças da roupa da ficha)
         const meshes = C.meshes.filter((e) => !want || !e.only || want.has(e.only)).map((e) => [e, meshOf(e), e.mat]);
         const hairName = !s.hair || s.hair === 'bald' || s.mask === 'balaclava' ? null : HAIR[s.hair];
-        const meshHair = base ? !!(hairName && BASE_HAIR[s.hair]) : !!(hairName && DATA.hairs[hairName]);
-        if (meshHair && base) for (const e of BASE.hairs[L0]) meshes.push([e, meshOf(e), 'hair']);      // (o curto espetado do modelo)
+        const HS = base && hairName && BASE.hairStyles && BASE.hairStyles[BASE_HAIR_STYLE[s.hair]];
+        const styleHair = HS ? (HS[L0] || HS.npc)[key] : null;                         // (o chanel e as variações: na cabeça do corpo do NPC)
+        const meshHair = base ? !!(hairName && (BASE_HAIR[s.hair] || styleHair)) : !!(hairName && DATA.hairs[hairName]);
+        if (styleHair) for (const e of styleHair) meshes.push([e, meshOf(e), 'hair', 1]);
+        else if (meshHair && base) for (const e of BASE.hairs[L0]) meshes.push([e, meshOf(e), 'hair']);      // (o curto espetado do modelo)
         else if (meshHair) meshes.push([DATA.hairs[hairName], meshOf(DATA.hairs[hairName]), 'hair']);
         const baseBag = base && s.bag === 'backpack';                                  // a mochila do modelo (no lugar da geométrica)
         if (baseBag) for (const e of BASE.bags[L0]) meshes.push([e, meshOf(e), e.mat]);
         const cut = s.head in G.HAT_CUT && G.HAT_CUT[s.head] < 90 ? G.HAT_CUT[s.head] : Infinity;      // (de chapéu: o cabelo acima dele sai, como nos pontos)
-        for (const [e, m, kind] of meshes) {
+        for (const [e, m, kind, ownFit] of meshes) {
             const pos = new Float32Array(m.pos);
             if (m.morph) for (let k = 0; k < 3; k++) if (mw[k]) { const D = m.morph[k]; for (let i = 0; i < pos.length; i++) pos[i] += mw[k] * D[i]; }
-            const I = (idxFor && idxFor(e)) || m.idx, Fv = kind === 'hair' ? (base ? fitFor('m', 'base') : fitFor('m')) : F, tone0 = e.tone || 0;
+            const I = (idxFor && idxFor(e)) || m.idx, Fv = kind === 'hair' && !ownFit ? (base ? fitFor('m', 'base') : fitFor('m')) : F, tone0 = e.tone || 0;
             const vert = new Map(), UVG = m.uv && m.tex ? uvGroups(m) : null, AOv = base ? m.ao || null : idxFor && idxFor.baked ? lowAO(e) : null;
             // TEXTURA DE DETALHE (a do pacote: dobras da camiseta, desgaste e costuras do jeans, mechas do cabelo): só nas faces do tecido
             // da própria peça (a perna de bermuda e o braço de regata são a calça/camiseta pintadas de pele: sem jeans na pele)

@@ -84,6 +84,7 @@ MATERIALS_HERO = {
 }
 MATERIAL_NAMES = list(MATERIALS.keys())
 HAIR_STYLE = "espetado"      # estilos: espetado (o do jogo), raspado, crespo, ondulado; longos/presos: longo, rabo, coque, blackpower
+HAIR_STYLES_GAME = ("chanel", "chanel_franja", "chanel_longo", "chanel_curto")   # os cabelos do jogo além do espetado (NpcGenMesh)
 
 
 # ---------------------------------------------------------------- skeleton
@@ -119,7 +120,7 @@ PROPORTIONS = {
     "Spine":      (1.24, 1.00, 1.28),
     "Chest":      (1.40, 1.00, 1.42),
     "Neck":       (1.45, 1.00, 1.40),
-    "Head":       (1.10, 1.14, 1.12),
+    "Head":       (1.14, 1.04, 1.12),
     "UpperArm":   (1.00, 1.72, 1.72),
     "LowerArm":   (1.00, 1.62, 1.62),
     "Hand":       (1.85, 1.85, 1.85),
@@ -136,7 +137,7 @@ PROPORTIONS_F = {
     "Spine":      (0.92, 1.00, 0.96),
     "Chest":      (0.98, 1.00, 1.00),
     "Neck":       (0.84, 1.00, 0.86),
-    "Head":       (1.42, 1.42, 1.42),
+    "Head":       (1.52, 1.36, 1.44),
     "UpperArm":   (1.00, 0.95, 0.95),
     "LowerArm":   (1.00, 0.90, 0.90),
     "Hand":       (1.15, 1.15, 1.15),
@@ -533,9 +534,9 @@ TORSO_EXPONENT = 2.8
 #   mandíbula sobe para trás até o lóbulo da orelha (é o "V" do rosto). O crânio (da base do nariz para cima), em
 #   [x, y, z do centro, meia-largura, meia-profundidade] por altura (t = (y − 1,548) / H):
 _SKULL_M = [
-    [0, 1.643, 0.030, 0.077, 0.094],   # t 0,35
-    [0, 1.670, 0.020, 0.083, 0.105],   # t 0,45  maçãs do rosto
-    [0, 1.688, 0.012, 0.086, 0.112],   # t 0,52  olhos / sobrancelha (testa em z 0,124)
+    [0, 1.643, 0.030, 0.084, 0.094],   # t 0,35
+    [0, 1.670, 0.020, 0.088, 0.105],   # t 0,45  maçãs do rosto
+    [0, 1.688, 0.012, 0.089, 0.112],   # t 0,52  olhos / sobrancelha (testa em z 0,124)
     [0, 1.715, 0.005, 0.091, 0.110],   # t 0,62  têmporas: o ponto mais largo do crânio
     [0, 1.750, -0.006, 0.089, 0.102],  # t 0,75
     [0, 1.786, -0.019, 0.076, 0.080],  # t 0,88
@@ -549,24 +550,24 @@ _SKULL_M = [
 _JAW_M = [
     (1.420, 0.050, -0.048, 0.058),     # base do pescoço (dentro da gola: abre para o trapézio)
     (1.460, 0.051, -0.046, 0.054),
-    (1.500, 0.053, -0.043, 0.051),
-    (1.525, 0.058, -0.041, 0.050),     # garganta
-    (1.538, 0.071, -0.040, 0.051),     # a parte de baixo da mandíbula sobe para a frente
-    (1.548, 0.099, -0.040, 0.054),
-    (1.556, 0.117, -0.041, 0.058),     # base do queixo
-    (1.566, 0.127, -0.043, 0.062),
-    (1.578, 0.127, -0.045, 0.065),     # queixo (o ponto mais à frente)
-    (1.590, 0.120, -0.048, 0.067),     # sulco entre o queixo e o lábio
-    (1.602, 0.125, -0.052, 0.069),     # lábio de baixo
-    (1.616, 0.123, -0.058, 0.071),     # base do nariz
+    (1.500, 0.053, -0.043, 0.053),
+    (1.525, 0.058, -0.041, 0.054),     # garganta
+    (1.538, 0.071, -0.040, 0.058),     # a parte de baixo da mandíbula sobe para a frente
+    (1.548, 0.099, -0.040, 0.064),
+    (1.556, 0.117, -0.041, 0.070),     # base do queixo
+    (1.566, 0.127, -0.043, 0.075),
+    (1.578, 0.127, -0.045, 0.078),     # queixo (o ponto mais à frente)
+    (1.590, 0.120, -0.048, 0.079),     # sulco entre o queixo e o lábio
+    (1.602, 0.125, -0.052, 0.080),     # lábio de baixo
+    (1.616, 0.123, -0.058, 0.080),     # base do nariz
 ]
 # Cabeça FEMININA: a mesma altura de olhos, boca e topo (as texturas de rosto usam o mesmo molde), crânio ~4% menor, pescoço mais fino,
 # mandíbula e queixo bem mais estreitos e menos fundos (o "V" suave do rosto), queixo menor e arredondado.
 _SKULL_F = [
-    [0, 1.643, 0.029, 0.074, 0.090],
-    [0, 1.670, 0.019, 0.080, 0.101],   # maçãs do rosto
-    [0, 1.688, 0.011, 0.083, 0.107],   # olhos
-    [0, 1.715, 0.004, 0.087, 0.106],   # têmporas
+    [0, 1.643, 0.029, 0.085, 0.090],
+    [0, 1.670, 0.019, 0.092, 0.101],   # maçãs do rosto
+    [0, 1.688, 0.011, 0.088, 0.107],   # olhos
+    [0, 1.715, 0.004, 0.089, 0.106],   # têmporas
     [0, 1.750, -0.007, 0.086, 0.099],
     [0, 1.786, -0.019, 0.073, 0.078],
     [0, 1.807, -0.025, 0.044, 0.045],
@@ -578,13 +579,13 @@ _JAW_F = [
     (1.500, 0.048, -0.040, 0.045),
     (1.525, 0.052, -0.038, 0.044),
     (1.540, 0.064, -0.037, 0.045),
-    (1.550, 0.090, -0.037, 0.048),
-    (1.558, 0.107, -0.038, 0.052),
-    (1.568, 0.116, -0.040, 0.056),
-    (1.580, 0.116, -0.042, 0.059),     # queixo
+    (1.550, 0.090, -0.037, 0.047),
+    (1.558, 0.107, -0.038, 0.050),
+    (1.568, 0.116, -0.040, 0.053),
+    (1.580, 0.116, -0.042, 0.057),     # queixo
     (1.591, 0.111, -0.045, 0.061),
-    (1.603, 0.116, -0.049, 0.063),     # lábio de baixo
-    (1.616, 0.115, -0.054, 0.064),     # base do nariz
+    (1.603, 0.116, -0.049, 0.066),     # lábio de baixo
+    (1.616, 0.115, -0.054, 0.073),     # base do nariz
 ]
 
 
@@ -642,6 +643,19 @@ HAIRLINES = {
                (30, 1.668), (40, 1.704), (55, 1.732), (68, 1.750), (80, 1.758), (90, 1.761)],
     "longo": [(-90, 1.440), (-70, 1.455), (-50, 1.480), (-30, 1.510), (-10, 1.530), (5, 1.550), (14, 1.570), (22, 1.600),
               (32, 1.660), (42, 1.725), (55, 1.760), (68, 1.768), (80, 1.758), (90, 1.753)],
+    # CHANEL (o da referência): a franja abre do meio para os lados (a testa aparece no meio, em "V"), desce emoldurando o rosto
+    # e cai reta dos lados e atrás até a altura do queixo (a orelha fica coberta)
+    "chanel": [(-90, 1.548), (0, 1.548), (30, 1.548), (35, 1.556), (41, 1.650), (50, 1.702), (60, 1.722), (72, 1.740), (82, 1.752),
+               (90, 1.756)],
+    # (com franja reta até a sobrancelha)
+    "chanel_franja": [(-90, 1.548), (0, 1.548), (30, 1.548), (35, 1.556), (41, 1.670), (50, 1.716), (60, 1.722), (75, 1.724),
+                      (90, 1.724)],
+    # (o chanel longo: até o ombro)
+    "chanel_longo": [(-90, 1.470), (-20, 1.472), (10, 1.478), (28, 1.490), (35, 1.520), (41, 1.640), (50, 1.702), (60, 1.722),
+                     (72, 1.740), (82, 1.752), (90, 1.756)],
+    # (o curto: na altura da orelha, a nuca mais alta)
+    "chanel_curto": [(-90, 1.592), (-30, 1.596), (0, 1.604), (28, 1.610), (35, 1.625), (42, 1.680), (55, 1.722), (70, 1.736),
+                     (90, 1.742)],
 }
 _HAIRLINE_TABLES = {}
 
@@ -656,7 +670,7 @@ def hairline_y(style, a):
         f = np.clip(f, -90, 90)
         xs, ys = zip(*pts)
         table = np.interp(f, xs, ys)
-        k = np.exp(-0.5 * (np.arange(-12, 13) / 5.0) ** 2)
+        k = np.exp(-0.5 * (np.arange(-12, 13) / (2.0 if style.startswith("chanel") else 5.0)) ** 2)   # (chanel: o corte é reto)
         k /= k.sum()
         pad = np.concatenate([table[-12:], table, table[:12]])
         _HAIRLINE_TABLES[style] = np.convolve(pad, k, mode="valid")
@@ -666,7 +680,8 @@ def hairline_y(style, a):
     return float(t[i] + (t[(i + 1) % 360] - t[i]) * (d - int(d)))
 
 
-def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, bump_freq=(5.0, 5.0), tufts=(), top=1.832):
+def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, bump_freq=(5.0, 5.0), tufts=(), top=1.832, part=0.0,
+             root=0.10):
     """O cabelo como VOLUME que cresce da própria cabeça: cada coluna nasce na linha de implantação, em cima da pele (espessura ~0 na
     raiz, como um chanfro), e engrossa até `thick` (+ `crown` no alto) ao longo da normal do crânio. Sem borda solta nem peça separada.
     bump: relevo em gomos (crespo, ondas); tufts: (anel, coluna, comprimento) — vértices puxados para fora e para cima, formando os
@@ -704,7 +719,10 @@ def hair_cap(style, keys, rings, sides, thick, weight_fn, crown=0.6, bump=0.0, b
             cz = float(np.interp(pt[1], path[:, 1], path[:, 2]))
             n = pt - np.array([0.0, 1.69, cz])
             n /= np.linalg.norm(n)
-            th = thick * (0.10 + 0.90 * smoothstep(t / 0.45)) * (1.0 + crown * t ** 2)
+            th = thick * (root + (1.0 - root) * smoothstep(t / 0.45)) * (1.0 + crown * t ** 2)
+            if part:                                  # risca: um sulco do meio da testa para o alto (o cabelo abre para os dois lados)
+                da = (math.degrees(a) - 90.0 + 180.0) % 360.0 - 180.0
+                th *= 1.0 - part * math.exp(-(da / 9.0) ** 2) * smoothstep((t - 0.05) / 0.25) * (1.0 - smoothstep((t - 0.85) / 0.15))
             if bump:                                  # gomos: células de relevo em volta e ao longo (crespo, ondas)
                 cell = abs(math.sin(bump_freq[0] * a * 0.5)) * abs(math.sin(bump_freq[1] * math.pi * t))
                 th *= 1.0 + bump * (2.0 * cell - 1.0) * smoothstep(t / 0.3)
@@ -774,7 +792,7 @@ def jaw_taper(point, _ring_t, _angle):
     band = smoothstep((y - 1.528) / 0.020) * (1.0 - smoothstep((y - 1.600) / 0.022))
     if band <= 0.0 or z <= 0.0:
         return point
-    k = 0.30 if _FEM[0] else 0.24
+    k = 0.32 if _FEM[0] else 0.16
     f = min(1.0, z / 0.12) ** 1.5
     return np.array([x * (1.0 - k * band * f), y, z])
 
@@ -1256,6 +1274,18 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         else:                                        # coque no alto de trás da cabeça, afundado na casca
             add(ellipsoid("Hair", "Hair", (0, 1.792, -0.082), (0.044, 0.038, 0.040), head_weights, pick(12, 10, 8, 6, 5),
                           pick(7, 6, 5, 4, 3)), "hair")
+    elif style.startswith("chanel"):                 # CHANEL (o cabelo da referência) e variações: copa redonda e cheia, risca no meio, cai
+        # reto até o queixo (ou o ombro, no longo) e a ponta vira um pouco para dentro; preso só à cabeça (balança com ela, não com o pescoço)
+        low = {"chanel_longo": 1.468, "chanel_curto": 1.588}.get(style, 1.546)
+        wide = 1.0 if style != "chanel_curto" else 0.94
+        bob = [[0, low, -0.036, 0.096 * wide, 0.100 * wide], [0, low + 0.016, -0.032, 0.106 * wide, 0.114 * wide]]
+        if style == "chanel_longo":
+            bob += [[0, 1.530, -0.030, 0.106, 0.112]]
+        bob += [[0, 1.600, -0.028, 0.108 * wide, 0.122 * wide], [0, 1.645, -0.016, 0.105, 0.118], [0, 1.672, -0.010, 0.102, 0.117]]
+        keys = [k for k in bob if k[1] > low + 0.015 or k is bob[0]] + [k for k in HEAD_KEYS if k[1] >= 1.688]
+        head_only = lambda _p: {"Head": 1.0}
+        add(hair_cap(style, keys, rings_h + (4 if style == "chanel_longo" else 3), sides_h + pick(8, 6, 4, 2, 0), 0.026, head_only, crown=0.55,
+                     part=0.0 if style == "chanel_franja" else 0.55, root=0.25, top=1.846), "hair")
     elif style == "blackpower":                      # crespo volumoso redondo (afro): bem mais espesso, sobe e abre dos lados
         add(hair_cap("fem", hair_keys, rings_h + 1, sides_h + 6, 0.072, head_weights, crown=0.30, bump=0.12, bump_freq=(9.0, 3.0),
                      top=1.890), "hair")
@@ -1771,6 +1801,23 @@ def build_game_data(log=print):
                 data["hairs"][detail] = game_entries(parts, ("Hair",))
                 data["bags"][detail] = game_entries(parts, ("Backpack",))
             log(f"  {detail} {body}: {data['tris'][detail][body]}")
+    # os cabelos do CHANEL (o da referência) e as variações, um por estilo, nível e corpo (feitos na cabeça de cada corpo)
+    global HAIR_STYLE
+    keep = HAIR_STYLE
+    data["hairStyles"] = {}
+    try:
+        for style in HAIR_STYLES_GAME:
+            HAIR_STYLE = style
+            data["hairStyles"][style] = {}
+            for detail in DETAILS:
+                data["hairStyles"][style][detail] = {}
+                for body in ("m", "f"):
+                    parts = build_parts(detail, body, {"t", "p", "n", "S", "a"})
+                    bake_ao(parts, rays=16)
+                    data["hairStyles"][style][detail][body] = game_entries(parts, ("Hair",))
+            log(f"  cabelo {style}: {tri_count(parts, ('Hair',))} triângulos (tiny)")
+    finally:
+        HAIR_STYLE = keep
     return data
 
 

@@ -304,3 +304,13 @@ procedural, as roupas, os cabelos, as LODs e as animações.
   `rostos.json` (`"estilo": "desenho"`, sem barba pintada: a barba continua vindo do shader). Variam tom de pele (9),
   íris, tamanho e inclinação dos olhos, sobrancelhas (grossas e anguladas nos homens), nariz, boca/batom, sardas,
   rugas e blush. O molde (olhos e boca) é o mesmo das fotos, então `Char3D.js` não muda.
+
+### Formato do rosto e cabelo chanel (dezembro/2026)
+
+- **Formato da cabeça**: o masculino ficou mais largo e menos alto (`Head` 1,14 × 1,04 × 1,12), com a mandíbula e o queixo largos e
+  quadrados (`_JAW_M` mais largo, `jaw_taper` 0,16). O feminino ficou redondo nas maçãs e afina para um queixo pequeno (`Head`
+  1,52 × 1,36 × 1,44, `_JAW_F` estreito embaixo, `jaw_taper` 0,32). Olhos e boca continuam na mesma altura (o molde dos rostos).
+- **Chanel** (o cabelo da referência feminina) e variações em `hair_cap`: `chanel` (risca no meio, franja aberta para os lados, reto
+  até o queixo), `chanel_franja` (franja reta na sobrancelha), `chanel_longo` (até o ombro) e `chanel_curto` (na altura da orelha).
+  Presos só à cabeça. `--tudo` grava cada um por nível e corpo em `modelo_base.js` (`hairStyles`), e o `NpcGenMesh.js` usa no lugar
+  dos cabelos geométricos da ficha: `bob` → chanel, `bob_fringe` → chanel_franja, `long` → chanel_longo, `pixie` → chanel_curto.
