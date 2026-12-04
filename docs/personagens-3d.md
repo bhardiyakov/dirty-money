@@ -241,6 +241,16 @@ textura com instâncias; carregar o GLB por personagem perderia tudo isso e cust
 o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma geometria.
 
 
+## Corpo sem peças encaixadas (dezembro/2026)
+
+- **Solda** (`apply_weld`, `Part.weld`): depois das proporções, a raiz de um membro vai para a superfície da peça onde ele nasce. O
+  alvo é calculado na forma original e passa pela mesma forma/escala por osso da peça-mãe, então as superfícies coincidem no modelo final.
+  `Part.weld_parent` faz a normal da raiz seguir a da peça-mãe (`part_normals`), sem a quina de luz na emenda.
+- **Quadril**: o alto de cada perna (calça e bermuda) vira a metade da seção da bacia (um "D", reto no meio do corpo) e sobe até
+  debaixo do cinto — bacia e pernas formam uma calça só, sem o degrau no quadril. (No nível `tiny`, sem cinto, fica o tubo simples.)
+- **Ombro**: a raiz da manga (e do braço, na regata) assenta no tronco e a sombra é contínua; o tubo não aparece cravado.
+- **Punho**: braço de pele e mão são um tubo só (marca `a`); na manga comprida a mão vai sozinha (marca `L`), com o pulso no punho.
+
 ## Cabeça e pescoço numa peça só (dezembro/2026)
 
 - `build_character.py`: a cabeça e o pescoço são **um único loft** (`HEAD_KEYS` = `_JAW_*` + `_SKULL_*`), com anéis horizontais

@@ -915,8 +915,28 @@ def build_parts(detail="hero", body="m", outfit=None):
             if p.mesh == "Backpack":
                 p.vertices = warp_points(p.vertices, p.weights, off)
             else:
+                raw = np.array(p.vertices, dtype=float)
                 p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only, p.kind[0] if p.kind else None), p.weights, off)
+                weld = getattr(p, "weld", None)
+                if weld is not None:
+                    p.vertices, p.weld_b = apply_weld(raw, p.vertices, weld, p.only, off)
     return parts
+
+
+def apply_weld(raw, warped, weld, only, off):
+    """A RAIZ de um membro vira a superfície da peça onde ele nasce (malha única, sem encaixe): weld(p) dá, para o ponto original p,
+    o ponto alvo na superfície da peça-mãe (coordenadas originais), o quanto puxar (0..1) e os pesos da peça-mãe. O alvo passa pela
+    mesma forma e escala por osso da peça-mãe — as duas superfícies coincidem depois das proporções, não só antes."""
+    out = np.array(warped, dtype=float)
+    bs = np.zeros(len(raw))
+    for i, p in enumerate(raw):
+        target, b, wd = weld(p)
+        if b <= 1e-4:
+            continue
+        q = warp_points(shape_points(np.array([target]), [wd]), [wd], off)[0]
+        out[i] = out[i] * (1.0 - b) + q * b
+        bs[i] = b
+    return out, bs
 
 
 def _build_parts_raw(detail="hero", body="m", outfit=None):
@@ -991,6 +1011,31 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     def bust_layer(point, ring_t, angle):    # (o que vai por cima do tronco — camisa e lapelas do paletó: um pouco mais, para cobrir)
         return bust(point, ring_t, angle, 1.3)
 
+    # o braço de pele (T-pose ao longo de x: raio em y = ru, em z = rv)
+    bare = [[0.130, 1.40, 0, 0.066, 0.062], [0.200, 1.40, 0, 0.064, 0.062], [0.280, 1.40, 0, 0.056, 0.055],
+            [0.360, 1.40, 0, 0.054, 0.057], [0.430, 1.40, 0, 0.047, 0.048], [0.470, 1.40, 0, 0.045, 0.046],
+            [0.540, 1.40, 0, 0.050, 0.047], [0.620, 1.40, 0, 0.043, 0.040], [0.690, 1.40, 0, 0.034, 0.039],
+            [0.715, 1.40, 0, 0.033, 0.040]]
+    tsec = catmull_rom(tk, 240)
+    tsec = tsec[np.argsort(tsec[:, 1])]
+
+    def in_torso(x, y, z):
+        a_ = float(np.interp(y, tsec[:, 1], tsec[:, 3]))
+        c_ = float(np.interp(y, tsec[:, 1], tsec[:, 4]))
+        return y <= tsec[-1, 1] and abs(x / a_) ** TORSO_EXPONENT + abs(z / c_) ** TORSO_EXPONENT <= 1.0
+
+    def torso_exit(x, uy, uz, rmax):
+        """Onde o raio (em volta do eixo do braço, y 1,40) sai do tronco original, ou 0 se o eixo já está fora dele."""
+        if not in_torso(x, 1.40, 0.0):
+            return 0.0
+        lo, hi = 0.0, rmax
+        if in_torso(x, 1.40 + uy * hi, uz * hi):
+            return hi
+        for _ in range(28):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if in_torso(x, 1.40 + uy * mid, uz * mid) else (lo, mid)
+        return lo
+
     torso = loft("Body", "Jacket", tk, pick(12, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), torso_weights, exponent=TORSO_EXPONENT,
                  deform=bust if fem else None, poles=((0, 0.965, 0), (0, 1.495, 0)))
     add(torso, "shirt")
@@ -1018,18 +1063,50 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         add(ellipsoid("Body", "Accent", (0, 0.997, 0.121), (0.024, 0.016, 0.008), torso_weights, pick(6, 5), pick(3, 2)), "m:metal")
     pelvis_keys = [[0, 0.80, 0, 0.140, 0.090], [0, 0.84, 0, 0.175 * hk, 0.105], [0, 0.90, 0, 0.188 * hk, 0.112],
                    [0, 0.97, 0, 0.190 * hk, 0.114], [0, 1.00, 0, 0.185 * hk, 0.110]]
-    add(loft("Body", "Shorts", pelvis_keys, pick(5, 4, 4, 3, 3), pick(16, 12, 10, 8, 6), hips_weights, exponent=2.4,
-             poles=((0, 0.79, 0), (0, 1.0, 0))), "jeans")
+
+    def leg_weld(s, inset):
+        """O alto da perna (da calça, da bermuda) vira a METADE da seção da bacia: um "D" com a borda de fora na bacia e a de dentro
+        reta no meio do corpo, encostada na outra perna — bacia e pernas formam uma calça só, sem degrau no quadril."""
+        pk = np.array(pelvis_keys)
+
+        def fn(p):
+            x, y, z = p
+            b = smoothstep((y - 0.74) / 0.15)
+            if b <= 0.0:
+                return p, 0.0, None
+            yy = max(y, 0.84)
+            a_ = float(np.interp(yy, pk[:, 1], pk[:, 3])) * inset
+            c_ = float(np.interp(yy, pk[:, 1], pk[:, 4])) * inset
+            cx = 0.10 * s
+            dx, dz = x - cx, z
+            r = math.hypot(dx, dz)
+            if r < 1e-9:
+                return p, 0.0, None
+            ux, uz = dx / r, dz / r
+            inside = lambda t: abs((cx + t * ux) / a_) ** 2.4 + abs(t * uz / c_) ** 2.4 <= 1.0 and (cx + t * ux) * s >= 0.002
+            lo, hi = 0.0, 0.4
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if inside(mid) else (lo, mid)
+            return np.array([cx + lo * ux, y, lo * uz]), b, {"Hips": 1.0}
+        return fn
+    pelvis = loft("Body", "Shorts", pelvis_keys, pick(5, 4, 4, 3, 3), pick(16, 12, 10, 8, 6), hips_weights, exponent=2.4,
+                  poles=((0, 0.79, 0), (0, 1.0, 0)))
+    add(pelvis, "jeans")
 
     # ---- Legs
+    # (o alto da perna vai até debaixo do cinto e vira a metade da bacia; no nível mínimo — sem cinto e com 5 lados — fica o tubo simples)
+    leg_top = 0.978 if lod <= 3 else 0.90
     for side, s in (("L", 1.0), ("R", -1.0)):
         x = 0.10 * s
         weights = leg_weights(side)
         # bermuda: a coxa, a barra virada e a canela de pele (que desce até o tornozelo: no cano da bota ela fica escondida)
         shorts = [[x, 0.60, 0, 0.094, 0.094], [x, 0.70, 0, 0.096, 0.097],
-                  [x, 0.82, 0, 0.100, 0.100], [x, 0.90, 0, 0.100, 0.100]]
-        add(loft("Body", "Shorts", scaled_keys(shorts, hk), pick(5, 4, 3, 3, 2), pick(12, 10, 8, 6, 6), weights,
-                 cap_start=False, cap_end=False), "jeans", 0, "s")
+                  [x, 0.82, 0, 0.100, 0.100], [x, 0.90, 0, 0.100, 0.100]] + ([[x, leg_top, 0, 0.100, 0.100]] if leg_top > 0.90 else [])
+        part = loft("Body", "Shorts", scaled_keys(shorts, hk), pick(6, 5, 4, 3, 3), pick(12, 10, 8, 6, 6), weights,
+                    cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = (leg_weld(s, 1.03) if lod <= 3 else None), pelvis
+        add(part, "jeans", 0, "s")
         if lod <= 2:
             cuff = [[x, 0.595, 0, 0.099, 0.099], [x, 0.625, 0, 0.104, 0.104], [x, 0.655, 0, 0.099, 0.099]]
             add(loft("Body", "Shorts", scaled_keys(cuff, hk), pick(3, 3, 2), pick(12, 10, 8), weights,
@@ -1047,9 +1124,10 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         # calça comprida: a perna inteira, um pouco mais larga na barra (por cima do calçado)
         pants = [[x, 0.085, 0.004, 0.066, 0.070], [x, 0.14, 0.000, 0.061, 0.064], [x, 0.25, -0.004, 0.063, 0.067],
                  [x, 0.36, -0.006, 0.067, 0.071], [x, 0.50, 0.002, 0.068, 0.071], [x, 0.62, 0.000, 0.080, 0.082],
-                 [x, 0.76, 0.000, 0.093, 0.094], [x, 0.90, 0.000, 0.100, 0.100]]
-        pants_part = loft("Body", "Shorts", scaled_keys(pants, hk if fem else 1.0), pick(14, 12, 8, 6, 4), pick(12, 10, 8, 6, 5), weights,
+                 [x, 0.76, 0.000, 0.093, 0.094], [x, 0.86, 0.000, 0.100, 0.100], [x, leg_top, 0.000, 0.100, 0.100]]
+        pants_part = loft("Body", "Shorts", scaled_keys(pants, hk if fem else 1.0), pick(16, 13, 9, 7, 5), pick(12, 10, 8, 6, 5), weights,
                           cap_end=False, poles=((x, 0.095, 0.004), None))
+        pants_part.weld, pants_part.weld_parent = (leg_weld(s, 1.03) if lod <= 3 else None), pelvis
         add(pants_part, "jeans", 0, "p")
         # bota (cano até a canela) ou calçado baixo (gola no tornozelo)
         shaft = [[x, 0.06, 0, 0.064, 0.070], [x, 0.14, 0, 0.066, 0.068], [x, 0.21, 0, 0.066, 0.066],
@@ -1073,6 +1151,27 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         add(sole, "sole")
 
     # ---- Arms (T-pose along X): manga comprida, manga curta + braço de pele, ou só o braço (regata)
+    def shoulder_weld(inset):
+        """A raiz da manga (ou do braço, na regata) assenta no ombro do tronco: cada vértice, no raio em volta do eixo do braço, vai
+        para onde esse raio sai do tronco — e isso some até |x| 0,22. Com a normal (weld_parent) puxada para a do tronco, a manga
+        nasce dele em vez de parecer um tubo cravado."""
+        def fn(p):
+            x, y, z = p
+            ax = abs(x)
+            b = 1.0 - smoothstep((ax - 0.12) / 0.10)
+            dy, dz = y - 1.40, z
+            r = math.hypot(dy, dz)
+            if b <= 0.0 or r < 1e-9:
+                return p, 0.0, None
+            uy, uz = dy / r, dz / r
+            surf = torso_exit(x, uy, uz, 0.3)
+            if surf <= 0.0 or r <= surf * inset:          # (fora do alcance do tronco, ou já dentro dele: fica)
+                return p, 0.0, None
+            t = surf * inset
+            q = np.array([x, 1.40 + uy * t, uz * t])
+            return q, b, torso_weights(q)
+        return fn
+
     for side, s in (("L", 1.0), ("R", -1.0)):
         weights = arm_weights(side)
         sleeve = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
@@ -1080,26 +1179,32 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
                   [0.470, 1.40, 0, 0.055, 0.054], [0.550, 1.40, 0, 0.055, 0.053],
                   [0.630, 1.40, 0, 0.050, 0.048], [0.670, 1.40, 0, 0.054, 0.052],
                   [0.705, 1.40, 0, 0.056, 0.054]]
-        add(loft("Body", "Jacket", mirror_keys(scaled_keys(sleeve, arm_k), s), pick(10, 8, 6, 5, 4), pick(10, 8, 8, 6, 5),
-                 sleeve_weights(side), cap_start=False), "shirt", 0, "L")
+        part = loft("Body", "Jacket", mirror_keys(scaled_keys(sleeve, arm_k), s), pick(12, 10, 7, 5, 4), pick(10, 8, 8, 6, 5),
+                    sleeve_weights(side), cap_start=False)
+        part.weld, part.weld_parent = shoulder_weld(0.99), torso
+        add(part, "shirt", 0, "L")
         short = [[0.120, 1.40, 0, 0.074, 0.070], [0.200, 1.40, 0, 0.073, 0.071],
                  [0.300, 1.40, 0, 0.068, 0.066], [0.338, 1.40, 0, 0.070, 0.068], [0.350, 1.40, 0, 0.066, 0.064]]
-        add(loft("Body", "Jacket", mirror_keys(scaled_keys(short, arm_k), s), pick(6, 5, 4, 3, 2), pick(10, 8, 8, 6, 5), weights,
-                 cap_start=False, cap_end=False), "shirt", 0, "S")
-        bare = [[0.130, 1.40, 0, 0.066, 0.062], [0.200, 1.40, 0, 0.064, 0.062], [0.280, 1.40, 0, 0.056, 0.055],
-                [0.360, 1.40, 0, 0.054, 0.057], [0.430, 1.40, 0, 0.047, 0.048], [0.470, 1.40, 0, 0.045, 0.046],
-                [0.540, 1.40, 0, 0.050, 0.047], [0.620, 1.40, 0, 0.043, 0.040], [0.690, 1.40, 0, 0.034, 0.039],
-                [0.715, 1.40, 0, 0.033, 0.040]]
+        part = loft("Body", "Jacket", mirror_keys(scaled_keys(short, arm_k), s), pick(8, 6, 5, 3, 2), pick(10, 8, 8, 6, 5), weights,
+                    cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = shoulder_weld(0.99), torso
+        add(part, "shirt", 0, "S")
         # (o braço de pele em dois: o ombro, que a manga curta esconde, só vai na regata ('r'); com a manga, ele ficava 8 mm por baixo
         # do pano e, no encaixe do jogo — o tronco no espaço do peito, o braço no do braço —, furava a camisa no alto do ombro)
-        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, 0.130, BARE_CUT, 0), arm_k), s), pick(4, 3, 2, 2, 2),
-                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "r")
-        add(loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, BARE_CUT, 0.715, 0), arm_k), s), pick(9, 8, 6, 4, 3),
-                 pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False), "skin", 0, "a")
+        part = loft("Body", "Skin", mirror_keys(scaled_keys(keys_between(bare, 0.130, BARE_CUT, 0), arm_k), s), pick(5, 4, 3, 2, 2),
+                    pick(10, 10, 8, 6, 5), weights, cap_start=False, cap_end=False)
+        part.weld, part.weld_parent = shoulder_weld(0.97), torso      # (por baixo da cava da regata)
+        add(part, "skin", 0, "r")
         hand = [[0.700, 1.400, 0.000, 0.022, 0.033], [0.735, 1.400, 0.002, 0.027, 0.044],
                 [0.790, 1.398, 0.004, 0.027, 0.046], [0.835, 1.396, 0.004, 0.022, 0.041],
                 [0.862, 1.394, 0.004, 0.012, 0.026]]
-        add(loft("Body", "Skin", mirror_keys(hand, s), pick(7, 6, 4, 3, 3), pick(12, 8, 6, 5, 4), weights), "skin")
+        # braço de pele e mão numa peça só: o antebraço afina no pulso e abre na mão (sem o tubo da mão enfiado no do braço).
+        # Na manga comprida o braço não aparece: a mão vai sozinha, com o pulso dentro do punho da manga
+        wrist = [[0.705, 1.400, 0.001, 0.029, 0.037]]
+        arm_hand = scaled_keys(keys_between(bare, BARE_CUT, 0.690, 0), arm_k) + wrist + hand[1:]
+        add(loft("Body", "Skin", mirror_keys(arm_hand, s), pick(15, 13, 9, 6, 5), pick(10, 10, 8, 6, 5), weights,
+                 cap_start=False, poles=(None, (0.868 * s, 1.394, 0.004))), "skin", 0, "a")
+        add(loft("Body", "Skin", mirror_keys(hand, s), pick(7, 6, 4, 3, 3), pick(12, 8, 6, 5, 4), weights), "skin", 0, "L")
         if lod <= 2:
             thumb = [[0.725, 1.392, 0.030, 0.015, 0.015], [0.755, 1.388, 0.060, 0.013, 0.013],
                      [0.785, 1.384, 0.080, 0.010, 0.010]]
@@ -1185,7 +1290,21 @@ def part_normals(part):
         for index in (a, b, c):
             normals[index] += face
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    return normals / np.where(lengths < 1e-12, 1.0, lengths)
+    normals = normals / np.where(lengths < 1e-12, 1.0, lengths)
+    # (a raiz soldada de um membro sombreia como a peça-mãe: a normal vai para a da superfície onde ela assentou, na proporção da
+    # solda — sem a quina de luz na emenda, que denunciava a peça encaixada mesmo com as superfícies coincidindo)
+    wb, parent = getattr(part, "weld_b", None), getattr(part, "weld_parent", None)
+    if wb is not None and parent is not None and np.any(wb > 1e-3):
+        pn = part_normals(parent)
+        pv = np.asarray(parent.vertices)
+        for i in np.nonzero(wb > 1e-3)[0]:
+            d = np.einsum("ij,ij->i", pv - part.vertices[i], pv - part.vertices[i])
+            near = np.argsort(d)[:3]
+            m = pn[near].sum(axis=0)
+            k = min(1.0, 1.6 * float(wb[i]))
+            n = normals[i] * (1.0 - k) + m / max(np.linalg.norm(m), 1e-9) * k
+            normals[i] = n / max(np.linalg.norm(n), 1e-9)
+    return normals
 
 
 def _hemisphere(count):
