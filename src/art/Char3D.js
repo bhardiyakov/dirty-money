@@ -284,7 +284,7 @@ const Char3D = {
 				#ifdef SIL
 				wp.xyz += normalize(eye - wp.xyz) * 0.06;                        // (os pés rente ao chão: o fragmento corta — vZ)
 				#endif
-				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 2.0 + 0.5), ux.w); vAo = sk.w / 255.0; vZ = p.z;
+				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 8.0 + 0.5), ux.w); vAo = sk.w / 255.0; vZ = p.z;
 				vec3 nn = xn(b1, in1.xyz);
 				if (w2 > 0.0) nn = mix(nn, xn(b2, n2.xyz), w2);
 				vN = (world * vec4(nn.x, nn.z, nn.y, 0.0)).xyz;                  // (direção: só a rotação do mundo)
@@ -439,6 +439,60 @@ const Char3D = {
 				}
 				return c;
 			}
+			// TECIDO procedural (o modelo base não tem UV): pela posição no corpo em repouso, cada região tem um eixo (braço: x; perna e
+			// tronco: z) e uma volta em torno dele (arco, em metros; a emenda da volta cai na costura de baixo/de dentro). Malha (3): as
+			// colunas do tricô e as carreiras; jeans (4): a sarja diagonal, os fios irregulares, o desbotado da frente e a costura dupla
+			// pespontada do lado; couro (5): o grão; lona (6): a trama. DOBRAS (o volume): no cotovelo, na axila, no joelho, na cintura e
+			// o jeans amontoado no tornozelo. Tudo vira um fator de luz (det) — sem polígono novo.
+			float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+			float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+				return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
+			float aa(float per, float w) { return 1.0 - smoothstep(0.25 * per, 0.6 * per, w); }
+			float fabric(float kind, vec3 p, float w) {
+				float ax = abs(p.x), a, c, R, fold = 0.0;
+				bool arm = ax > 0.21 && p.z > 1.20, leg = !arm && p.z < 0.84;
+				if (arm) { R = 0.055; a = ax; c = atan(p.y, p.z - 1.375) * R; }              // (volta do braço: a emenda embaixo)
+				else if (leg) { R = 0.075; a = p.z; c = atan(p.y, ax - 0.114) * R; }        // (perna: a emenda no lado de dentro)
+				else { R = 0.16; a = p.z; c = atan(p.y, ax) * R; }                          // (tronco: c = 0 é a costura do lado)
+				float ang = c / R;                                                          // (−π a π; 0 = o lado de fora)
+				float lo = fn(vec2(c * 18.0, a * 9.0)) - 0.5;                               // (irregularidade grande: o pano não é chapado)
+				float d = 1.0 + 0.05 * lo;
+				if (kind < 3.5) {                                                           // MALHA (camiseta, meia)
+					float per = 0.0045;
+					d += 0.07 * aa(per, w) * (abs(fract(c / per) - 0.5) * 4.0 - 1.0) * (0.6 + 0.4 * sin(a / per * 6.2832));
+					d += 0.03 * aa(per * 3.0, w) * sin(a / (per * 1.5) * 6.2832);
+				} else if (kind < 4.5) {                                                    // JEANS (sarja)
+					float per = 0.0055;
+					d += 0.11 * aa(per, w) * (abs(fract((c + a) / per) - 0.5) * 4.0 - 1.0);
+					d += 0.12 * aa(0.02, w) * (fn(vec2(c * 220.0, a * 6.0)) - 0.5);           // (fios grossos e finos: riscos ao longo da perna)
+					if (leg) {
+						d += 0.10 * smoothstep(0.3, 1.2, cos(ang - 1.5708)) * smoothstep(0.30, 0.62, a) * (1.0 - smoothstep(0.66, 0.80, a)) * fn(vec2(c * 9.0, a * 5.0));
+						float sd = abs(c);                                                  // (a costura de fora: a dobra escura e o pesponto claro)
+						d -= 0.16 * (1.0 - smoothstep(0.0015, 0.0035, sd));
+						d += 0.22 * aa(0.008, w) * step(0.45, fract(a / 0.008)) * (1.0 - smoothstep(0.0008, 0.0018, abs(sd - 0.0055)));
+						fold += sin(a / 0.022 * 3.1416 + 4.0 * fn(vec2(c * 30.0, 1.0))) * (1.0 - smoothstep(0.10, 0.26, a)) * smoothstep(0.04, 0.10, a);
+						fold += 0.7 * sin(a / 0.03 * 3.1416 + 2.0 * fn(vec2(c * 25.0, 7.0))) * smoothstep(0.6, 1.0, cos(ang - 1.5708)) * exp(-pow((a - 0.79) / 0.035, 2.0));
+					}
+				} else if (kind < 5.5) {                                                    // COURO (sapato, luva, alça)
+					d += 0.07 * aa(0.004, w) * (fn(vec2(c, a) * 380.0) - 0.5) + 0.04 * (fn(vec2(c, a) * 60.0) - 0.5);
+				} else {                                                                    // LONA (mochila, colete)
+					float per = 0.004;
+					d += 0.06 * aa(per, w) * sin(c / per * 6.2832) * sin(a / per * 6.2832);
+				}
+				if (kind < 4.5) {
+					if (arm) {                                                              // (cotovelo e axila)
+						fold += sin((a - 0.55) / 0.02 * 3.1416 + 3.0 * fn(vec2(c * 30.0, 3.0))) * exp(-pow((a - 0.55) / 0.045, 2.0));
+						fold += 0.8 * sin((a + c * 0.8) / 0.025 * 3.1416) * smoothstep(0.4, 1.0, -sin(ang)) * exp(-pow((a - 0.27) / 0.04, 2.0));
+					} else if (leg) fold += sin((a - 0.50) / 0.022 * 3.1416 + 3.0 * fn(vec2(c * 28.0, 5.0))) * exp(-pow((a - 0.50) / 0.05, 2.0)) * 0.9;
+					else {                                                                  // (tronco: o pano junta na cintura e cai em pregas)
+						fold += 0.8 * sin(a / 0.03 * 3.1416 + 3.0 * fn(vec2(c * 14.0, 9.0))) * exp(-pow((a - 1.02) / 0.05, 2.0));
+						fold += 0.5 * sin(c / 0.05 * 3.1416 + 2.0 * fn(vec2(a * 6.0, 2.0))) * (1.0 - smoothstep(1.05, 1.30, a));
+						d -= 0.10 * (1.0 - smoothstep(0.002, 0.004, abs(c)));
+					}
+					d += 0.11 * fold * aa(0.03, w);
+				}
+				return clamp(d, 0.6, 1.4);
+			}
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
@@ -453,11 +507,13 @@ const Char3D = {
 				// TEXTURA DE DETALHE: a luz do tecido/da mecha sobre a cor da paleta (a média da peça = 1), e o recorte do cartão de cabelo
 				float det = 1.0;
 				#ifndef SAFE
-				if (vX.z > 0.5) {
+				vec3 rp = vec3(vX.x * 2.0 - 1.0, vX.w * 2.0 - 1.0, vX.y * 2.0);          // (tecido: o ponto no corpo em repouso, em metros)
+				float rpw = length(fwidth(rp));                                     // (o tamanho do pixel nele: a trama some antes de serrilhar)
+				if (vX.z > 0.5 && vX.z < 2.5) {
 					vec4 tx = vX.z < 1.5 ? texture2D(clothTex, vX.xy) : texture2D(hairTex, vX.xy);
 					if (tx.a < 0.5) discard;
 					det = clamp(tx.r / max(vX.w, 0.05), 0.55, 1.35);
-				}
+				} else if (vX.z > 2.5) det = fabric(vX.z, rp, rpw);
 				vec3 fx = dFdx(vF), fy = dFdy(vF);                                // (fora de qualquer "if": derivadas valem em todo pixel)
 				#endif
 				vec3 V = normalize(eye - vW);
@@ -923,7 +979,7 @@ class Char3DModel {
 			if (P.fp) { fp[o] = Math.round(P.fp[o] * 64); fp[o + 1] = Math.round(P.fp[o + 1] * 64); fp[o + 2] = Math.round(P.fp[o + 2] * 64); fp[o + 3] = P.fp[o + 3]; }
 			const N1 = P.n1, N2 = P.n2 || P.n1;
 			if (N1) { n1[o] = q8(N1[o3]); n1[o + 1] = q8(N1[o3 + 1]); n1[o + 2] = q8(N1[o3 + 2]); n2[o] = q8(N2[o3]); n2[o + 1] = q8(N2[o3 + 1]); n2[o + 2] = q8(N2[o3 + 2]); }
-			if (P.ux) { ux[o] = q16(P.ux[o]); ux[o + 1] = q16(P.ux[o + 1]); ux[o + 2] = q16(P.ux[o + 2] / 2); ux[o + 3] = q16(P.ux[o + 3]); }
+			if (P.ux) { ux[o] = q16(P.ux[o]); ux[o + 1] = q16(P.ux[o + 1]); ux[o + 2] = q16(P.ux[o + 2] / 8); ux[o + 3] = q16(P.ux[o + 3]); }
 		}
 		vb(P.p2, 'p2', 3, VB.FLOAT); vb(sk, 'sk', 4, VB.UNSIGNED_BYTE); vb(mt, 'mt', 4, VB.BYTE); vb(fp, 'fp', 4, VB.SHORT);
 		vb(n1, 'in1', 4, VB.BYTE, true); vb(n2, 'n2', 4, VB.BYTE, true); vb(ux, 'ux', 4, VB.UNSIGNED_SHORT, true);

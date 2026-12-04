@@ -643,7 +643,7 @@ function NpcGenMesh(G) {
                 // (1: o rosto) e no peito (2: a estampa), que o shader pinta por pixel
                 const sid = b1 === 'head' ? 1 : b1 === 'chest' && kind !== 'hair' ? 2 : 0;
                 // n1/n2: a NORMAL do vértice da malha (luz suave) no espaço de cada osso, com o esticão (a normal escala ao contrário)
-                r = { p1, p2, b1, b2, w, mat, o: [o1[0], o1[1], o1[2]], n: [on1[0], on1[1], on1[2]], h: sid ? [o1[0], o1[1], o1[2], sid] : null, n1: nScale(on1, sh1), n2: nScale(on2, sh2), ao: AOv ? AOv[v] / 255 : 0 };
+                r = { p1, p2, b1, b2, w, mat, rp: base ? [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]] : null, o: [o1[0], o1[1], o1[2]], n: [on1[0], on1[1], on1[2]], h: sid ? [o1[0], o1[1], o1[2], sid] : null, n1: nScale(on1, sh1), n2: nScale(on2, sh2), ao: AOv ? AOv[v] / 255 : 0 };
                 vert.set(v, r);
                 return r;
             };
@@ -661,6 +661,7 @@ function NpcGenMesh(G) {
                 for (const x of mine) for (let q = 0; q < 3; q++) { cen[q] += x.o[q] / mine.length; nr[q] += x.n[q]; }
                 const T = { v: [a, b, c], mat, tone: 0, tone0, kind, bone, cen, nr };
                 if (slot && (slot === 2 || (cloth && cloth.has(mat)))) { T.uv = uvPick(m, UVG, I[t], I[t + 1], I[t + 2]); T.slot = slot; T.mean = texMean(m); T.tex = m.tex.name; }
+                else if (base && FABRIC[mat] && a.rp && b.rp && c.rp) T.fab = FABRIC[mat];      // (modelo base: o TECIDO procedural do shader)
                 tris.push(T);
             }
         }
@@ -713,6 +714,9 @@ function NpcGenMesh(G) {
             for (const x of t.v) {
                 p1.set(x.p1, o * 3); p2.set(x.p2 || x.p1, o * 3); nr1.set(x.n1, o * 3); nr2.set(x.n2 || x.n1, o * 3);
                 if (t.slot) { const c = t.v.indexOf(x); ux[o * 4] = t.uv[c * 2]; ux[o * 4 + 1] = t.uv[c * 2 + 1]; ux[o * 4 + 2] = t.slot; ux[o * 4 + 3] = t.mean; texs[t.slot] = t.tex; }
+                // TECIDO (modelo base, sem UV): a posição do canto no corpo em repouso (metros, eixos do gerador: x lado, y frente, z cima)
+                // e o tipo (3 malha, 4 jeans, 5 couro, 6 lona) — o shader desenha a trama, as costuras e as dobras por pixel
+                else if (t.fab) { ux[o * 4] = (x.rp[0] + 1) / 2; ux[o * 4 + 1] = x.rp[2] / 2; ux[o * 4 + 2] = t.fab; ux[o * 4 + 3] = (x.rp[1] + 1) / 2; }
                 sk[o * 3] = BI[x.b1]; sk[o * 3 + 1] = BI[x.b2]; sk[o * 3 + 2] = x.w; mt[o] = t.mat; tn[o] = t.tone; ao[o] = x.ao || 0;
                 if (same) fp.set(x.h, o * 4);
                 o++;
@@ -724,6 +728,9 @@ function NpcGenMesh(G) {
     // numa costura do mapa UV, o mesmo lugar tem 2+ vértices com UVs diferentes. uvGroups: posição → os vértices dela; uvPick: para cada
     // face, a combinação de UVs dos cantos que fica mais junta (a do mesmo pedaço do mapa) — sem a textura esticada de um lado ao outro.
     const CLOTH_SHIRT = new Set([M.shirt, M.accent, M.accent2]), CLOTH_JEANS = new Set([M.jeans]);
+    // o tecido de cada material do modelo base (o tipo do desenho procedural no shader: 3 malha, 4 jeans/sarja, 5 couro, 6 lona)
+    const FABRIC = { [M.shirt]: 3, [M.accent]: 3, [M.accent2]: 3, [M.sock]: 3, [M.jeans]: 4, [M.cargo]: 4, [M.shoe]: 5, [M.glove]: 5,
+        [M.strap]: 5, [M.bag]: 6, [M.vest]: 6 };
     function uvGroups(m) {
         if (m._uvg) return m._uvg;
         const key = new Map(), g = new Map();
