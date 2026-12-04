@@ -179,6 +179,12 @@ def shape_head(points, weights, kind=None):
         # arcada da sobrancelha (leve): os olhos em 1,69 ficam um pouco fundos
         front = smoothstep(z2 / 0.08) if z2 > 0 else 0.0
         z2 += 0.008 * math.exp(-((y - 1.715) / 0.014) ** 2) * front
+        # nariz: uma crista TRIANGULAR no próprio rosto (sem peça separada, colada na malha): do osso entre os olhos (y 1,686) desce
+        # crescendo até a ponta (1,638) e volta ao rosto sob o nariz (1,6155); a largura cresce da ponte para a base (triângulo visto de frente)
+        if 1.6155 < y < 1.686 and z2 > 0.05:
+            h = float(np.interp(y, [1.6155, 1.638, 1.686], [0.0, 0.0255, 0.0]))
+            wn = float(np.interp(y, [1.6155, 1.686], [0.046, 0.006]))
+            z2 += h * max(0.0, 1.0 - abs(dx) / wn)
         out[i] = (dx, y2, z2)
         if kind == "m:brow":                 # sobrancelha grossa e franzida: a ponta de dentro desce, a de fora sobe
             out[i, 1] += 0.50 * (abs(x) - 0.040) - 0.003
@@ -708,10 +714,6 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     parts_head = loft("Body", "Skin", HEAD_KEYS, pick(13, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), head_weights,
                       poles=((0, 1.545, 0.082), (0, 1.821, -0.030)))
     add(parts_head, "skin")
-    if lod <= 2:
-        nose_keys = [[0, 1.686, 0.116, 0.010, 0.016], [0, 1.666, 0.126, 0.013, 0.019],
-                     [0, 1.646, 0.134, 0.016, 0.016], [0, 1.636, 0.135, 0.015, 0.010]]
-        add(loft("Body", "Skin", nose_keys, pick(4, 3, 3), pick(8, 6, 5), head_weights, ref=(0, 1, 0), cap_start=False), "skin")
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
         if hero:                             # olho modelado: o branco e a íris (o rosto do jogador não é pintado pelo shader)
