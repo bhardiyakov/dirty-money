@@ -246,7 +246,7 @@ def shape_points(points, weights, only=None, kind=None):
             k = float(np.interp(ax, ARM_SHAPE_X, ARM_SHAPE_R))
             k = 1.0 + (k - 1.0) * smoothstep((ax - 0.20) / 0.06) * (0.2 if _FEM[0] else 1.0)
             if only == "S":                  # (a manga curta abraça o braço: no original a boca da manga era 30% mais larga que o braço)
-                k *= 1.0 - 0.16 * smoothstep((ax - 0.20) / 0.14)
+                k *= 1.0 - 0.04 * smoothstep((ax - 0.20) / 0.14)
             out[i, 1] = 1.40 + (y - 1.40) * k
             out[i, 2] = z * k
     return out

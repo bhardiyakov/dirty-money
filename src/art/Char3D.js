@@ -456,7 +456,7 @@ const Char3D = {
 				else { R = 0.16; a = p.z; c = atan(p.y, ax) * R; }  // (tronco: no lado, a costura)
 				float ang = c / R;
 				float lo = fn(vec2(c * 18.0, a * 9.0)) - 0.5;                               // (irregularidade grande: o pano não é chapado)
-				float d = 1.0 + 0.05 * lo;
+				float d = 1.0 + 0.08 * lo;
 				if (kind < 3.5) {                                                           // MALHA (camiseta, meia)
 					float per = 0.0045;
 					d += 0.07 * aa(per, w) * (abs(fract(c / per) - 0.5) * 4.0 - 1.0) * (0.6 + 0.4 * sin(a / per * 6.2832));
@@ -488,8 +488,10 @@ const Char3D = {
 						fold += 0.8 * sin(a / 0.03 * 3.1416 + 3.0 * fn(vec2(c * 14.0, 9.0))) * exp(-pow((a - 1.02) / 0.05, 2.0));
 						fold += 0.5 * sin(c / 0.05 * 3.1416 + 2.0 * fn(vec2(a * 6.0, 2.0))) * (1.0 - smoothstep(1.05, 1.30, a));
 						d -= 0.10 * (1.0 - smoothstep(0.002, 0.004, abs(c)));
+						d -= 0.14 * (1.0 - smoothstep(0.93, 1.01, a));                     // (o pano que entra no cinto: sombra)
+						d -= 0.12 * smoothstep(0.15, 0.20, ax) * (1.0 - smoothstep(1.22, 1.32, a)) * smoothstep(1.10, 1.22, a);      // (debaixo do braço)
 					}
-					d += 0.11 * fold * aa(0.03, w);
+					d += 0.20 * fold * aa(0.03, w);
 				}
 				return clamp(d, 0.6, 1.4);
 			}
