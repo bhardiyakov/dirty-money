@@ -146,6 +146,41 @@ def _bone_maps(offset_y):
     return newpos
 
 
+# ---------------------------------------------------------------- forma do tronco e dos braços (antes da escala por osso)
+# Perfis em coordenadas ORIGINAIS do modelo. Tronco: multiplicador da largura (x) e da profundidade (z) por altura — cintura mais
+# estreita, peito, dorsal e trapézio altos (corpo em V). Braços: multiplicador do raio por |x| ao longo do braço (T-pose, eixo y=1,40, z=0)
+# — deltoide, bíceps, cotovelo fino, antebraço forte, pulso fino.
+TORSO_SHAPE_Y = [0.94, 1.00, 1.10, 1.20, 1.30, 1.38, 1.44, 1.50]
+TORSO_SHAPE_W = [0.92, 0.88, 0.90, 1.02, 1.14, 1.20, 1.22, 1.15]
+TORSO_SHAPE_D = [0.95, 0.92, 0.95, 1.05, 1.14, 1.12, 1.00, 1.00]
+ARM_SHAPE_X = [0.20, 0.26, 0.34, 0.42, 0.48, 0.56, 0.64, 0.70, 0.74]
+ARM_SHAPE_R = [1.00, 1.22, 1.24, 1.08, 0.92, 1.16, 0.96, 0.86, 1.00]
+TORSO_BONES = ("Hips", "Spine", "Chest", "Neck")
+
+
+def shape_points(points, weights, only=None):
+    out = points.copy()
+    for i, (p, w) in enumerate(zip(points, weights)):
+        x, y, z = p
+        ax = abs(x)
+        # tronco: só onde o vértice é do tronco (os ossos do tronco) e acima da bacia
+        tw = sum(v for b, v in w.items() if b in TORSO_BONES) * smoothstep((y - 0.95) / 0.05)
+        if tw > 1e-4 and ax < 0.30 and not (ax > 0.20 and 1.28 < y < 1.5 and sum(v for b, v in w.items() if b.startswith(("Upper", "Lower"))) > 0.5):
+            fw = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_W))
+            fd = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_D))
+            out[i, 0] = x * (1.0 + (fw - 1.0) * tw)
+            out[i, 2] = z * (1.0 + (fd - 1.0) * tw)
+        # braços: raio em torno do eixo do braço, a partir do ombro (entra suave entre |x| 0,20 e 0,26)
+        if ax > 0.20 and ax < 0.75 and abs(y - 1.40) < 0.16 and abs(z) < 0.16:
+            k = float(np.interp(ax, ARM_SHAPE_X, ARM_SHAPE_R))
+            k = 1.0 + (k - 1.0) * smoothstep((ax - 0.20) / 0.06)
+            if only == "S":                  # (a manga curta abraça o braço: no original a boca da manga era 30% mais larga que o braço)
+                k *= 1.0 - 0.16 * smoothstep((ax - 0.20) / 0.14)
+            out[i, 1] = 1.40 + (y - 1.40) * k
+            out[i, 2] = z * k
+    return out
+
+
 def warp_points(points, weights, offset_y=0.0):
     """Aplica a escala por osso nos pontos (N,3) com os pesos de skin (lista de dict osso→peso)."""
     newpos = _bone_maps(offset_y)
@@ -603,7 +638,10 @@ def build_parts(detail="hero", body="m", outfit=None):
     if PROPORTIONS:
         off = foot_offset()
         for p in parts:
-            p.vertices = warp_points(p.vertices, p.weights, off)
+            if p.mesh == "Backpack":
+                p.vertices = warp_points(p.vertices, p.weights, off)
+            else:
+                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only), p.weights, off)
     return parts
 
 
