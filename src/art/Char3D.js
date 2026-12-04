@@ -91,6 +91,54 @@ const Char3D = {
 		if (!this._white || this._white.getScene() !== scene) this._white = new BABYLON.RawTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, BABYLON.Engine.TEXTUREFORMAT_RGBA, scene, false);
 		return this._white;
 	},
+	// TEXTURAS DE ROSTO dos NPCs (docs/personagens-3d.md, "Rostos de textura"): um atlas de rostos alinhados no mesmo molde
+	// (assets/personagens/rostos.jpg; os dados em rostos.json: a cor da pele de cada um e se é feminino), feito por
+	// tools/asset_baker/personagem_base/texturas/rostos/atlas.py. Cada NPC sorteia um rosto do sexo dele (fixo para o ator) e a pele
+	// do corpo segue a do rosto. Config.art.char3d.faceTex (ligado); ?rosto=0 volta ao rosto pintado.
+	_noFace: new BABYLON.Vector4(0, 0, 1, 0),
+	get faceTexOn() {
+		const q = typeof location !== 'undefined' ? location.search : '';
+		if (/[?&]rosto=0\b/.test(q)) return false;
+		return this.C.faceTex !== false;
+	},
+	faceAtlas(scene) {
+		if (this._faces !== undefined || !this.faceTexOn) return this._faces || null;
+		this._faces = null;
+		fetch('assets/personagens/rostos.json').then((r) => r.json()).then((J) => {
+			const T = new BABYLON.Texture('assets/personagens/rostos.jpg', scene, false, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, () => {
+				this._faces = J;
+				J.tex = T;
+				J.pool = [[], []];                                                   // (masculinos, femininos; sem o rosto do jogador)
+				J.rostos.forEach((f, i) => { if (i !== J.jogador) J.pool[f.f ? 1 : 0].push(i); });
+			});
+			T.wrapU = T.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; T.name = 'c3d_rostos';
+		}).catch((e) => console.warn('Char3D: sem atlas de rostos', e && e.message));
+		return null;
+	},
+	// liga o rosto de textura no material do ator (uma vez, quando o atlas está pronto): o rosto é sorteado por ator, do sexo dele
+	faceBind(m, A) {
+		const J = this.faceAtlas(A.scene), M = A.model, f = M && M.face;
+		if (!J || !f) return;
+		m._faceOn = true;
+		if (f[4] > 0.5 || f[3] > 0.5 || f[10] > 0.5) return;                   // (máscara ou óculos: fica o rosto pintado; rosto modelado: o jogador)
+		const pool = J.pool[f[1] > 0.5 ? 1 : 0];
+		if (!pool.length) return;
+		const a = A.actor;
+		if (a._faceIdx === undefined) a._faceIdx = pool[(Math.random() * pool.length) | 0];
+		const i = a._faceIdx, R = J.rostos[i];
+		if (!R || (R.f ? 1 : 0) !== (f[1] > 0.5 ? 1 : 0)) return;
+		m.setTexture('faceAtlas', J.tex);
+		m.setVector4('faceTx', new BABYLON.Vector4(i % J.cols, Math.floor(i / J.cols), 1 / J.cols, 1));
+		m.setVector4('faceTx2', new BABYLON.Vector4(R.pele[0] / 255, R.pele[1] / 255, R.pele[2] / 255, f[11] !== undefined ? f[11] : 1.5));
+		// VARIAÇÕES (fixas por ator): o tom da pele ±22% e, nos homens cujo rosto não tem barba, a barba da ficha ou barba por fazer;
+		// cicatriz em ~1 de cada 10
+		if (!a._faceVar) {
+			const rnd = Math.random, man = !R.f && !R.barba;
+			a._faceVar = [1 + (rnd() - 0.5) * 0.44, man && !f[2] && rnd() < 0.35 ? 0.5 + 0.5 * rnd() : 0, rnd() < 0.1 ? 1 : 0, man ? f[2] || 0 : 0];
+		}
+		const v = a._faceVar;
+		m.setVector4('faceVar', new BABYLON.Vector4(v[0], v[1], v[2], v[3]));
+	},
 	_shader() {
 		if (BABYLON.Effect.ShadersStore.char3dVertexShader) return;
 		BABYLON.Effect.ShadersStore.char3dVertexShader = `
@@ -268,6 +316,10 @@ const Char3D = {
 			uniform vec4 face;           // a ficha: cara fechada, feminino, barba (1 cheia, 2 cavanhaque, 3 bigode), óculos
 			uniform vec3 face2;          // máscara (1 touca ninja, 2 bandana), tamanho do rosto (G.TOON.face), rosto MODELADO (1: olhos, sobrancelhas e boca em polígonos — o jogador do modelo base)
 			uniform float expr;          // expressão do quadro (0 = a da ficha, 1–5 = G.FACES)
+			uniform sampler2D faceAtlas; // TEXTURA DE ROSTO (assets/personagens/rostos.jpg): rostos alinhados no mesmo molde, numa grade
+			uniform vec4 faceTx;         // a célula do rosto (coluna, linha), 1 ÷ colunas, ligado (0: o rosto pintado de sempre)
+			uniform vec4 faceTx2;        // a cor média da pele do rosto (a pele do corpo segue ela) e a altura da boca no espaço da cabeça
+			uniform vec4 faceVar;        // VARIAÇÕES do rosto de textura: tom da pele (× brilho), barba por fazer (força), cicatriz, barba da ficha (1 cheia, 2 cavanhaque, 3 bigode)
 			uniform vec4 shirt;          // estampa (1 listras horizontais, 2 verticais, 3 floral, 4 camisa de time, 5 logo), corrente, botões (1 de tecido, 2 de metal), zíper
 			const float M_SKIN = 1.0, M_HAIR = 2.0, M_SHIRT = 3.0, M_EYE = 12.0, M_EYEW = 13.0, M_MOUTH = 14.0, M_CHROME = 17.0, M_BROW = 18.0, M_HAT = 21.0, M_ACC = 22.0, M_BEARD = 23.0, M_GOLD = 24.0, M_LENS = 25.0, M_ACC2 = 29.0;
 			bool isM(float a, float b) { return abs(a - b) < 0.5; }
@@ -349,6 +401,44 @@ const Char3D = {
 				if (shirt.y > 0.5 && abs(z - (17.4 - 0.065 * x * x)) < 0.55 && y > 0.0 && ax < 7.5 && (isM(m, M_SHIRT) || isM(m, M_SKIN) || isM(m, M_ACC))) m = M_GOLD;
 				return m;
 			}
+			// O TOM da pele do rosto de textura (e do corpo, que segue ele): mais escuro fica mais quente, mais claro mais neutro
+			vec3 skinK(float k) { return pow(vec3(k), vec3(0.85, 1.0, 1.18)); }
+			float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+			float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0)), f.x), f.y); }
+			// MARCAS por cima do rosto de textura, nas coordenadas do molde (u para a direita da imagem, v para baixo: olhos em v 0,333,
+			// base do nariz ~0,62, boca em 0,707, queixo ~0,92). A barba segue o rosto: bigode do nariz ao lábio, a linha da bochecha subindo
+			// em diagonal até a costeleta e o queixo, com borda macia e fios (ruído alongado na vertical), sem cobrir os lábios
+			vec3 faceMarks(vec3 c, vec2 g) {
+				float dx = abs(g.x - 0.5), y = g.y;
+				float lips = smoothstep(0.85, 1.15, sq((g.x - 0.506) / 0.092) + sq((y - 0.716) / 0.022));
+				float top = dx < 0.11 ? 0.618 + 0.6 * dx * dx : mix(0.64, 0.47, clamp((dx - 0.11) / 0.20, 0.0, 1.0));
+				if (dx > 0.31) top = mix(0.47, 0.36, clamp((dx - 0.31) / 0.04, 0.0, 1.0));
+				float side = 1.0 - smoothstep(0.33, 0.37, dx);
+				float region = smoothstep(top, top + 0.025, y) * side * lips;
+				float must = region * (1.0 - smoothstep(0.70 + 0.4 * dx, 0.715 + 0.4 * dx, y)) * (1.0 - smoothstep(0.13, 0.16, dx));
+				float chinR = region * smoothstep(0.735, 0.755, y);
+				float strands = vnoise(g * vec2(260.0, 90.0)), clump = vnoise(g * 22.0);
+				vec3 hc = vec3(0.07, 0.055, 0.045);
+				#ifdef PAL
+				hc = texture2D(palette, vec2((M_HAIR * 8.0 + 1.5) / 256.0, (row + 0.5) / palRows)).rgb;
+				#endif
+				if (faceVar.y > 0.0) {                                            // (barba por fazer: sombra granulada, mais forte no queixo e no buço)
+					float st = smoothstep(top + 0.03, top + 0.07, y) * side * lips;
+					c = mix(c, hc, st * faceVar.y * (0.28 + 0.30 * smoothstep(0.35, 0.75, vnoise(g * 330.0))));
+				}
+				float bd = faceVar.w, m = 0.0;
+				if (isM(bd, 1.0)) m = region;
+				else if (isM(bd, 2.0)) m = max(must, chinR * (1.0 - smoothstep(0.10, 0.14, dx)));
+				else if (isM(bd, 3.0)) m = must;
+				if (m > 0.0) c = mix(c, hc * (0.75 + 0.5 * strands), m * clamp(0.62 + 0.35 * strands + 0.2 * clump, 0.0, 0.96));
+				if (faceVar.z > 0.5) {                                            // (cicatriz: um corte claro e rosado na sobrancelha e na maçã do rosto, com a borda escura)
+					vec2 a = vec2(0.255, 0.20), b = vec2(0.35, 0.50), ab = b - a;
+					float t = clamp(dot(g - a, ab) / dot(ab, ab), 0.0, 1.0), d = length(g - a - ab * t) / (0.6 + 0.4 * sin(t * 3.14159));
+					c *= 1.0 - 0.25 * (smoothstep(0.004, 0.010, d) - smoothstep(0.010, 0.016, d));
+					c = mix(c, c * vec3(1.35, 1.05, 1.0) + vec3(0.10, 0.05, 0.05), 1.0 - smoothstep(0.003, 0.009, d));
+				}
+				return c;
+			}
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
@@ -383,12 +473,25 @@ const Char3D = {
 				float lev = 0.55 + 3.1 * (0.12 + 0.22 * sky + 0.7 * dif);         // (céu por cima, sol com a luz que dobra um pouco: 1,0 a 3,9 dos 5 tons)
 				#endif
 				float mt0 = floor(vMt.x + 0.5), tone = vMt.y;                    // (tom da face: estampa, dano)
+				float faceA = 0.0;
+				vec3 faceC = vec3(0.0);
 				#ifndef SAFE
 				if (vS > 0.5) {                                                   // (cabeça: o rosto, peito: a estampa — por pixel)
 					vec3 nf = normalize(cross(fx, fy));
 					bool head = vS < 1.5;
 					if (dot(nf, vF - (head ? vec3(0.0, -2.0, 12.0) : vec3(0.0, 0.0, 9.0))) < 0.0) nf = -nf;      // (para fora)
-					if (head) mt0 = faceMat(mt0, vF, nf, tone); else mt0 = shirtMat(mt0, vF, nf);
+					if (head && faceTx.w > 0.5) {
+						// TEXTURA DE ROSTO: projeção de frente no molde (olhos em x ±5,4 e z 10,2 do espaço da cabeça, a boca em faceTx2.w), na
+						// célula do rosto no atlas. A borda some pela posição (frente da cabeça, oval do molde) — nada pela face chapada, que
+						// marcaria os triângulos, e fora do oval a textura já é a cor da pele, então a emenda não aparece.
+						vec2 fu = vec2(0.49895 - vF.x * 0.034578, 0.33333 + (10.2 - vF.z) * (0.37342 / max(10.2 - faceTx2.w, 1.0)));
+						if (isM(mt0, M_SKIN) || isM(mt0, M_EYE) || isM(mt0, M_EYEW)) {
+							faceA = (1.0 - smoothstep(0.30, 0.46, length((fu - 0.5) * vec2(1.0, 0.92)))) * smoothstep(2.0, 8.0, vF.y) * (1.0 - smoothstep(0.86, 0.95, fu.y));
+							faceC = texture2D(faceAtlas, (faceTx.xy + clamp(fu, 0.004, 0.996)) * faceTx.z).rgb * skinK(faceVar.x);
+							faceC = faceMarks(faceC, fu);
+							mt0 = M_SKIN;
+						}
+					} else if (head) mt0 = faceMat(mt0, vF, nf, tone); else mt0 = shirtMat(mt0, vF, nf);
 				}
 				#endif
 				float occ = vAo * (vS > 0.5 && vS < 1.5 ? 0.35 : 1.0);           // (no rosto, pouca: a boca e as órbitas da malha são fundas, e o rosto é pintado)
@@ -398,6 +501,13 @@ const Char3D = {
 				vec3 c = mix(texture2D(palette, vec2((m * 8.0 + i0 + 0.5) / 256.0, y)).rgb, texture2D(palette, vec2((m * 8.0 + i1 + 0.5) / 256.0, y)).rgb, lev - i0);
 				#else
 				vec3 c = texture2D(ramps, vec2((lev + 0.5) / 5.0, (mt0 + 0.5) / 32.0)).rgb;
+				#endif
+				#ifndef SAFE
+				if (faceTx.w > 0.5) {                                             // (com textura de rosto: a pele do corpo todo na cor do rosto, com a mesma luz)
+					float L = 0.58 + 0.15 * lev;                                     // (a foto já traz a luz dela: a luz da cena entra mais leve, sem estourar a pele clara)
+					if (isM(mt0, M_SKIN)) c = faceTx2.rgb * skinK(faceVar.x) * L;
+					c = mix(c, faceC * L, faceA);
+				}
 				#endif
 				gl_FragColor = vec4(c * det * tint * shade, 1.0);
 			}`;
@@ -1007,8 +1117,8 @@ class Char3DActor {
 		const sh = poly ? 'char3dPoly' : 'char3d';
 		const m = new BABYLON.ShaderMaterial(name, this.scene, { vertex: sh, fragment: sh }, {
 			attributes: poly ? ['position', 'p2', 'sk', 'mt', 'fp', 'in1', 'n2', 'ux'] : ['position', 'ip', 'in1', 'p2', 'n2', 'sk', 'mt', 'fa', 'fb'],
-			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport', 'fade'].concat(poly ? ['face', 'face2', 'shirt'] : []),
-			samplers: poly ? ['ramps', 'palette', 'clothTex', 'hairTex'] : ['ramps', 'palette'],
+			uniforms: ['world', 'viewProjection', 'B', 'unit', 'pScale', 'splat', 'eye', 'sunL', 'tint', 'shade', 'silhouette', 'palRows', 'row', 'expr', 'groundY', 'viewport', 'fade'].concat(poly ? ['face', 'face2', 'shirt', 'faceTx', 'faceTx2', 'faceVar'] : []),
+			samplers: poly ? ['ramps', 'palette', 'clothTex', 'hairTex', 'faceAtlas'] : ['ramps', 'palette'],
 			defines,
 			needAlphaBlending: !!sil,
 		});
@@ -1029,6 +1139,9 @@ class Char3DActor {
 			m.setVector4('face', new BABYLON.Vector4(f[0], f[1], f[2], f[3])); m.setVector3('face2', new BABYLON.Vector3(f[4], f[5], f[10] || 0)); m.setVector4('shirt', new BABYLON.Vector4(f[6] || 0, f[7] || 0, f[8] || 0, f[9] || 0));
 			const T = this.model.texs || {};
 			m.setTexture('clothTex', Char3D.tex(this.scene, T[1])); m.setTexture('hairTex', Char3D.tex(this.scene, T[2]));
+			// (o rosto de textura: só nos NPCs — o jogador tem o rosto modelado; ligado no bind, quando o atlas chega)
+			m.setTexture('faceAtlas', Char3D.tex(this.scene, null)); m.setVector4('faceTx', Char3D._noFace); m.setVector4('faceTx2', Char3D._noFace); m.setVector4('faceVar', Char3D._noFace);
+			if (pal) m._faceOf = this;
 		}
 		return m;
 	}
@@ -1047,6 +1160,7 @@ class Char3DActor {
 		e.setFloat('expr', B === this._B ? this._expr || 0 : 0);
 		e.setFloat('groundY', this.root.position.y - (M.lift || 0) + 0.03);      // (o chão: sem a subida do modelo)
 		if (this.pal) e.setFloat('row', this.actor.npcRow || 0);
+		if (m._faceOf && !m._faceOn) Char3D.faceBind(m, this);
 		if (m === (this._sh3 && this._sh3.material)) e.setVector4('silhouette', Char3D._shadowV.set(0, 0, 0, 0.42 * (this._sun || 0)));
 	}
 	// RAIO-X (render/XRaySilhouette.js): o jogador visto ATRÁS do que o esconde, em silhueta dourada — as mesmas duas cópias do 2,5D,

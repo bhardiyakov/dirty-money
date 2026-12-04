@@ -240,3 +240,25 @@ já tem o esqueleto, os ~100 clipes (armas, briga, carro, gestos, expressões), 
 textura com instâncias; carregar o GLB por personagem perderia tudo isso e custaria uma malha com esqueleto por NPC. Os GLBs ficam como
 o modelo de referência (para ver num visualizador glTF) e o gerador usa a mesma geometria.
 
+
+## Rostos de textura (dezembro/2026)
+
+Os NPCs usam um **rosto de foto** em vez do rosto pintado por pixel: uma silhueta de cabeça padrão e dezenas de texturas de rosto
+alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de modelar um rosto por personagem.
+
+- **Atlas**: `assets/personagens/rostos.jpg` (6 × 6 rostos de 256 px) e `rostos.json` (por rosto: a cor média da pele, se é feminino,
+  se já tem barba; e qual é o do jogador, que os NPCs não sorteiam). Feito por `tools/asset_baker/personagem_base/texturas/rostos/`:
+  `alinhar.py` recorta e alinha as imagens (pontos do rosto pelo MediaPipe: olhos e boca vão para os mesmos pixels; o que falta e o
+  fundo viram a cor da pele do próprio rosto) e `atlas.py` monta o atlas. Para pôr rostos novos: alinhar, conferir a lista de
+  femininos/barba em `atlas.py` e rodar de novo.
+- **Projeção** (shader `char3dPoly`): de frente, no espaço da cabeça — os olhos em x ±5,4 e z 10,2 (onde o encaixe do modelo põe os
+  olhos) e a boca na altura que o encaixe mede nos lábios do modelo (o 12º número da ficha do rosto, `face[11]`). A borda some pela
+  posição (frente da cabeça e o oval do molde), nunca pela face chapada (que marcaria os triângulos).
+- **Pele**: com rosto de textura, toda a pele do corpo usa a cor do rosto (pescoço, braços e mãos no mesmo tom), com a mesma luz.
+- **Sorteio**: cada NPC sorteia um rosto do sexo dele, fixo para o ator (vale em todos os níveis de detalhe). Máscara ou óculos na
+  ficha: fica o rosto pintado. O jogador continua com o rosto modelado.
+- **Variações** (fixas por ator, no shader): o tom da pele ±22% (mais escuro fica mais quente), e nos homens cujo rosto não tem
+  barba, a barba da ficha (cheia, cavanhaque, bigode) ou barba por fazer (~35%); cicatriz em ~1 de cada 10. A cor da barba é a do
+  cabelo da variante.
+- **Limitações**: o rosto de textura não muda com a expressão do clipe (raiva, medo, dor). `Config.art.char3d.faceTex = false` ou
+  `?rosto=0` na URL voltam ao rosto pintado.
