@@ -288,3 +288,19 @@ alinhadas no mesmo molde (olhos e boca no mesmo lugar em todas), no lugar de mod
   dos lábios). O jogador, de rosto modelado, já fechava os olhos.
 - **Limitações**: fora a morte, o rosto de textura não muda com a expressão do clipe (raiva, medo, dor). `Config.art.char3d.faceTex = false` ou
   `?rosto=0` na URL voltam ao rosto pintado.
+
+## Estética de desenho (dezembro/2026)
+
+Personagem e NPCs seguem duas referências estilizadas (homem "herói", mulher "cartoon"), mantendo o gerador
+procedural, as roupas, os cabelos, as LODs e as animações.
+
+- **Homem** (`PROPORTIONS`): tronco e peito largos, trapézio alto até perto das orelhas (`shape_points`, só no
+  masculino), braços e pernas grossos, mãos e botas grandes, cabeça proporcionalmente menor.
+- **Mulher** (`PROPORTIONS_F`): cabeça grande (×1,42), ombros e cintura estreitos, quadril largo, pernas finas e pés
+  pequenos. O esqueleto continua o mesmo (as juntas vêm do masculino); a peça cabeça+pescoço não recebe a modelagem do
+  tronco (`shape_kind = "neck"`), para o pescoço não virar um colar.
+- **Rostos de desenho**: `tools/asset_baker/personagem_base/texturas/rostos/desenho.py [semente]` pinta os 36 rostos do
+  atlas (`assets/personagens/rostos.jpg`, metade de cima vivos e de baixo mortos — olhos fechados, boca neutra) e grava
+  `rostos.json` (`"estilo": "desenho"`, sem barba pintada: a barba continua vindo do shader). Variam tom de pele (9),
+  íris, tamanho e inclinação dos olhos, sobrancelhas (grossas e anguladas nos homens), nariz, boca/batom, sardas,
+  rugas e blush. O molde (olhos e boca) é o mesmo das fotos, então `Char3D.js` não muda.

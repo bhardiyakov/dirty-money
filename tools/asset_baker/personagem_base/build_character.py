@@ -114,33 +114,35 @@ ORIG_BONE_WORLD = {name: np.array(pos) for name, _, pos in BONES}
 # Cada vértice recebe a mistura (pelos pesos de skin) das escalas dos seus ossos, e os ossos filhos seguem o osso pai: o modelo
 # continua um corpo só, com as juntas no lugar certo para as animações e para o encaixe do jogo. PROPORTIONS = None volta ao original.
 PROPORTIONS = {
-    "Hips":       (1.14, 1.00, 1.12),
-    "Spine":      (1.22, 1.00, 1.18),
-    "Chest":      (1.32, 1.00, 1.24),
-    "Neck":       (1.30, 1.00, 1.30),
-    "Head":       (1.24, 1.24, 1.24),
-    "UpperArm":   (1.00, 1.42, 1.42),
-    "LowerArm":   (1.00, 1.42, 1.42),
-    "Hand":       (1.55, 1.55, 1.55),
-    "UpperLeg":   (1.34, 0.93, 1.34),
-    "LowerLeg":   (1.30, 0.93, 1.30),
-    "Foot":       (1.28, 1.25, 1.32),
+    # (estética de herói estilizado: peito fundo e largo, trapézio alto, braços, pernas, mãos e botas grandes, cabeça menor)
+    "Hips":       (1.14, 1.00, 1.16),
+    "Spine":      (1.24, 1.00, 1.28),
+    "Chest":      (1.40, 1.00, 1.42),
+    "Neck":       (1.45, 1.00, 1.40),
+    "Head":       (1.10, 1.14, 1.12),
+    "UpperArm":   (1.00, 1.72, 1.72),
+    "LowerArm":   (1.00, 1.62, 1.62),
+    "Hand":       (1.85, 1.85, 1.85),
+    "UpperLeg":   (1.62, 0.93, 1.55),
+    "LowerLeg":   (1.55, 0.93, 1.50),
+    "Foot":       (1.42, 1.35, 1.30),
 }
 # FEMININO: o MESMO esqueleto (as juntas são as do masculino: os clipes e o encaixe do jogo valem igual) e só a SEÇÃO das peças muda —
 # tronco, pescoço, braços e pernas mais finos, sem o volume de músculo do mockup; a bacia e a coxa ficam mais largas que o resto
-# (o quadril). A cabeça é a mesma escala (o molde das texturas de rosto).
+# (o quadril). A cabeça é maior (estilo desenho); o molde do rosto acompanha o osso Head.
 PROPORTIONS_F = {
-    "Hips":       (1.16, 1.00, 1.10),
-    "Spine":      (1.04, 1.00, 1.02),
-    "Chest":      (1.10, 1.00, 1.06),
-    "Neck":       (1.02, 1.00, 1.02),
-    "Head":       (1.24, 1.24, 1.24),
-    "UpperArm":   (1.00, 1.10, 1.10),
-    "LowerArm":   (1.00, 1.06, 1.06),
-    "Hand":       (1.30, 1.30, 1.30),
-    "UpperLeg":   (1.26, 0.93, 1.24),
-    "LowerLeg":   (1.10, 0.93, 1.10),
-    "Foot":       (1.12, 1.25, 1.14),
+    # (estilizada: cabeça grande, pescoço fino, ombros e cintura estreitos, quadril marcado, braços, pernas e pés finos)
+    "Hips":       (1.18, 1.00, 1.12),
+    "Spine":      (0.92, 1.00, 0.96),
+    "Chest":      (0.98, 1.00, 1.00),
+    "Neck":       (0.84, 1.00, 0.86),
+    "Head":       (1.42, 1.42, 1.42),
+    "UpperArm":   (1.00, 0.95, 0.95),
+    "LowerArm":   (1.00, 0.90, 0.90),
+    "Hand":       (1.15, 1.15, 1.15),
+    "UpperLeg":   (1.04, 0.93, 1.02),
+    "LowerLeg":   (0.86, 0.93, 0.88),
+    "Foot":       (0.95, 1.10, 0.95),
 }
 
 
@@ -175,8 +177,8 @@ def _bone_maps(offset_y):
 # estreita, peito, dorsal e trapézio altos (corpo em V). Braços: multiplicador do raio por |x| ao longo do braço (T-pose, eixo y=1,40, z=0)
 # — deltoide, bíceps, cotovelo fino, antebraço forte, pulso fino.
 TORSO_SHAPE_Y = [0.94, 1.00, 1.10, 1.20, 1.30, 1.38, 1.44, 1.50]
-TORSO_SHAPE_W = [0.92, 0.88, 0.90, 1.02, 1.14, 1.20, 1.22, 1.15]
-TORSO_SHAPE_D = [0.95, 0.92, 0.95, 1.05, 1.14, 1.12, 1.00, 1.00]
+TORSO_SHAPE_W = [0.92, 0.86, 0.88, 1.02, 1.16, 1.24, 1.30, 1.50]
+TORSO_SHAPE_D = [0.95, 0.92, 0.95, 1.05, 1.16, 1.16, 1.06, 1.10]
 ARM_SHAPE_X = [0.20, 0.26, 0.34, 0.42, 0.48, 0.56, 0.64, 0.70, 0.74]
 ARM_SHAPE_R = [1.00, 1.22, 1.24, 1.08, 0.92, 1.16, 0.96, 0.86, 1.00]
 TORSO_BONES = ("Hips", "Spine", "Chest", "Neck")
@@ -226,6 +228,8 @@ def shape_points(points, weights, only=None, kind=None):
         ax = abs(x)
         # tronco: só onde o vértice é do tronco (os ossos do tronco) e acima da bacia
         tw = sum(v for b, v in w.items() if b in TORSO_BONES) * smoothstep((y - 0.95) / 0.05)
+        if kind == "neck":                   # (a peça cabeça + pescoço: a forma do tronco — o trapézio largo no alto — não vale nela)
+            tw = 0.0
         if _FEM[0]:
             tw *= 0.25
         if tw > 1e-4 and ax < 0.30 and not (ax > 0.20 and 1.28 < y < 1.5 and sum(v for b, v in w.items() if b.startswith(("Upper", "Lower"))) > 0.5):
@@ -233,6 +237,9 @@ def shape_points(points, weights, only=None, kind=None):
             fd = float(np.interp(y, TORSO_SHAPE_Y, TORSO_SHAPE_D))
             out[i, 0] = x * (1.0 + (fw - 1.0) * tw)
             out[i, 2] = z * (1.0 + (fd - 1.0) * tw)
+            if not _FEM[0] and y > 1.36 and z < 0.06:    # TRAPÉZIO alto (herói): sobe do ombro até perto da orelha, o pescoço afunda nele
+                out[i, 1] += 0.085 * tw * math.exp(-((ax - 0.095) / 0.06) ** 2) * smoothstep((y - 1.36) / 0.08) \
+                    * (1.0 - smoothstep((z + 0.02) / 0.08) * 0.6)
         # braços: raio em torno do eixo do braço, a partir do ombro (entra suave entre |x| 0,20 e 0,26)
         if ax > 0.20 and ax < 0.75 and abs(y - 1.40) < 0.16 and abs(z) < 0.16:
             k = float(np.interp(ax, ARM_SHAPE_X, ARM_SHAPE_R))
@@ -916,7 +923,8 @@ def build_parts(detail="hero", body="m", outfit=None):
                 p.vertices = warp_points(p.vertices, p.weights, off)
             else:
                 raw = np.array(p.vertices, dtype=float)
-                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only, p.kind[0] if p.kind else None), p.weights, off)
+                p.vertices = warp_points(shape_points(p.vertices, p.weights, p.only,
+                                                      getattr(p, "shape_kind", None) or (p.kind[0] if p.kind else None)), p.weights, off)
                 weld = getattr(p, "weld", None)
                 if weld is not None:
                     p.vertices, p.weld_b = apply_weld(raw, p.vertices, weld, p.only, off)
@@ -967,6 +975,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
     parts_head = loft("Body", "Skin", hk, pick(27, 22, len(hk), len(hk), len(hk)), pick(16, 14, 10, 8, 6), head_neck_weights,
                       cap_start=False, poles=(None, (0, 1.821, -0.030)), deform=jaw_taper, level=True)
     add(parts_head, "skin")
+    parts_head.shape_kind = "neck"
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
         if hero:                             # olho modelado: o branco e a íris (o rosto do jogador não é pintado pelo shader)
