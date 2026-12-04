@@ -37,7 +37,7 @@ const Lighting = {
 	bloomFx: null,            // { ext, bh, bv } — as passadas do brilho de verdade, quando ligado (setBloom)
 	// A primeira passada do grupo da luz (o brilho, se ligado; senão a gradação): o rastro (Trails) entra logo antes dela.
 	get head() { return this.bloomFx ? this.bloomFx.ext : this.grade; },
-	BLOOM: { thrDay: 0.84, thrNight: 0.58, knee: 0.12, kDay: 0.42, kNight: 0.95, spread: 1.7 },
+	BLOOM: { thrDay: 0.84, thrNight: 0.80, knee: 0.10, kDay: 0.42, kNight: 0.50, spread: 1.7 },      // (noite: só a lâmpada e a vitrine vazam, não o chão iluminado)
 	crt: null,                // os parâmetros da TV de tubo (render/CrtFilter.js), ou null
 	FX_DEFINE: '#define FX\n',
 	_fxOn: false, _fxEffect: null,

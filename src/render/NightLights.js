@@ -72,7 +72,8 @@ const NightLights = {
 							if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) {
 								vec3 lfL = texture2D(lfTex, lfUV).rgb;
 								float lfH = clamp(1.0 - max(vPositionW.y - 1.0, 0.0) / 8.0, 0.12, 1.0);
-								color.rgb += baseColor.rgb * lfL * lfP.w * lfH;
+								// (a luz SATURA macio: postes vizinhos somam, mas o chão no máximo ~2x a própria cor — sem estourar no branco)
+								color.rgb += baseColor.rgb * 1.0 * (vec3(1.0) - exp(-lfL * lfP.w * lfH * 1.2));
 								// CHÃO MOLHADO (chuva): o reflexo das luzes num rastro que vem na direção da câmera — o campo de luz lido em
 								// pontos ATRÁS do pixel (para longe da câmera), só no que é chão (normal para cima, baixo)
 								#ifdef NIGHTSEA
@@ -86,7 +87,7 @@ const NightLights = {
 										vec2 q = (vPositionW.xz + lfW.xy * float(i) * 1.6 - lfP.xy) * lfP.z + 0.5;
 										lfR += texture2D(lfTex, q).rgb * (1.0 - float(i) * 0.14);
 									}
-									color.rgb += lfR * 0.22 * lfWet * lfP.w;
+									color.rgb += (vec3(1.0) - exp(-lfR * 0.22 * lfWet * lfP.w)) * 0.6;
 								}
 							}
 						}
