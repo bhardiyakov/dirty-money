@@ -270,7 +270,7 @@ class TerrainBuilder {
         const hw = n.edge.w / 2, d = n.d - hw;
         if (d > 11) return h;
         // (a pista inclina de lado com o morro: a referência é a BEIRA dela do lado do vértice, não o eixo)
-        const k = n.d > 1e-3 ? Math.min(n.d, hw) / n.d : 0, ex = n.x + (x - n.x) * k, ez = n.z + (z - n.z) * k, r = Relief.at(ex, ez);
+        const k = n.d > 1e-3 ? Math.min(n.d, hw) / n.d : 0, ex = n.x + (x - n.x) * k, ez = n.z + (z - n.z) * k, r = Relief.ground(ex, ez);
         // (só CORTA o que sobe acima da pista: o chão plano ou mais baixo fica onde está — rebaixado, ele afundava sob o nível do mar
         // e o plano d'água aparecia por cima da grama ao lado das ruas planas; o corte também nunca desce abaixo da lâmina d'água)
         if (h <= r + 0.05) return h;

@@ -369,7 +369,7 @@ class SpriteActor {
 	setPosition(x, z) {
 		this.mesh.position.x = x;
 		this.mesh.position.z = z;
-		if (this.lift && (x !== this._lx || z !== this._lz)) { this._lx = x; this._lz = z; this.lift.position.y = Relief.at(x, z); }
+		if (this.lift && (x !== this._lx || z !== this._lz)) { this._lx = x; this._lz = z; this.lift.position.y = this.under ? Relief.ground(x, z) : Relief.at(x, z); }      // (under: embaixo da ponte)
 		if (!this._placed) { this._placed = true; this._vis(); }
 	}
 	// Aparece quando já tem posição e — 2,5D — algo desenhado (a página do clipe chegou).

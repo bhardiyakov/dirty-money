@@ -99,7 +99,7 @@ class Combat {
             mx = shooter.x + Math.sin(shooter.angle) * muzzle; mz = shooter.z + Math.cos(shooter.angle) * muzzle;
         }
         // altura da boca do cano (absoluta): o chão dali + o piso de quem atira + a altura da arma (no helicóptero, a porta: um pouco abaixo do corpo)
-        const my = Combat.ground(shooter.x, shooter.z) + Combat.levelOf(shooter.ref) + (air ? -0.5 : Combat.GUN_Y * (shooter.ref && shooter.ref.crouched ? 0.7 : 1));
+        const my = Combat.groundOf(shooter.ref, shooter.x, shooter.z) + Combat.levelOf(shooter.ref) + (air ? -0.5 : Combat.GUN_Y * (shooter.ref && shooter.ref.crouched ? 0.7 : 1));
         // para onde: a inclinação (m de altura por m andado no plano) até o ponto mirado
         let aim = shooter.aim3 || null;
         if (!aim) { const t = shooter.at || this._autoAt(shooter, mx, mz, W.range); if (t) aim = Combat.chestOf(t); }
@@ -134,6 +134,11 @@ class Combat {
     // ------------------------------------------------------------------ alturas (balas 3D)
     static get GUN_Y() { return 1.3; }                                      // a arma na mão, acima do piso de quem atira
     static ground(x, z) { return typeof Relief !== 'undefined' ? Relief.at(x, z) : 0; }
+    // O chão de `ref` em (x, z): embaixo de uma ponte (nadando, de barco) é a água, não o tabuleiro.
+    static groundOf(ref, x, z) {
+        const under = ref && (ref.underBridge || (ref.isBoat && RoadPlan.onBridge(x, z)));
+        return typeof Relief === 'undefined' ? 0 : under ? Relief.ground(x, z) : Relief.at(x, z);
+    }
     static airborne(ref) { return !!(ref && ((typeof Helicopter !== 'undefined' && ref instanceof Helicopter) || (typeof Chopper !== 'undefined' && ref instanceof Chopper) || (typeof Plane !== 'undefined' && ref instanceof Plane))); }
     // Piso (m acima do chão dali) de quem/que `ref` é: helicóptero/avião = a altitude; carro = o viaduto/a ponte; pessoa = os pés no
     // desenho (pulo, viaduto, telhado, embaixo da ponte).
@@ -146,7 +151,7 @@ class Combat {
     }
     // Faixa de altura (absoluta) que a bala pega em `ref` do tipo `kind` (Combat._collectTargets): [baixo, cima] em out.
     static spanOf(ref, kind, out) {
-        const p = ref.position, g = Combat.ground(p.x, p.z) + Combat.levelOf(ref);
+        const p = ref.position, g = Combat.groundOf(ref, p.x, p.z) + Combat.levelOf(ref);
         if (kind === 'heli' || kind === 'chopper') { out[0] = g - 1.7; out[1] = g + 1.5; }
         else if (kind === 'car') { out[0] = g; out[1] = g + (ref.isBoat ? 1.3 : 1.65); }
         else {

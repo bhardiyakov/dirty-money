@@ -549,7 +549,8 @@ const Landmarks = {
             // estais: leque dos dois lados (ao longo da ponte), do alto de cada perna até a borda do tabuleiro
             for (const L of legs) for (const d of [-1, 1]) for (let k = 0; k < 7; k++) {
                 const dx = 8 + k * (P.span / 7), y = top - 1 - k * 0.7, zEdge = P.zm + Math.sign(L.b[2] - P.zm) * (P.hw + P.SW + 0.2);
-                this._beam(bt, [L.t[0], y, L.t[2]], [P.x + d * dx, 1.15, zEdge], 0.16, cable);
+                const ex = P.x + d * dx;
+                this._beam(bt, [L.t[0], y, L.t[2]], [ex, (typeof Relief !== 'undefined' ? Relief.deck(ex, P.zm) : 0) + 1.15, zEdge], 0.16, cable);
             }
             for (const L of legs) wb._collider('pylon', L.b[0] - 1.1, L.b[2] - 1.1, L.b[0] + 1.1, L.b[2] + 1.1, 30);
         }

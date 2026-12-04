@@ -454,7 +454,7 @@ class CompassCamera {
 		if (typeof Relief !== 'undefined' && Relief.on && !this.flat) {
 			// (+ a altura de quem ele segue acima do chão: escada, passarela e mirante do Cristo, viaduto, telhado, bondinho — footLift, posto
 			// pelo Game a cada quadro: a câmera sobe junto e o mantém no mesmo lugar da tela)
-			const goal = Relief.at(targetPos.x, targetPos.z) + (this.footLift || 0);
+			const goal = (this.under ? Relief.ground(targetPos.x, targetPos.z) : Relief.at(targetPos.x, targetPos.z)) + (this.footLift || 0);      // (under: embaixo da ponte)
 			this.lift = this.lift == null || Math.abs(goal - this.lift) > 25 ? goal : this.lift + (goal - this.lift) * (1 - Math.exp(-5 * dt));      // (salto grande — teleporte: vai direto)
 		} else this.lift = this.flat ? 0 : this.footLift || 0;
 		this.target.y = this.lift;

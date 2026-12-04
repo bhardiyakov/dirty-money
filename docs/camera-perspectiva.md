@@ -142,6 +142,23 @@ da tela. Agora:
   Nunca em corrida, de barco, avião ou helicóptero. `Config.traffic.cutoff`; `?fechada=0` desliga.
 - Medido andando pelo centro (sonda com a câmera girando): 1 entrada brusca em ~5 mil pedestres vistos (era a maioria das entradas).
 
+## Mira e balas em 3D (`combat/Aim.js`, `combat/Combat.js`)
+
+Com a câmera em perspectiva, o tiro vai a um **ponto do mundo**: o peito do alvo sob o retículo ou, sem alvo, onde o raio da câmera
+bate primeiro — o chão (relevo e tabuleiros), uma parede/telhado (caixas do `CityGrid`) ou, mirando o céu, um ponto longe no alto
+(`Aim._worldAt`). A bala sai da altura da arma de quem atira (`Combat.levelOf`: pulo, viaduto, telhado, altitude do helicóptero)
+e voa em linha reta até lá, com espalhamento no plano e na altura. Acerto = perto no plano **e** dentro da faixa de altura do alvo
+(`Combat.spanOf`: em pé 1,85 m, agachado 1,25, caído 0,6; carro, barco, helicóptero). Paredes param a bala só abaixo do topo delas;
+o chão também. A IA mira no alvo (`at`) ou em quem está na linha do tiro. Traçantes inclinados (`SparkFx.tracer3`).
+
+## Pontes no alto (`map/RoadPlan.js` `bridgeH`, `map/Relief.js` `deck`)
+
+O tabuleiro das pontes sobe em rampa (45 u) a partir de onde a água começa e fica a 7 m no vão. A física continua plana: a altura
+entra pelo relevo — `Relief.at` soma o tabuleiro, então quem anda, dirige ou brilha em cima sobe junto (pessoas, carros, postes,
+sangue, câmera, balas). Quem está **embaixo** (nadando, de barco: `Player.underBridge`, `actor.under`, `camera.under`) usa
+`Relief.ground`, só o terreno; o mundo estático (`MeshBatch`) também, e `WorldBuilder._bridges` constrói o tabuleiro, a laje,
+as muretas e os pilares na altura certa.
+
 ## Medido (Chromium por software, 1280×720, 15h, céu limpo)
 
 Antes: câmera alta, névoa a 110 m (High) e 80 m (Low). Agora: câmera de 3ª pessoa, horizonte a 650 m (High) e 220 m (Low).

@@ -26,6 +26,13 @@ sprites. Com os ajustes neutros, a imagem sai idêntica. Ficaram de fora duas co
 - a curva de tone mapping (ACES), que desbotava as copas das árvores e escurecia o asfalto;
 - o `ImageProcessingPostProcess` do Babylon, que converte a imagem entre linear e sRGB e não voltava à original.
 
+## A noite sem estourar (dezembro/2026)
+
+Os postes somavam luz sem limite (o campo de luz de `NightLights` + o bloom forte da noite) e os cruzamentos viravam manchas
+brancas. Agora a luz **satura macio**: `cor += base × (1 − e^(−luz))` — perto de um poste a calçada chega a ~2× a própria cor e
+para; o reflexo da pista molhada também satura. O bloom da noite (`Lighting.BLOOM`) só pega o que passa de 0,80 de brilho
+(antes 0,58), com força 0,50 (antes 0,95). Os personagens 3D (`NpcArt`) seguem a mesma curva.
+
 ## Custo
 
 - **Luz do céu:** zero (só mudam as cores das luzes).

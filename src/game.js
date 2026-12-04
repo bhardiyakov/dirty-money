@@ -802,6 +802,7 @@ class Game {
 			// (escadarias e mirante do Cristo, viaduto, telhado, bondinho: a câmera sobe junto com ele — CompassCamera.footLift)
 			const pl = this.player;
 			if (this._camVeh) { this._camVeh = false; this.camera.resetFoot(); }        // ficou a pé (carro, moto, barco, helicóptero): a câmera do começo do jogo
+			this.camera.under = !!(pl.underBridge || (this.mode === 'car' && this.activeCar && this.activeCar.isBoat && RoadPlan.onBridge(this.activeCar.position.x, this.activeCar.position.z)));
 			this.camera.footLift = typeof Parachute !== 'undefined' && Parachute.active ? Parachute.lift() : pl.onDeck && !pl.underBridge ? pl.deckH || 0 : 0;      // (saltando: a câmera desce junto)
 			// (a câmera vai para as costas de quem anda — não mirando: aí o corpo segue a mira, não o caminho)
 			this.camera.follow(pl.position, dt, null, this.aim && this.aim.active ? null : pl, true);

@@ -1,9 +1,8 @@
 // ============================================================================
 // BridgeShadows — a sombra das PONTES (cidade ↔ ilha) sobre a água, como se o tabuleiro estivesse no alto.
 //
-// As pontes ficam rentes à água (física plana: ver WorldBuilder._bridges), então não projetam sombra de verdade e pareciam
-// "pintadas" no mar. Aqui uma malha escura e translúcida logo acima da água desenha a sombra que um tabuleiro a H u de altura
-// faria:
+// O tabuleiro fica no alto (Relief.deck — WorldBuilder._bridges), mas o mundo estático não projeta sombra do sol na água. Aqui uma
+// malha escura e translúcida logo acima da água desenha a sombra que o tabuleiro, na altura dele (H u no vão), faz:
 //   • deslocada na direção do SOL — a mesma luz e a mesma força das outras sombras (DayNight: some à noite, fica mais fraca
 //     com chuva), então gira e se alonga com a hora do dia;
 //   • "descendo" até zero nas cabeceiras (rampa de RAMP u), onde a ponte encontra a terra;
@@ -34,7 +33,7 @@ class BridgeShadows {
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'bridge' || e.v) continue;                                     // (as pontes do plano são todas L-O)
             const x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS, zm = e.a.z, half = e.w / 2 + 3 + 0.4;
-            const hAt = (x) => H * Math.max(0, Math.min(1, (x - x0) / R, (x1 - x) / R));
+            const hAt = (x) => (typeof Relief !== 'undefined' && Relief.on ? Relief.deck(x, zm) + 0.22 : H * Math.max(0, Math.min(1, (x - x0) / R, (x1 - x) / R)));      // (a altura de verdade do tabuleiro)
             const n = Math.max(1, Math.ceil((x1 - x0) / S)), xs = [], hs = [];
             for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; xs.push(x); hs.push(hAt(x)); }
             this.strips.push({ xs, hs, z0: zm - half, z1: zm + half });
