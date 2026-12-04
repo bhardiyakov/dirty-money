@@ -168,25 +168,17 @@ def shape_head(points, weights, kind=None):
         if y < 1.545 or abs(x) > 0.2 or w.get("Head", 0.0) + w.get("Neck", 0.0) < 0.5 or w.get("Chest", 0.0) > 0.5:
             continue
         cz = 0.012
-        # seção mais quadrada (a elipse vira um retângulo de cantos arredondados): puxa as diagonais para fora, forte na mandíbula
-        jaw = smoothstep((y - 1.552) / 0.03) * (1.0 - smoothstep((y - 1.62) / 0.06))
-        square = 0.05 + 0.17 * jaw
+        # seção levemente quadrada na mandíbula (cantos do maxilar); a largura e o queixo já vêm das seções
+        jaw = smoothstep((y - 1.552) / 0.03) * (1.0 - smoothstep((y - 1.62) / 0.05))
         dx, dz = x, z - cz
         r = math.hypot(dx, dz)
         if r > 1e-6:
-            k = 1.0 + square * (2.0 * dx * dz / (r * r)) ** 2
+            k = 1.0 + (0.03 + 0.06 * jaw) * (2.0 * dx * dz / (r * r)) ** 2
             dx, dz = dx * k, dz * k
-        # mandíbula mais larga nos cantos, queixo para a frente e mais baixo
-        dx *= 1.0 + 0.12 * jaw
-        if dz > 0:
-            dz *= 1.0 + 0.24 * smoothstep((1.63 - y) / 0.07)
-        z2 = cz + dz
-        y2 = y - 0.010 * smoothstep((1.60 - y) / 0.05) * (1.0 if dz > 0 else 0.3)
-        # arcada da sobrancelha: sobe a testa para a frente em y≈1,72 (os olhos em 1,69 ficam fundos)
+        z2, y2 = cz + dz, y
+        # arcada da sobrancelha (leve): os olhos em 1,69 ficam um pouco fundos
         front = smoothstep(z2 / 0.08) if z2 > 0 else 0.0
-        z2 += 0.016 * math.exp(-((y - 1.722) / 0.014) ** 2) * front
-        # maçã do rosto
-        dx *= 1.0 + 0.05 * math.exp(-((y - 1.655) / 0.025) ** 2)
+        z2 += 0.008 * math.exp(-((y - 1.715) / 0.014) ** 2) * front
         out[i] = (dx, y2, z2)
         if kind == "m:brow":                 # sobrancelha grossa e franzida: a ponta de dentro desce, a de fora sobe
             out[i, 1] += 0.50 * (abs(x) - 0.040) - 0.003
@@ -491,19 +483,28 @@ TORSO_KEYS_F = [
 ]
 TORSO_EXPONENT = 2.8
 
+# A cabeça pelas proporções antropométricas do homem adulto (altura queixo→topo H = 0,27; o resto em fração de H):
+#   largura do crânio ≈ 0,67 H (no alto, na altura das têmporas), das maçãs ≈ 0,61 H, do ângulo da mandíbula ≈ 0,46–0,52 H, do queixo ≈ 0,2 H;
+#   profundidade (testa → nuca) ≈ 0,85 H; olhos na METADE da altura da cabeça; terços do rosto: linha do cabelo → sobrancelha → base do nariz
+#   → queixo; boca a 1/3 da base do nariz ao queixo; orelha da sobrancelha à base do nariz. De perfil, o queixo fica logo atrás da testa e a
+#   mandíbula sobe para trás até o lóbulo da orelha (é o "V" do rosto): por isso a seção de baixo é estreita e puxada para a frente.
+#   [x, y, z do centro, meia-largura, meia-profundidade] por altura (t = (y − 1,548) / H):
 HEAD_KEYS = [
-    [0, 1.548, 0.025, 0.030, 0.035],
-    [0, 1.555, 0.022, 0.055, 0.065],
-    [0, 1.575, 0.020, 0.072, 0.085],
-    [0, 1.605, 0.016, 0.083, 0.097],
-    [0, 1.640, 0.012, 0.092, 0.106],
-    [0, 1.680, 0.010, 0.098, 0.110],
-    [0, 1.720, 0.006, 0.099, 0.112],
-    [0, 1.760, 0.004, 0.093, 0.106],
-    [0, 1.790, 0.003, 0.078, 0.090],
-    [0, 1.810, 0.003, 0.052, 0.062],
-    [0, 1.818, 0.003, 0.020, 0.025],
+    [0, 1.548, 0.082, 0.022, 0.030],   # t 0,00  base do queixo
+    [0, 1.564, 0.074, 0.043, 0.042],   # t 0,06  queixo
+    [0, 1.589, 0.046, 0.063, 0.070],   # t 0,15  boca / ângulo da mandíbula (o centro anda para trás: a frente é o queixo, o fundo a mandíbula)
+    [0, 1.616, 0.040, 0.070, 0.080],   # t 0,25  base do nariz
+    [0, 1.643, 0.030, 0.077, 0.094],   # t 0,35
+    [0, 1.670, 0.020, 0.083, 0.105],   # t 0,45  maçãs do rosto
+    [0, 1.688, 0.012, 0.086, 0.112],   # t 0,52  olhos / sobrancelha (testa em z 0,124)
+    [0, 1.715, 0.005, 0.091, 0.110],   # t 0,62  têmporas: o ponto mais largo do crânio
+    [0, 1.750, -0.006, 0.089, 0.102],  # t 0,75
+    [0, 1.786, -0.019, 0.076, 0.080],  # t 0,88
+    [0, 1.807, -0.025, 0.046, 0.046],  # t 0,96
+    [0, 1.818, -0.030, 0.016, 0.020],  # t 1,00  topo
 ]
+
+
 
 
 def torso_section(y_values, keys=TORSO_KEYS):
@@ -705,11 +706,11 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
 
     # ---- Head
     parts_head = loft("Body", "Skin", HEAD_KEYS, pick(13, 11, 8, 6, 4), pick(16, 14, 10, 8, 6), head_weights,
-                      poles=((0, 1.545, 0.025), (0, 1.821, 0.003)))
+                      poles=((0, 1.545, 0.082), (0, 1.821, -0.030)))
     add(parts_head, "skin")
     if lod <= 2:
-        nose_keys = [[0, 1.670, 0.100, 0.015, 0.026], [0, 1.654, 0.118, 0.019, 0.024],
-                     [0, 1.640, 0.131, 0.018, 0.016], [0, 1.634, 0.136, 0.010, 0.009]]
+        nose_keys = [[0, 1.686, 0.116, 0.010, 0.016], [0, 1.666, 0.126, 0.013, 0.019],
+                     [0, 1.646, 0.134, 0.016, 0.016], [0, 1.636, 0.135, 0.015, 0.010]]
         add(loft("Body", "Skin", nose_keys, pick(4, 3, 3), pick(8, 6, 5), head_weights, ref=(0, 1, 0), cap_start=False), "skin")
     for s in (1.0, -1.0):
         ex, ey = 0.038 * s, 1.690
@@ -722,15 +723,15 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         elif lod <= 2:                       # (NPC: o globo do olho, pintado pelo shader com o olho e a expressão do clipe)
             add(ellipsoid("Body", "Eyes", (ex, ey, 0.109), (0.014, 0.008, 0.008), head_weights, pick(0, 6, 5), pick(0, 3, 2)), "eye")
         if lod <= 2:
-            add(ellipsoid("Body", "Skin", (0.097 * s, 1.672, 0.0), (0.014, 0.026, 0.018), head_weights,
+            add(ellipsoid("Body", "Skin", (0.087 * s, 1.656, -0.014), (0.012, 0.038, 0.020), head_weights,
                           pick(6, 5, 4), pick(3, 2, 2)), "skin")
     if hero:                                 # lábios (de cima e de baixo)
-        add(ellipsoid("Body", "Lips", (0, 1.6085, head_front(0, 1.6085) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
-        add(ellipsoid("Body", "Lips", (0, 1.5995, head_front(0, 1.5995) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
+        add(ellipsoid("Body", "Lips", (0, 1.6105, head_front(0, 1.6105) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
+        add(ellipsoid("Body", "Lips", (0, 1.6015, head_front(0, 1.6015) - 0.005), (0.0165, 0.0055, 0.0065), head_weights, 8, 3), "m:mouth")
 
     # ---- Neck and collar
     nk = 0.9 if fem else 1.0
-    neck_keys = [[0, 1.42, 0, 0.052 * nk, 0.050 * nk], [0, 1.50, 0, 0.050 * nk, 0.048 * nk], [0, 1.57, 0.005, 0.050 * nk, 0.050 * nk]]
+    neck_keys = [[0, 1.42, 0, 0.052 * nk, 0.050 * nk], [0, 1.50, 0.008, 0.050 * nk, 0.048 * nk], [0, 1.57, 0.022, 0.047 * nk, 0.047 * nk]]
     add(loft("Body", "Skin", neck_keys, pick(4, 3, 3, 2, 2), pick(12, 10, 8, 6, 5), neck_weights, cap_start=False, cap_end=False), "skin")
     if lod <= 3:
         add(torus("Body", "Jacket", (0, 1.455, -0.005), 0.085 * nk, 0.080 * nk, 0.022, chest_weights,
@@ -873,7 +874,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
         return point + np.array([0.0, raise_amount, 0.0])
 
     add(loft("Hair", "Hair", hair_keys, pick(8, 7, 6, 5, 4), pick(16, 14, 10, 8, 6), head_weights, cap_start=False, scale=1.09,
-             deform=hairline, poles=(None, (0, 1.836, 0.003))), "hair")
+             deform=hairline, poles=(None, (0, 1.836, -0.030))), "hair")
     spikes = [
         (0.00, 0.07, 0.00, 0.07, 0.07), (-0.05, 0.04, -0.02, 0.06, 0.03), (0.05, 0.04, 0.02, 0.06, 0.03),
         (0.00, -0.02, 0.00, 0.06, -0.02), (-0.05, -0.05, -0.03, 0.05, -0.03), (0.05, -0.05, 0.03, 0.05, -0.03),
