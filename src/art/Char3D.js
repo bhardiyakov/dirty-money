@@ -453,8 +453,8 @@ const Char3D = {
 				bool arm = ax > 0.21 && p.z > 1.20, leg = !arm && p.z < 0.84;
 				if (arm) { R = 0.055; a = ax; c = atan(p.y, p.z - 1.375) * R; }              // (volta do braço: a emenda embaixo)
 				else if (leg) { R = 0.075; a = p.z; c = atan(p.y, ax - 0.114) * R; }        // (perna: a emenda no lado de dentro)
-				else { R = 0.16; a = p.z; c = atan(p.y, ax) * R; }                          // (tronco: c = 0 é a costura do lado)
-				float ang = c / R;                                                          // (−π a π; 0 = o lado de fora)
+				else { R = 0.16; a = p.z; c = atan(p.y, ax) * R; }  // (tronco: no lado, a costura)
+				float ang = c / R;
 				float lo = fn(vec2(c * 18.0, a * 9.0)) - 0.5;                               // (irregularidade grande: o pano não é chapado)
 				float d = 1.0 + 0.05 * lo;
 				if (kind < 3.5) {                                                           // MALHA (camiseta, meia)
