@@ -137,15 +137,16 @@ class ParticleStreaks {
         this.mesh.isVisible = true;
     }
 
-    _quad(i, cx, cy, cz, dx, dz, L, W, r, g, b, a) {
-        cy += (typeof Relief !== 'undefined' ? Relief.at(cx, cz) : 0);      // (relevo: faíscas, cápsulas e rastros na altura do chão dali)
+    // ey: meia subida da frente em relação ao meio (traçante inclinado); abs: cy já é a altura de verdade (sem somar o relevo).
+    _quad(i, cx, cy, cz, dx, dz, L, W, r, g, b, a, ey = 0, abs = false) {
+        if (!abs) cy += (typeof Relief !== 'undefined' ? Relief.at(cx, cz) : 0);      // (relevo: faíscas, cápsulas e rastros na altura do chão dali)
         const P = this.pos, C = this.col, o = i * 12, c = i * 16;
         const hx = dx * L * 0.5, hz = dz * L * 0.5, nx = -dz * W * 0.5, nz = dx * W * 0.5;
         // cantos: 0 trás-esq, 1 frente-esq, 2 trás-dir, 3 frente-dir (uv: x ao longo, y através)
-        P[o] = cx - hx + nx; P[o + 1] = cy; P[o + 2] = cz - hz + nz;
-        P[o + 3] = cx + hx + nx; P[o + 4] = cy; P[o + 5] = cz + hz + nz;
-        P[o + 6] = cx - hx - nx; P[o + 7] = cy; P[o + 8] = cz - hz - nz;
-        P[o + 9] = cx + hx - nx; P[o + 10] = cy; P[o + 11] = cz + hz - nz;
+        P[o] = cx - hx + nx; P[o + 1] = cy - ey; P[o + 2] = cz - hz + nz;
+        P[o + 3] = cx + hx + nx; P[o + 4] = cy + ey; P[o + 5] = cz + hz + nz;
+        P[o + 6] = cx - hx - nx; P[o + 7] = cy - ey; P[o + 8] = cz - hz - nz;
+        P[o + 9] = cx + hx - nx; P[o + 10] = cy + ey; P[o + 11] = cz + hz - nz;
         for (let k = 0; k < 4; k++) { C[c + k * 4] = r; C[c + k * 4 + 1] = g; C[c + k * 4 + 2] = b; C[c + k * 4 + 3] = a; }
     }
 
@@ -153,6 +154,14 @@ class ParticleStreaks {
     line(i, x0, z0, x1, z1, y, w, r, g, b, a) {
         const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 0.001;
         this._quad(i, (x0 + x1) / 2, y, (z0 + z1) / 2, dx / L, dz / L, L, w, r, g, b, a);
+        this.mesh.isVisible = true; this._dirty = true;
+    }
+    // Traçante em 3D (alturas de verdade): de (x0, y0, z0) a (x1, y1, z1) — tiro para cima/para baixo. (Quase na vertical, a fita
+    // fica de lado: largura no plano, comprimento na altura.)
+    line3(i, x0, y0, z0, x1, y1, z1, w, r, g, b, a) {
+        let dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
+        if (L < 1e-3) { dx = 1; dz = 0; L = 1e-3; } else { dx /= L; dz /= L; }
+        this._quad(i, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, dx, dz, L, w, r, g, b, a, (y1 - y0) / 2, true);
         this.mesh.isVisible = true; this._dirty = true;
     }
     lineOff(i) { const c = i * 16; if (this.col[c + 3] !== 0) { for (let k = 0; k < 4; k++) this.col[c + k * 4 + 3] = 0; this._dirty = true; } }
@@ -258,6 +267,7 @@ const SparkFx = {
 
     // Traçante da bala i: do rabo (x0, z0) à ponta (x1, z1). (Combat chama todo quadro; flushTracers no fim.)
     tracer(i, x0, z0, x1, z1, y = 1.3, w = 0.08) { if (this.tracers) this.tracers.line(i, x0, z0, x1, z1, y, w, 1, 0.86, 0.5, 1); },
+    tracer3(i, x0, y0, z0, x1, y1, z1, w = 0.08) { if (this.tracers) this.tracers.line3(i, x0, y0, z0, x1, y1, z1, w, 1, 0.86, 0.5, 1); },
     tracerOff(i) { if (this.tracers) this.tracers.lineOff(i); },
     flushTracers() { if (this.tracers) this.tracers.flushLines(); },
 

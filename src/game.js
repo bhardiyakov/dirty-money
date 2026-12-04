@@ -1377,10 +1377,10 @@ class Game {
 		if (kind === 'shoot') {
 			// Tiro de verdade: projéteis (na direção da mira), ouvido por todos; libera as armas da polícia.
 			const angle = this.aim ? this.aim.shotAngle(pos.x, pos.z, heading, p.weapon) : heading;
-			const high = this.aim ? this.aim.shotOpts() : null;                    // (alvo no alto: a bala passa por cima dos prédios, só nele)
+			const aim3 = this.aim ? this.aim.shotPoint() : null;                    // (o ponto mirado em 3D: a bala sobe/desce até ele)
 			if (!(this.aim && this.aim.active)) p.root.rotation.y = angle;      // tiro do quadril travado: o corpo vira para o alvo (como no soco)
 			const crit = Math.random() < (SkillTree.m.crit || 0);
-			this.combat.fire({ x: pos.x, z: pos.z, angle, owner: 'player', ref: p, over: !!high, only: high ? high.only : null, spreadMul: this.aim ? this.aim.spreadMul() : 1 - (SkillTree.m.spread || 0), dmgMul: (1 + (SkillTree.m.gunDmg || 0)) * (crit ? 2 : 1) }, p.weapon);
+			this.combat.fire({ x: pos.x, z: pos.z, angle, owner: 'player', ref: p, aim3, spreadMul: this.aim ? this.aim.spreadMul() : 1 - (SkillTree.m.spread || 0), dmgMul: (1 + (SkillTree.m.gunDmg || 0)) * (crit ? 2 : 1) }, p.weapon);
 			if (this.aim) this.aim.onShot(p.weapon);                          // coice: desfirma a mira um pouco
 			const kick = Config.aim.kick[p.weapon];                             // o tranco da câmera (contra o tiro) e a vibração do controle
 			if (kick) {

@@ -1,6 +1,6 @@
 // POSTURA E INTERRUPÇÃO (combat/Posture.js, FightState, Config.posture): o NPC SEGURA o golpe antes de soltar (antecipação) e acertá-lo
 // aí CANCELA o golpe; equilíbrio zerado por soco = ATORDOADO; o chute no atordoado ARREMESSA; arremessado contra a parede fica PRENSADO
-// (dano extra); ao levantar ganha um instante sem levar golpe; caído, a bala de longe passa por cima; o tremor da câmera vai na direção
+// (dano extra); ao levantar ganha um instante sem levar golpe; caído, é um alvo baixo (a bala na altura do peito passa por cima); o tremor da câmera vai na direção
 // do golpe; no grupo, no máximo `tokens` atacam ao mesmo tempo.
 const { boot, gameWait } = require('./lib.cjs');
 
@@ -61,16 +61,13 @@ module.exports = {
             await gameWait(page, 1.5, 60000);
             const sp = await page.evaluate(() => ({ splat: !!(_n.rag && _n.rag.splatted), hp: _n.hp, h0: window._h0, r: window._wr }));
             c.ok(sp.splat && sp.hp < sp.h0, `arremessado contra a parede (a ${sp.r} m): prensado, perdeu ${Math.round(sp.h0 - sp.hp)} de vida`);
-            // 5) caído: a bala de longe passa por cima
+            // 5) caído (balas 3D): é um alvo BAIXO — a bala na altura do peito, de longe, passa por cima; a mirada nele (para baixo) pega
             const pr = await page.evaluate(() => {
-                const pl = game.player.position, n = _n;
-                game.player.teleport(new BABYLON.Vector3(n.position.x + 12, 0, n.position.z));
-                const T = game.combat._collectTargets(), far = T.some((o) => o.ref === n);
-                game.player.teleport(new BABYLON.Vector3(n.position.x + 2, 0, n.position.z));
-                const near = game.combat._collectTargets().some((o) => o.ref === n);
-                return { prone: Posture.prone(n), far, near, phase: n.rag && n.rag.phase, alive: n.alive };
+                const n = _n, P = n.position, sp = Combat.spanOf(n, 'npc', [0, 0]), g = Combat.ground(P.x, P.z);
+                const top = sp[1] - g, chest = Combat.chestOf(n).y - g;
+                return { prone: Posture.prone(n), top: +top.toFixed(2), chest: +chest.toFixed(2), gun: Combat.GUN_Y, phase: n.rag && n.rag.phase, alive: n.alive };
             });
-            c.ok(pr.prone && !pr.far && pr.near, `caído: a bala de longe passa por cima (de perto ainda pega) — ${JSON.stringify(pr)}`);
+            c.ok(pr.prone && pr.top < pr.gun - 0.3 && pr.chest < pr.top, `caído: alvo baixo — a bala na altura do peito passa por cima, a mirada nele desce e pega — ${JSON.stringify(pr)}`);
             // 6) ao levantar: um instante sem levar golpe
             await page.evaluate(() => { if (_n.rag) _n.rag._finish(false); });
             const ifr = await page.evaluate(() => _n._ifr || 0);

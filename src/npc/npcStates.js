@@ -461,7 +461,7 @@ class FightState {
         this.clip = 'shoot'; this.clipW = 'pistol';
         this.attackT = Math.min(0.4, this._dur(0.3));
         this.cd = this.attackT + 0.5 + Math.random() * 0.7; this.aimT = 0.25;
-        g.combat.fire({ x: p.x, z: p.z, angle: g.combat.leadAngle(p.x, p.z, this.foe, Weapons.revolver.speed), owner: 'npc', ref: npc, spreadMul: 2.4, dmgMul: 0.7 }, 'revolver');
+        g.combat.fire({ x: p.x, z: p.z, angle: g.combat.leadAngle(p.x, p.z, this.foe, Weapons.revolver.speed), owner: 'npc', ref: npc, at: this.foe, spreadMul: 2.4, dmgMul: 0.7 }, 'revolver');
         if (--this.ammo <= 0) { this.cover = this._findCover(); this.reload = this.cover ? 2.6 : 1.8; }
         if (g.npcManager) g.npcManager.alertShot(p);                              // quem ouve, foge
     }

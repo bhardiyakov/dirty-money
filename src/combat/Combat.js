@@ -80,38 +80,106 @@ class Combat {
     }
 
     // --------------------------------------------------------------- disparo
-    // shooter: { x, z, angle, owner: 'player'|'police', ref }
+    // shooter: { x, z, angle, owner: 'player'|'police'|'gang'|'npc', ref, aim3?, at? }
+    // BALAS EM 3D: a bala sai da altura da arma de quem atira (no chão, num viaduto, no alto de um telhado, no helicóptero) e voa em
+    // linha reta até o ponto mirado — para cima, para baixo, em qualquer direção:
+    //   aim3 {x, y, z}  ponto do mundo (altura de verdade, com o relevo) — a mira do jogador (Aim.point3);
+    //   at              um alvo (pessoa, carro, helicóptero): a bala vai ao peito/corpo dele;
+    //   nenhum          quem está na linha do tiro (±0,12 rad, no alcance) é o alvo da altura; ninguém: segue reta na altura do peito.
     fire(shooter, weaponKey) {
         const W = Weapons[weaponKey];
         const n = W.pellets || 1;
         if (W.rocket) return this._fireRocket(shooter, weaponKey);
         let mx, mz;
-        const tip = shooter.fly ? null : Combat.muzzleOffset(W.look || weaponKey, shooter.angle, shooter.ref && shooter.ref.actor);
+        const air = Combat.airborne(shooter.ref);
+        const tip = air ? null : Combat.muzzleOffset(W.look || weaponKey, shooter.angle, shooter.ref && shooter.ref.actor);
         if (tip && MapGeo.hasLineOfSight(shooter.x, shooter.z, shooter.x + tip[0], shooter.z + tip[1])) { mx = shooter.x + tip[0]; mz = shooter.z + tip[1]; }
         else {                                                                      // (helicóptero, ou a ponta do cano do desenho do outro lado de uma parede)
-            const muzzle = shooter.fly ? 1.15 : 1.15 * (Config.art.charScale || 1);
+            const muzzle = air ? 1.15 : 1.15 * (Config.art.charScale || 1);
             mx = shooter.x + Math.sin(shooter.angle) * muzzle; mz = shooter.z + Math.cos(shooter.angle) * muzzle;
         }
+        // altura da boca do cano (absoluta): o chão dali + o piso de quem atira + a altura da arma (no helicóptero, a porta: um pouco abaixo do corpo)
+        const my = Combat.ground(shooter.x, shooter.z) + Combat.levelOf(shooter.ref) + (air ? -0.5 : Combat.GUN_Y * (shooter.ref && shooter.ref.crouched ? 0.7 : 1));
+        // para onde: a inclinação (m de altura por m andado no plano) até o ponto mirado
+        let aim = shooter.aim3 || null;
+        if (!aim) { const t = shooter.at || this._autoAt(shooter, mx, mz, W.range); if (t) aim = Combat.chestOf(t); }
+        let slope = 0, follow = !aim;                                              // follow: sem alvo, a bala acompanha o relevo na altura do peito
+        if (aim) { const dh = Math.max(0.5, Math.hypot(aim.x - mx, aim.z - mz)); slope = (aim.y - my) / dh; }
         for (let k = 0; k < n; k++) {
             const b = this.bullets.find((q) => !q.on);
             if (!b) break;
-            // Espalhamento: soma de 2 uniformes ≈ sino (mais tiros no centro).
-            const a = shooter.angle + (Math.random() + Math.random() - 1) * W.spread * (shooter.spreadMul || 1);
-            const sp = W.speed * (0.95 + Math.random() * 0.1);
-            b.on = true; b.owner = shooter.owner; b.ref = shooter.ref; b.fly = !!(shooter.fly || shooter.over);   // fly: tiro vindo do alto (ou para o alto: over) passa por cima dos prédios
-            b.only = shooter.only || null;                                      // (tiro num alvo no alto: só ele pode ser atingido)
-            b.x = mx; b.z = mz; b.px = mx; b.pz = mz;
-            b.vx = Math.sin(a) * sp; b.vz = Math.cos(a) * sp;
-            b.dmg = W.dmg * (shooter.dmgMul || 1); b.left = W.range; b.dirx = Math.sin(a); b.dirz = Math.cos(a);
+            // Espalhamento: soma de 2 uniformes ≈ sino (mais tiros no centro) — no plano e na altura.
+            const sm = W.spread * (shooter.spreadMul || 1);
+            const a = shooter.angle + (Math.random() + Math.random() - 1) * sm;
+            const pitch = Math.atan(slope) + (Math.random() + Math.random() - 1) * sm * 0.7;
+            const sp = W.speed * (0.95 + Math.random() * 0.1), ch = Math.cos(pitch);
+            b.on = true; b.owner = shooter.owner; b.ref = shooter.ref;
+            b.x = mx; b.z = mz; b.px = mx; b.pz = mz; b.y = my; b.py = my;
+            b.follow = follow; b.rel = my - Combat.ground(mx, mz);
+            b.vx = Math.sin(a) * sp * ch; b.vz = Math.cos(a) * sp * ch; b.vy = follow ? 0 : Math.sin(pitch) * sp;
+            b.dmg = W.dmg * (shooter.dmgMul || 1); b.left = W.range;
+            const l3 = Math.hypot(b.vx, b.vy, b.vz) || 1;
+            b.dirx = b.vx / l3; b.diry = b.vy / l3; b.dirz = b.vz / l3;
             b.trav = 0;                                                                  // (comprimento do traçante: cresce até o máximo)
         }
         this.shots[shooter.owner]++;
         AudioFX.shot(weaponKey, shooter.x, shooter.z);
         if (typeof SparkFx !== 'undefined') {                               // fogo na boca do cano (+ faíscas e fumaça) e a cápsula ejetada
-            SparkFx.muzzle(this.game, mx, mz, shooter.angle, weaponKey, shooter.fly ? 2.2 : 1.15);
-            if (!shooter.fly) SparkFx.casing(shooter.x, shooter.z, shooter.angle, weaponKey);
+            SparkFx.muzzle(this.game, mx, mz, shooter.angle, weaponKey, my - Combat.ground(mx, mz));
+            if (!air) SparkFx.casing(shooter.x, shooter.z, shooter.angle, weaponKey);
         }
         return n;
+    }
+
+    // ------------------------------------------------------------------ alturas (balas 3D)
+    static get GUN_Y() { return 1.3; }                                      // a arma na mão, acima do piso de quem atira
+    static ground(x, z) { return typeof Relief !== 'undefined' ? Relief.at(x, z) : 0; }
+    static airborne(ref) { return !!(ref && ((typeof Helicopter !== 'undefined' && ref instanceof Helicopter) || (typeof Chopper !== 'undefined' && ref instanceof Chopper) || (typeof Plane !== 'undefined' && ref instanceof Plane))); }
+    // Piso (m acima do chão dali) de quem/que `ref` é: helicóptero/avião = a altitude; carro = o viaduto/a ponte; pessoa = os pés no
+    // desenho (pulo, viaduto, telhado, embaixo da ponte).
+    static levelOf(ref) {
+        if (!ref) return 0;
+        if (Combat.airborne(ref)) return ref.alt || 0;
+        if (ref.elev !== undefined) return ref.elev || 0;                      // (veículos)
+        const m = ref.actor && ref.actor.mesh;
+        return m ? m.position.y - 0.5 : 0;
+    }
+    // Faixa de altura (absoluta) que a bala pega em `ref` do tipo `kind` (Combat._collectTargets): [baixo, cima] em out.
+    static spanOf(ref, kind, out) {
+        const p = ref.position, g = Combat.ground(p.x, p.z) + Combat.levelOf(ref);
+        if (kind === 'heli' || kind === 'chopper') { out[0] = g - 1.7; out[1] = g + 1.5; }
+        else if (kind === 'car') { out[0] = g; out[1] = g + (ref.isBoat ? 1.3 : 1.65); }
+        else {
+            const h = Posture.prone(ref) ? 0.6 : (ref.crouched || (ref.actor && ref.actor.crouched)) ? 1.25 : 1.85;
+            out[0] = g - 0.05; out[1] = g + h;
+        }
+        return out;
+    }
+    // O ponto que se mira em `ref`: o peito da pessoa, o meio do carro/helicóptero — {x, y (absoluta), z}.
+    static chestOf(ref) {
+        const kind = Combat.airborne(ref) ? 'heli' : ref.elev !== undefined ? 'car' : 'person', s = Combat.spanOf(ref, kind, Combat._s2 || (Combat._s2 = [0, 0]));
+        return { x: ref.position.x, y: kind === 'person' ? s[0] + (s[1] - s[0]) * 0.68 : (s[0] + s[1]) / 2, z: ref.position.z };
+    }
+    // Alvo de quem atira sem dizer em quem (IA, tiro do quadril): o mais perto na linha do tiro (±0,12 rad e até o alcance da arma).
+    _autoAt(sh, mx, mz, range) {
+        let best = null, bd = range;
+        for (const t of this._targets) {
+            if (t.ref === sh.ref || !this._canHit(sh.owner, sh.ref, t) || !t.ref.position) continue;
+            const dx = t.ref.position.x - mx, dz = t.ref.position.z - mz, d = Math.hypot(dx, dz);
+            if (d >= bd || d < 0.3) continue;
+            let da = Math.atan2(dx, dz) - sh.angle;
+            while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+            if (Math.abs(da) * d > Math.max(1.2, t.r * 1.5) && Math.abs(da) > 0.12) continue;
+            best = t.ref; bd = d;
+        }
+        return best;
+    }
+    // A bala de `owner`/`ref` pode pegar no alvo t? (sem fogo amigo, facções)
+    _canHit(owner, ref, t) {
+        if (owner === 'gang' && t.kind === 'gang' && (ref && ref.faction || 'cv') === (t.ref.faction || 'cv')) return false;      // (facção rival: C.V × C.P.C trocam tiro)
+        if (owner === 'police' && (t.kind === 'officer' || t.kind === 'heli' || (t.kind === 'car' && t.ref.role))) return false;   // sem fogo amigo
+        if (owner === 'player' && t.kind === 'player') return false;
+        return true;
     }
 
     // Foguete (RPG / lança-foguetes): sai da boca do tubo no desenho, com o estrondo e o clarão; o voo é do Rockets.
@@ -459,9 +527,8 @@ class Combat {
         const g = this.game, T = this._targets;
         let n = 0;
         const add = (ref, kind, r) => { const o = T[n] || (T[n] = {}); o.ref = ref; o.kind = kind; o.r = r; n++; };
-        // (caído no chão — deslizando ou parado: Posture.prone — a bala passa por cima, a não ser de perto do jogador: Config.posture.proneShot)
-        const pp = g.player.position, pr = Config.posture.proneShot;
-        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive && (!Posture.prone(npc) || Math.abs(npc.position.x - pp.x) + Math.abs(npc.position.z - pp.z) < pr)) add(npc, 'npc', 0.55);
+        // (balas 3D: quem está caído é um alvo baixo — Combat.spanOf — e a bala na altura do peito passa por cima)
+        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive) add(npc, 'npc', 0.55);
         if (g.policeManager) {
             for (const o of g.policeManager.officers) if (o.alive) add(o, 'officer', 0.55);
             for (const c of g.policeManager.cars) add(c, 'car', 1.5);
@@ -470,7 +537,7 @@ class Combat {
         }
         if (g.gangs) for (const o of g.gangs.members) if (o.alive) add(o, 'gang', 0.55);
         if (g.watch && g.watch.lookouts) for (const o of g.watch.lookouts) if (o.alive && o.actor) add(o, 'lookout', 0.55);
-        if (g.watch && g.watch.rockets) for (const o of g.watch.rockets) if (o.alive && o.actor) add(o, 'roof', 0.55);         // (fogueteiros: só a bala mirada neles)
+        if (g.watch && g.watch.rockets) for (const o of g.watch.rockets) if (o.alive && o.actor) add(o, 'roof', 0.55);         // (fogueteiros no telhado: a bala tem de subir até lá)
         if (g.vehicleManager) for (const c of g.vehicleManager.vehicles) add(c, 'car', 1.4);
         if (g.vehicleManager) for (const c of g.vehicleManager.boats) add(c, 'car', Math.max(0.9, c.halfW));
         if (g.player.alive && g.mode === 'player' && !g.player.dodging) add(g.player, 'player', g.player.crouched ? 0.5 : 0.6);      // (rolando: as balas passam; agachado: alvo menor)
@@ -501,23 +568,25 @@ class Combat {
             const base = i * 3;
             if (!b.on) { g.off(base); g.off(base + 1); g.off(base + 2); if (typeof SparkFx !== 'undefined') SparkFx.tracerOff(i); continue; }
 
-            b.px = b.x; b.pz = b.z;
+            b.px = b.x; b.pz = b.z; b.py = b.y;
             b.x += b.vx * dt; b.z += b.vz * dt;
-            const step = hypot(b.vx * dt, b.vz * dt);
+            if (b.follow) b.y = Combat.ground(b.x, b.z) + b.rel; else b.y += b.vy * dt;
+            const step = hypot(b.vx * dt, b.vz * dt, b.y - b.py);
             b.left -= step;
 
-            // 1) Alvos: o mais próximo ao longo do segmento (px,pz)->(x,z).
+            // 1) Alvos: o mais próximo ao longo do segmento 3D (px,py,pz)->(x,y,z) — perto no plano E na faixa de altura do alvo.
             let hit = null, hitT = 2;
-            const sx = b.x - b.px, sz = b.z - b.pz, sl2 = sx * sx + sz * sz || 1e-6;
+            const sx = b.x - b.px, sz = b.z - b.pz, sy = b.y - b.py, sl2 = sx * sx + sz * sz || 1e-6, SP = this._sp || (this._sp = [0, 0]);
             for (const t of T) {
-                if (t.ref === b.ref || (b.only && t.ref !== b.only) || (t.kind === 'roof' && !b.only)) continue;      // (no telhado: só o tiro mirado nele)
-                if (b.owner === 'gang' && t.kind === 'gang' && (b.ref && b.ref.faction || 'cv') === (t.ref.faction || 'cv')) continue;      // (facção rival: C.V × C.P.C trocam tiro)
-                if (b.owner === 'police' && (t.kind === 'officer' || t.kind === 'heli' || (t.kind === 'car' && t.ref.role))) continue;   // sem fogo amigo
-                if (b.owner === 'player' && t.kind === 'player') continue;
+                if (t.ref === b.ref || !this._canHit(b.owner, b.ref, t)) continue;
                 const p = t.ref.position;
                 const u = Math.max(0, Math.min(1, ((p.x - b.px) * sx + (p.z - b.pz) * sz) / sl2));
                 const dx = b.px + sx * u - p.x, dz = b.pz + sz * u - p.z;
-                if (dx * dx + dz * dz < t.r * t.r && u < hitT) { hit = t; hitT = u; }
+                if (dx * dx + dz * dz >= t.r * t.r || u >= hitT) continue;
+                Combat.spanOf(t.ref, t.kind, SP);
+                const y = b.py + sy * u;
+                if (y < SP[0] || y > SP[1]) continue;                            // passou por cima (ou por baixo) dele
+                hit = t; hitT = u;
             }
             // Jogador em COBERTURA e a bala vem do lado dela: para no obstáculo (levantado para mirar/atirar, parte passa).
             if (hit && hit.kind === 'player' && this._coverStops(hit.ref, b)) {
@@ -530,9 +599,9 @@ class Combat {
                 continue;
             }
             if (hit) {
-                const hx = b.px + sx * hitT, hz = b.pz + sz * hitT;
+                const hx = b.px + sx * hitT, hz = b.pz + sz * hitT, hy = b.py + sy * hitT - Combat.ground(hx, hz);
                 if (hit.kind === 'car') {
-                    this.spark(hx, 1.0, hz, [1, 0.9, 0.5]); if (typeof SparkFx !== 'undefined') SparkFx.impact(hx, hz, b.dirx, b.dirz, 1.0, 5); AudioFX.hit(hx, hz);
+                    this.spark(hx, hy, hz, [1, 0.9, 0.5]); if (typeof SparkFx !== 'undefined') SparkFx.impact(hx, hz, b.dirx, b.dirz, hy, 5); AudioFX.hit(hx, hz);
                     // A lataria leva parte do dano (carros amassam, soltam fumaça e podem explodir a tiros).
                     if (hit.ref.takeDamage) hit.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner);
                     this._carShot(hit.ref, b);                                    // vidro estilhaçado e quem dirige (lado do motorista)
@@ -542,38 +611,48 @@ class Combat {
                     const wasAlive = hit.ref.alive !== false;
                     hit.ref.takeDamage(b.dmg, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
                     if (b.owner === 'player' && wasAlive && this.game.aim) this.game.aim.onHit(hit.ref, hit.ref.alive === false, hit.kind);      // (o marcador na mira)
-                    if (wasAlive && hit.kind !== 'heli' && typeof Blood !== 'undefined') {     // sangue: respingo atrás do alvo e ferida que sangra
+                    if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper' && typeof Blood !== 'undefined') {     // sangue: respingo atrás do alvo e ferida que sangra
                         const p = hit.ref.position;
                         Blood.hit(p.x, p.z, b.vx, b.vz, b.dmg, hit.ref);
                         Blood.wound(hit.ref, b.dmg);
                     }
-                    this.spark(hx, 1.2, hz, [1, 0.35, 0.3]);
+                    this.spark(hx, hy, hz, [1, 0.35, 0.3]);
                     AudioFX.hit(hx, hz);
                 }
                 b.on = false; g.off(base); g.off(base + 1); g.off(base + 2);
                 continue;
             }
 
-            // 2) Prédios/contêineres altos: a bala para e solta faíscas.
-            let wall = false;
-            const dist = Math.sqrt(sl2), n = b.fly ? 0 : Math.max(1, Math.ceil(dist / 0.8));
-            for (let k = 1; k <= n && !wall; k++) {
-                const x = b.px + sx * (k / n), z = b.pz + sz * (k / n);
+            // 2) Prédios, muros, contêineres: a bala para se estiver ABAIXO do topo deles (atirar para o alto passa por cima, de cima
+            //    para baixo também); e no chão/na água, se desceu até ele.
+            let stop = false, ix = 0, iy = 0, iz = 0;
+            const dist = Math.sqrt(sl2), n = Math.max(1, Math.ceil(dist / 0.8));
+            for (let k = 1; k <= n && !stop; k++) {
+                const f = k / n, x = b.px + sx * f, z = b.pz + sz * f, y = b.py + sy * f, gr = Combat.ground(x, z);
+                if (y - gr > 40) continue;                                         // (bem acima de tudo)
                 for (const o of CityGrid.obstaclesNear(x, z)) {
-                    if (o.h > 1.6 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) { wall = true; this.spark(x, 1.3, z, [1, 0.85, 0.5]); if (typeof SparkFx !== 'undefined') SparkFx.impact(x, z, b.dirx, b.dirz); AudioFX.hit(x, z); break; }
+                    if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) { stop = true; ix = x; iy = y - gr; iz = z; break; }
                 }
+                if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; }      // no chão
             }
-            if (wall || b.left <= 0 || !MapGeo.isLand(b.x, b.z)) { b.on = false; g.off(base); g.off(base + 1); g.off(base + 2); continue; }
+            if (stop) {
+                this.spark(ix, iy, iz, [1, 0.85, 0.5]);
+                if (typeof SparkFx !== 'undefined') SparkFx.impact(ix, iz, b.dirx, b.dirz, iy);
+                AudioFX.hit(ix, iz);
+            }
+            const water = !MapGeo.isLand(b.x, b.z) && b.y < Combat.ground(b.x, b.z) + 0.15;       // (por cima d'água a bala segue: ponte, barco)
+            if (stop || water || b.left <= 0) { b.on = false; g.off(base); g.off(base + 1); g.off(base + 2); continue; }
 
             // 3) Visual: TRAÇANTE — um risco luminoso do trecho percorrido (até 3,2 m) até a bala (SparkFx), com um halo fraco na ponta.
             b.trav += step;
-            const L = Math.min(b.trav, 3.2);
+            const L = Math.min(b.trav, 3.2), yr = b.y - Combat.ground(b.x, b.z);
             if (typeof SparkFx !== 'undefined') {
-                SparkFx.tracer(i, b.x - b.dirx * L, b.z - b.dirz * L, b.x, b.z, 1.3, 0.075);
-                g.place(base, b.x, 1.3, b.z, 0.3); g.color(base, 1.0, 0.9, 0.55, 0.45);
+                if (b.follow) SparkFx.tracer(i, b.x - b.dirx * L, b.z - b.dirz * L, b.x, b.z, yr, 0.075);
+                else SparkFx.tracer3(i, b.x - b.dirx * L, b.y - b.diry * L, b.z - b.dirz * L, b.x, b.y, b.z, 0.075);
+                g.place(base, b.x, yr, b.z, 0.3); g.color(base, 1.0, 0.9, 0.55, 0.45);
                 g.off(base + 1); g.off(base + 2);
             } else {
-                g.place(base, b.x, 1.3, b.z, 0.5); g.color(base, 1.0, 0.92, 0.55, 1);
+                g.place(base, b.x, yr, b.z, 0.5); g.color(base, 1.0, 0.92, 0.55, 1);
                 g.off(base + 1); g.off(base + 2);
             }
         }
