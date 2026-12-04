@@ -738,6 +738,7 @@ def _build_parts_raw(detail="hero", body="m", outfit=None):
             # dele na raiz, 18 mm para fora na borda) — a borda da orelha é a intersecção com a cabeça, sem fresta
             for v in ear.vertices:
                 v[0] = s * (head_side(v[1], v[2]) + (abs(v[0]) - 0.087) + 0.006)
+            ear.is_ear = True                # (o jogo/pré-visualização acham a orelha por aqui: é onde vai a textura dela)
             add(ear, "skin")
     if hero:                                 # lábios (de cima e de baixo)
         add(ellipsoid("Body", "Lips", (0, 1.6105, head_front(0, 1.6105) - 0.004), (0.020, 0.0045, 0.0065), head_weights, 8, 3), "m:mouth")
