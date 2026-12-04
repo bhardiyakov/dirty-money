@@ -138,13 +138,14 @@ class Boat extends Vehicle {
         this.visual.update(dt);
     }
 
-    // Camadas de colisão: barco não bate nas muretas das pontes (passa por baixo) nem no tabuleiro do viaduto.
+    // Camadas de colisão: barco não bate nas muretas das pontes (passa por baixo), no tabuleiro do viaduto, nem nos carros de terra
+    // (camadas 1 e 2 — o fluxo de cima da ponte e o da água são independentes).
     _setLayer(L) {
         this.layer = 0;
         const sh = this.aggregate && this.aggregate.shape;
         if (!sh) return;
         sh.filterMembershipMask = 4;
-        sh.filterCollideMask = ~(2 | 8);
+        sh.filterCollideMask = ~(1 | 2 | 8);                             // (nem nos carros de terra: o da ponte, em cima dele, era empurrado)
         if (this._float) Buoyancy.refreshFloor(this._float);           // (boiando: o chão — Physics.FLOOR — continua fora da máscara)
     }
 
