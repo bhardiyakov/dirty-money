@@ -1,18 +1,16 @@
 // ============================================================================
-// Aim — the player's AIM with a firearm. Always manual: the shot goes where the reticle is, wherever that is on the screen.
-//   PC (mouse):   the cursor is the reticle. Holding the right button = STEADY aim (the body faces the reticle, walks slowly and the
-//                 circle tightens with time).
-//   GAMEPAD:      holding LT (aiming), the right stick places the reticle around the player (direction and distance = how far it is
-//                 pushed; at rest, ahead of the player); RT fires. Without LT the right stick turns the camera (360°: Game._look) and RT
-//                 fires where the player faces.
-//   PHONE:        the fire button turns into a right stick: dragging it places the reticle the same way, and the gun fires by
-//                 itself while the reticle is over a target (a person, the helicopter, a car).
-// AJUDA DE MIRA (controle e celular — Ajustes › Ajuda de mira; Config.aim): o retículo puxa de leve para a pessoa mais perto dele e, com
-// o LT segurado e o analógico parado, TRAVA no alvo mais perto à frente (o mesmo enquanto valer). O mouse é sempre manual.
-// RETORNO DE ACERTO: cada bala que pega em alguém mostra o marcador (✕) na mira com um estalo; derrubou, ele fica vermelho e maior.
-// Targets are found on the SCREEN, where they are drawn — a helicopter high in the air, someone on a deck or a roof, a car — not on
-// the ground under the reticle. MIRA 3D: o tiro vai ao PONTO do mundo sob o retículo — o peito do alvo, ou onde o raio da câmera bate
-// primeiro (chão, parede, telhado; mirando o céu, longe no alto): a bala sobe e desce em linha reta até lá (Combat.fire aim3).
+// Aim — a MIRA do jogador com arma de fogo. Arma em punho = o retículo aparece sozinho; quem o move é sempre o jogador (sem ímã, sem
+// trava) e a bala só sai no botão de atirar.
+//   PC (mouse):   o cursor é o retículo. Botão direito segurado = mira FIRME (o corpo vira para o retículo, anda devagar e o círculo
+//                 fecha com o tempo).
+//   CONTROLE:     sem LT o retículo fica à frente do personagem (o analógico direito gira a câmera); segurando LT, o analógico direito
+//                 leva o retículo em volta dele (direção e distância = quanto empurra) e ele FICA onde foi deixado enquanto o LT estiver
+//                 segurado. RT atira.
+//   CELULAR:      o botão MIRA é um analógico: arrastar leva o retículo, e ele fica onde foi solto (sem nunca ter mirado: à frente).
+//                 O botão ATIRAR atira — nada dispara sozinho.
+// MIRA 3D: o tiro vai ao PONTO do mundo sob o retículo — em quem estiver desenhado ali (cabeça, peito, perna: onde o raio da câmera
+// passa por ele) ou onde o raio bate primeiro (chão, parede, telhado; mirando o céu, longe no alto): a bala sobe e desce em linha reta
+// até lá (Combat.fire aim3). Sem adiantar o alvo nem puxar para o peito: o tiro vai exatamente aonde o retículo aponta.
 // PONTARIA — quanto o personagem acerta. Vem das habilidades do ramo COMBATE: "Mão firme" (dispersão) e "Olho de águia" (mira):
 //   • a mira FIRMA com o tempo parado mirando (de 0,85 s a 0,35 s): o círculo da mira encolhe até a dispersão mínima;
 //   • a dispersão mínima cai com a pontaria; andar abre o círculo; cada tiro dá um coice que desfirma um pouco (menos com pontaria).
@@ -22,7 +20,8 @@
 class Aim {
 	static get AIM_HEIGHT() { return 1.2; }       // the ground under the reticle is taken at chest height (2.5D: what the eye points at)
 	static get STICK_REACH() { return 0.42; }     // full stick = the reticle this fraction of the screen's short side away from the player
-	static get FAR() { return 80; }               // mira acima do horizonte (3ª pessoa) ou longe demais: o ponto fica a tantos m do jogador
+	static get FAR() { return 80; }
+	static get AHEAD() { return 25; }             // o retículo à frente (ninguém o moveu): tantos m adiante, na direção da câmera               // mira acima do horizonte (3ª pessoa) ou longe demais: o ponto fica a tantos m do jogador
 
 	constructor(game) {
 		this.g = game;
@@ -33,9 +32,8 @@ class Aim {
 		this.heading = 0;           // aim direction (rad, 0 = north/+z)
 		this.settle = 0;            // 0 = the gun just came up · 1 = steady
 		this.source = null;         // where the reticle comes from: 'mouse' | 'stick' | 'touch' | null
-		this.autoFire = false;      // phone: the reticle is over a target — the game fires
-		this._sT = 0;               // (stick: holds the reticle a moment after it is released — release and fire)
-		this._last = { x: 0, y: 0 };
+		this._pad = null;           // controle: onde o analógico deixou o retículo (enquanto o LT estiver segurado)
+		this._touch = null;         // celular: onde o dedo deixou o retículo (fica até mirar de novo)
 		this._build();
 	}
 
@@ -60,89 +58,56 @@ class Aim {
 		this.active = inp.aimHeld;
 		this.source = src.kind;
 		this.target = this._pick(src.x, src.y);
-		this.point3 = this.target ? Combat.chestOf(this.target) : this._worldAt(src.x, src.y);
+		this.point3 = (this.target && this._onTarget(src.x, src.y, this.target)) || this._worldAt(src.x, src.y);
 		const at = this.target ? this.target.position : (this.point3 || this._groundAt(src.x, src.y));
 		this.point = at ? { x: at.x, z: at.z } : null;
 		if (this.point) {
 			const want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
 			this.heading = src.kind === 'mouse' ? want : this._lerpAngle(this.heading, want, 1 - Math.exp(-22 * dt));
 		}
-		// stick / finger, or the steady aim: the body faces the reticle (walks sideways, does not run); the mouse turns it at the shot
-		p.aimHeading = this.active || src.kind !== 'mouse' ? this.heading : null;
+		// analógico / dedo, ou a mira firme: o corpo vira para o retículo (anda de lado, não corre); o mouse o vira no tiro. Retículo
+		// À FRENTE (ninguém o moveu — `ahead`): o corpo fica livre e o retículo acompanha para onde ele anda.
+		p.aimHeading = this.active || (src.kind !== 'mouse' && !src.ahead) ? this.heading : null;
 		p.aimFree = src.kind !== 'mouse' && !this.active;
-		this.autoFire = src.kind === 'touch' && !!this.target;
 		this._draw(W, src);
 	}
 
 	_release() {
 		const p = this.g.player;
 		if (this.source || this.active) { p.aimHeading = null; p.aimFree = false; }
-		this.active = false; this.settle = 0; this.target = null; this.point = null; this.point3 = null; this.source = null; this.autoFire = false; this._lock = null;
+		this.active = false; this.settle = 0; this.target = null; this.point = null; this.point3 = null; this.source = null; this._pad = null;
 		this.ret.style.display = 'none';
 		this._cursor(false);
 	}
 
-	// Where the reticle is (CSS px of the window) and what moves it, or null. Phone: the fire button dragged as a stick
-	// (input.touchAim). Gamepad: only while LT is held — the right stick, held a moment after release, and with the stick at rest
-	// ahead of the player (without LT the stick is the camera's). Mouse: the cursor.
+	// Onde está o retículo (px CSS da janela) e quem o move — sempre há um com a arma em punho. Celular: o botão MIRA arrastado
+	// (input.touchAim); solto, fica onde estava (nunca mirou: à frente). Controle: com LT, o analógico direito o leva e ele fica onde
+	// foi deixado; sem LT, à frente do personagem. Mouse: o cursor.
 	_reticle(dt) {
-		const inp = this.g.input;
-		if (inp.touchAim) { this._lock = null; return this._assist(this._fromStick(inp.touchAim, 'touch')); }
-		if (inp.usingPad) {
-			if (!inp.aimHeld) { this._sT = 0; this._lock = null; return null; }
+		const inp = this.g.input, ahead = (kind) => { const r = this._ahead(kind); r.ahead = true; return r; };
+		if (inp.touchAim) { this._touch = { x: inp.touchAim.x, y: inp.touchAim.y }; return this._fromStick(this._touch, 'touch'); }
+		if (inp.usingPad || (this.g.touch && this.g.touch.shown)) {
+			if (!inp.usingPad) { if (this._touch && inp.keys.shift) this._touch = null; return this._touch ? this._fromStick(this._touch, 'touch') : ahead('touch'); }      // (correndo: a mira volta para a frente)
+			if (!inp.aimHeld) { this._pad = null; return ahead('stick'); }
 			const rs = inp.rstick;
-			if (Math.hypot(rs.x, rs.y) > 0.25) { this._last.x = rs.x; this._last.y = rs.y; this._sT = 0.3; } else this._sT -= dt;
-			if (this._sT > 0) { this._lock = null; return this._assist(this._fromStick(this._last, 'stick')); }
-			return (this._help() && this._lockOn()) || this._fromStick(this._facing(0.5), 'stick', true);
+			if (Math.hypot(rs.x, rs.y) > 0.25) this._pad = { x: rs.x, y: rs.y };
+			return this._pad ? this._fromStick(this._pad, 'stick') : ahead('stick');
 		}
-		this._lock = null;
-		if (this.g.touch && this.g.touch.shown) return null;
-		return inp.mouseX >= 0 ? { x: inp.mouseX, y: inp.mouseY, kind: 'mouse' } : null;
+		return inp.mouseX >= 0 ? { x: inp.mouseX, y: inp.mouseY, kind: 'mouse' } : ahead('mouse');
 	}
-	// ------------------------------------------------------------------ ajuda de mira (controle e celular)
-	_help() { const S = this.g.menu && this.g.menu.settings; return !S || S.aimHelp !== false; }
-	// Onde a pessoa/o helicóptero `c` aparece na tela (o peito; o helicóptero, o corpo) — o ponto que a mira busca.
+	// Retículo À FRENTE (ninguém o moveu): para onde a CÂMERA olha, AHEAD m adiante do personagem (de frente para a câmera ele cobria o
+	// próprio personagem); na câmera de cima dos interiores, para onde ele está virado.
+	_ahead(kind) {
+		const cam = this.g.scene.activeCamera;
+		if (!cam || typeof CompassCamera === 'undefined' || !CompassCamera.tilted) return this._fromStick(this._facing(0.5), kind, true);
+		const f = cam.getDirection(BABYLON.Axis.Z), l = Math.hypot(f.x, f.z) || 1, p = this.g.player.position, d = Aim.AHEAD;
+		const q = this._screen(p.x + f.x / l * d, this._chestY(), p.z + f.z / l * d);
+		return { x: q.x, y: q.y, kind };
+	}
+	// Onde a pessoa/o helicóptero `c` aparece na tela (o peito; o helicóptero, o corpo).
 	_aimAt(c, kind, y) {
 		const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1;
 		return kind === 'person' ? this._screen(c.position.x, y + 1.0 * S, c.position.z) : this._screen(c.position.x, y, c.position.z);
-	}
-	// Ímã: o retículo `src` anda `pull` do caminho até a pessoa mais perto dele na tela (dentro do alcance da arma) — mais forte quanto
-	// mais perto. Carros não puxam.
-	_assist(src) {
-		if (!src || !this._help()) return src;
-		const A = Config.aim, p = this.g.player, P = p.position, W = Weapons[p.weapon], range = (W && W.range) || 40;
-		// (o raio do ímã na escala de CADA alvo — na 3ª pessoa quem está longe fica pequeno na tela, e o raio dele encolhe junto)
-		let best = null, u = 0;
-		this._forTargets((c, kind, y) => {
-			if (kind === 'car' || Math.hypot(c.position.x - P.x, c.position.z - P.z) > range) return;
-			const q = this._aimAt(c, kind, y), d = Math.hypot(q.x - src.x, q.y - src.y), R = Math.max(A.pullMinPx, A.pullR * this._pxPerM(c.position));
-			if (1 - d / R > u) { u = 1 - d / R; best = q; }
-		});
-		if (!best) return src;
-		const k = A.pull * u * u * (3 - 2 * u);
-		return { x: src.x + (best.x - src.x) * k, y: src.y + (best.y - src.y) * k, kind: src.kind };
-	}
-	// TRAVA (LT segurado, analógico parado): o alvo mais perto à frente (±lockCone, até o alcance da arma, à vista) — e o mesmo enquanto
-	// ele estiver vivo, à vista e ao alcance. null = ninguém (a mira fica à frente, como antes).
-	_lockOn() {
-		const p = this.g.player, P = p.position, W = Weapons[p.weapon], range = ((W && W.range) || 40) * 0.9, h = p.root.rotation.y, cone = Config.aim.lockCone;
-		let keep = null, best = null, bs = Infinity;
-		this._forTargets((c, kind, y) => {
-			if (kind === 'car') return;
-			const dx = c.position.x - P.x, dz = c.position.z - P.z, d = Math.hypot(dx, dz);
-			if (c === this._lock) { if (d < range * 1.15) keep = { c, kind, y }; return; }
-			if (d > range || d < 0.5) return;
-			const da = Math.abs(this._wrap(Math.atan2(dx, dz) - h));
-			if (da > cone) return;
-			const sc = d + da * 12;
-			if (sc < bs) { bs = sc; best = { c, kind, y }; }
-		});
-		const los = (L) => L && MapGeo.hasLineOfSight(P.x, P.z, L.c.position.x, L.c.position.z);
-		const L = los(keep) ? keep : los(best) ? best : null;
-		this._lock = L ? L.c : null;
-		if (!L) return null;
-		const q = this._aimAt(L.c, L.kind, L.y);
-		return { x: q.x, y: q.y, kind: 'stick' };
 	}
 
 	// `screen`: v já é um vetor da tela (_facing). Senão, com o movimento absoluto (Config.camera.worldMove), o analógico aponta nos
@@ -177,20 +142,13 @@ class Aim {
 	}
 
 	// ------------------------------------------------------------------ disparo (Game._onAttack)
-	// Direction of the shot: at the target under the reticle (leading it if it moves), else at the point under the reticle, else
-	// straight ahead.
-	shotAngle(x, z, heading, weaponKey = this.g.player.weapon) {
-		const W = Weapons[weaponKey], t = this.target;
-		if (t && this._alive(t)) return this.g.combat.leadAngle(x, z, t, W ? W.speed : 0);
-		if (this.point) return Math.atan2(this.point.x - x, this.point.z - z);
-		return heading;
+	// Direção do tiro: ao ponto sob o retículo (sem adiantar o alvo — a mira é manual); sem retículo, para a frente.
+	shotAngle(x, z, heading) {
+		const q = this.point3 || this.point;
+		return q ? Math.atan2(q.x - x, q.z - z) : heading;
 	}
-	// O ponto 3D do tiro (Combat.fire aim3): o peito do alvo sob o retículo, ou o ponto do mundo sob ele; null = reto na altura do peito.
-	shotPoint() {
-		const t = this.target;
-		if (t && this._alive(t)) return Combat.chestOf(t);
-		return this.point3;
-	}
+	// O ponto 3D do tiro (Combat.fire aim3): onde o retículo aponta no mundo; null = reto na altura do peito.
+	shotPoint() { return this.point3; }
 
 	// Multiplicador da dispersão da arma para o próximo tiro (já com a habilidade Mão firme).
 	spreadMul() {
@@ -288,12 +246,30 @@ class Aim {
 	// MIRA 3D: o ponto do mundo sob o ponto da janela — o raio da câmera, a partir do jogador, até bater no chão (relevo), numa parede ou
 	// telhado (CityGrid: caixas com a altura delas) — {x, y (absoluta), z}. Não bateu em nada (céu): o ponto a Aim.FAR m do jogador no
 	// raio. Câmera de cima (sem perspectiva inclinada): null — o tiro segue reto na altura do peito.
-	_worldAt(sx, sy) {
+	_ray(sx, sy) {
 		if (typeof CompassCamera === 'undefined' || !CompassCamera.tilted) return null;
-		const sc = this.g.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas(), P = this.g.player && this.g.player.position;
-		if (!cam || !cv || !P) return null;
+		const sc = this.g.scene, cam = sc.activeCamera, cv = sc.getEngine().getRenderingCanvas();
+		if (!cam || !cv) return null;
 		const r = cv.getBoundingClientRect();
-		const ray = sc.createPickingRay(sx - r.left, sy - r.top, BABYLON.Matrix.Identity(), cam), O = ray.origin, D = ray.direction;
+		return sc.createPickingRay(sx - r.left, sy - r.top, BABYLON.Matrix.Identity(), cam);
+	}
+	// O ponto em que o raio da câmera passa pelo alvo `t` (no eixo dele, na altura em que o retículo está — cabeça, peito, perna), ou
+	// null se o raio passa acima/abaixo dele.
+	_onTarget(sx, sy, t) {
+		const ray = this._ray(sx, sy);
+		if (!ray || !t.position) return null;
+		const O = ray.origin, D = ray.direction, P = t.position, l2 = D.x * D.x + D.z * D.z;
+		if (l2 < 1e-6) return null;
+		const k = ((P.x - O.x) * D.x + (P.z - O.z) * D.z) / l2;
+		if (k <= 0) return null;
+		const kind = Combat.airborne(t) ? 'heli' : t.elev !== undefined ? 'car' : 'person', s = Combat.spanOf(t, kind, [0, 0]), y = O.y + D.y * k;
+		if (y < s[0] - 0.25 || y > s[1] + 0.25) return null;
+		return { x: O.x + D.x * k, y: Math.max(s[0] + 0.05, Math.min(s[1] - 0.05, y)), z: O.z + D.z * k };
+	}
+	_worldAt(sx, sy) {
+		const ray = this._ray(sx, sy), P = this.g.player && this.g.player.position;
+		if (!ray || !P) return null;
+		const O = ray.origin, D = ray.direction;
 		// começa onde o raio passa pelo jogador (o que fica entre a câmera e ele não conta)
 		const py = Combat.ground(P.x, P.z) + this._chestY();
 		let t = Math.max(0, (P.x - O.x) * D.x + (py - O.y) * D.y + (P.z - O.z) * D.z);
@@ -318,23 +294,16 @@ class Aim {
 		return { x: r.left + v.x * r.width / w, y: r.top + v.y * r.height / h };
 	}
 
-	// The reticle: on the target (red) or at the reticle point; its radius is the real spread at that distance.
+	// O retículo, onde o jogador o pôs; o raio é a dispersão real naquela distância.
 	_draw(W, src) {
-		const p = this.g.player.position, el = this.ret, t = this.target;
-		let c = src;
-		if (t) {
-			const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1;
-			c = this._targetKind === 'person' ? this._screen(t.position.x, this._targetY + 1.0 * S, t.position.z)
-				: this._screen(t.position.x, this._targetY + (this._targetKind === 'car' ? 0.8 : 0), t.position.z);
-		}
+		const p = this.g.player.position, el = this.ret, c = src;          // (o retículo fica onde o jogador o pôs: nada o puxa para o alvo)
 		const at = this.point || p, dist = Math.max(2, Math.hypot(at.x - p.x, at.z - p.z));
 		const spread = W.spread * this.spreadMul() * (W.pellets > 1 ? 0.8 : 1);
 		const rad = Math.max(11, Math.min(90, dist * Math.tan(spread) * this._pxPerM(at)));
 		el.style.display = 'block';
-		this._retC = c; this._retT = performance.now();                       // (o marcador de acerto aparece aqui)
 		el.style.transform = `translate(${c.x - rad}px, ${c.y - rad}px)`;
 		el.style.width = el.style.height = rad * 2 + 'px';
-		el.className = (t ? 'lock' : '') + (this.settle >= 0.98 ? ' steady' : '');
+		el.className = this.settle >= 0.98 ? 'steady' : '';
 		this._cursor(src.kind === 'mouse');
 	}
 
@@ -345,43 +314,21 @@ class Aim {
 			#aimRet { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; display: none; box-sizing: border-box; border-radius: 50%;
 				border: 2px solid rgba(255,255,255,0.85); box-shadow: 0 0 0 1px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(0,0,0,0.4); transition: border-color .12s; }
 			#aimRet::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
-			#aimRet.lock { border-color: #ff4a4a; } #aimRet.lock::after { background: #ff4a4a; }
-			#aimRet.steady { border-width: 3px; } #aimRet.steady:not(.lock) { border-color: #4ade80; }
-			#hitMark { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 6; pointer-events: none; opacity: 0; }
-			#hitMark i { position: absolute; left: -5px; top: -1.5px; width: 10px; height: 3px; border-radius: 1px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.6); }
-			#hitMark i:nth-child(1) { transform: rotate(45deg) translateX(-10px); } #hitMark i:nth-child(2) { transform: rotate(135deg) translateX(-10px); }
-			#hitMark i:nth-child(3) { transform: rotate(225deg) translateX(-10px); } #hitMark i:nth-child(4) { transform: rotate(315deg) translateX(-10px); }
-			#hitMark.on { animation: hitMk .22s ease-out forwards; }
-			#hitMark.kill { animation: hitMkK .42s ease-out forwards; } #hitMark.kill i { background: #ff3b3b; width: 13px; left: -6.5px; }
-			@keyframes hitMk { 0% { opacity: 1; scale: 1.35; } 60% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
-			@keyframes hitMkK { 0% { opacity: 1; scale: 1.6; } 70% { opacity: 1; scale: 1.1; } 100% { opacity: 0; scale: 1.1; } }`;
+			#aimRet.steady { border-width: 3px; border-color: #4ade80; }`;
 		document.head.appendChild(css);
 		this.ret = document.createElement('div');
 		this.ret.id = 'aimRet';
 		document.body.appendChild(this.ret);
-		this.mark = document.createElement('div');
-		this.mark.id = 'hitMark';
-		this.mark.innerHTML = '<i></i><i></i><i></i><i></i>';
-		document.body.appendChild(this.mark);
 		this.hits = 0; this.kills = 0;                                      // (testes)
 	}
 
 	// ------------------------------------------------------------------ retorno de acerto (Combat: bala do jogador pegou em alguém)
-	// O marcador (✕) na mira — ou, sem mira na tela (tiro do quadril no controle), em cima de quem levou — e o estalo; derrubou: vermelho,
-	// maior, e o som mais grave. (A escopeta põe 8 bagos: um marcador por disparo, não por bago.)
-	onHit(t, kill, kind) {
+	// Só o som (um estalo; derrubou: mais grave) — sem marcador nem retículo vermelho. (A escopeta põe 8 bagos: um som por disparo.)
+	onHit(t, kill) {
 		const now = performance.now();
 		if (kill) this.kills++; else this.hits++;
 		if (!kill && now - (this._markT || 0) < 70) return;
 		this._markT = now;
-		let c = this.ret.style.display === 'block' && now - (this._retT || 0) < 250 ? this._retC : null;
-		if (!c && t && t.position) { try { c = this._aimAt(t, kind === 'heli' ? 'air' : 'person', kind === 'heli' ? (t.alt || 0) : 0); } catch (e) { c = null; } }
-		if (!c) return;
-		const el = this.mark;
-		el.style.transform = `translate(${c.x}px, ${c.y}px)`;
-		el.className = '';
-		void el.offsetWidth;                                                 // (recomeça a animação)
-		el.className = kill ? 'kill' : 'on';
 		if (kill) { AudioFX.blip(620, 0.07, 0.11); setTimeout(() => AudioFX.blip(420, 0.11, 0.11), 70); }
 		else AudioFX.blip(1900, 0.035, 0.06);
 	}

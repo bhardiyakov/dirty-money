@@ -293,8 +293,8 @@ class TouchControls {
         el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     }
 
-    // Fire button as the AIM STICK (gun in hand): the finger on it and dragged places the reticle around the player — direction and
-    // distance (Aim: input.touchAim) — and the gun fires by itself while the reticle is over a target. The knob follows the finger.
+    // Botão MIRA (arma de fogo em punho) = o ANALÓGICO DA MIRA: o dedo arrastado leva o retículo em volta do personagem — direção e
+    // distância (Aim: input.touchAim) — e, solto, o retículo fica onde estava. Não atira: quem atira é o botão ATIRAR. O miolo segue o dedo.
     _aimStart(el, e) {
         const r = el.getBoundingClientRect();
         this._aim = { el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width * 0.85 };
@@ -477,14 +477,15 @@ class TouchControls {
         const wName = (Weapons[w] ? Weapons[w].name : 'Punhos').toUpperCase();
         const vault = all.some((a) => a.key === 'v');
         return [
-            gun ? { type: 'aim', key: ' ', label: 'MIRA', icon: '🎯', color: 'c-red' }                                   // (arma de fogo: o botão vira o analógico da mira — Aim)
+            gun ? H(' ', 'ATIRAR', '🔫', 'c-red')                                                                        // (arma de fogo: só atira no botão — Aim)
                 : H(' ', 'ATACAR', w === 'fists' ? '👊' : Emoji.char(w) || '👊', 'c-red'),                                 // (o chute é o 3º golpe do combo)
             T('v', vault ? 'PULAR' : 'ROLAR', vault ? '🧗' : '🤸', vault ? 'c-violet' : 'c-amber'),                       // (longe de grade/muro, V rola: Game._tryVault)
             acts[0] ? ctx(acts[0], 'c-blue') : T('i', 'BOLSA', '🎒', 'c-dark'),
             { type: 'weapon', key: 'r', label: wName.length > 9 ? wName.split(' ')[0] : wName, icon: '🔄', color: 'c-dark',
                 sub: gun || inv.isThrow(w) ? inv.ammoText(w) + (g.reloading > 0 ? ' ↻' : '') : '' },                       // (no celular o HUD não mostra a arma)
             T('q', p.crouched ? 'LEVANTAR' : 'AGACHAR', '🧎', p.crouched ? 'c-blue' : 'c-dark'),
-            acts[1] ? ctx(acts[1], 'c-violet') : null,
+            gun ? { type: 'aim', key: '', label: 'MIRA', icon: '🎯', color: 'c-violet' }                                  // (o analógico da mira: arrastar leva o retículo — Aim)
+                : acts[1] ? ctx(acts[1], 'c-violet') : null,
         ];
     }
 

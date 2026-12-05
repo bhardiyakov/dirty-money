@@ -1171,8 +1171,8 @@ class Game {
 		const during = p.action && Player.COMBO.includes(p.action.name) ? p.action : null;      // golpe de mão já em andamento
 		// Minigun: segurando o gatilho, os canos GIRAM primeiro (W.spinUp s, com o zumbido) e só então ela cospe balas; soltou, param
 		// devagar (apertar logo de novo já sai atirando).
-		const auto = !!(this.aim && this.aim.autoFire);                      // (celular: a mira passando por cima de um alvo atira sozinha)
-		const W0 = Weapons[p.weapon], trig = (inp.keys[' '] || inp.mouseDown || pressed || auto) && this.reloading <= 0 && !p.busy || (p.action && p.action.name === 'shoot' && (inp.keys[' '] || inp.mouseDown || auto));
+		// (o tiro só sai no botão de atirar: nada dispara sozinho)
+		const W0 = Weapons[p.weapon], trig = (inp.keys[' '] || inp.mouseDown || pressed) && this.reloading <= 0 && !p.busy || (p.action && p.action.name === 'shoot' && (inp.keys[' '] || inp.mouseDown));
 		let spun = true;
 		if (W0 && W0.spinUp) {
 			const was = this._spin || 0;
@@ -1181,7 +1181,7 @@ class Game {
 			if (trig) p.aimTimer = Math.max(p.aimTimer, 0.6);                 // (girando: na pose de mirar)
 			spun = this._spin >= 1;
 		} else this._spin = 0;
-		if ((pressed || held || auto) && spun) this._tryPrimary();
+		if ((pressed || held) && spun) this._tryPrimary();
 
 		// Combo de mãos (soco + soco + chute — Player.COMBO): apertou no MEIO de um golpe → guarda o aperto e solta o próximo golpe
 		// assim que este acabar (não precisa acertar o tempo). Um aperto guardado por vez.
