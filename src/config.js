@@ -398,13 +398,9 @@ const Config = {
 	// hornBack = chance do carro parado na frente buzinar de volta. TIRO: motoristas até shotRadius m ficam em pânico scaredTime s
 	// (aceleram × scaredSpeed e furam o sinal).
 	react: { minSpeed: 5, lookTime: 1.3, margin: 1.1, reactT: [0.15, 0.45], freeze: 0.1, sayChance: 0.45, hornRange: 22, hornMargin: 2.4, hornLook: 12, hornBack: 0.35, shotRadius: 38, scaredTime: [7, 12], scaredSpeed: 1.6 },
-	// MIRA com arma de fogo (combat/Aim.js). AJUDA DE MIRA (controle e celular; Ajustes › Ajuda de mira; o mouse é sempre manual): o
-	// retículo puxa `pull` do caminho até a pessoa mais perto dele (dentro de pullR m × px por metro, no mínimo pullMinPx px; mais forte
-	// quanto mais perto); com o LT segurado e o analógico parado, TRAVA no alvo mais perto à frente (±lockCone rad, até o alcance da arma).
-	// RETORNO: kick = o tranco da câmera a cada tiro (no sentido contrário ao tiro, por arma; o RPG já tem o dele); o controle vibra junto.
-	// O marcador de acerto (✕) aparece na mira a cada bala que pega em alguém — vermelho e maior quando derruba.
+	// MIRA com arma de fogo (combat/Aim.js): sempre manual — sem ímã nem trava. RETORNO: kick = o tranco da câmera a cada tiro (no sentido
+	// contrário ao tiro, por arma; o RPG já tem o dele); o controle vibra junto. Acerto: só o estalo (sem marcador na mira).
 	aim: {
-		pull: 0.6, pullR: 3, pullMinPx: 42, lockCone: 0.62,
 		kick: { pistol: 0.07, pistol_sil: 0.05, revolver: 0.12, smg: 0.035, rifle: 0.045, ak47: 0.05, shotgun: 0.2, minigun: 0.025 },
 	},
 	// POSTURA E INTERRUPÇÃO (combat/Posture.js, FightState): quem briga tem uma barra oculta de EQUILÍBRIO (max: civil / durão — assaltante,

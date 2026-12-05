@@ -1,7 +1,7 @@
 // A PÉ E COMBATE (item 2): o personagem ARRANCA até o trote em ~0,25 s e dá MEIA-VOLTA parado em ~0,17 s (Player._landVelocity,
-// Config.player.startAccel/turnRateStand); a AJUDA DE MIRA (controle/celular — Aim._assist/_lockOn, Ajustes › Ajuda de mira) puxa o
-// retículo para quem está perto dele e, com o LT parado, trava no alvo à frente — o mouse segue manual; cada bala que pega mostra o
-// MARCADOR (✕; vermelho ao derrubar); o tiro dá o TRANCO da câmera contra ele; a ESQUIVA PERFEITA (rolar e o golpe passar por dentro)
+// Config.player.startAccel/turnRateStand); a MIRA é sempre MANUAL (arma em punho = retículo na tela; nada o puxa nem trava no alvo; o
+// tiro vai aonde ele aponta — cabeça ou perna —, sem marcador vermelho, e só sai no botão; no celular, ATIRAR e MIRA separados); o tiro
+// dá o TRANCO da câmera contra ele; a ESQUIVA PERFEITA (rolar e o golpe passar por dentro)
 // desacelera o tempo e o próximo golpe é CONTRA-ATAQUE (× dano). A lógica anda em passos fixos (o Chromium por software desenha devagar).
 const { boot } = require('./lib.cjs');
 
@@ -65,6 +65,13 @@ module.exports = {
             game.gameEngine.engine.stopRenderLoop();
             game.camera.snapTo(p.position);
             for (let i = 0; i < 4; i++) game._update(1 / 30);
+            // a câmera olhando para ele (o personagem já está de frente; a câmera fica para onde estava — o pedestre podia ficar atrás dela)
+            for (let k = 0; k < 3; k++) {
+                const f = game.scene.activeCamera.getDirection(BABYLON.Axis.Z), want = Math.atan2(n.position.x - P.x, n.position.z - P.z);
+                let d = want - Math.atan2(f.x, f.z); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+                if (Math.abs(d) < 0.05) break;
+                game.camera.turn(d); for (let i = 0; i < 20; i++) game._update(1 / 30);
+            }
             game.scene.activeCamera.getViewMatrix(true); game.scene.updateTransformMatrix(true);
             window._foe = n;
             return { los: MapGeo.hasLineOfSight(P.x, P.z, n.position.x, n.position.z) };
@@ -72,44 +79,37 @@ module.exports = {
         if (!c.ok(ok && ok.los, `pedestre à frente, à vista, com a pistola (${JSON.stringify(ok)})`)) { await close(); return; }
 
         const am = await page.evaluate(() => {
-            const A = game.aim, n = window._foe, out = {};
-            // (só ele como alvo: na câmera de 3ª pessoa quem está a 15–20 m atrás dele aparece ao lado na tela e também puxaria — aqui se mede
-            // o ímã de UM alvo)
-            const FT = A._forTargets; A._forTargets = function (fn) { FT.call(this, (t, k, y) => { if (t === n) fn(t, k, y); }); };
-            const q = A._aimAt(n, 'person', 0);
-            out.q = q;
-            // ímã: o retículo ao lado dele vem para perto (e passa a pegar nele)
-            const ppm = A._pxPerM(n.position), dx0 = Math.max(18, 0.9 * ppm), R = Math.max(Config.aim.pullMinPx, Config.aim.pullR * ppm);      // (px por metro NA DISTÂNCIA dele: câmera em perspectiva)
-            const src = { x: q.x + dx0, y: q.y + dx0 * 0.3, kind: 'stick' }, d0 = Math.hypot(src.x - q.x, src.y - q.y);
-            const r = A._assist(src);
-            out.pull = { d0, d1: Math.hypot(r.x - q.x, r.y - q.y), pick: A._pick(r.x, r.y) === n, ppm };
-            const far = { x: q.x + R * 1.6, y: q.y, kind: 'stick' }, rf = A._assist(far);
-            out.far = rf.x === far.x && rf.y === far.y;
-            // trava: LT parado, o alvo mais perto à frente
-            A._lock = null;
-            const L = A._lockOn();
-            out.lock = { got: !!L, on: A._lock === n, pick: L ? A._pick(L.x, L.y) === n : false };
-            // desligado em Ajustes: nada muda
-            game.menu.settings.aimHelp = false;
-            const off = A._assist(src);
-            out.off = off.x === src.x && off.y === src.y && !A._help();
-            game.menu.settings.aimHelp = true;
-            // mouse: sempre manual (o cursor é a mira)
-            const inp = game.input, keep = { pad: inp.usingPad, touch: inp.touchAim, mx: inp.mouseX, my: inp.mouseY };
-            inp.usingPad = false; inp.touchAim = null; inp.mouseX = src.x; inp.mouseY = src.y;
-            const m = A._reticle(1 / 30);
-            out.mouse = !!m && m.kind === 'mouse' && m.x === src.x && m.y === src.y;
+            const A = game.aim, n = window._foe, inp = game.input, out = {};
+            const keep = { pad: inp.usingPad, touch: inp.touchAim, mx: inp.mouseX, my: inp.mouseY };
+            out.noAssist = typeof A._assist !== 'function' && typeof A._lockOn !== 'function' && A.autoFire === undefined;
+            // controle sem LT: o retículo aparece sozinho, à frente do personagem
+            inp.usingPad = true; inp.touchAim = null;
+            A.update(1 / 30);
+            out.pad = { src: A.source, shown: A.ret.style.display === 'block' };
+            inp.usingPad = false;
+            // mouse: o retículo é o cursor — perto do alvo, fica onde está (não pula para ele) e não fica vermelho
+            const y0 = Math.max(0, n.actor && n.actor.mesh ? n.actor.mesh.position.y - 0.5 : 0), g = Combat.ground(n.position.x, n.position.z);
+            const head = A._screen(n.position.x, y0 + 1.65, n.position.z), legs = A._screen(n.position.x, y0 + 0.45, n.position.z);
+            inp.mouseX = head.x + 6; inp.mouseY = head.y; A.update(1 / 30);
+            const tf = A.ret.style.transform.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/), rad = parseFloat(A.ret.style.width) / 2;
+            out.mouse = { at: tf ? Math.hypot(+tf[1] + rad - inp.mouseX, +tf[2] + rad - inp.mouseY) : 99, cls: A.ret.className };
+            // o tiro vai aonde o retículo aponta: na cabeça alto, na perna baixo
+            // (direto no raio da mira × o pedestre: o que estiver entre a câmera e ele não entra na conta)
+            const H = A._onTarget(head.x, head.y, n), L = A._onTarget(legs.x, legs.y, n);
+            out.hy = H ? +(H.y - g).toFixed(2) : null; out.ly = L ? +(L.y - g).toFixed(2) : null;
+            // celular: ATIRAR e MIRA são botões diferentes (a mira não aperta o gatilho)
+            const sl = game.touch ? game.touch._slotsFor('foot') : null;
+            out.touch = sl ? { fire: sl.some((x) => x && x.key === ' ' && x.type === 'hold' && x.label === 'ATIRAR'), aim: sl.some((x) => x && x.type === 'aim' && !x.key) } : null;
             Object.assign(inp, { usingPad: keep.pad, touchAim: keep.touch, mouseX: keep.mx, mouseY: keep.my });
             out.row = PauseMenu.SET_KEYS.includes('aimHelp');
-            A._forTargets = FT;
             return out;
         });
-        c.ok(am.pull.d1 < am.pull.d0 * 0.65 && am.pull.pick, `ajuda de mira: o retículo a ${am.pull.d0.toFixed(0)} px (~1 m) vem para ${am.pull.d1.toFixed(0)} px do alvo e pega nele (${am.pull.ppm.toFixed(0)} px/m)`);
-        c.ok(am.far, 'longe do alvo, a mira não é puxada');
-        c.ok(am.lock.got && am.lock.on && am.lock.pick, 'LT parado: trava no pedestre à frente');
-        c.ok(am.off, 'Ajustes › Ajuda de mira desligada: o retículo fica onde está');
-        c.ok(am.mouse, 'no mouse a mira é manual (o cursor é a mira)');
-        c.ok(am.row, 'Ajustes › Ajuda de mira existe');
+        c.ok(am.noAssist, 'mira manual: sem ímã, sem trava, nada atira sozinho');
+        c.ok(am.pad.shown && am.pad.src === 'stick', `arma em punho no controle: o retículo aparece sozinho (${JSON.stringify(am.pad)})`);
+        c.ok(am.mouse.at < 1 && !/lock/.test(am.mouse.cls), `o retículo fica no cursor ao lado do alvo, sem ficar vermelho (${am.mouse.at.toFixed(1)} px, '${am.mouse.cls}')`);
+        c.ok(am.hy != null && am.ly != null && am.hy > 1.2 && am.ly < 0.9, `o tiro vai aonde a mira aponta: cabeça ${am.hy} m, perna ${am.ly} m`);
+        if (am.touch) c.ok(am.touch.fire && am.touch.aim, `celular: botões ATIRAR e MIRA separados (${JSON.stringify(am.touch)})`);
+        c.ok(!am.row, 'Ajustes: sem a "Ajuda de mira"');
 
         // --- tranco da câmera no tiro e o marcador de acerto
         const hk = await page.evaluate(() => {
@@ -119,22 +119,23 @@ module.exports = {
             p.root.rotation.y = ang;
             cam._kvx = 0; cam._kvz = 0; cam._shake = 0;
             game._fireCd = 0; game.reloading = 0;
+            A.point3 = A.point = null;                                      // (sem retículo na tela: o tiro vai reto no peito de quem está à frente)
             game._onAttack('shoot');
             out.kick = { shake: cam._shake, back: -(cam._kvx * Math.sin(ang) + cam._kvz * Math.cos(ang)) };
             const h0 = A.hits, k0 = A.kills;
             for (let i = 0; i < 40 && A.hits === h0; i++) game.combat.update(1 / 60);
-            out.hit = A.hits > h0; out.mark = document.getElementById('hitMark').className;
+            out.hit = A.hits > h0; out.mark = !!document.getElementById('hitMark');
             // derrubou: o marcador vermelho
             n.hp = 1;
             A._markT = 0;
             game.combat.fire({ x: P.x, z: P.z, angle: ang, owner: 'player', ref: p }, 'pistol');
             for (let i = 0; i < 40 && A.kills === k0; i++) game.combat.update(1 / 60);
-            out.kill = A.kills > k0; out.markK = document.getElementById('hitMark').className;
+            out.kill = A.kills > k0;
             return out;
         });
         c.ok(hk.kick.shake > 0 && hk.kick.back > 0, `o tiro dá o tranco da câmera para trás (${hk.kick.shake.toFixed(3)}, ${hk.kick.back.toFixed(2)})`);
-        c.ok(hk.hit && hk.mark === 'on', `acertou: o marcador ✕ na mira (${hk.mark})`);
-        c.ok(hk.kill && hk.markK === 'kill', `derrubou: o marcador vermelho (${hk.markK})`);
+        c.ok(hk.hit && !hk.mark, 'acertou: conta o acerto, sem marcador na mira');
+        c.ok(hk.kill, 'derrubou: conta a derrubada');
 
         // --- esquiva perfeita e o contra-ataque
         const pd = await page.evaluate(() => {
