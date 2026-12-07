@@ -72,7 +72,7 @@ const SoundBank = {
         if (x != null) {
             sp = AudioFX._spatial(x, z, o.maxDist || 90, vol);
             if (!sp) return v && null;
-            d = hypot(x - AudioFX.listener.x, z - AudioFX.listener.z) / (o.maxDist || 90);
+            d = AudioFX.dist(x, z) / (o.maxDist || 90);
         }
         const t0 = ctx.currentTime + (o.delay || 0), src = ctx.createBufferSource(), g0 = ctx.createGain();
         src.buffer = v.buf;

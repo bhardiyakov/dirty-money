@@ -556,7 +556,7 @@ const EngineAudio = {
                 const Pc = this.profileOf(c);
                 if (!Pc) continue;
                 if (!this._ready(Pc)) { this._want(Pc); continue; }                // (ainda assando o som desse motor)
-                const d = hypot(c.position.x - L.x, c.position.z - L.z);
+                const d = AudioFX.dist(c.position.x, c.position.z);
                 if (d < this.AMBIENT_DIST) pick.push([d, c]);
             }
             pick.sort((a, b) => a[0] - b[0]);
@@ -574,7 +574,7 @@ const EngineAudio = {
         this.ambient = this.ambient.filter((a) => !a.voice.dead);
         for (const a of this.ambient) {
             const c = a.car, P = a.voice.P, s = c._eng, p = c.position;
-            const d = hypot(p.x - L.x, p.z - L.z), g = d > this.AMBIENT_DIST ? 0 : Math.pow(1 - d / this.AMBIENT_DIST, 1.6) * 0.24;
+            const d = AudioFX.dist(p.x, p.z), g = d > this.AMBIENT_DIST ? 0 : Math.pow(1 - d / this.AMBIENT_DIST, 1.6) * 0.24;
             const sim = this._sim(c, P, s, dt, false);
             this._apply(a.voice, P, sim, g, Math.max(-1, Math.min(1, (p.x - L.x) / 35)), { boost: s.boost, speed: Math.abs(c.forwardSpeed), lpMul: 0.8 });
         }

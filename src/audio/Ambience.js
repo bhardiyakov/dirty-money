@@ -9,10 +9,17 @@
 //   noite (quando não tem baile).
 //   Sons avulsos: buzina, freio de ônibus, cachorro latindo, passarinhos de manhã, gaivotas na praia, copos tilintando no bar e no
 //   restaurante, o bipe do caixa.
+// DISTÂNCIA: cada som do lugar vem de ONDE ele está, e some com a distância e com a ALTURA de quem ouve (AudioFX.listener.h):
+//   • o mar: pelos metros até a linha d'água do MAR de verdade (WorldMap: campo de distância) — na areia, as ondas cheias; a uma
+//     quadra, baixinho; no interior, nada. Lago não tem arrebentação. Nadando/no barco longe da costa: o mar aberto.
+//   • trânsito, burburinho, grilos, funk: são do chão — no viaduto quase igual, no avião/helicóptero somem (AudioFX.lift).
+//   • os avulsos (buzina, latido, gaivota) já contam a altura na distância (AudioFX.dist).
+// E o que está mudo NÃO RODA: cada camada (ruído, zumbido, loop gravado) só existe enquanto se ouve; muda por alguns segundos,
+// é parada e desligada (_bed) — longe do mar não há loop de mar rodando, no avião não há trânsito nem multidão.
 // ============================================================================
 
 const Ambience = {
-    L: null, started: false, t: 0, oneT: {},
+    started: false, t: 0, oneT: {},
 
     start() {
         if (this.started) return;
@@ -22,6 +29,24 @@ const Ambience = {
     _ok() { return typeof AudioFX !== 'undefined' && AudioFX._ok(); },
 
     // ------------------------------------------------------------------ camadas
+    // Uma camada SOB DEMANDA: v > 0 → existe (criada por make() na hora) e o ganho vai para v; v = 0 → o ganho desce e, depois de
+    // `hold` s calada, a fonte é parada e desligada do grafo (não gasta nada). make() devolve { gain, end() } (ou null: não dá agora).
+    BEDS: {},
+    _bed(key, v, make, tc = 0.6, hold = 4) {
+        const B = this.BEDS;
+        let b = B[key];
+        if (v > 0.0015) {
+            if (!b) { const n = make(); if (!n) return null; b = B[key] = { n, quiet: 0 }; }
+            b.quiet = 0; this._to(b.n.gain, v, tc);
+            return b.n;
+        }
+        if (!b) return null;
+        this._to(b.n.gain, 0, tc);
+        if ((b.quiet += this._dt || 0.12) > hold + tc * 4) { try { b.n.end(); } catch (e) { /* (já parada) */ } delete B[key]; }
+        return null;
+    },
+    // Quantas camadas estão vivas agora (testes / depuração).
+    get live() { return Object.keys(this.BEDS); },
     _layer(name, { type = 'lowpass', f = 400, q = 0.7, f2 = null, rate = 1 } = {}) {
         const ctx = AudioFX.ctx, src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), gain = ctx.createGain();
         src.buffer = this._brown(); src.loop = true; src.playbackRate.value = rate;
@@ -32,8 +57,20 @@ const Ambience = {
         if (f2) { const f2n = ctx.createBiquadFilter(); f2n.type = 'highpass'; f2n.frequency.value = f2; flt.connect(f2n); last = f2n; }
         last.connect(gain); gain.connect(AudioFX.master);
         src.start(ctx.currentTime + Math.random() * 0.5);
-        return { gain, flt, v: 0 };
+        return { gain, flt, v: 0, end() { src.stop(); gain.disconnect(); } };
     },
+    _hum() {                                                              // o zumbido da lâmpada fluorescente (120 Hz + harmônicos)
+        const ctx = AudioFX.ctx, hum = ctx.createGain(), os = [];
+        hum.gain.value = 0; hum.connect(AudioFX.master);
+        for (const [f, v] of [[120, 1], [240, 0.5], [360, 0.2]]) { const o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); g.gain.value = v; o.connect(g); g.connect(hum); o.start(); os.push(o); }
+        return { gain: hum, end() { for (const o of os) o.stop(); hum.disconnect(); } };
+    },
+    // Loop gravado como camada (null enquanto a gravação não chegou).
+    _rec(g) { const L = typeof SoundBank !== 'undefined' && SoundBank.loop(g); return L ? { gain: L.gain, src: L.src, end() { L.src.stop(); L.gain.disconnect(); } } : null; },
+    // As camadas sintetizadas vivas agora (compatibilidade: Ambience.L.waves…).
+    get L() { const B = this.BEDS, o = {}; for (const k of ['traffic', 'crowd', 'waves', 'roof', 'hum']) o[k] = B[k] ? B[k].n : null; return o; },
+    get RC() { const B = this.BEDS; return B.crowd_street || B.crowd_market ? { street: B.crowd_street && B.crowd_street.n, market: B.crowd_market && B.crowd_market.n, party: B.crowd_party && B.crowd_party.n } : null; },
+    get SEA() { const B = this.BEDS; return B.sea_surf || B.sea_open ? { surf: B.sea_surf && B.sea_surf.n, open: B.sea_open && B.sea_open.n } : null; },
     // Ruído "marrom" (mais grave que o branco): fundo de trânsito, mar, multidão.
     _brown() {
         if (this._bBuf) return this._bBuf;
@@ -42,18 +79,16 @@ const Ambience = {
         for (let i = 0; i < n; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
         return (this._bBuf = b);
     },
+    LAYERS: {
+        traffic: { type: 'lowpass', f: 260, q: 0.6 },
+        crowd: { type: 'bandpass', f: 650, q: 0.9, rate: 1.6 },
+        waves: { type: 'lowpass', f: 900, q: 0.5, rate: 0.9 },
+        roof: { type: 'lowpass', f: 700, q: 0.4, rate: 2.2 },
+    },
+    _synth(k, v, tc) { return this._bed(k, v, () => (k === 'hum' ? this._hum() : this._layer(k, this.LAYERS[k])), tc); },
     _setup() {
-        if (this.L) return;
-        this.L = {
-            traffic: this._layer('traffic', { type: 'lowpass', f: 260, q: 0.6 }),
-            crowd: this._layer('crowd', { type: 'bandpass', f: 650, q: 0.9, rate: 1.6 }),
-            waves: this._layer('waves', { type: 'lowpass', f: 900, q: 0.5, rate: 0.9 }),
-            roof: this._layer('roof', { type: 'lowpass', f: 700, q: 0.4, rate: 2.2 }),
-        };
-        const ctx = AudioFX.ctx;                                         // o zumbido da lâmpada fluorescente (120 Hz + harmônico)
-        const hum = ctx.createGain(); hum.gain.value = 0; hum.connect(AudioFX.master);
-        for (const [f, v] of [[120, 1], [240, 0.5], [360, 0.2]]) { const o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); g.gain.value = v; o.connect(g); g.connect(hum); o.start(); }
-        this.L.hum = { gain: hum, v: 0 };
+        if (this.radio) return;
+        const ctx = AudioFX.ctx;
         this.radio = ctx.createGain(); this.radio.gain.value = 0;          // a música passa por um "alto-falante" pequeno
         const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 0.55;
         this.radio.connect(bp); bp.connect(AudioFX.master);
@@ -69,12 +104,26 @@ const Ambience = {
         if (out.inside) { out.shop = Interiors.active.shop; return out; }
         const b = typeof CityGrid !== 'undefined' ? CityGrid._blockAtPoint(P.x, P.z) : null;
         out.biome = b ? b.biome : null; out.district = b ? b.district : null;
-        if (!this._beachT || performance.now() - this._beachT > 1500) {        // perto do mar? (amostra em volta)
-            this._beachT = performance.now(); let n = 0;
-            for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = CityGrid._blockAtPoint(P.x + Math.cos(a) * 45, P.z + Math.sin(a) * 45); if (!q || q.biome === 'beach') n++; }
-            this._beach = n / 8;
-        }
-        out.beach = this._beach || 0;
+        const S = this.seaAt(P.x, P.z, AudioFX.listener.h);
+        out.beach = S.surf; out.open = S.open; out.shore = S.shore;
+        return out;
+    },
+
+    // O MAR daqui: { shore: m até a linha d'água do mar (na água: até a terra), wet: em cima do mar, surf: 0..1 (as ondas quebrando —
+    // cheias até ~15 m da areia, somem a ~130 m; a altura conta: do avião não se ouve), open: 0..1 (o mar aberto, de dentro d'água
+    // ou do barco, longe da areia) }. Lago: nada (água parada). Fora do mundo: mar aberto.
+    SURF_FULL: 15, SURF_GONE: 130,
+    seaAt(x, z, h = 0) {
+        const M = typeof WorldMap !== 'undefined' && WorldMap._dSea ? WorldMap : null, out = { shore: Infinity, wet: false, surf: 0, open: 0 };
+        if (!M) return out;
+        const k = M.index(x, z), c = Config.world.cell;
+        if (k < 0) { out.wet = true; out.shore = 400; }
+        else if (M.land[k]) out.shore = M._dSea[k] * c;
+        else if (M.isSea[k]) { out.wet = true; out.shore = M.dist[k]; }
+        else return out;                                                                  // (lago)
+        const d = Math.hypot(out.shore, h * 1.3), F = this.SURF_FULL, G = this.SURF_GONE;
+        out.surf = d <= F ? 1 : Math.pow(Math.max(0, 1 - (d - F) / (G - F)), 1.6);
+        if (out.wet) out.open = Math.min(1, Math.max(0, (out.shore - 8) / 40)) * Math.max(0, 1 - h / 45);
         return out;
     },
 
@@ -82,13 +131,14 @@ const Ambience = {
         const g = window.game;
         if (!g || !g.dayNight || !this._ok()) return;
         this._setup();
-        this.t += dt;
+        this.t += dt; this._dt = dt;
         const W = this._where(g), h = g.dayNight.hour, night = h >= 20 || h < 5, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
-        const dens = typeof StreetLife !== 'undefined' ? StreetLife.density(h, rain) : 1, L = this.L;
+        const dens = typeof StreetLife !== 'undefined' ? StreetLife.density(h, rain) : 1;
         const mini = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active) || (typeof Porrinha !== 'undefined' && Porrinha.active) || (typeof Domino !== 'undefined' && Domino.active);
         const duck = mini ? 0.55 : 1;                                     // (no mini-jogo o bar fica de fundo)
         let traffic = 0, crowd = 0, waves = 0, roof = 0, hum = 0, radio = 0, music = 0, funk = 0;
-        const CW = this.crowdNow = this._crowdNow(g, W);
+        const up = W.inside ? 1 : AudioFX.lift(150), upCrowd = W.inside ? 1 : AudioFX.lift(45);         // (lá de cima, a rua não chega)
+        const CW = this.crowdNow = upCrowd > 0.02 ? this._crowdNow(g, W) : { k: 0, party: 0, n: 0 };     // (no avião nem conta o povo lá embaixo)
         if (W.inside) {
             const st = W.shop.style;
             traffic = 0.012;
@@ -100,19 +150,20 @@ const Ambience = {
             this._ones(g, W, h, night, true);
         } else {
             const city = W.biome && ['downtown', 'commercial', 'port', 'plaza', 'residential', 'industrial'].includes(W.biome);
-            traffic = (city ? 0.07 : W.district === 'favela' ? 0.03 : 0.035) * Math.min(1.4, dens) * (night ? 0.6 : 1);
+            traffic = (city ? 0.07 : W.district === 'favela' ? 0.03 : W.biome ? 0.035 : 0.012) * Math.min(1.4, dens) * (night ? 0.6 : 1) * up;      // (fora da cidade: a estrada, baixinho)
             crowd = 0.065 * CW.k;                                                    // (quem está perto de verdade: _crowdNow — rua vazia, silêncio)
             if (typeof Landmarks !== 'undefined') crowd = Math.max(crowd, Landmarks.crowdSound(g.player.position.x, g.player.position.z, h));      // a torcida em volta do Colosso aberto
             if (typeof StandCrowd !== 'undefined') { const P = g.activeCar ? g.activeCar.position : g.player.position; crowd = Math.max(crowd, StandCrowd.sound(P.x, P.z)); }      // a arquibancada do autódromo na corrida
+            crowd *= upCrowd;
             if (crowd > 0.065 * CW.k + 0.01) CW.party = Math.max(CW.party, Math.min(0.85, crowd * 8));          // (torcida: a gritaria por cima)
-            waves = 0.11 * W.beach * (0.75 + 0.25 * Math.sin(this.t * 0.9));
-            funk = W.district === 'favela' && (h >= 21 || h < 4) && !(typeof Baile !== 'undefined' && Baile.on) ? 0.12 : 0;
-            if (night && !mini) this._crickets(W);
+            waves = 0.11 * (W.beach || 0) * (0.75 + 0.25 * Math.sin(this.t * 0.9));
+            funk = W.district === 'favela' && (h >= 21 || h < 4) && !(typeof Baile !== 'undefined' && Baile.on) ? 0.12 * AudioFX.lift(220) : 0;
+            if (night && !mini && AudioFX.listener.h < 12) this._crickets(W);
             this._ones(g, W, h, night, false);
         }
-        const real = this._realCrowd(crowd * duck, W, CW.party * duck, CW.n), sea = this._realSea((W.inside ? 0 : 0.11 * (W.beach || 0)) * duck, W, g, rain);
-        this._to(L.traffic.gain, traffic * duck); this._to(L.crowd.gain, real ? 0 : crowd * duck); this._to(L.waves.gain, sea ? 0 : waves * duck, 0.3);
-        this._to(L.roof.gain, roof * duck); this._to(L.hum.gain, hum * duck); this._to(this.radio, radio * duck, 0.4); this._to(this.music, music * duck, 0.4); this._to(this.funk, funk * duck, 1.2);
+        const real = this._realCrowd(crowd * duck, W, CW.party * duck * upCrowd, CW.n), sea = this._realSea(W.inside ? 0 : duck, W, g, rain);
+        this._synth('traffic', traffic * duck); this._synth('crowd', real ? 0 : crowd * duck); this._synth('waves', sea ? 0 : waves * duck, 0.3);
+        this._synth('roof', roof * duck); this._synth('hum', hum * duck); this._to(this.radio, radio * duck, 0.4); this._to(this.music, music * duck, 0.4); this._to(this.funk, funk * duck, 1.2);
         // chuva: dentro, o som da rua some quase todo (o telhado é a camada `roof`)
         if (AudioFX._rain) { AudioFX._rain.lp.frequency.setTargetAtTime(W.inside ? 650 : 5200 + 2600 * rain, AudioFX.ctx.currentTime, 0.3); if (W.inside) AudioFX._rain.gain.gain.setTargetAtTime(rain * 0.04, AudioFX.ctx.currentTime, 0.3); }
         if (radio > 0) this._pagode(dt);
@@ -155,29 +206,25 @@ const Ambience = {
     // Burburinho gravado: a rua (vozes, passos, trânsito leve), o mercado/salão (vozes mais perto) e a FESTA (vozes altas, gritaria
     // boa: crowd_party). Dentro e na rua cheia, mais o de mercado; vazio, nada. Devolve se assumiu (o sintetizado fica mudo).
     _realCrowd(v, W, party = 0, n = 0) {
-        if (typeof SoundBank === 'undefined') return false;
-        if (!this.RC) {
-            if (!SoundBank.has('crowd_street') || !SoundBank.has('crowd_market')) return false;
-            this.RC = { street: SoundBank.loop('crowd_street'), market: SoundBank.loop('crowd_market'), party: SoundBank.has('crowd_party') ? SoundBank.loop('crowd_party') : null };
-        }
-        const k = Math.min(0.6, v * 8.5), mk = W.inside ? 0.8 : n > 10 ? 0.6 : 0.15;
-        this._to(this.RC.market.gain, k * mk, 0.8); this._to(this.RC.street.gain, k * (1 - mk), 0.8);
-        if (this.RC.party) this._to(this.RC.party.gain, Math.min(0.5, party * 0.5), 1.2);
-        this.crowdGain = { k, party: Math.min(0.5, party * 0.5) };
+        if (typeof SoundBank === 'undefined' || !SoundBank.has('crowd_street') || !SoundBank.has('crowd_market')) return false;
+        const k = Math.min(0.6, v * 8.5), mk = W.inside ? 0.8 : n > 10 ? 0.6 : 0.15, pk = Math.min(0.5, party * 0.5);
+        this._bed('crowd_market', k * mk, () => this._rec('crowd_market'), 0.8);
+        this._bed('crowd_street', k * (1 - mk), () => this._rec('crowd_street'), 0.8);
+        this._bed('crowd_party', SoundBank.has('crowd_party') ? pk : 0, () => this._rec('crowd_party'), 1.2);
+        this.crowdGain = { k, party: pk };
         return true;
     },
 
-    // Mar gravado: as ondas quebrando na areia (na orla) e o mar aberto (no barco, nadando longe da praia); com chuva, mais forte.
-    _realSea(v, W, g, rain) {
-        if (typeof SoundBank === 'undefined') return false;
-        if (!this.SEA) {
-            if (v < 0.002 || !SoundBank.has('sea_surf') || !SoundBank.has('sea_open')) return false;
-            this.SEA = { surf: SoundBank.loop('sea_surf'), open: SoundBank.loop('sea_open') };
-        }
-        const pl = g.player, wet = pl && (pl.swimming || (pl.depth || 0) > 0.5), boat = g.mode === 'car' && g.activeCar && g.activeCar.spec && g.activeCar.spec.boat;
-        const open = boat || (wet && W.beach > 0.6) || W.beach > 0.9 ? 0.75 : 0.2, k = Math.min(0.6, v * 3.4) * (1 + 0.4 * (rain || 0));
-        this._to(this.SEA.surf.gain, k * (1 - open), 0.6); this._to(this.SEA.open.gain, k * open, 0.6);
-        this.seaK = k;
+    // Mar gravado: as ondas quebrando na areia (W.beach: perto da linha d'água) e o mar aberto (W.open: dentro d'água, no barco, longe da
+    // areia); com chuva, mais forte. duck: 0 dentro de casa (o mar some), 0,55 no mini-jogo. Devolve se assumiu (o sintetizado fica mudo).
+    _realSea(duck, W, g, rain) {
+        if (typeof SoundBank === 'undefined' || !SoundBank.has('sea_surf') || !SoundBank.has('sea_open')) return false;
+        const pl = g.player, boat = g.mode === 'car' && g.activeCar && g.activeCar.spec && g.activeCar.spec.boat, wet = boat || (pl && (pl.swimming || (pl.depth || 0) > 0.5));
+        const r = 1 + 0.4 * (rain || 0), surf = W.beach || 0, open = Math.max(W.open || 0, wet ? 0.6 * Math.max(0.3, surf) : 0);
+        const ks = Math.min(0.6, 0.374 * surf * (1 - 0.6 * Math.min(1, open))) * r * duck, ko = Math.min(0.5, 0.3 * open) * r * duck;
+        this._bed('sea_surf', ks, () => this._rec('sea_surf'), 0.6);
+        this._bed('sea_open', ko, () => this._rec('sea_open'), 0.6);
+        this.seaK = ks + ko;
         return true;
     },
 

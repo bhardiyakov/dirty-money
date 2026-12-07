@@ -925,7 +925,7 @@ class Game {
 		if (this.input.consumePress('t')) { this.dayNight.skip(2); this._flash(`Hora: ${this.dayNight.label}`); }
 
 		// --- Trânsito: IA dos carros (e sprites seguindo os corpos físicos) ---
-		AudioFX.setListener(this.camera.target.x, this.camera.target.z);
+		AudioFX.setListener(this.camera.target.x, this.camera.target.z, this.camera.footLift || 0);      // (h: no avião/helicóptero, no paraquedas, no viaduto — a rua lá embaixo fica longe)
 		Perf.lap('clima/hora');
 		if (this.traffic) this.traffic.update(dt, this);
 		if (typeof Fechada !== 'undefined') Fechada.update(dt, this);           // rápido demais para o mundo acompanhar: um motorista fecha o jogador

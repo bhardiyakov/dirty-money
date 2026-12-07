@@ -163,8 +163,8 @@ module.exports = {
         await page.waitForTimeout(1500);
         const lp1 = await page.evaluate(() => ({ w: AudioFX._rsiren && AudioFX._rsiren.wail.gain.gain.value, y: AudioFX._rsiren && AudioFX._rsiren.yelp.gain.gain.value,
             sc: AudioFX._rscreech && AudioFX._rscreech.gain.gain.value, rate: AudioFX._rscreech && AudioFX._rscreech.src.playbackRate.value,
-            cm: Ambience.RC && Ambience.RC.market.gain.gain.value, cs: Ambience.RC && Ambience.RC.street.gain.gain.value,
-            sea: Ambience.SEA && Ambience.SEA.surf.gain.gain.value, seaO: Ambience.SEA && Ambience.SEA.open.gain.gain.value, synthWaves: Ambience.L.waves.gain.gain.value }));
+            cm: Ambience.RC && Ambience.RC.market && Ambience.RC.market.gain.gain.value, cs: Ambience.RC && Ambience.RC.street && Ambience.RC.street.gain.gain.value,
+            sea: Ambience.SEA && Ambience.SEA.surf && Ambience.SEA.surf.gain.gain.value, seaO: Ambience.SEA && Ambience.SEA.open ? Ambience.SEA.open.gain.gain.value : 0, synthWaves: Ambience.L.waves ? Ambience.L.waves.gain.gain.value : 0 }));
         await page.evaluate(() => { __S.siren.call(AudioFX, true, 10); __S.screech.call(AudioFX, 0.2); });
         await page.waitForTimeout(1500);
         const lp2 = await page.evaluate(() => ({ w: AudioFX._rsiren.wail.gain.gain.value, y: AudioFX._rsiren.yelp.gain.gain.value, sc: AudioFX._rscreech.gain.gain.value, rate: AudioFX._rscreech.src.playbackRate.value }));
