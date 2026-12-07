@@ -3,13 +3,15 @@
 // os sintetizados com Web Audio — que tocam enquanto as gravações carregam e nos sons que não têm gravação (rotor, chuva, fogos…).
 // O navegador só libera áudio depois de um gesto do usuário: init() é chamado no
 // primeiro toque de tecla/clique. Tudo é espacial de forma simples: volume cai com a
-// distância ao "ouvinte" (o jogador) e o pan segue o lado em X.
+// distância ao "ouvinte" (o jogador) e o pan segue o lado em X. O ouvinte tem ALTURA (h: metros acima do chão — o avião, o
+// helicóptero, o paraquedas, o viaduto): os sons da rua estão no chão, então a distância conta a altura também (lá de cima a
+// buzina, o motor do trânsito e o latido não chegam).
 // ============================================================================
 
 const AudioFX = {
     ctx: null,
     master: null,
-    listener: { x: 0, z: 0 },
+    listener: { x: 0, z: 0, h: 0 },
     honkCount: 0,            // quantas buzinas tocaram (também serve p/ testes)
     _muted: false,
     // "Efeitos sonoros" desligado nas Configurações: além de não disparar nada novo, cala na hora o que já está em loop (sirene,
@@ -46,14 +48,18 @@ const AudioFX = {
     pause() { this._paused = true; if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); },
     unpause() { this._paused = false; if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); },
 
-    setListener(x, z) { this.listener.x = x; this.listener.z = z; },
+    setListener(x, z, h = 0) { this.listener.x = x; this.listener.z = z; this.listener.h = Math.max(0, h || 0); },
+    // Distância (m) do ouvinte a um som no chão em (x, z) — com a altura do ouvinte.
+    dist(x, z) { const L = this.listener; return Math.sqrt((x - L.x) * (x - L.x) + (z - L.z) * (z - L.z) + L.h * L.h); },
+    // Quanto um som do CHÃO (trânsito, burburinho, grilos) ainda chega com o ouvinte a h metros: 1 no chão, 0 a `range` m de altura.
+    lift(range) { const h = this.listener.h; return h <= 0 ? 1 : Math.pow(Math.max(0, 1 - h / range), 1.5); },
 
     // Pronto para tocar? (áudio liberado, não mudo)
     _ok() { return this.ctx && this.ctx.state === 'running' && !this.muted; },
 
     // Ganho/pan espaciais a partir da posição do som. Retorna null se longe demais.
     _spatial(x, z, maxDist, vol) {
-        const d = hypot(x - this.listener.x, z - this.listener.z);
+        const d = this.dist(x, z);
         if (d > maxDist) return null;
         const g = Math.pow(1 - d / maxDist, 1.4) * vol;
         if (g < 0.01) return null;
@@ -143,7 +149,7 @@ const AudioFX = {
         if (!this._ok() || typeof SoundBank === 'undefined' || !npc || !npc.position) return false;
         const now = this.ctx.currentTime, p = npc.position;
         if (now < (this._scrT || 0) || Math.random() > chance) return false;
-        if (hypot(p.x - this.listener.x, p.z - this.listener.z) > 60) return false;
+        if (this.dist(p.x, p.z) > 60) return false;
         let T = null; try { T = typeof Temper !== 'undefined' ? Temper.of(npc) : null; } catch (e) { T = null; }
         const fem = T ? T.sex === 'f' : Math.random() < 0.5;
         if (!SoundBank.play(fem ? 'scream_f' : 'scream_m', p.x, p.z, { vol: 0.5, maxDist: 60, rate: (T && T.old ? 0.9 : 1) * (0.95 + Math.random() * 0.12), jitter: 0.02, delay: Math.random() * 0.2 })) return false;
@@ -219,7 +225,7 @@ const AudioFX = {
     // Explosão de carro: estouro longo e grave + estalo agudo na frente.
     explosion(x, z) {
         if (typeof SoundBank !== 'undefined') {
-            const far = hypot(x - this.listener.x, z - this.listener.z) > 110;
+            const far = this.dist(x, z) > 110;
             if (SoundBank.play(far ? 'explosion_far' : 'explosion', x, z, { vol: 1, maxDist: far ? 420 : 260, jitter: 0.06, dark: 0.6 })) return;
         }
         this._burst(x, z, { vol: 1.0, dur: 1.15, f0: 1800, f1: 45, maxDist: 260 });
@@ -260,7 +266,7 @@ const AudioFX = {
     alarm(x, z, hi) {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running' || this.muted) return;
-        const d = hypot(x - this.listener.x, z - this.listener.z);
+        const d = this.dist(x, z);
         if (d > 95) return;
         const vol = Math.pow(1 - d / 95, 1.5) * 0.2;
         if (vol < 0.008) return;
@@ -297,6 +303,7 @@ const AudioFX = {
     // Sirene contínua (uuuiu-uuuiu). Chame todo frame: active liga/desliga, near = distância da viatura mais próxima.
     siren(active, near) {
         if (!this._ok()) return;
+        if (this.listener.h > 0 && near < Infinity) near = Math.hypot(near, this.listener.h);          // (a viatura está no chão; o ouvinte, no ar)
         if (this._realSiren(active, near)) return;
         if (!this._siren) {
             const ctx = this.ctx;
@@ -591,7 +598,7 @@ const AudioFX = {
         const A = this, h = { on: null };
         h.set = (x, z) => {
             const ctx = A.ctx;
-            const d = hypot(x - A.listener.x, z - A.listener.z), vol = !ctx || ctx.state !== 'running' || A.muted || d > 85 ? 0 : Math.pow(1 - d / 85, 1.6) * 0.24;
+            const d = A.dist(x, z), vol = !ctx || ctx.state !== 'running' || A.muted || d > 85 ? 0 : Math.pow(1 - d / 85, 1.6) * 0.24;
             if (vol < 0.004) { if (h.on) h.off(); return; }
             if (!h.on && typeof SoundBank !== 'undefined' && SoundBank.has('horn_stuck')) {     // gravada: a buzina de verdade, presa
                 let pan = null, out = A.sfxOut();
@@ -630,7 +637,7 @@ const AudioFX = {
         this.honkCount++;
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running' || this.muted) return;
-        const d = hypot(x - this.listener.x, z - this.listener.z);
+        const d = this.dist(x, z);
         if (d > 80) return;
         const vol = Math.pow(1 - d / 80, 1.6) * 0.32;
         if (vol < 0.01) return;
