@@ -358,9 +358,15 @@ const Config = {
 		// Quem REVIDA uma agressão (npc/Temper.js). Sorteio fixo por pessoa; a periferia (favela, periferia, porto) conta na hora.
 		temper: {
 			men: 0.6,              // homens que revidam. A mão livre, no braço; contra faca/taco/arma de fogo, só os armados
+			menPeriphery: 0.78,    // ...na periferia (favela, periferia, porto, indústria, roça)
 			knife: 0.25,           // ...dos que revidam: andam com faca
-			gun: 0.12,             // ...e com revólver (na periferia, as duas × periphery)
-			periphery: 1.5,
+			gun: 0.12,             // ...e com revólver
+			bat: 0.06,             // ...e com taco (na periferia, as três × periphery)
+			periphery: 1.7,
+			// HOSTIS (só na periferia): dos que revidam, os que procuram briga — encaram, provocam e intimidam quem passa (npc/Talk.js) e,
+			// contrariados, partem pra cima JÁ com a arma na mão. À noite, × hostileNight.
+			hostile: 0.3,
+			hostileNight: 1.6,
 			women: 0.1,            // mulheres que revidam (sempre com faca ou taco)
 			womenPeriphery: 0.4,   // ...na periferia
 			womenBat: 0.55,        // fração delas com taco (o resto, faca)

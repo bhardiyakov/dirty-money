@@ -71,12 +71,40 @@ module.exports = {
         const ign = await (async () => { await setup('nice'); return page.evaluate(async () => { const n = Talk.cur.n; __mv(n, n.position.x + 12, n.position.z); await new Promise((r) => setTimeout(r, 800)); return { cur: !!Talk.cur, st: n.fsm.name }; }); })();
         c.ok(!ign.cur && ign.st !== 'TALK', `se afastou sem responder: a conversa acaba (${ign.st})`);
 
-        const fight = await (async () => { await setup('provoke'); return page.evaluate(async () => { const C = Talk.cur; C.ctx.esquentado = true; C.ctx.armado = false; C.ctx.weapon = null; const n = C.n, out = Talk.reply(game, 'mock'); await new Promise((r) => setTimeout(r, 1200)); const st = n.fsm.name; n.toWander(); return { out, st }; }); })();
+        const fight = await (async () => { await setup('provoke'); return page.evaluate(async () => { const C = Talk.cur; C.ctx.hostil = false; C.ctx.esquentado = true; C.ctx.armado = false; C.ctx.weapon = null; const n = C.n, out = Talk.reply(game, 'mock'); await new Promise((r) => setTimeout(r, 1200)); const st = n.fsm.name; n.toWander(); return { out, st }; }); })();
         c.ok(fight.out === 'fight' && fight.st === 'FIGHT', `depreciar um esquentado que provocou: ele parte pra briga (${fight.out} → ${fight.st})`);
-        const flee = await (async () => { await setup('opinion'); return page.evaluate(async () => { const C = Talk.cur; C.ctx.esquentado = false; const n = C.n, out = Talk.reply(game, 'mock'); await new Promise((r) => setTimeout(r, 1200)); return { out, st: n.fsm.name }; }); })();
+        const flee = await (async () => { await setup('opinion'); return page.evaluate(async () => { const C = Talk.cur; C.ctx.hostil = false; C.ctx.esquentado = false; const n = C.n, out = Talk.reply(game, 'mock'); await new Promise((r) => setTimeout(r, 1200)); return { out, st: n.fsm.name }; }); })();
         c.ok(flee.out === 'flee' && flee.st === 'FLEE', `depreciar um medroso: ele foge (${flee.out} → ${flee.st})`);
-        const gun = await (async () => { await setup('provoke'); return page.evaluate(() => { const C = Talk.cur; C.ctx.esquentado = true; C.ctx.armado = true; C.ctx.weapon = null; return Talk.reply(game, 'mock'); }); })();
+        const gun = await (async () => { await setup('provoke'); return page.evaluate(() => { const C = Talk.cur; C.ctx.hostil = false; C.ctx.esquentado = true; C.ctx.armado = true; C.ctx.weapon = null; return Talk.reply(game, 'mock'); }); })();
         c.ok(gun === 'flee', `esquentado, mas você de arma de fogo na mão: ele não encara, foge (${gun})`);
+        // ------------------------------------------------------------------ periferia: mais armados e os hostis
+        const per = await page.evaluate(() => {
+            const T = Temper, keep = T.periphery, ns = game.npcManager.npcs.filter((q) => q.alive), cnt = (on, h) => {
+                T.periphery = () => on; game.dayNight.hour = h;
+                const o = { n: 0, fighter: 0, armed: 0, hostile: 0, w: {} };
+                for (const q of ns) { const P = T.profile(q, game); o.n++; if (P.fighter) o.fighter++; if (P.weapon) { o.armed++; o.w[P.weapon] = (o.w[P.weapon] || 0) + 1; } if (P.hostile) o.hostile++; }
+                return o;
+            };
+            const out = { centro: cnt(false, 14), per: cnt(true, 14), perNoite: cnt(true, 23) };
+            T.periphery = keep; game.dayNight.hour = 14;
+            return out;
+        });
+        const fmt = (o) => `${o.fighter}/${o.n} revidam, ${o.armed} armados ${JSON.stringify(o.w)}, ${o.hostile} hostis`;
+        c.ok(per.per.fighter >= per.centro.fighter && per.per.armed > per.centro.armed && per.centro.hostile === 0 && per.per.hostile > 0 && per.perNoite.hostile >= per.per.hostile,
+            `periferia mais perigosa — centro: ${fmt(per.centro)} · periferia: ${fmt(per.per)} · de noite: ${per.perNoite.hostile} hostis`);
+        c.note(`centro: ${fmt(per.centro)} · periferia: ${fmt(per.per)} · periferia de noite: ${per.perNoite.hostile} hostis`);
+        const calm = await (async () => { await setup('threat'); return page.evaluate(() => { const C = Talk.cur; Object.assign(C.ctx, { hostil: true, esquentado: true, weapon: 'bat', armado: false }); return Talk.reply(game, 'agree'); }); })();
+        c.ok(calm === 'calm', `concordar com o hostil acalma (${calm})`);
+        const back = await (async () => { await setup('threat'); return page.evaluate(() => { const C = Talk.cur; Object.assign(C.ctx, { hostil: true, esquentado: true, weapon: 'bat', armado: true }); return Talk.reply(game, 'mock'); }); })();
+        c.ok(back === 'backoff' || back === 'armed', `hostil de taco diante da sua arma de fogo: quase sempre recua (${back})`);
+
+
+        const thr = await (async () => { await setup('threat'); return page.evaluate(async () => {
+            const C = Talk.cur; Object.assign(C.ctx, { hostil: true, esquentado: true, weapon: 'knife', armado: false });
+            const n = C.n, out = Talk.reply(game, 'mock'); await new Promise((r) => setTimeout(r, 1200));
+            const st = n.fsm.name, w = n.fsm.current && n.fsm.current.weapon; n.toWander(); return { out, st, w, text: C.R.t };
+        }); })();
+        c.ok(thr.out === 'armed' && thr.st === 'FIGHT' && thr.w === 'knife', `hostil intimidando ("${thr.text}") e você deprecia: ele vem de faca na mão (${thr.out} → ${thr.st}, ${thr.w})`);
         c.ok(errors.length === 0, `sem erros no console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
         await close();
     },

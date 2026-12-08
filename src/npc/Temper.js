@@ -35,7 +35,7 @@ const Temper = {
         const T = npc._temper;
         if (T && T.key === key) return T;
         const h = this._hash(key);
-        return (npc._temper = { key, id, sex: this._sex(id), old: !!id && this.OLD.test(id), r: (h % 10007) / 10007, w: ((h >>> 14) % 10009) / 10009 });
+        return (npc._temper = { key, id, sex: this._sex(id), old: !!id && this.OLD.test(id), r: (h % 10007) / 10007, w: ((h >>> 14) % 10009) / 10009, hs: (this._hash(key + '#h') % 10007) / 10007 });
     },
 
     // Periferia? (favela, periferia, porto e indústria)
@@ -58,7 +58,9 @@ const Temper = {
         return s.atlasList().map((id) => NpcArt.atlases[id]).filter(Boolean);
     },
 
-    // Quem é, ali onde está: { sex, fighter, weapon: null | 'knife' | 'bat' | 'pistol' } (a arma só se o desenho tem os clipes).
+    // Quem é, ali onde está: { sex, fighter, weapon: null | 'knife' | 'bat' | 'pistol', hostile, periphery } (a arma só se o desenho
+    // tem os clipes). Na PERIFERIA mais gente revida, mais gente anda armada (faca, taco, revólver) e parte dos que revidam é HOSTIL —
+    // procura briga (npc/Talk.js: encara, provoca, intimida) e, à noite, ainda mais.
     profile(npc, game = npc.ctx && npc.ctx.game) {
         const C = Config.npc.temper, d = this.of(npc), per = this.periphery(game, npc.position.x, npc.position.z), oldK = d.old ? C.oldK : 1;
         let fighter, weapon = null;
@@ -66,12 +68,14 @@ const Temper = {
             fighter = d.r < (per ? C.womenPeriphery : C.women) * oldK;
             if (fighter) weapon = d.w < C.womenBat ? 'bat' : 'knife';
         } else {
-            fighter = d.r < C.men * oldK;
-            const k = per ? C.periphery : 1;
-            if (fighter) weapon = d.w < C.gun * k ? 'pistol' : d.w < (C.gun + C.knife) * k ? 'knife' : null;
+            fighter = d.r < (per ? C.menPeriphery || C.men : C.men) * oldK;
+            const k = per ? C.periphery : 1, g = C.gun * k, kn = g + C.knife * k, bt = kn + (C.bat || 0) * k;
+            if (fighter) weapon = d.w < g ? 'pistol' : d.w < kn ? 'knife' : d.w < bt ? 'bat' : null;
         }
         if (weapon && !this.has(npc, weapon)) weapon = null;
-        return { sex: d.sex, fighter, weapon };
+        const h = game && game.dayNight ? game.dayNight.hour : 12, night = h >= 20 || h < 5;
+        const hostile = per && fighter && !d.old && d.hs < (C.hostile || 0) * (night ? C.hostileNight || 1 : 1);
+        return { sex: d.sex, fighter, weapon, hostile, periphery: per };
     },
 
     // Revida? attack = 'hand' | 'blade' | 'gun' (outra coisa — atropelamento, explosão — ninguém revida); foe = o agressor.
