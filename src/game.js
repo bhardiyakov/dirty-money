@@ -1472,7 +1472,7 @@ class Game {
 		if (!this._slowUntil || this.timeScale >= 1) this.slowMo(C.slow, C.dur);
 		const p = this.player.position;
 		AudioFX._burst(p.x, p.z, { vol: 0.25, dur: 0.22, f0: 2400, f1: 500, maxDist: 30, type: 'bandpass', q: 1.2 });
-		if (typeof Bubbles !== 'undefined') Bubbles.say(this.player, '💨 contra-ataque!', { ms: 900, tone: 'shout', key: 'dodge' });
+		if (typeof Bubbles !== 'undefined') Bubbles.say(this.player, 'Contra-ataque!', { ms: 900, tone: 'shout', key: 'dodge' });
 		this.input.rumble(0.3, 0.6, 120);
 	}
 

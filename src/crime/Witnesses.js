@@ -73,7 +73,7 @@ const Witnesses = {
             W.t -= dt;
             if (gone || W.t <= 0) { this._call(g, W); continue; }
             W.ping -= dt;
-            if (W.ping <= 0 && typeof Bubbles !== 'undefined' && !Interiors.active) { W.ping = 1.1; Bubbles.say(n, `📞 ${Math.ceil(W.t)}s`, { tone: 'hint', ms: 1200, key: 'wit' + W.id }); }
+            if (W.ping <= 0 && typeof Bubbles !== 'undefined' && !Interiors.active) { W.ping = 1.1; Bubbles.say(n, `Ligando… ${Math.ceil(W.t)}s`, { tone: 'hint', ms: 1200, key: 'wit' + W.id }); }
         }
         this._raidUpdate(g, dt);
     },

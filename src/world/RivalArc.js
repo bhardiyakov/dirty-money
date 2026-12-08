@@ -210,7 +210,7 @@ const RivalArc = {
             const m = u.mind || (u.mind = { sees: false, x: 0, z: 0, vx: 0, vz: 0, t: -1e9 }), p = u.position, dist = hypot(p.x - pos.x, p.z - pos.z);
             let hostile = (war || this.provoked > 0 || (G && (G.qg || G.ambushG))) && this.outcome !== 'partner';
             if (!hostile && G && G.boca && dist < 10 && pl.alive) {          // chegou perto da boca: o aviso, e depois bala
-                if (!G.warnT) { G.warnT = this.time; if (typeof Bubbles !== 'undefined') Bubbles.say(u, this.outcome === 'partner' ? this._pick(['Fala, sócio! Tá tudo certo por aqui.', 'Movimento bom hoje, chefe 👍']) : this._pick(['Aí, aqui é do Dentinho. Rala!', 'Tá olhando o quê? Vaza!', 'Some daqui, parceiro.']), { tone: this.outcome === 'partner' ? 'talk' : 'angry', ms: 3000 }); }
+                if (!G.warnT) { G.warnT = this.time; if (typeof Bubbles !== 'undefined') Bubbles.say(u, this.outcome === 'partner' ? this._pick(['Fala, sócio! Tá tudo certo por aqui.', 'Movimento bom hoje, chefe.']) : this._pick(['Aí, aqui é do Dentinho. Rala!', 'Tá olhando o quê? Vaza!', 'Some daqui, parceiro.']), { tone: this.outcome === 'partner' ? 'talk' : 'angry', ms: 3000 }); }
                 else if (this.outcome === 'partner') { /* (sócio: só cumprimentam) */ }
                 else if (this.time - G.warnT > 5) { this.provoked = 60; this._declareWar('Te avisaram pra sair da minha boca. Agora aguenta 😠'); hostile = true; }
             } else if (G && G.warnT && dist > 16) G.warnT = 0;
@@ -322,7 +322,7 @@ const RivalArc = {
         const o = new PoliceOfficer(g.scene, g.nav, p, this._nid++, g.sprites, this, true, 'gang3');
         o.crew = true; o.drawn = true; o.group = G; o.slot = 0; o.boss = true; o.maxHp = o.hp = 420;
         G.members.push(o); this.members.push(o); g.gangs.members.push(o);
-        if (typeof Bubbles !== 'undefined') setTimeout(() => o.alive && Bubbles.say(o, 'Chegou a hora, freguês! 😁', { tone: 'shout', ms: 3500 }), 600);
+        if (typeof Bubbles !== 'undefined') setTimeout(() => o.alive && Bubbles.say(o, 'Chegou a hora, freguês!', { tone: 'shout', ms: 3500 }), 600);
         return o;
     },
     _boss() { return this.members.find((o) => o.boss); },

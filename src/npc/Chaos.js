@@ -164,12 +164,12 @@ const Chaos = {
 
     LINES: {
         cheer: ['PORRADA!', 'Bate nele!', 'Vai, vai, vai!', 'Uuuuh!', 'Briga! Briga!', 'Não deixa barato!'],
-        film: ['Filma, filma!', 'Isso vai viralizar…', '📱 gravando…', 'Pega o ângulo!'],
+        film: ['Filma, filma!', 'Isso vai viralizar…', 'Tô gravando…', 'Pega o ângulo!'],
         worried: ['Alguém separa isso!', 'Chama a polícia!', 'Meu Deus…', 'Para com isso, gente!'],
-        dance_cheer: ['Uhuu! Dança!', 'Solta o som!', 'Aí sim!'], dance_film: ['Olha isso! 📱', 'Tá gravando?'], dance_worried: ['Gente doida…', 'Hahaha!'],
-        faint_film: ['Ele tá bem?', '📱 …'], faint_worried: ['Alguém chama a ambulância!', 'Ele tá respirando?', 'Dá espaço, gente!'], faint_help: ['Moço? Moço! Tá me ouvindo?', 'Respira…'],
-        dance: ['♪ Uhuu! ♪', '♪ Lá-lá-lá ♪', 'Vem dançar!', '♪ Ô-ô-ô ♪'],
-        drunk: ['*hic*', 'Eu te amo, cara!', 'Ninguém me entende…', '♪ Lá lá lá… ♪', 'Cadê meu chinelo?', 'Mais uma, garçom!'],
+        dance_cheer: ['Uhuu! Dança!', 'Solta o som!', 'Aí sim!'], dance_film: ['Olha isso!', 'Tá gravando?'], dance_worried: ['Gente doida…', 'Hahaha!'],
+        faint_film: ['Ele tá bem?', 'Já tô filmando…'], faint_worried: ['Alguém chama a ambulância!', 'Ele tá respirando?', 'Dá espaço, gente!'], faint_help: ['Moço? Moço! Tá me ouvindo?', 'Respira…'],
+        dance: ['Uhuu!', 'Lá-lá-lá…', 'Vem dançar!', 'Ô-ô-ô!'],
+        drunk: ['*hic*', 'Eu te amo, cara!', 'Ninguém me entende…', 'Lá lá lá…', 'Cadê meu chinelo?', 'Mais uma, garçom!'],
         sorry: ['Foi mal!', 'Desculpa aí.', 'Opa, perdão.', 'Ih, foi mal.'],
         argue: ['Olha por onde anda!', 'Tá cego?!', 'Qual é a tua?!', 'Esbarrou e nem pede desculpa?!', 'Vai encarar?!', 'Respeita!'],
         bumped: ['Ô! Olha por onde anda!', 'Calma aí, apressadinho!', 'Ai! Grosso!'],
@@ -392,7 +392,7 @@ const Chaos = {
         if (kind === 'dance') {
             const D = C.dance, ring = this._ring('dance', () => (n.alive && n.fsm.name === 'DANCE' ? { x: n.position.x, z: n.position.z } : null), n);
             n.fsm.setState(new ChaosDanceState(n, ring, D.life[0] + Math.random() * (D.life[1] - D.life[0]), false));
-            if (typeof Bubbles !== 'undefined') Bubbles.say(n, '♪ Ninguém segura! ♪', { ms: 2200 });
+            if (typeof Bubbles !== 'undefined') Bubbles.say(n, 'Ninguém segura!', { ms: 2200 });
             let k = 0;
             for (const m of g.npcManager.npcs) {
                 if (k >= D.maxJoin || m === n || !this._calm(m) || Math.hypot(m.position.x - n.position.x, m.position.z - n.position.z) > D.r || Math.random() > D.join) continue;
