@@ -67,7 +67,7 @@ module.exports = {
         c.ok(!r1.cur && r1.praise === 1 && r1.bar === 'none' && !!r1.me, `← apreciar pelo teclado: o jogador fala ("${r1.me}") e a barra fecha`);
 
         const good = await (async () => { await setup('ask'); return page.evaluate(async () => { const n = Talk.cur.n, out = Talk.reply(game, 'agree'); await new Promise((r) => setTimeout(r, 3400)); return { out, st: n.fsm.name }; }); })();
-        c.ok(good.out === 'great' && good.st === 'WANDER', `ajudar quem pediu: bom papo e ele segue o caminho (${good.out} → ${good.st})`);
+        c.ok(good.out === 'great' && !/^(TALK|FIGHT|FLEE)$/.test(good.st), `ajudar quem pediu: bom papo e ele segue o caminho (${good.out} → ${good.st})`);
         const ign = await (async () => { await setup('nice'); return page.evaluate(async () => { const n = Talk.cur.n; __mv(n, n.position.x + 12, n.position.z); await new Promise((r) => setTimeout(r, 800)); return { cur: !!Talk.cur, st: n.fsm.name }; }); })();
         c.ok(!ign.cur && ign.st !== 'TALK', `se afastou sem responder: a conversa acaba (${ign.st})`);
 

@@ -10,7 +10,7 @@
 //     o medroso — ou qualquer um com você de arma de fogo na mão — FOGE.
 //   Sem resposta (WINDOW s) ou se você se afasta (KEEP m), ele desiste ("Nem responde…") e segue o caminho.
 // PERIFERIA (Temper): mais gente revida e anda armada (faca, taco, revólver), e parte dela é HOSTIL — vem até você de mais longe,
-// encara e INTIMIDA mostrando o que carrega (🔪 🏏 🔫); concordar ou apreciar acalma, discordar ou depreciar e ele parte pra cima JÁ
+// encara e INTIMIDA dizendo o que carrega (a faca, o taco, o ferro na cintura); concordar ou apreciar acalma, discordar ou depreciar e ele parte pra cima JÁ
 // ARMADO. Diante da sua arma de fogo, quem só tem faca ou taco quase sempre recua.
 // Quando: a pé, na rua, sem estrela de procurado nem missão; um de cada vez, com um intervalo (COOL s) e no máximo uma vez por pessoa
 // por dia. O balão segue o ouvido do jogador (Bubbles) — ele está colado em você, então se lê inteiro.
@@ -95,23 +95,23 @@ const Talk = {
         { k: 'threat', t: 'Mais um passo e tu vai se arrepender.', tags: ['hostil', 'noite'] },
         { k: 'threat', t: 'De noite aqui é outra lei, parceiro.', tags: ['hostil', 'noite'] },
     ],
-    ARMS: { knife: '🔪', bat: '🏏', pistol: '🔫' },
+    ARMS: { knife: ['Tô com a faca aqui, ó.', 'Quer conhecer a minha faca?'], bat: ['Tá vendo esse taco?', 'O taco tá aqui na mão, hein.'], pistol: ['Tá vendo o ferro na cintura?', 'Tô armado, hein.'] },
 
     // ------------------------------------------------------------------ o que o jogador responde (o balão dele), por assunto
     REPLIES: {
-        agree: { label: 'Concordar', icon: '👍', key: 'arrowup', pad: 12,
+        agree: { label: 'Concordar', key: 'arrowup', pad: 12,
             opinion: ['É verdade.', 'Falou tudo!', 'Pior que é.', 'Concordo.'], ask: ['Claro, toma aí.', 'Pode deixar, eu ajudo.', 'Tá ali, ó.'],
             nice: ['Valeu! Igualmente.', 'Obrigado pela gentileza!', 'Tudo ótimo, e com você?'], fear: ['Tá tudo certo. Pode ir.', 'Relaxa, não é contigo.'],
             respect: ['Tamo junto!', 'Só fiz o certo.'], provoke: ['Foi mal, tô de boa.', 'Sem estresse, parceiro.'], threat: ['Beleza, tô só de passagem.', 'Tranquilo, já tô indo.'] },
-        disagree: { label: 'Discordar', icon: '👎', key: 'arrowdown', pad: 13,
+        disagree: { label: 'Discordar', key: 'arrowdown', pad: 13,
             opinion: ['Não acho, não.', 'Discordo total.', 'Nada a ver isso aí.'], ask: ['Não tenho, não.', 'Agora não dá.', 'Não sei, não.'],
             nice: ['Hmm… tá.', 'Não tô a fim de papo.'], fear: ['Tá nada. Some daqui.', 'Você viu, sim.'],
             respect: ['Não fiz nada demais.', 'Não me mete nisso.'], provoke: ['Olho pra onde eu quiser.', 'E daí?'], threat: ['Ando onde eu quiser.', 'Não devo nada pra ninguém.'] },
-        praise: { label: 'Apreciar', icon: '😊', key: 'arrowleft', pad: 14,
+        praise: { label: 'Apreciar', key: 'arrowleft', pad: 14,
             opinion: ['Gostei de você, figura!', 'Você é gente boa.', 'Papo bom, hein!'], ask: ['Pra você eu ajudo, simpatia.', 'Com esse sorriso, não tem como negar.'],
             nice: ['Que pessoa boa! Valeu mesmo.', 'Você fez meu dia.'], fear: ['Fica tranquilo, você é gente boa.', 'Comigo você tá seguro.'],
             respect: ['O bairro é que é bom.', 'Gente como você faz o bairro.'], provoke: ['Gostei da tua marra, sabia?', 'Calma, campeão, tu é dos bons.'], threat: ['Respeito, chefe. Tô na paz.', 'Tamo junto, sem estresse.'] },
-        mock: { label: 'Depreciar', icon: '😏', key: 'arrowright', pad: 15,
+        mock: { label: 'Depreciar', key: 'arrowright', pad: 15,
             opinion: ['Que papo chato, hein.', 'Vai catar coquinho.', 'Ninguém te perguntou.'], ask: ['Vai trabalhar, vagabundo.', 'Pede pra tua mãe.'],
             nice: ['Que roupa? Olha a tua, antes.', 'Me erra, mala.'], fear: ['Bu! Hahaha!', 'Corre, medroso.'],
             respect: ['Puxa-saco.', 'Sai fora, bajulador.'], provoke: ['Fala mais, otário.', 'Tu é muito feio, hein.'], threat: ['Guarda esse brinquedo, mané.', 'Tu não mete medo em ninguém.'] },
@@ -197,7 +197,7 @@ const Talk = {
         n.fsm.setState(new TalkState(n, g.player, this.WINDOW + 4, ctx.hostil));
         this.cur = { n, R, ctx, t: 0, done: false };
         this.stats.asked++;
-        const arm = R.k === 'threat' && ctx.weapon ? ' ' + this.ARMS[ctx.weapon] : '';           // (intimidando, mostra o que carrega)
+        const arm = R.k === 'threat' && ctx.weapon ? ' ' + this._pick(this.ARMS[ctx.weapon]) : '';           // (intimidando, diz o que carrega)
         this.cur.text = R.t + arm;
         if (typeof Bubbles !== 'undefined') Bubbles.say(n, R.t + arm, { ms: this.WINDOW * 1000, tone: R.k === 'provoke' || R.k === 'threat' ? 'angry' : R.k === 'fear' ? 'whisper' : 'talk', key: 'talk' + n.id, range: 10 });
         for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'replyup', 'replydown', 'replyleft', 'replyright']) g.input.consumePress(k);      // (setas antigas não respondem sozinhas)
@@ -325,8 +325,8 @@ const Talk = {
             });
         }
         const pad = g.input && g.input.usingPad, arrows = { arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→' };
-        this.el.querySelector('.tq').textContent = `💬 “${this.cur.text || this.cur.R.t}”`;
-        this.el.querySelector('.to').innerHTML = this.ORDER.map((r) => { const A = this.REPLIES[r]; return `<button data-r="${r}"><kbd>${pad ? '✚' : ''}${arrows[A.key]}</kbd>${A.icon} ${A.label}</button>`; }).join('');
+        this.el.querySelector('.tq').textContent = `“${this.cur.text || this.cur.R.t}”`;
+        this.el.querySelector('.to').innerHTML = this.ORDER.map((r) => { const A = this.REPLIES[r]; return `<button data-r="${r}"><kbd>${pad ? '✚' : ''}${arrows[A.key]}</kbd>${A.label}</button>`; }).join('');
         this.el.style.display = 'block';
     },
     _bar(C) { if (this.el) { const k = Math.max(0, 1 - C.t / this.WINDOW); this.el.querySelector('.tt').style.width = (k * 260).toFixed(0) + 'px'; } },
