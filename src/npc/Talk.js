@@ -1,0 +1,307 @@
+// ============================================================================
+// Talk — o pedestre FALA COM O JOGADOR, e o jogador RESPONDE. Andando a pé, de vez em quando alguém que passa colado puxa assunto: para,
+// vira para você e diz alguma coisa (um comentário, uma pergunta, um pedido, uma provocação, um elogio). Aparece a barra de resposta:
+//     ↑ Concordar   ↓ Discordar   ← Apreciar   → Depreciar        (teclado: setas · controle: direcional · celular: toque)
+// O jogador fala (balão dele) e o pedestre reage conforme o assunto, a resposta e o TEMPERAMENTO dele (Temper: quem revida):
+//   • bom papo (concordar com quem tem razão, apreciar): sorri, agradece — às vezes dá uma dica do bairro ou uns trocados, e o bairro
+//     lembra (WorldMemory.good, uma vez por pessoa);
+//   • discordar: ele discute, dá de ombros ou vai embora resmungando;
+//   • DEPRECIAR (e discordar de quem já veio provocando): o esquentado PARTE PRA BRIGA (FightState, na mão — ou com o que anda);
+//     o medroso — ou qualquer um com você de arma de fogo na mão — FOGE.
+//   Sem resposta (WINDOW s) ou se você se afasta (KEEP m), ele desiste ("Nem responde…") e segue o caminho.
+// Quando: a pé, na rua, sem estrela de procurado nem missão; um de cada vez, com um intervalo (COOL s) e no máximo uma vez por pessoa
+// por dia. O balão segue o ouvido do jogador (Bubbles) — ele está colado em você, então se lê inteiro.
+// ============================================================================
+
+const Talk = {
+    RANGE: 3.0,              // m: quem passa a essa distância pode puxar assunto
+    KEEP: 6.5,               // m: afastou mais que isso, a conversa acaba
+    WINDOW: 8,               // s para responder
+    COOL: [16, 34],          // s entre uma abordagem e outra
+    CHANCE: 0.5,             // chance de, havendo alguém perto, ele puxar assunto
+    cur: null, _cool: 8, _scan: 0, _seen: new Map(),
+    stats: { asked: 0, replies: {}, fights: 0, flees: 0, gifts: 0 },
+
+    // ------------------------------------------------------------------ o que eles dizem para você
+    // k: o assunto · tags (todas precisam bater: Dialogues.context + armado/temido/respeitado/esquentado)
+    REMARKS: [
+        // comentários (concordar = bom papo; discordar = ele discute)
+        { k: 'opinion', t: 'Esse calor tá demais, né?', tags: ['dia'] },
+        { k: 'opinion', t: 'Que chuva, hein? Vai alagar tudo.', tags: ['chuva'] },
+        { k: 'opinion', t: 'Dia bonito pra uma praia, né não?', tags: ['sol'] },
+        { k: 'opinion', t: 'Esse bairro tá ficando perigoso de noite.', tags: ['noite'] },
+        { k: 'opinion', t: 'O Portuários vai ser campeão esse ano, pode anotar!' },
+        { k: 'opinion', t: 'O preço da gasolina tá um absurdo, né?' },
+        { k: 'opinion', t: 'Esses políticos não prestam, tudo farinha do mesmo saco.' },
+        { k: 'opinion', t: 'Música boa era a de antigamente.' },
+        { k: 'opinion', t: 'Esse prefeito só aparece em ano de eleição.' },
+        { k: 'opinion', t: 'Esse ônibus atrasa todo santo dia.' },
+        { k: 'opinion', t: 'O melhor pastel da cidade é o da feira de domingo.' },
+        { k: 'opinion', t: 'Esse trânsito não anda, melhor ir a pé.', tags: ['centro'] },
+        { k: 'opinion', t: 'A água tá uma delícia hoje!', tags: ['praia'] },
+        { k: 'opinion', t: 'O baile de ontem tava bom demais!', tags: ['favela'] },
+        { k: 'opinion', t: 'Aqui no morro a gente se ajuda, né?', tags: ['favela'] },
+        { k: 'opinion', t: 'Celular hoje em dia custa um rim.' },
+        { k: 'opinion', t: 'A novela das nove tá muito boa.' },
+        { k: 'opinion', t: 'Cerveja tem que ser trincando de gelada.' },
+        { k: 'opinion', t: 'Café sem açúcar é que é café de verdade.' },
+        { k: 'opinion', t: 'O Rio Seco joga mais que o Portuários, todo mundo sabe.' },
+        // perguntas / pedidos (concordar = ajudar; discordar = negar)
+        { k: 'ask', t: 'Ô, chefe, tem um cigarro aí?' },
+        { k: 'ask', t: 'Sabe que horas são?' },
+        { k: 'ask', t: 'Com licença… sabe onde fica o ponto de ônibus?', tags: ['centro'] },
+        { k: 'ask', t: 'Me empresta o isqueiro?' },
+        { k: 'ask', t: 'Tem uma moeda pra inteirar a passagem?' },
+        { k: 'ask', t: 'Desculpa, você é daqui do bairro?' },
+        { k: 'ask', t: 'Tira uma foto minha com o mar atrás?', tags: ['praia'] },
+        { k: 'ask', t: 'Me ajuda a achar meu cachorro? Ele fugiu!' },
+        { k: 'ask', t: 'Tá sabendo se vai ter baile hoje?', tags: ['favela'] },
+        { k: 'ask', t: 'Você viu um moleque de boné vermelho passando aqui?' },
+        // gentilezas (concordar/apreciar = ótimo; depreciar = ofende)
+        { k: 'nice', t: 'Que estilo, hein! Onde comprou essa roupa?' },
+        { k: 'nice', t: 'Bom dia! Que Deus abençoe seu dia.', tags: ['dia'] },
+        { k: 'nice', t: 'Boa noite! Vai com cuidado por aí.', tags: ['noite'] },
+        { k: 'nice', t: 'Você tem cara de gente boa, sabia?' },
+        { k: 'nice', t: 'Ô, simpatia! Tudo bem com você?' },
+        { k: 'nice', t: 'Toma, experimenta esse bolinho que eu fiz!' },
+        // o jogador temido / respeitado no bairro
+        { k: 'fear', t: 'Não quero confusão, chefe… tá tudo certo?', tags: ['temido'] },
+        { k: 'fear', t: 'Eu não vi nada, tá? Pode ficar tranquilo.', tags: ['temido'] },
+        { k: 'fear', t: 'Guarda isso, pelo amor de Deus… o que você quer?', tags: ['armado'] },
+        { k: 'fear', t: 'Calma, calma! Eu só tô passando…', tags: ['armado'] },
+        { k: 'respect', t: 'Você é o cara que ajudou o pessoal aqui, né? Valeu mesmo!', tags: ['respeitado'] },
+        { k: 'respect', t: 'O bairro todo fala bem de você, sabia?', tags: ['respeitado'] },
+        { k: 'respect', t: 'Precisando de qualquer coisa, chefe, é só chamar.', tags: ['respeitado'] },
+        // provocação (só os esquentados; mais à noite e na periferia)
+        { k: 'provoke', t: 'Tá olhando o quê?', tags: ['esquentado'] },
+        { k: 'provoke', t: 'Esse bairro não é teu, não, sabia?', tags: ['esquentado'] },
+        { k: 'provoke', t: 'Esbarrou em mim e nem pede desculpa?', tags: ['esquentado'] },
+        { k: 'provoke', t: 'Que cara de marrento, hein…', tags: ['esquentado'] },
+        { k: 'provoke', t: 'Tá perdido? Aqui não é lugar de turista.', tags: ['esquentado', 'noite'] },
+        { k: 'provoke', t: 'Ih, olha o playboy aí…', tags: ['esquentado', 'favela'] },
+    ],
+
+    // ------------------------------------------------------------------ o que o jogador responde (o balão dele), por assunto
+    REPLIES: {
+        agree: { label: 'Concordar', icon: '👍', key: 'arrowup', pad: 12,
+            opinion: ['É verdade.', 'Falou tudo!', 'Pior que é.', 'Concordo.'], ask: ['Claro, toma aí.', 'Pode deixar, eu ajudo.', 'Tá ali, ó.'],
+            nice: ['Valeu! Igualmente.', 'Obrigado pela gentileza!', 'Tudo ótimo, e com você?'], fear: ['Tá tudo certo. Pode ir.', 'Relaxa, não é contigo.'],
+            respect: ['Tamo junto!', 'Só fiz o certo.'], provoke: ['Foi mal, tô de boa.', 'Sem estresse, parceiro.'] },
+        disagree: { label: 'Discordar', icon: '👎', key: 'arrowdown', pad: 13,
+            opinion: ['Não acho, não.', 'Discordo total.', 'Nada a ver isso aí.'], ask: ['Não tenho, não.', 'Agora não dá.', 'Não sei, não.'],
+            nice: ['Hmm… tá.', 'Não tô a fim de papo.'], fear: ['Tá nada. Some daqui.', 'Você viu, sim.'],
+            respect: ['Não fiz nada demais.', 'Não me mete nisso.'], provoke: ['Olho pra onde eu quiser.', 'E daí?'] },
+        praise: { label: 'Apreciar', icon: '😊', key: 'arrowleft', pad: 14,
+            opinion: ['Gostei de você, figura!', 'Você é gente boa.', 'Papo bom, hein!'], ask: ['Pra você eu ajudo, simpatia.', 'Com esse sorriso, não tem como negar.'],
+            nice: ['Que pessoa boa! Valeu mesmo.', 'Você fez meu dia.'], fear: ['Fica tranquilo, você é gente boa.', 'Comigo você tá seguro.'],
+            respect: ['O bairro é que é bom.', 'Gente como você faz o bairro.'], provoke: ['Gostei da tua marra, sabia?', 'Calma, campeão, tu é dos bons.'] },
+        mock: { label: 'Depreciar', icon: '😏', key: 'arrowright', pad: 15,
+            opinion: ['Que papo chato, hein.', 'Vai catar coquinho.', 'Ninguém te perguntou.'], ask: ['Vai trabalhar, vagabundo.', 'Pede pra tua mãe.'],
+            nice: ['Que roupa? Olha a tua, antes.', 'Me erra, mala.'], fear: ['Bu! Hahaha!', 'Corre, medroso.'],
+            respect: ['Puxa-saco.', 'Sai fora, bajulador.'], provoke: ['Fala mais, otário.', 'Tu é muito feio, hein.'] },
+    },
+    ORDER: ['agree', 'disagree', 'praise', 'mock'],
+
+    // Como o pedestre recebe: [assunto][resposta] → 'great' | 'good' | 'meh' | 'argue' | 'insult'
+    OUTCOME: {
+        opinion: { agree: 'good', disagree: 'argue', praise: 'great', mock: 'insult' },
+        ask: { agree: 'great', disagree: 'meh', praise: 'great', mock: 'insult' },
+        nice: { agree: 'great', disagree: 'meh', praise: 'great', mock: 'insult' },
+        fear: { agree: 'good', disagree: 'scare', praise: 'great', mock: 'scare' },
+        respect: { agree: 'great', disagree: 'meh', praise: 'great', mock: 'insult' },
+        provoke: { agree: 'calm', disagree: 'insult', praise: 'calm', mock: 'insult' },
+    },
+    // O que ele diz de volta
+    REACT: {
+        great: ['Valeu! Gente boa você, hein!', 'Ah, que bom ouvir isso!', 'Você é dos meus!', 'Obrigado, de coração!', 'Que pessoa boa, Deus te abençoe!'],
+        good: ['Né? Tô falando!', 'Pois é! Finalmente alguém concorda.', 'Isso aí!', 'Exatamente!'],
+        meh: ['Ah, tá… tudo bem.', 'Beleza, deixa pra lá.', 'Tá certo, então.', 'Hmpf. Tá bom.'],
+        argue: ['Como assim?! Claro que é!', 'Você não entende nada.', 'Cada um com sua opinião, né…', 'Ih, discordar de mim? Tá bom…'],
+        calm: ['Hmm… tá bom. Dessa vez passa.', 'Beleza. Segue teu caminho.', 'Tá certo… tô de boa também.'],
+        insult: ['Repete se tiver coragem!', 'Tá me tirando?!', 'Que é isso?! Me respeita!', 'Fala isso de novo!'],
+        fight: ['Agora tu vai ver!', 'Vem! Vem que eu te quebro!', 'Tá achando que eu sou otário?!', 'Ninguém fala assim comigo!'],
+        flee: ['Desculpa! Desculpa!', 'Tá bom, tá bom, já tô indo!', 'Socorro!', 'Não precisa disso, moço… tô indo!'],
+        scare: ['Ai, meu Deus…', 'Tô indo, tô indo!', 'Não me machuca!'],
+        ignored: ['Nem responde…', 'Mal-educado.', 'Tá bom, então…', 'Ué, surdo?'],
+    },
+    // Dicas que um pedestre satisfeito solta
+    TIPS: ['Ó, a polícia tá fazendo blitz na avenida hoje.', 'O mercadinho da esquina tá com promoção.', 'Dizem que tem um galpão abandonado no porto cheio de coisa.',
+        'O bar do Seu Zé tem a cerveja mais gelada.', 'De noite, evita o beco atrás da praça.', 'Tem uma loja de armas que não pede documento… mas é caro.',
+        'Os flanelinhas do comércio sabem de tudo que rola.', 'A orla de manhã é o melhor lugar pra correr.'],
+
+    _pick(a) { return a[Math.floor(Math.random() * a.length)]; },
+
+    // ------------------------------------------------------------------ o relógio
+    update(g, dt) {
+        if (this.cur) { this._tick(g, dt); return; }
+        if ((this._cool -= dt) > 0 || (this._scan -= dt) > 0) return;
+        this._scan = 0.5;
+        if (!this._can(g)) return;
+        const n = this._who(g);
+        if (!n || Math.random() > this.CHANCE) { this._scan = 2; return; }
+        this.start(g, n);
+    },
+    _can(g) {
+        if (g.mode !== 'player' || !g.player || !g.player.alive || g.player.rag || !g.npcManager) return false;
+        if (typeof Interiors !== 'undefined' && Interiors.active) return false;
+        if ((g.wanted && g.wanted.level > 0) || (g.missions && g.missions.cur) || (g.player.swimming)) return false;
+        if (typeof Panel !== 'undefined' && Panel.anyOpen && Panel.anyOpen()) return false;
+        if (g.sleeping || (typeof Tutorial !== 'undefined' && Tutorial.active && Tutorial.active())) return false;
+        return true;
+    },
+    // Alguém passando colado, andando à toa, de frente para cruzar com você, que ainda não falou com você hoje.
+    _who(g) {
+        const P = g.player.position, day = typeof Economy !== 'undefined' ? Economy.day : 0;
+        let best = null, bd = this.RANGE;
+        for (const n of g.npcManager.npcs) {
+            if (!n.alive || n.rag || n.free || n.beggar || n._rage || n.fsm.name !== 'WANDER') continue;
+            const d = hypot(n.position.x - P.x, n.position.z - P.z);
+            if (d > bd || this._seen.get(n.id) === day + ':' + (n.actor ? n.actor.npcRow : 0)) continue;
+            best = n; bd = d;
+        }
+        return best;
+    },
+
+    // O pedestre `n` puxa assunto (também para os testes: Talk.start(game, npc, 'provoke')).
+    start(g, n, kind = null) {
+        const ctx = this._ctx(g, n);
+        let pool = this.REMARKS.filter((r) => (!kind || r.k === kind) && (r.tags || []).every((t) => ctx[t]));
+        if (!pool.length && kind) pool = this.REMARKS.filter((r) => r.k === kind);          // (pedido explícito: o assunto vale mesmo fora da hora/lugar)
+        if (!pool.length) return null;
+        // (o que pesa mais: com medo, fala de medo; esquentado à noite provoca; respeitado, agradece)
+        const pref = ctx.armado || ctx.temido ? 'fear' : ctx.esquentado && (ctx.noite || ctx.favela) && Math.random() < 0.6 ? 'provoke' : ctx.respeitado && Math.random() < 0.4 ? 'respect' : null;
+        const P2 = !kind && pref ? pool.filter((r) => r.k === pref) : [];
+        const R = this._pick(P2.length ? P2 : pool.filter((r) => kind || r.k !== 'provoke' || Math.random() < 0.3));
+        if (!R) return null;
+        this._seen.set(n.id, (typeof Economy !== 'undefined' ? Economy.day : 0) + ':' + (n.actor ? n.actor.npcRow : 0));
+        n.fsm.setState(new TalkState(n, g.player, this.WINDOW + 4));
+        this.cur = { n, R, ctx, t: 0, done: false };
+        this.stats.asked++;
+        if (typeof Bubbles !== 'undefined') Bubbles.say(n, R.t, { ms: this.WINDOW * 1000, tone: R.k === 'provoke' ? 'angry' : R.k === 'fear' ? 'whisper' : 'talk', key: 'talk' + n.id, range: 8 });
+        for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'replyup', 'replydown', 'replyleft', 'replyright']) g.input.consumePress(k);      // (setas antigas não respondem sozinhas)
+        g.input.talkOpen = true;
+        this._show(g);
+        return this.cur;
+    },
+    _ctx(g, n) {
+        const c = typeof Dialogues !== 'undefined' ? Dialogues.context(g, n.position.x, n.position.z) : {};
+        const W = typeof Weapons !== 'undefined' && Weapons[g.player.weapon];
+        c.armado = !!(W && W.gun);
+        if (typeof WorldMemory !== 'undefined' && WorldMemory.fameAt) { const F = WorldMemory.fameAt(n.position.x, n.position.z); c.temido = F.fear >= 45 && F.fear > F.respect; c.respeitado = F.respect >= 30 && !c.temido; }
+        const T = typeof Temper !== 'undefined' ? Temper.profile(n, g) : { fighter: false };
+        c.esquentado = !!T.fighter; c.weapon = T.weapon || null; c.sex = T.sex || 'm';
+        return c;
+    },
+
+    _tick(g, dt) {
+        const C = this.cur, n = C.n, P = g.player.position;
+        C.t += dt;
+        const gone = !n.alive || n.rag || !(n.fsm.current instanceof TalkState) || g.mode !== 'player' || !g.player.alive || (typeof Interiors !== 'undefined' && Interiors.active);
+        if (gone) { this.close(g); return; }
+        const d = hypot(n.position.x - P.x, n.position.z - P.z);
+        if (d > this.KEEP || C.t > this.WINDOW) { this._ignored(g); return; }
+        for (const r of this.ORDER) {
+            const A = this.REPLIES[r];
+            if (g.input.consumePress(A.key) || g.input.consumePress('reply' + A.key.slice(5))) { this.reply(g, r); return; }
+        }
+        this._bar(C);
+    },
+
+    // O jogador respondeu `r` ('agree' | 'disagree' | 'praise' | 'mock') → o desfecho (devolvido para os testes).
+    reply(g, r) {
+        const C = this.cur; if (!C) return null;
+        const n = C.n, k = C.R.k, A = this.REPLIES[r], P = g.player.position;
+        this.stats.replies[r] = (this.stats.replies[r] || 0) + 1;
+        if (typeof Bubbles !== 'undefined') Bubbles.say(g.player, this._pick(A[k] || A.opinion), { ms: 2400, tone: r === 'mock' ? 'angry' : 'talk', key: 'talkme' });
+        if (g.player.root && n.position) g.player.root.rotation.y = Math.atan2(n.position.x - P.x, n.position.z - P.z);
+        let out = this.OUTCOME[k][r];
+        // o insulto: o esquentado (que não está diante de uma arma de fogo) parte pra cima; o resto foge
+        if (out === 'insult') out = C.ctx.esquentado && (!C.ctx.armado || C.ctx.weapon === 'pistol') ? 'fight' : C.ctx.esquentado && Math.random() < 0.5 && !C.ctx.armado ? 'fight' : 'flee';
+        if (out === 'argue' && C.ctx.esquentado && Math.random() < 0.15 && !C.ctx.armado) out = 'fight';          // (discussão que esquenta)
+        if (out === 'scare') out = 'flee';
+        C.done = true; C.out = out;
+        this.close(g, false);
+        setTimeout(() => this._react(g, n, out, C), 650);
+        return out;
+    },
+    _react(g, n, out, C) {
+        if (!n.alive || n.rag) return;
+        const P = g.player.position, say = (list, tone = 'talk', ms = 2600) => { if (typeof Bubbles !== 'undefined') Bubbles.say(n, this._pick(list), { ms, tone, key: 'talk' + n.id }); };
+        if (out === 'fight') {
+            say(this.REACT.fight, 'angry', 2200);
+            const w = C.ctx.weapon && C.ctx.weapon !== 'pistol' && Math.random() < 0.4 ? C.ctx.weapon : 'none';
+            n._hitBy = 'player'; n.threat && n.threat.set(P.x, 0, P.z);
+            n.fsm.setState(new FightState(n, g.player, { weapon: w, armed: C.ctx.weapon || null }));
+            this.stats.fights++;
+            return;
+        }
+        if (out === 'flee') {
+            say(this.REACT.flee, 'shout', 1800);
+            n.panic(new BABYLON.Vector3(P.x, 0, P.z), true);
+            this.stats.flees++;
+            return;
+        }
+        say(this.REACT[out] || this.REACT.meh, out === 'argue' ? 'angry' : 'talk');
+        if (out === 'great') {
+            const r = Math.random();
+            if (r < 0.22) { setTimeout(() => { say([this._pick(this.TIPS)], 'whisper', 3600); }, 2600); }
+            else if (r < 0.34 && g.inventory) { const v = 5 + Math.floor(Math.random() * 4) * 5; g.inventory.addCash ? g.inventory.addCash(v) : (g.inventory.cash += v); this.stats.gifts++; g._flash && g._flash(`🤝 Bom papo — ganhou ${typeof brl === 'function' ? brl(v) : 'R$ ' + v}`); }
+            if (typeof WorldMemory !== 'undefined' && !n._talkGood) { n._talkGood = true; WorldMemory.good(n.position.x, n.position.z, 1); }
+        }
+        setTimeout(() => { if (n.alive && n.fsm.current instanceof TalkState) n.toWander(); }, 2200);
+    },
+    _ignored(g) {
+        const n = this.cur.n;
+        this.close(g);
+        if (n.alive && typeof Bubbles !== 'undefined') Bubbles.say(n, this._pick(this.REACT.ignored), { ms: 1800, key: 'talk' + n.id });
+    },
+    // Fecha a barra (e, se `release`, o pedestre volta a andar).
+    close(g, release = true) {
+        const C = this.cur;
+        this.cur = null; this._cool = this.COOL[0] + Math.random() * (this.COOL[1] - this.COOL[0]);
+        if (g && g.input) g.input.talkOpen = false;
+        if (this.el) this.el.style.display = 'none';
+        if (release && C && C.n.alive && C.n.fsm.current instanceof TalkState) C.n.toWander();
+    },
+
+    // ------------------------------------------------------------------ a barra de resposta
+    _show(g) {
+        if (!this.el) {
+            const st = document.createElement('style');
+            st.textContent = `
+                #talkBar { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 45; display: none; text-align: center;
+                    font: 600 13px var(--font, system-ui); color: #fff; pointer-events: none; }
+                #talkBar .tq { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 10px; background: rgba(10,10,14,0.55); font-weight: 500; font-size: 12px; opacity: .9; }
+                #talkBar .to { display: flex; gap: 6px; justify-content: center; }
+                #talkBar button { pointer-events: auto; border: 1.5px solid rgba(255,255,255,0.35); background: rgba(16,16,22,0.78); color: #fff; border-radius: 10px;
+                    padding: 6px 10px; font: 700 12.5px var(--font, system-ui); cursor: pointer; min-width: 92px; }
+                #talkBar button:hover { background: rgba(60,60,80,0.9); }
+                #talkBar button kbd { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,0.16); font: 700 11px monospace; }
+                #talkBar .tt { height: 3px; margin: 6px auto 0; background: rgba(255,255,255,0.75); border-radius: 2px; }
+                body.mobile #talkBar { bottom: 34%; } body.mobile #talkBar button { min-width: 78px; padding: 9px 8px; } body.mobile #talkBar kbd { display: none; }`;
+            document.head.appendChild(st);
+            this.el = document.createElement('div'); this.el.id = 'talkBar';
+            this.el.innerHTML = '<div class="tq"></div><div class="to"></div><div class="tt"></div>';
+            document.body.appendChild(this.el);
+            this.el.querySelector('.to').addEventListener('pointerdown', (e) => {
+                const b = e.target.closest('button'); if (!b || !this.cur) return;
+                e.preventDefault(); e.stopPropagation(); this.reply(window.game, b.dataset.r);
+            });
+        }
+        const pad = g.input && g.input.usingPad, arrows = { arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→' };
+        this.el.querySelector('.tq').textContent = `💬 “${this.cur.R.t}”`;
+        this.el.querySelector('.to').innerHTML = this.ORDER.map((r) => { const A = this.REPLIES[r]; return `<button data-r="${r}"><kbd>${pad ? '✚' : ''}${arrows[A.key]}</kbd>${A.icon} ${A.label}</button>`; }).join('');
+        this.el.style.display = 'block';
+    },
+    _bar(C) { if (this.el) { const k = Math.max(0, 1 - C.t / this.WINDOW); this.el.querySelector('.tt').style.width = (k * 260).toFixed(0) + 'px'; } },
+};
+
+// --- TALK: o pedestre parou para falar com o jogador — virado para ele, esperando a resposta (Talk). ---------------------------
+class TalkState {
+    constructor(npc, who, life = 12) { this.npc = npc; this.name = 'TALK'; this.who = who; this.life = life; this.t = 0; }
+    enter() { this.npc.setSpeed(0); }
+    update(dt) { if ((this.t += dt) > this.life) this.npc.toWander(); }
+    faceTo() { return this.who.position; }
+    pose() { const k = this.t % 6; return { clip: k < 4 ? 'idle' : 'idle_look', fb: 'idle' }; }
+    exit() {}
+}

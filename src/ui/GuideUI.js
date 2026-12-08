@@ -348,6 +348,7 @@ GuideUI.PAGES = {
         <p>Cada conquista dá XP de personagem. A <b>PLATINA</b> só vem quando <b>todas</b> estiverem completas — é para levar muito tempo.</p>`,
 
     street: () => `<h2>A rua: acontecimentos</h2>
+        <h3>Conversas</h3><p>Você só lê o que <b>ouviria</b> dali: conversa de perto aparece inteira, um pouco mais longe só em pedaços ("…tá caro… …semana…"), do outro lado da rua nada — já um grito se ouve de longe, e um cochicho só colado. Dentro do carro, o vidro corta o som. As rodinhas de pedestres conversam de verdade (um puxa o assunto, o outro responde). De vez em quando alguém que passa <b>fala com você</b>: responda com <kbd>↑</kbd> <b>concordar</b>, <kbd>↓</kbd> <b>discordar</b>, <kbd>←</kbd> <b>apreciar</b> ou <kbd>→</kbd> <b>depreciar</b> (no controle, o direcional; no celular, toque na resposta). Bom papo rende um sorriso, às vezes uma dica ou uns trocados; depreciar — ou discordar de quem veio provocar — faz o esquentado partir pra briga e o medroso fugir (com arma de fogo na mão, ninguém encara).</p>
         <p>Andando a pé, de vez em quando acontece alguma coisa perto de você (um acontecimento por vez):</p>
         <ul><li><b>Briga</b>: dois pedestres saem no braço — <kbd>E</kbd> separa (o bairro lembra).</li>
         <li><b>Pivete</b>: arrancou a bolsa de alguém — pegue ele e devolva (<kbd>E</kbd>, gorjeta) ou fique com ela.</li>

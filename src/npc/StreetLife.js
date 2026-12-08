@@ -229,7 +229,7 @@ const StreetLife = {
             if ([0, 3, 6, 10, 12].includes(i)) AudioFX._burst(E.x, E.z, { vol: 0.1, dur: 0.04, f0: 3200, f1: 2800, type: 'bandpass', q: 4, maxDist: 60 });
         }
         E.singT -= dt;
-        if (E.singT <= 0) { E.singT = 5 + Math.random() * 5; Bubbles.say(this._pick(E.actors), this._pick(['♪ Deixa a vida me levar… ♪', '♪ Vou festejar, vou festejar! ♪', '♪ É o samba que mexe com a gente ♪', 'Alô, alô! Mais uma!', '♪ Lá lá laiá… ♪']), { ms: 2600 }); }
+        if (E.singT <= 0) { E.singT = 5 + Math.random() * 5; Bubbles.say(this._pick(E.actors), this._pick(['♪ Deixa a vida me levar… ♪', '♪ Vou festejar, vou festejar! ♪', '♪ É o samba que mexe com a gente ♪', 'Alô, alô! Mais uma!', '♪ Lá lá laiá… ♪']), { ms: 2600, range: 18 }); }
     },
     // --- pregação (domingo de manhã)
     _start_pregacao(game) {

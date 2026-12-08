@@ -14,6 +14,11 @@
 //   • SEM EMPILHAR: no máximo SHOW de uma vez (os mais perto) e, se dois se cruzam na tela, o de trás sobe acima do da frente; nunca
 //     sai da borda da tela;
 //   • SOME COM QUEM FALA: o NPC esmaecendo na borda do raio da vida (Char3D: o pontilhado) leva o balão junto.
+// O OUVIDO DO JOGADOR: o balão só aparece se o jogador OUVIRIA aquilo dali (a distância de quem fala até ELE, não até a câmera):
+//   cochicho ~4 m · conversa ~9 m · bronca ~15 m · grito ~30 m (HEAR; 'hint' é aviso do jogo: sem limite além de RANGE). Na beirada
+//   do alcance (de MUFFLE do alcance em diante) só se pegam pedaços — "…tá caro… …semana…" em cinza (a fala abafada). Mais longe
+//   que isso, nada: do outro lado da rua não se escuta conversa. Dentro do carro, o vidro corta o alcance (CAR_EAR).
+//   Fala longe demais nem vira balão (say devolve null).
 // Na câmera de cima (interiores pintados) a cabeça do personagem deitado fica para o "cima" da tela (NORTH_PER_METRE): o balão é
 // empurrado nessa direção (LIFT).
 // ============================================================================
@@ -31,6 +36,9 @@ const Bubbles = {
     LIFT_Y: 0.45,                   // desenho 2,5D em pé: o mesmo, em altura (acima da cabeça já esticada pelo SpriteActor.STAND_SCALE)
     TAIL: 9,                        // px do rabicho (a ponta dele fica no ponto acima da cabeça)
     EDGE: 8,                        // px de folga da borda da tela
+    HEAR: { whisper: 4, talk: 9, angry: 15, shout: 30, hint: 26 },       // m: até onde o jogador ouve cada tom
+    MUFFLE: 0.62,                   // fração do alcance a partir da qual só se pegam pedaços da fala
+    CAR_EAR: 0.6,                   // dentro de um veículo fechado: o alcance × isto
 
     _init(scene) {
         if (this.root && this.scene === scene) return;
@@ -51,6 +59,7 @@ const Bubbles = {
                 #bubbles .bb.whisper { --bg: rgba(250,250,252,0.9); --bd: #6b7280; border-style: dashed; color: #4b5563; font-style: italic; font-weight: 500; }
                 #bubbles .bb.hint { --bg: #1d1a12; --bd: #fbbf24; color: #fde68a; }
                 #bubbles .bb.angry { --bg: #fee2e2; --bd: #7f1d1d; color: #7f1d1d; font-weight: 700; }
+                #bubbles .bb.far { --bg: rgba(250,250,252,0.78); --bd: rgba(60,60,70,0.55); color: #6b7280; font-weight: 500; font-style: italic; }
                 #bubbles .bb small { display: block; font-weight: 500; font-size: 10.5px; opacity: 0.7; margin-top: 1px; }
                 body.mobile #bubbles .bb { max-width: 170px; font-size: 11px; padding: 4px 9px 5px; border-radius: 12px; }`;
             document.head.appendChild(st);
@@ -67,6 +76,9 @@ const Bubbles = {
         const g = window.game; if (!g || !g.scene || !text) return null;
         this._init(g.scene);
         const { ms = 2800, tone = 'talk', y = 2.15, key = null, who = '' } = opt;
+        const range = opt.range || this.HEAR[tone] || this.HEAR.talk;
+        const d = this.earDist(anchor);
+        if (d > range * 1.15) return null;                                  // (longe demais: o jogador não ouviu — nem cria o balão)
         let b = key ? this.list.find((q) => q.key === key) : null;
         if (!b) {
             if (this.list.length >= this.MAX) this._drop(this.list[0]);
@@ -74,14 +86,44 @@ const Bubbles = {
             this.root.appendChild(b.el);
             this.list.push(b);
         }
-        b.anchor = anchor; b.y = y; b.t0 = performance.now(); b.ms = ms;
-        b.el.className = 'bb ' + tone;
-        b.el.innerHTML = this._esc(text) + (who ? `<small>${this._esc(who)}</small>` : '');
+        b.anchor = anchor; b.y = y; b.t0 = performance.now(); b.ms = ms; b.range = range; b.tone = tone;
+        b.text = String(text); b.who = who; b.muf = null;
+        this._paint(b, d > range * this.MUFFLE && tone !== 'hint');
         b.el.style.opacity = '0'; b._op = '0'; b._tf = null;
-        b.w = 0; b.h = 0;                                   // (o tamanho é medido no primeiro quadro em que ele aparece)
         return b;
     },
     clear() { for (const b of this.list.slice()) this._drop(b); },
+    // Onde está o ouvido do jogador (no carro: o carro) e o quanto o vidro corta.
+    _ear() {
+        const g = window.game; if (!g || !g.player) return null;
+        const car = g.mode === 'car' && g.activeCar && !g.activeCar.isBike && !(g.activeCar.spec && g.activeCar.spec.boat) ? g.activeCar : null;
+        const p = car ? car.position : g.player.position;
+        const room = typeof Interiors !== 'undefined' && Interiors.active;      // (sala fechada: a voz bate nas paredes e chega inteira)
+        return { x: p.x, z: p.z, k: car ? this.CAR_EAR : room ? 1.8 : 1 };
+    },
+    // Distância de quem fala até o ouvido do jogador, já contando o vidro do carro (m "efetivos"). Sem posição: 0.
+    earDist(anchor) {
+        const E = this._ear(), p = E && this._pos(anchor);
+        return p ? Math.hypot(p.x - E.x, p.z - E.z) / E.k : 0;
+    },
+    // A fala inteira ou abafada (pedaços soltos): troca o texto só quando muda.
+    _paint(b, muf) {
+        if (b.muf === muf) return;
+        b.muf = muf;
+        b.el.className = 'bb ' + (muf ? (b.tone === 'whisper' ? 'whisper far' : 'far') : b.tone);
+        b.el.innerHTML = this._esc(muf ? this.muffle(b.text) : b.text) + (!muf && b.who ? `<small>${this._esc(b.who)}</small>` : '');
+        b.w = 0; b.h = 0;                                   // (o tamanho é medido no primeiro quadro em que ele aparece)
+    },
+    // Fala ouvida de longe: sobram umas palavras (as mais longas, que se destacam), o resto vira reticências.
+    muffle(text) {
+        const w = String(text).split(/\s+/).filter(Boolean);
+        if (w.length <= 2) return '…' + (w.length ? w[w.length - 1].replace(/[!?.,]+$/, '') : '') + '…';
+        let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+        const out = []; let gap = false;
+        w.forEach((x, i) => { const keep = x.length >= 4 && ((h >> (i % 24)) & 1); if (keep) { out.push((gap || !out.length ? '…' : '') + x.replace(/[!?.,]+$/, '')); gap = false; } else gap = true; });
+        if (!out.length) out.push('…' + w[0]);
+        return out.join(' ') + '…';
+    },
     _drop(b) { b.el.remove(); this.list.splice(this.list.indexOf(b), 1); },
     _op(b, o) { if (b._op !== o) { b._op = o; b.el.style.opacity = o; } },          // (só escreve o estilo quando muda)
     _esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); },
@@ -107,7 +149,7 @@ const Bubbles = {
         // logo depois de mexer no estilo dos balões, obrigava o navegador a refazer o layout da página a cada quadro — caro no celular)
         if (!this._rect || now - this._rectT > 1000 || this._rectW !== w || this._rectH !== h) { this._rect = cv.getBoundingClientRect(); this._rectT = now; this._rectW = w; this._rectH = h; }
         const r = this._rect, E = cam.globalPosition || cam.position;
-        const P = g.player && g.player.position, ref = this.NEAR + (P && E ? Math.hypot(P.x - E.x, P.z - E.z) : 0), paused = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active);
+        const P = g.player && g.player.position, EAR = this._ear(), ref = this.NEAR + (P && E ? Math.hypot(P.x - E.x, P.z - E.z) : 0), paused = (typeof Pool !== 'undefined' && Pool.active) || (typeof Truco !== 'undefined' && Truco.active);
         const U = typeof CompassCamera !== 'undefined' ? CompassCamera.NORTH_PER_METRE : 0, yaw = U && typeof CompassCamera !== 'undefined' ? CompassCamera.yaw || 0 : 0;
         const vis = this._vis || (this._vis = []);
         vis.length = 0;
@@ -116,8 +158,9 @@ const Bubbles = {
             const age = now - b.t0;
             if (age > b.ms) { this._drop(b); continue; }
             const p = this._pos(b.anchor);
-            const pd = p && P ? Math.hypot(p.x - P.x, p.z - P.z) : 0;
-            if (!p || p.hidden || pd > this.RANGE || paused) { this._op(b, '0'); continue; }
+            const pd = p && P ? Math.hypot(p.x - P.x, p.z - P.z) : 0, eard = p && EAR ? Math.hypot(p.x - EAR.x, p.z - EAR.z) / EAR.k : 0, rg = b.range || this.RANGE;
+            if (!p || p.hidden || pd > this.RANGE || eard > rg || paused) { this._op(b, '0'); continue; }      // (fora do ouvido: some)
+            this._paint(b, b.tone !== 'hint' && eard > rg * this.MUFFLE);
             // acima da cabeça: na câmera de cima, para o "cima" da tela (onde o desenho põe a cabeça); na 3ª pessoa, em altura — a de
             // verdade no boneco 3D, a do desenho esticado no 2D
             const up = U ? (b.y * U + this.LIFT) : 0;
@@ -131,7 +174,7 @@ const Bubbles = {
             const cd = E ? Math.hypot(wx - E.x, wy - E.y, wz - E.z) : ref;
             if (!b.w) { b.w = b.el.offsetWidth || 120; b.h = b.el.offsetHeight || 28; }      // (uma vez por fala: ler o tamanho força o layout)
             const s = U ? 1 : Math.max(this.MIN_SCALE, Math.min(1, ref / Math.max(0.1, cd)));
-            const far = Math.max(0, Math.min(1, (pd - this.FADE_FROM) / (this.RANGE - this.FADE_FROM)));
+            const f0 = Math.min(this.FADE_FROM, rg * 0.7), far = Math.max(0, Math.min(1, (eard - f0) / Math.max(0.5, rg - f0)));
             const fadeIn = Math.min(1, age / 160), fadeOut = Math.min(1, (b.ms - age) / 300);
             vis.push({ b, cd, s, x: r.left + v.x * r.width / w, y: r.top + v.y * r.height / h - this.TAIL * s, op: Math.min(fadeIn, fadeOut) * (1 - far * 0.65) * (p.k === undefined ? 1 : Math.min(1, p.k * 1.4)) });
         }
