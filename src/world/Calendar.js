@@ -245,7 +245,7 @@ const Calendar = {
             if (i % 4 === 0 || i % 4 === 2) for (const f of CH[bar]) this._tone(F.x - 5, F.z - 3, f, 0.26, 0.05);
         }
         F.singT -= dt;
-        if (F.singT <= 0) { F.singT = 5 + Math.random() * 5; const a = this._pick(F.actors); if (a) Bubbles.say(a, this._pick(['Anarriê!', 'Olha a cobra! — É mentira!', '♪ Olha pro céu, meu amor… ♪', 'Balancê!', 'Olha a chuva! — Já passou!', '♪ Pula a fogueira, Iaiá… ♪']), { ms: 2600 }); }
+        if (F.singT <= 0) { F.singT = 5 + Math.random() * 5; const a = this._pick(F.actors); if (a) Bubbles.say(a, this._pick(['Anarriê!', 'Olha a cobra! — É mentira!', 'Olha pro céu, meu amor…', 'Balancê!', 'Olha a chuva! — Já passou!', 'Pula a fogueira, Iaiá…']), { ms: 2600, range: 18 }); }
     },
     FOOD: [['quentao', '🍶 Quentão', 8, 120, 2], ['pamonha', '🌽 Pamonha', 7, 320, 6], ['canjica', '🥣 Canjica', 6, 300, 5], ['pipoca', '🍿 Pipoca', 4, 150, 2], ['pacoca', '🥜 Paçoca', 2, 110, 1]],
 
@@ -289,7 +289,7 @@ const Calendar = {
             if ([0, 3, 6, 10, 12].includes(i)) AudioFX._burst(F.x, F.z, { vol: 0.12, dur: 0.04, f0: 3300, f1: 2900, type: 'bandpass', q: 4, maxDist: 70 });
         }
         F.singT -= dt;
-        if (F.singT <= 0) { F.singT = 4 + Math.random() * 4; const d = this._pick(F.dancers); if (d) Bubbles.say(d.a, this._pick(['♪ Ô abre alas, que eu quero passar ♪', '♪ Mamãe eu quero, mamãe eu quero mamar ♪', '♪ Allah-la-ô, ô ô ô ♪', '♪ Cidade maravilhosa… ♪', 'É CARNAVAAAL!', '♪ Me dá um dinheiro aí! ♪']), { ms: 2600 }); }
+        if (F.singT <= 0) { F.singT = 4 + Math.random() * 4; const d = this._pick(F.dancers); if (d) Bubbles.say(d.a, this._pick(['Ô abre alas, que eu quero passar', 'Mamãe eu quero, mamãe eu quero mamar', 'Allah-la-ô, ô ô ô', 'Cidade maravilhosa…', 'É CARNAVAAAL!', 'Me dá um dinheiro aí!']), { ms: 2600, range: 18 }); }
     },
 
     // 🎆 Réveillon na orla

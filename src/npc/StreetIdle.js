@@ -255,9 +255,9 @@ class BusWaitState {
     exit() { const n = this.npc; if (this.seat && this.seat.by === n) this.seat.by = null; if (n.free) n.leaveFree(); }
 }
 
-// --- CHAT: rodinha de conversa — param juntos, virados para o meio, e falam (balão) de vez em quando. -----------------------
+// --- CHAT: rodinha de conversa — param juntos, virados para o meio, e CONVERSAM (npc/Dialogues.js: um fala, o outro responde). -----------------------
 class ChatState {
-    constructor(npc, group, c, i, life) { this.npc = npc; this.name = 'CHAT'; this.group = group; this.c = c; this.i = i; this.life = life; this.t = 0; this.sayT = 1 + Math.random() * 4 + i * 2.5; }
+    constructor(npc, group, c, i, life) { this.npc = npc; this.name = 'CHAT'; this.group = group; this.c = c; this.i = i; this.life = life; this.t = 0; npc._chatState = this; }
     enter() {
         const n = this.npc, a = (this.i / this.group.length) * Math.PI * 2, r = this.group.length > 2 ? 0.9 : 0.6;
         const q = n.nav.closestPoint(new BABYLON.Vector3(this.c.x + Math.cos(a) * r, 0, this.c.z + Math.sin(a) * r), 3);
@@ -269,10 +269,23 @@ class ChatState {
         this.t += dt;
         if (this.t > 2.5 && n.distanceToTarget() < 0.6) n.setSpeed(0);
         if (this.t > this.life || this.group.some((q) => !q.alive || q.fsm.name === 'FLEE')) { n.toWander(); return; }
-        if ((this.sayT -= dt) <= 0) {
-            this.sayT = 4 + Math.random() * 6;
-            const P = window.game && window.game.player && window.game.player.position;
-            if (typeof Bubbles !== 'undefined' && P && hypot(n.position.x - P.x, n.position.z - P.z) < 22) Bubbles.say(n, ChatState.LINES[Math.floor(Math.random() * ChatState.LINES.length)], { ms: 2200 });
+        if (this.i === 0) this._converse(dt);                              // (quem puxou a roda conduz a conversa de todos)
+    }
+    // A CONVERSA da roda (Dialogues): uma fala de cada vez, alternando quem fala; quem sobra na roda reage de vez em quando. Acabou o
+    // assunto, uma pausa e outro. (O balão só aparece se o jogador ouviria: Bubbles.)
+    _converse(dt) {
+        const G = this.group, C = G._conv || (G._conv = { S: null, k: 0, wait: 0.8 + Math.random() * 2 });
+        if ((C.wait -= dt) > 0 || typeof Bubbles === 'undefined') return;
+        const g = window.game;
+        if (!C.S) { C.S = typeof Dialogues !== 'undefined' ? Dialogues.pick(Dialogues.context(g, this.c.x, this.c.z)) : { lines: ChatState.LINES.map((t, i) => [i % 2, t]).slice(0, 2) }; C.k = 0; }
+        const L = C.S.lines[C.k];
+        if (!L) { C.S = null; C.wait = 4 + Math.random() * 6; return; }
+        const who = G[L[0] % G.length], ms = 1700 + L[1].length * 55;
+        if (who && who.alive) Bubbles.say(who, L[1], { ms, key: 'chat' + who.id });
+        C.k++; C.wait = ms / 1000 + 0.35 + Math.random() * 0.5;
+        if (G.length > 2 && Math.random() < 0.35 && typeof Dialogues !== 'undefined') {                 // (o terceiro da roda reage)
+            const o = G[2 + Math.floor(Math.random() * (G.length - 2))];
+            setTimeout(() => { if (o && o.alive && o.fsm.current === o._chatState) Bubbles.say(o, Dialogues.react(), { ms: 1300, key: 'chat' + o.id }); }, ms * 0.6);
         }
     }
     faceTo() { return this.c; }

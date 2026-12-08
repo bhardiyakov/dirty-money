@@ -96,7 +96,7 @@ const Personas = {
         if (id === 'jorginho') { a.actor.setPosition(a.x + Math.sin(a.ph * 0.4) * 2.5, a.z); a.actor.setHeading(Math.cos(a.ph * 0.4) > 0 ? Math.PI / 2 : -Math.PI / 2); }
         a.sayT -= dt;
         const P = g.player.position, d = hypot(a.x - P.x, a.z - P.z);
-        if (a.sayT <= 0 && d < 22 && typeof Bubbles !== 'undefined') { a.sayT = 9 + Math.random() * 9; Bubbles.say(a.actor, this._pick(this.AMBIENT[id]), { ms: 2600 }); }
+        if (a.sayT <= 0 && d < 22 && typeof Bubbles !== 'undefined') { a.sayT = 9 + Math.random() * 9; Bubbles.say(a.actor, this._pick(this.AMBIENT[id]), { ms: 2600, range: 14 }); }
     },
     AMBIENT: {
         ze: ['Cerveja gelada, só aqui!', 'Ô, fiado só amanhã!', 'Esse calor tá de matar…', 'Na minha época o bairro era outro.'],

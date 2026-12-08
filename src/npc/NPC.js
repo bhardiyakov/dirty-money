@@ -331,7 +331,7 @@ class NPC {
 			g.camera.shake(0.45, impact ? impact.dx : 0, impact ? impact.dz : 0);
 			if (typeof g.slowMo === 'function' && (impact && impact.by) === 'player') g.slowMo(0.08, 0.1);
 		}
-		if (typeof Bubbles !== 'undefined') Bubbles.say(this, '💥', { ms: 1100, key: 'post' });
+		if (typeof Bubbles !== 'undefined') Bubbles.say(this, ['Ai!', 'Ugh!', 'Aaah!'][Math.floor(Math.random() * 3)], { ms: 1100, key: 'post' });
 		if (typeof Blood !== 'undefined') Blood.beat(this, dmg);
 	}
 
@@ -411,7 +411,7 @@ class NPC {
 		if ((D.poolT -= dt) <= 0) { D.poolT = 14; if (typeof Blood !== 'undefined' && Blood.mesh) Blood._pool(this.actor); }      // (a poça se renova enquanto sangra)
 		if ((D.groanT -= dt) <= 0) {
 			D.groanT = 6 + Math.random() * 8;
-			if (typeof Bubbles !== 'undefined' && D.t > 8) Bubbles.say(this, D.stable ? '😮‍💨' : ['🩸', 'socorro…', 'ai…', '🩸'][Math.floor(Math.random() * 4)], { ms: 1600, key: 'down' + this.id });
+			if (typeof Bubbles !== 'undefined' && D.t > 8) Bubbles.say(this, D.stable ? 'ufa…' : ['tô sangrando…', 'socorro…', 'ai…', 'alguém me ajuda…'][Math.floor(Math.random() * 4)], { ms: 1600, key: 'down' + this.id });
 		}
 		if (D.t <= 0) this._bleedOut();
 	}

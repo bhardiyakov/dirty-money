@@ -68,7 +68,7 @@ const Rescue = {
 		D.retryT = 0;
 		const P = g.player.position, near = hypot(n.position.x - P.x, n.position.z - P.z) < 70;
 		if (who !== 'player') {
-			if (typeof Bubbles !== 'undefined' && who && who.actor) Bubbles.say(who, ['📞 Alô, 192? Tem um homem caído aqui!', '📞 Manda uma ambulância, rápido!', '📞 Socorro, tem gente sangrando!'][Math.floor(Math.random() * 3)], { ms: 2600, key: 'call' + n.id });
+			if (typeof Bubbles !== 'undefined' && who && who.actor) Bubbles.say(who, ['Alô, 192? Tem um homem caído aqui!', 'Manda uma ambulância, rápido!', 'Socorro, tem gente sangrando!'][Math.floor(Math.random() * 3)], { ms: 2600, key: 'call' + n.id });
 			if (near) g._flash('📞 Uma testemunha ligou para o Resgate 192 — a ambulância está a caminho');
 		} else {
 			g._flash('📞 Você ligou para o Resgate 192 — a ambulância está a caminho');

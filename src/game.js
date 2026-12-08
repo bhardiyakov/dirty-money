@@ -1001,7 +1001,8 @@ class Game {
 			Perf.lap('favela (gangues/moto/missões)');
 			if (dB) StreetLife.update(this, dB);                                // a rua viva: movimento por hora, acontecimentos, conversas
 			Chaos.update(this, dt);                                       // pedestres entre si: esbarrão, roda de briga, dominó, bêbado, dança, desmaio, dinheiro voando
-			if (typeof StreetIdle !== 'undefined' && dB) StreetIdle.update(this, dB);     // mendigos no centro e na periferia (sentar, ponto e conversa: WanderState)
+			if (typeof StreetIdle !== 'undefined' && dB) StreetIdle.update(this, dB);
+			if (typeof Talk !== 'undefined') Talk.update(this, dt);                   // um pedestre puxa assunto com você, e você responde (npc/Talk.js)     // mendigos no centro e na periferia (sentar, ponto e conversa: WanderState)
 			Rescue.update(this, dt);                                      // feridos sangrando, quem liga para o 192 e as ambulâncias
 			Buses.update(this, dt);                                       // as linhas de ônibus: pontos, horários, os ônibus perto da câmera e o embarque
 			if (dB) Stands.update(this, dB);                                    // quiosques, café e barracas: o vendedor aparece de perto
@@ -1471,7 +1472,7 @@ class Game {
 		if (!this._slowUntil || this.timeScale >= 1) this.slowMo(C.slow, C.dur);
 		const p = this.player.position;
 		AudioFX._burst(p.x, p.z, { vol: 0.25, dur: 0.22, f0: 2400, f1: 500, maxDist: 30, type: 'bandpass', q: 1.2 });
-		if (typeof Bubbles !== 'undefined') Bubbles.say(this.player, '💨 contra-ataque!', { ms: 900, tone: 'shout', key: 'dodge' });
+		if (typeof Bubbles !== 'undefined') Bubbles.say(this.player, 'Contra-ataque!', { ms: 900, tone: 'shout', key: 'dodge' });
 		this.input.rumble(0.3, 0.6, 120);
 	}
 

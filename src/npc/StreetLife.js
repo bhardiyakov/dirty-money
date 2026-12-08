@@ -229,7 +229,7 @@ const StreetLife = {
             if ([0, 3, 6, 10, 12].includes(i)) AudioFX._burst(E.x, E.z, { vol: 0.1, dur: 0.04, f0: 3200, f1: 2800, type: 'bandpass', q: 4, maxDist: 60 });
         }
         E.singT -= dt;
-        if (E.singT <= 0) { E.singT = 5 + Math.random() * 5; Bubbles.say(this._pick(E.actors), this._pick(['♪ Deixa a vida me levar… ♪', '♪ Vou festejar, vou festejar! ♪', '♪ É o samba que mexe com a gente ♪', 'Alô, alô! Mais uma!', '♪ Lá lá laiá… ♪']), { ms: 2600 }); }
+        if (E.singT <= 0) { E.singT = 5 + Math.random() * 5; Bubbles.say(this._pick(E.actors), this._pick(['Deixa a vida me levar…', 'Vou festejar, vou festejar!', 'É o samba que mexe com a gente', 'Alô, alô! Mais uma!', 'Lá lá laiá…']), { ms: 2600, range: 18 }); }
     },
     // --- pregação (domingo de manhã)
     _start_pregacao(game) {
@@ -318,13 +318,13 @@ const StreetLife = {
     _upd_turista(game, dt, E) {
         const P = game.player.position, a = E.a;
         if (E.phase !== 'done') a.setHeading(Math.atan2(P.x - E.x, P.z - E.z));
-        if (E.phase === 'ask' && (E.askT -= dt) <= 0) { E.askT = 9; Bubbles.say(a, this._pick(['Excuse me! Photo? Foto, por favor?', 'Hello! Take a picture? 📸', 'Por favor… foto? Thank you!']), { ms: 3000 }); }
+        if (E.phase === 'ask' && (E.askT -= dt) <= 0) { E.askT = 9; Bubbles.say(a, this._pick(['Excuse me! Photo? Foto, por favor?', 'Hello! Take a picture?', 'Por favor… foto? Thank you!']), { ms: 3000 }); }
         if (E.phase === 'photo') {
             E.pt -= dt;
             if (E.pt <= 0) {
                 const tip = 20 + Math.round(Math.random() * 60);
                 game.inventory.addCash(tip);
-                Bubbles.say(a, this._pick(['Obrigado! Thank you so much!', 'Beautiful! Obrigado, my friend!', 'Perfect! 👍']), { ms: 2400 });
+                Bubbles.say(a, this._pick(['Obrigado! Thank you so much!', 'Beautiful! Obrigado, my friend!', 'Perfect!']), { ms: 2400 });
                 game._flash(`📸 Tirou a foto do turista: +${brl(tip)} de gorjeta`);
                 if (typeof WorldMemory !== 'undefined') WorldMemory.good(E.x, E.z, 2, 'ajudou um turista');
                 this.photos = (this.photos || 0) + 1;
@@ -438,7 +438,7 @@ const StreetLife = {
             E.phase = 'photo'; E.pt = 2.6;
             const pl = game.player; pl.root.rotation.y = Math.atan2(E.x - P.x, E.z - P.z);
             for (const c of ['phone', 'pay', 'idle']) if (pl.playAction(c, { lock: 0 })) { if (pl.action) pl.action.timer = 2.4; break; }
-            Bubbles.say(E.a, 'Cheese! 📸', { ms: 2200 });
+            Bubbles.say(E.a, 'Cheese!', { ms: 2200 });
             return true;
         }
         if (E.kind === 'pane' && E.phase === 'ask') {

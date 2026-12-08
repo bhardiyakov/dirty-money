@@ -35,6 +35,7 @@ class InputManager {
         this.sprint = 0;                    // IMPULSO do sprint, 0–1 (sprintTick: cada toque soma, segurar mantém um mínimo)
         this._sprintWas = false;
         this.gunInHand = false;             // o Game avisa: arma de fogo na mão (B recarrega; sem ela, B dá soco)
+        this.talkOpen = false;              // o Talk avisa: um pedestre falando com você (o direcional responde em vez de trocar de arma)
         this.padConnected = false;          // há controle conectado?
         this.padName = '';
         this.padType = 'xbox';              // desenho dos botões nas dicas: 'xbox' | 'ps' (PadGlyphs.type)
@@ -207,8 +208,10 @@ class InputManager {
         set('r', foot && btn(1) && this.gunInHand);         // B: recarregar (arma de fogo na mão)
         // (sem arma, B não faz nada: o combo de mãos — soco + soco + chute — sai do RT)
         set('padcancel', btn(1));                           // B: cancelar (mini-game de arrombar)
-        set('padsteal', foot && btn(13));                   // ↓: arrombar na manha (carro trancado encostado) ou furtar (Game)
-        set('m', btn(12));                                  // ↑: kit médico
+        const talk = foot && this.talkOpen;                 // (um pedestre falando com você: o direcional responde — npc/Talk.js)
+        set('replyup', talk && btn(12)); set('replydown', talk && btn(13)); set('replyleft', talk && btn(14)); set('replyright', talk && btn(15));
+        set('padsteal', foot && !talk && btn(13));          // ↓: arrombar na manha (carro trancado encostado) ou furtar (Game)
+        set('m', !talk && btn(12));                         // ↑: kit médico
         set('l', car && btn(13));                           // ↓ no carro: faróis
         set('radionext', car && btn(15));                   // → no carro: próxima estação do rádio (Radio)
         set('radioprev', car && btn(14));                   // ← no carro: estação anterior
@@ -220,7 +223,7 @@ class InputManager {
         set('shift', ((foot || this.bikeMode) && !lt && btn(10)) || (heli && lt) || (car && !this.bikeMode && btn(0)));      // L3: sprint (mirando, não corre) · helicóptero: LT desce · A no carro: nitro (corridas)
         set('padwheel', foot && btn(4));                    // LB: roda de armas (segurar) / próxima arma (toque) — WeaponWheel
         const edge = (i) => btn(i) && !this._padPrev[i];
-        if (foot && this.onWeaponCycle) {                   // ←/→: troca de arma (com a roda aberta: troca dentro da categoria)
+        if (foot && !talk && this.onWeaponCycle) {                   // ←/→: troca de arma (com a roda aberta: troca dentro da categoria)
             if (edge(14)) this.onWeaponCycle(-1);
             if (edge(15)) this.onWeaponCycle(1);
         }
