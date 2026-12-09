@@ -35,10 +35,20 @@ const AudioFX = {
             // limitador no fim: tiroteio + batida + sirene juntos não estouram (as gravações têm bem mais corpo que o sintetizado)
             const lim = this.ctx.createDynamicsCompressor();
             lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.22;
-            this.master.connect(lim); lim.connect(this.ctx.destination);
+            // o OUVIDO de quem joga (setEar): vida baixa e pancada forte abafam o mundo (passa-baixa), como num zumbido
+            this._ear = this.ctx.createBiquadFilter(); this._ear.type = 'lowpass'; this._ear.frequency.value = 20000; this._ear.Q.value = 0.7;
+            this.master.connect(this._ear); this._ear.connect(lim); lim.connect(this.ctx.destination);
             if (typeof SoundBank !== 'undefined') SoundBank.load();
             if (typeof Ambience !== 'undefined') Ambience.start();           // o som do lugar (trânsito, mar, rádio do bar…)
         } catch (e) { this.ctx = null; }
+    },
+
+    // Abafa tudo o que se ouve (0 = normal, 1 = bem abafado: ~700 Hz). Só mexe no filtro quando muda (ScreenFx.update, todo quadro).
+    _earK: 0,
+    setEar(k) {
+        if (!this._ear || Math.abs(k - this._earK) < 0.01) return;
+        this._earK = k;
+        this._ear.frequency.setTargetAtTime(k <= 0.01 ? 20000 : 20000 * Math.pow(700 / 20000, k), this.ctx.currentTime, 0.06);
     },
 
     volume: 0.7,                 // volume geral (0..1), ajustado nas Configurações

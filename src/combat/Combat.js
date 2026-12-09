@@ -325,6 +325,24 @@ class Combat {
         }
     }
 
+    // MARCA DE BALA (world/BulletHoles.js) onde o tiro parou: a face da caixa do obstáculo por onde a bala entrou (a que ela cruzou
+    // vindo de trás) — o ponto exato na face e a altura nela; sem obstáculo, no chão. Mais um punhado de pó/lasca cinza voando.
+    _mark(b, o, x, y, z, gr) {
+        if (typeof BulletHoles === 'undefined') return;
+        if (!o) { BulletHoles.ground(x, gr, z); return; }
+        const dx = b.dirx, dz = b.dirz;
+        // a face de entrada: o plano (x = x0/x1 ou z = z0/z1) que o raio, voltando do ponto, cruza primeiro
+        let best = Infinity, nx = 0, nz = 0;
+        const tryX = (px, sgn) => { if (Math.abs(dx) < 1e-6) return; const t = (x - px) / dx; if (t >= -0.01 && t < best) { const zz = z - dz * t; if (zz >= o.z0 - 0.01 && zz <= o.z1 + 0.01) { best = t; nx = sgn; nz = 0; } } };
+        const tryZ = (pz, sgn) => { if (Math.abs(dz) < 1e-6) return; const t = (z - pz) / dz; if (t >= -0.01 && t < best) { const xx = x - dx * t; if (xx >= o.x0 - 0.01 && xx <= o.x1 + 0.01) { best = t; nx = 0; nz = sgn; } } };
+        if (dx > 0) tryX(o.x0, -1); else tryX(o.x1, 1);
+        if (dz > 0) tryZ(o.z0, -1); else tryZ(o.z1, 1);
+        if (!Number.isFinite(best)) return;
+        const hx = x - dx * best, hz = z - dz * best, hy = gr + Math.max(0.15, Math.min(o.h - 0.1, y + (b.diry || 0) * best * -1));
+        BulletHoles.wall(hx, hy, hz, nx, nz);
+        for (let i = 0; i < 4; i++) this.spark(hx + nx * 0.1, hy - gr + (Math.random() - 0.3) * 0.2, hz + nz * 0.1, [0.62, 0.6, 0.56]);
+    }
+
     // Um quadro da janela do golpe: cápsula do peito até a ponta contra o corpo de cada alvo.
     _strikeTest(s) {
         const M = s.M, P = s.who.position, h = s.who.heading();
@@ -630,20 +648,21 @@ class Combat {
 
             // 2) Prédios, muros, contêineres: a bala para se estiver ABAIXO do topo deles (atirar para o alto passa por cima, de cima
             //    para baixo também); e no chão/na água, se desceu até ele.
-            let stop = false, ix = 0, iy = 0, iz = 0;
+            let stop = false, ix = 0, iy = 0, iz = 0, hitO = null, hitGr = 0;
             const dist = Math.sqrt(sl2), n = Math.max(1, Math.ceil(dist / 0.8));
             for (let k = 1; k <= n && !stop; k++) {
                 const f = k / n, x = b.px + sx * f, z = b.pz + sz * f, y = b.py + sy * f, gr = Combat.ground(x, z);
                 if (y - gr > 40) continue;                                         // (bem acima de tudo)
                 for (const o of CityGrid.obstaclesNear(x, z)) {
-                    if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) { stop = true; ix = x; iy = y - gr; iz = z; break; }
+                    if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) { stop = true; ix = x; iy = y - gr; iz = z; hitO = o; hitGr = gr; break; }
                 }
-                if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; }      // no chão
+                if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; hitGr = gr; }      // no chão
             }
             if (stop) {
                 this.spark(ix, iy, iz, [1, 0.85, 0.5]);
                 if (typeof SparkFx !== 'undefined') SparkFx.impact(ix, iz, b.dirx, b.dirz, iy);
                 AudioFX.hit(ix, iz);
+                this._mark(b, hitO, ix, iy, iz, hitGr);                            // a marca de bala na face da parede (ou no chão)
             }
             const water = !MapGeo.isLand(b.x, b.z) && b.y < Combat.ground(b.x, b.z) + 0.15;       // (por cima d'água a bala segue: ponte, barco)
             if (stop || water || b.left <= 0) { b.on = false; g.off(base); g.off(base + 1); g.off(base + 2); continue; }
