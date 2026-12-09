@@ -67,18 +67,53 @@ As nuvens vêm antes da luz porque a luz lê `CloudField.inside`; o LOD vem ante
 
 | Estado | chuva `k` | cobertura `cover` | `gloom` | `fogMul` | sombra |
 |---|---|---|---|---|---|
-| `clear` | 0 | 0,12 | 0 | 1 | normal |
-| `cloudy` (novo) | 0 | 0,72 | ~0,40 | ~0,95 | fraca, refeita a cada quadro a mais |
-| `drizzle` | 0,34 | 0,80 | ~0,47 | ~0,77 | fraca, refeita a cada quadro a mais |
-| `rain` | 0,70 | 0,90 | 0,70 | ~0,58 | some (o mapa para) |
+| `clear` | 0 | a `fair` do dia (0,05–0,5, cresce à tarde) | 0 | 1 | normal |
+| `cloudy` | 0 | 0,84 | ~0,56 | ~0,94 | quase some |
+| `drizzle` | 0,34 | 0,90 | ~0,65 | ~0,76 | some |
+| `rain` | 0,70 | 0,97 | ~0,74 | ~0,57 | some (o mapa para) |
 | `storm` | 1 | 1 | 1 | ~0,42 | some (o mapa para) |
 
-- `gloom = max(k, (cover − 0,2) / 0,8 × 0,62)`: o quanto o céu fechado apaga o sol. Lido pelo `DayNight` (sol, céu, cores, força da
-  sombra) e pelo `SkyDome` (o azul vira cinza). A chuva `k` continua mandando no que é chuva (gotas, pista molhada, postes acesos).
+- `gloom = max(k, (cover − 0,42) / 0,58 × 0,78)`: o quanto o céu fechado apaga o sol. Os cúmulos de um dia de sol (cobertura até 0,5)
+  quase não mexem nele; o nublado, sim. Lido pelo `DayNight` (sol, céu, cores, força da sombra, e o ar que perde o azul: a névoa e o
+  horizonte vão para o cinza, o mesmo das nuvens) e pelo `SkyDome`. A chuva `k` continua mandando no que é chuva (gotas, pista
+  molhada, postes acesos).
 - `fogMul = 1 − 0,5 k − 0,12 (cover − 0,3)`: quanto da distância de visão sobra. No chão pesa 60% (a rua continua dirigível); no
   voo, 100%.
 - As nuvens chegam antes e vão embora depois da chuva (a cobertura muda a 0,3/s, a chuva a 0,45/s).
-- O calendário: dia seco tem 35% de chance de um período nublado de 2 a 5 h; o episódio de chuva abre e fecha nublado.
+
+### O calendário: o tipo do dia (dezembro/2026)
+
+À meia-noite o dia do jogo sorteia um tipo (`Config.weather.days`), e ele manda no céu do dia inteiro:
+
+| Tipo | Chance | O que o céu faz |
+|---|---|---|
+| ensolarado (`sunny`) | 42% | aberto o dia todo, com cúmulos de tempo bom: a cobertura `fair` do dia (`fairCover`, 0,08–0,4) cresce até ~15 h |
+| nublado (`cloudy`) | 24% | fecha entre 4 e 9 h e fica cinza até 17–23 h; 35% das vezes uma garoa no meio (`cloudyDrizzle`) |
+| chuvoso (`rainy`) | 22% | fechado o dia todo, com 1–2 episódios de garoa ou chuva forte (sem temporal) |
+| tempestade (`storm`) | 12% | manhã aberta e abafada (mais cúmulos), as nuvens crescem depois do almoço e o temporal desaba entre 14 e 17,5 h, por 1,8–3,2 h |
+
+O primeiro dia do jogo é chuvoso com a chance `firstDayChance` (o primeiro episódio começa logo, para o jogador ver); senão, ensolarado.
+`Weather.dayType` diz o tipo do dia; a tecla Y troca de clima na mão (o calendário volta a mandar 60 s depois).
+
+### O céu de cada clima (`render/SkyDome.js`)
+
+As nuvens são um ruído de 4 oitavas, **normalizado** (média 0, desvio 1: medido na textura), projetado num plano alto. A cobertura vira
+o limiar do ruído pela aproximação logística da normal (`ln((1 − c)/c) / 1,702`): a fração do céu coberta é a cobertura. O volume vem de
+uma segunda leitura um passo na direção do sol (o lado que afina para o sol está iluminado) e do miolo grosso (bem acima do limiar),
+que escurece com o `gloom`. O vento leva as nuvens devagar no sol e depressa na chuva (o deslocamento acumulado em JS).
+
+- **Ensolarado:** azul com cúmulos brancos de borda viva e base mais escura, e a borda fina contra o sol brilhando.
+- **Nublado:** o teto cinza, quase fechado; o azul do alto vira cinza neutro também.
+- **Chuva:** o teto escuro e, embaixo dele, uma camada baixa de farrapos correndo 2,4× mais rápido (só fora do aparelho mínimo,
+  `#define LITE`).
+- **Tempestade:** o mesmo, mais escuro, e o **RAIO** (`Weather.bolt`): a direção (80% das vezes ±45° na frente da câmera), a semente do
+  zigue-zague e se ele aparece (perto, sempre; longe, metade das vezes, senão só o clarão). O shader risca da base da nuvem (~17°) até
+  o horizonte um traço fino em 7 segmentos, com tremor fino e um galho, e acende as nuvens por dentro, mais forte na direção dele,
+  sem estourar para o branco (o risco tem de aparecer contra elas). Na rua, o clarão é de leve (`hemi +0,35`, `sol +0,15`) e o
+  véu da tela no máximo 20%.
+- **Postes de dia:** a tempestade acende os postes, mas a luz deles no chão (`NightLights`) segue a noite de verdade
+  (`DayNight.nightRaw`), não o escuro da chuva: de dia o chão não vira um lençol branco.
+
 - Sombra sob céu fechado: some (desvanece, depois `refreshRate = 0`) — a passada de sombra inteira sai do quadro justo quando a chuva
   e as nuvens custam mais. Mudar a **resolução** do mapa de sombras no meio do jogo foi descartado: realoca a textura e trava um quadro.
 
@@ -207,6 +242,10 @@ com a névoa.
 
 ## Como testar e medir
 
+- `node tests/run.cjs clima_parallax` (teste 90): 600 dias sorteados saem na proporção de `Config.weather.days` e cada tipo faz o
+  que promete (ensolarado sem chuva, nublado sem chuva forte, chuvoso sem temporal, o temporal à tarde); o céu lido em pixels — azul
+  com cúmulos, cinza no nublado, mais escuro na chuva e na tempestade; o clarão acende as nuvens e o raio é um risco fino e claro; o
+  horizonte com parallax (abaixo, em `docs/camera-perspectiva.md`).
 - `node tests/run.cjs ceu_clima_voo` (teste 83): nublado sem chuva; sombras somem na tempestade e voltam com o sol; a névoa encurta;
   no alto o LOD liga (malhas escondidas, mapa de longe à mostra), as chamadas de desenho caem mais de 30% contra o LOD desligado na
   mesma posição, o Havok não ganha corpos voando 700 m por cima da cidade; as nuvens: céu limpo × tempestade, e dentro de uma nuvem a

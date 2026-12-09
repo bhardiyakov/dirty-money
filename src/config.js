@@ -642,10 +642,10 @@ const Config = {
 	roadworks: { on: !/obras=0/.test(typeof location !== 'undefined' ? location.search : ''), max: 3, every: 55, near: 110, far: 280, life: [220, 480] },
 	charge: { models: ['mini_eletrico'], burn: 0.12, rate: 6, price: 0.9, reserve: 3, max: 16, spacing: 240, radius: 7 },
 
-	// Clima (src/world/Weather.js): estados clear | drizzle (chuva fraca) | rain (chuva forte) | storm (tempestade com raios e trovões).
-	// Chuva NÃO é diária: cada dia do jogo sorteia se chove (rainDayChance); dia seco = céu limpo. Dia chuvoso tem 1–2 episódios
-	// (episodesPerRainyDay) de episodeHours horas do jogo (1 h = 30 s reais), em horas aleatórias, com pico sorteado por peakWeights
-	// (garoa → pico → garoa). O 1º dia chove com firstDayChance, logo no começo. boltEvery = intervalo dos raios na tempestade (s).
+	// Clima (src/world/Weather.js): estados clear | cloudy (nublado) | drizzle (chuva fraca) | rain (chuva forte) | storm (tempestade
+	// com raios e trovões). Cada dia do jogo sorteia um TIPO (days, abaixo). Dia chuvoso tem 1–2 episódios (episodesPerRainyDay) de
+	// episodeHours horas do jogo (1 h = 30 s reais), em horas aleatórias, com pico sorteado por peakWeights sem a tempestade (garoa →
+	// pico → garoa); a tempestade é o dia dela. O 1º dia chove com firstDayChance, logo no começo. boltEvery = intervalo dos raios (s).
 	// LOD do voo (lod/AirLod.js): raios (m, do olho) das três camadas e quando ligam. Escala pelo nível gráfico (AirLod.scale). No chão
 	// as faixas são as do horizonte do aparelho (lod/Horizon.js; o nível gráfico em core/Graphics.js: lod [fine, mid, big]); no voo,
 	// o maior dos dois. `on: false` (ou `?lodvoo=0`): no ar nada sai da tela.
@@ -665,13 +665,15 @@ const Config = {
 
 	weather: {
 		start: 'clear',
-		rainDayChance: 0.3,
 		firstDayChance: 0.6,
 		episodesPerRainyDay: [1, 2],
 		episodeHours: [1.5, 4],
 		peakWeights: { drizzle: 0.45, rain: 0.35, storm: 0.2 },
-		cloudyDayChance: 0.35, // dia seco: chance de um período nublado (sem chuva)
-		cloudyHours: [2, 5],   // duração do período nublado (h do jogo)
+		// o TIPO de cada dia (pesos): ensolarado, nublado (o dia todo, às vezes uma garoa), chuvoso (episódios de chuva) e tempestade
+		// (manhã aberta, temporal no fim da tarde). fairCover: cúmulos do céu aberto (cobertura sorteada por dia, maior à tarde).
+		days: { sunny: 0.42, cloudy: 0.24, rainy: 0.22, storm: 0.12 },
+		fairCover: [0.08, 0.4],
+		cloudyDrizzle: 0.35,   // dia nublado: chance de uma garoa no meio
 		boltEvery: [3.5, 9],
 	},
 

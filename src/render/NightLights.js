@@ -195,8 +195,11 @@ const NightLights = {
 		const C = game.camera, f = C.focus, gh = C.groundHalf(), H = Math.min(220, Math.hypot(gh.x, gh.z) + 14);
 		this.cam.position.set(f.x, 200, f.z);
 		this.cam.orthoLeft = -H; this.cam.orthoRight = H; this.cam.orthoBottom = -H; this.cam.orthoTop = H;
-		P.set(f.x, f.z, 1 / (2 * H), Config.light.nightGain * lvl);
 		const yaw = CompassCamera.yaw || 0, wet = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
+		// a luz no chão segue a noite DE VERDADE: de dia, com chuva, os postes acendem (o halo) mas quase não iluminam a rua ainda clara
+		// (antes, na tempestade do meio-dia, a luz de meia-noite somava no chão claro e o estourava de branco)
+		const dn = game.dayNight, raw = dn && dn.nightRaw != null ? Math.max(0, Math.min(1, (dn.nightRaw - 0.25) / 0.6)) : lvl;
+		P.set(f.x, f.z, 1 / (2 * H), Config.light.nightGain * Math.min(lvl, Math.max(raw, 0.16 * wet)));
 		this.W.set(Math.sin(yaw), Math.cos(yaw), Math.min(1, wet * 1.2), 0);      // (o rastro do reflexo: para o norte da tela, longe da câmera)
 		this._q = 0;
 		const St = this._st || (this._st = this.street);

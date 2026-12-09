@@ -7,9 +7,14 @@
 //     de luz (onde há cidade) — para quem olha de cima;
 //   • FORA DO MAPA, uma grade de 40 m com uma paisagem que fecha o círculo: uma serra perto (ilhas e morros de 60 a 680 m), uma serra
 //     mais alta ao fundo e trechos de CIDADE na beira d'água (como Niterói vista do Rio), com prédios de 12 a 82 m.
-// A cada vez que o olho anda (18 m, ou sobe 12 m, ou o anel muda de raio), uma marcha por coluna, do anel para fora, guarda o ponto
-// mais alto em ângulo (o TOPO) e o mais alto entre os prédios (a linha da CIDADE, que pode ficar na frente de um morro). O perfil novo
-// é calculado em fatias (orçamento de ms por quadro) e entra misturado ao velho em 0,5 s: a silhueta nunca "pula".
+// A cada vez que o olho anda (STEP m, ou sobe 12 m, ou o anel muda de raio), uma marcha por coluna, de um pouco antes do anel para
+// fora, guarda o ponto mais alto em ângulo (o TOPO) e o mais alto entre os prédios (a linha da CIDADE, que pode ficar na frente de um
+// morro) — com a DISTÂNCIA de cada um. O perfil novo é calculado em fatias (orçamento de ms por quadro) e entra misturado em 0,5 s.
+// PARALLAX (dezembro/2026): cada ponto do perfil fica PRESO AO MUNDO — no lugar de onde foi medido (a "âncora", o olho daquela hora)
+// — e, todo quadro, o vertex shader o reprojeta do olho de AGORA para o anel: andando, a cidade lá na frente desliza mais que a serra
+// ao fundo, como no mundo de verdade, e o mesmo prédio continua no mesmo lugar (antes o anel ia junto com a câmera e, a cada 18 m,
+// o perfil novo "trocava" a silhueta). São DUAS camadas numa chamada só: a da CIDADE (na frente, a 99,2% do raio) e a do TOPO (os
+// morros, a serra, os marcos — atrás). Como o perfil não envelhece, ele é refeito a cada STEP = 70 m (era 18): ~4× menos marchas.
 // O shader pinta cada pixel como o que está ali naquela distância:
 //   • abaixo da linha da cidade: a fachada (cada prédio com o seu tom; à noite, as janelas acesas pela hora — WindowLights);
 //   • acima dela, até o topo: o morro ou a serra (o Cristo e os marcos, claros — à noite, iluminados);
@@ -31,6 +36,8 @@ const Skyline = {
 	_job: null, _pjob: null,
 	_in: null, _out: null,             // grades de dentro (16 m) e de fora (40 m) do mapa
 	_eye: null, _R: 0, _blend: 1,
+	_anc0: null, _anc1: null,          // as âncoras (o olho de onde o perfil velho e o novo foram medidos)
+	STEP: 70,                          // m que o olho anda até o perfil ser refeito (a marcha começa STEP × 1,15 antes do anel)
 
 	get wanted() {
 		const q = typeof location !== 'undefined' ? location.search : '';
@@ -56,30 +63,38 @@ const Skyline = {
 		const E = cam.globalPosition || cam.position, R = Math.max(60, cam.maxZ * 0.985);
 		// um perfil novo quando o olho anda, sobe ou o anel muda de raio (o horizonte do aparelho, o voo)
 		const L = this._eye;
-		if (!this._pjob && (!L || Math.hypot(E.x - L.x, E.z - L.z) > 18 || Math.abs(E.y - L.y) > 12 || Math.abs(R / this._R - 1) > 0.04)) {
+		if (!this._pjob && (!L || Math.hypot(E.x - L.x, E.z - L.z) > this.STEP || Math.abs(E.y - L.y) > 12 || Math.abs(R / this._R - 1) > 0.04)) {
 			this._eye = { x: E.x, y: E.y, z: E.z }; this._R = R;
 			this._pjob = this._profile(E.x, E.y, E.z, R);
 		}
 		if (this._pjob) {
-			const t0 = performance.now(), first = this.stats.profiles === 0;
-			while (performance.now() - t0 < (first ? 50 : 1.5)) { if (this._pjob.next().done) { this._pjob = null; this._swap(first); break; } }
+			const t0 = performance.now(), first = this.stats.profiles === 0 || this._snapNext;
+			while (performance.now() - t0 < (first ? 50 : 1.5)) { if (this._pjob.next().done) { this._pjob = null; this._swap(first); this._snapNext = false; break; } }
 			this.stats.ms += performance.now() - t0;
 		}
 		if (this._blend < 1) this._blend = Math.min(1, this._blend + dt * 2);
 		this._uniforms(game, E, R);
 	},
 
+	// Mede de novo do olho de agora, sem mistura (testes; teleporte longe).
+	remeasure() { this._eye = null; this._pjob = null; this._snapNext = true; },
+
 	// ---------------------------------------------------------------- desenho
+	// Duas camadas de N colunas (a 0: o TOPO, atrás; a 1: a CIDADE, na frente), dois vértices por coluna (a base e o alto).
+	// position = direção da coluna a partir da âncora (cos, 0|1, sen) · prof = inclinação e distância do ponto (velho, novo) ·
+	// info = tipo do ponto (0 morro/serra, 1 prédio, 2 marco), camada, ângulo da coluna (rad, sem dar a volta), 0
 	_mesh(scene) {
-		const N = this.N = Config.perf && Config.perf.minimal ? 360 : 720, V = (N + 1) * 2;
+		const N = this.N = Config.perf && Config.perf.minimal ? 360 : 720, C1 = (N + 1) * 2, V = C1 * 2;
 		const P = new Float32Array(V * 3), I = [];
-		for (let i = 0; i <= N; i++) {
-			const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-			for (let r = 0; r < 2; r++) { const v = (i * 2 + r) * 3; P[v] = c; P[v + 1] = r; P[v + 2] = s; }
-			if (i < N) { const b = i * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+		this._prof = new Float32Array(V * 4);
+		this._info = new Float32Array(V * 4);
+		for (let L = 0; L < 2; L++) {
+			for (let i = 0; i <= N; i++) {
+				const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+				for (let r = 0; r < 2; r++) { const k = L * C1 + i * 2 + r, v = k * 3; P[v] = c; P[v + 1] = r; P[v + 2] = s; this._info[k * 4 + 1] = L; this._info[k * 4 + 2] = a; }
+				if (i < N) { const b = L * C1 + i * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+			}
 		}
-		this._prof = new Float32Array(V * 4);                // topo (velho, novo), cidade (velho, novo)
-		this._info = new Float32Array(V * 4);                // distância e tipo do topo, distância e tipo da cidade
 		this._cur = { top: new Float32Array(N), urb: new Float32Array(N) };
 		const m = this.mesh = new BABYLON.Mesh('skyline', scene);
 		m.setVerticesData('position', P, false, 3);
@@ -94,7 +109,7 @@ const Skyline = {
 		this._shaders();
 		const mat = this.mat = new BABYLON.ShaderMaterial('skyline', scene, { vertex: 'skyline', fragment: 'skyline' }, {
 			attributes: ['position', 'prof', 'info'],
-			uniforms: ['viewProjection', 'ring', 'misc', 'fogC', 'fogK', 'tint', 'seaC', 'winP', 'mapP', 'pxA'],
+			uniforms: ['viewProjection', 'ring', 'misc', 'anc0', 'anc1', 'fogC', 'fogK', 'tint', 'seaC', 'winP', 'mapP', 'pxA'],
 			samplers: ['mapT'],
 		});
 		mat.backFaceCulling = false;
@@ -102,13 +117,16 @@ const Skyline = {
 		mat.setTexture('mapT', this._mapTex);
 		m.material = mat;
 		m.setEnabled(false);
-		this._U = { ring: new BABYLON.Vector4(), misc: new BABYLON.Vector4(), fogK: new BABYLON.Vector4(), winP: new BABYLON.Vector4(), seaC: new BABYLON.Color3(), tint: new BABYLON.Color3() };
+		this._U = { ring: new BABYLON.Vector4(), misc: new BABYLON.Vector4(), anc0: new BABYLON.Vector4(), anc1: new BABYLON.Vector4(), fogK: new BABYLON.Vector4(), winP: new BABYLON.Vector4(), seaC: new BABYLON.Color3(), tint: new BABYLON.Color3() };
 	},
 
 	_uniforms(game, E, R) {
 		const m = this.mat, U = this._U, sc = game.scene, cam = sc.activeCamera;
 		m.setVector4('ring', U.ring.set(E.x, E.y, E.z, R));
 		m.setVector4('misc', U.misc.set(-40, this._blend, (performance.now() / 1000) % 600, 0));
+		const a0 = this._anc0 || E, a1 = this._anc1 || E;
+		m.setVector4('anc0', U.anc0.set(a0.x, a0.y, a0.z, 0));
+		m.setVector4('anc1', U.anc1.set(a1.x, a1.y, a1.z, 0));
 		m.setColor3('fogC', sc.fogColor);
 		m.setVector4('fogK', U.fogK.set(typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 0.8, sc.fogEnd, 0, 0));
 		const t = typeof SpriteMaterial !== 'undefined' && SpriteMaterial.sharedTint ? SpriteMaterial.sharedTint() : null;
@@ -125,17 +143,23 @@ const Skyline = {
 		m.setFloat('pxA', 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H));
 	},
 
-	// O perfil novo entra: o velho (como está na tela agora) vira o ponto de partida e a mistura recomeça.
+	// O perfil novo entra: o que estava na tela (o novo de antes, com a âncora dele) vira o velho e a mistura recomeça. Os dois descrevem
+	// o MESMO mundo (cada um reprojetado do olho de agora): a mistura só resolve o que um esconde e o outro mostra.
 	_swap(snap) {
-		const N = this.N, P = this._prof, I = this._info, C = this._cur, nw = this._new, k = snap ? 1 : this._blend;
+		const N = this.N, P = this._prof, I = this._info, C = this._cur, nw = this._new, C1 = (N + 1) * 2;
+		this._anc0 = snap ? nw.anchor : this._anc1;
+		this._anc1 = nw.anchor;
 		let urban = 0, top = 0;
 		for (let i = 0; i <= N; i++) {
-			const j = i % N, t0 = snap ? nw.top[j] : P[(i * 2) * 4] + (P[(i * 2) * 4 + 1] - P[(i * 2) * 4]) * k;
-			const u0 = snap ? nw.urb[j] : P[(i * 2) * 4 + 2] + (P[(i * 2) * 4 + 3] - P[(i * 2) * 4 + 2]) * k;
-			for (let r = 0; r < 2; r++) {
-				const v = (i * 2 + r) * 4;
-				P[v] = t0; P[v + 1] = nw.top[j]; P[v + 2] = u0; P[v + 3] = nw.urb[j];
-				I[v] = nw.dTop[j]; I[v + 1] = nw.kTop[j]; I[v + 2] = nw.dUrb[j]; I[v + 3] = nw.kUrb[j];
+			const j = i % N;
+			for (let L = 0; L < 2; L++) {
+				const sl = L ? nw.urb[j] : nw.top[j], d = L ? nw.dUrb[j] : nw.dTop[j], kd = L ? nw.kUrb[j] : nw.kTop[j];
+				for (let r = 0; r < 2; r++) {
+					const v = (L * C1 + i * 2 + r) * 4;
+					if (snap) { P[v] = sl; P[v + 1] = d; } else { P[v] = P[v + 2]; P[v + 1] = P[v + 3]; }
+					P[v + 2] = sl; P[v + 3] = d;
+					I[v] = kd;
+				}
 			}
 			if (i < N) { C.top[j] = nw.top[j]; C.urb[j] = nw.urb[j]; if (nw.kUrb[j] > 0) urban++; top = Math.max(top, nw.top[j]); }
 		}
@@ -149,12 +173,15 @@ const Skyline = {
 	*_profile(ex, ey, ez, R) {
 		const N = this.N, G = this._in, O = this._out;
 		const nw = this._new || (this._new = { top: new Float32Array(N), dTop: new Float32Array(N), kTop: new Float32Array(N), urb: new Float32Array(N), dUrb: new Float32Array(N), kUrb: new Float32Array(N) });
+		// (começa STEP × 1,15 antes do anel: até o próximo perfil o olho anda no máximo STEP, e o que fica entre o anel e o olho de
+		// lá continua coberto — o que cai para dentro do anel é desenhado nele, atrás do prédio de verdade que já está ali, do mesmo tamanho)
+		const r0 = Math.max(40, R - this.STEP * 1.15);
 		const W = Config.world, gS = G.S, oS = O.S, oN = O.n, rMax = Math.hypot(ex - O.cx, ez - O.cz) + O.half;
 		const seaTop = -ey / Math.max(R, rMax * 0.8);        // (sem nada: a linha do mar lá longe)
 		for (let i = 0; i < N; i++) {
 			const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
 			let top = -1e9, dTop = R, kTop = 0, urb = -1e9, dUrb = R, kUrb = 0;
-			for (let r = R; r < rMax;) {
+			for (let r = r0; r < rMax;) {
 				const x = ex + c * r, z = ez + s * r;
 				let h, k;
 				if (x >= W.minX && x < W.maxX && z >= W.minZ && z < W.maxZ) {
@@ -177,6 +204,7 @@ const Skyline = {
 			nw.top[i] = top; nw.dTop[i] = dTop; nw.kTop[i] = kTop; nw.urb[i] = urb; nw.dUrb[i] = dUrb; nw.kUrb[i] = kUrb;
 			if ((i & 63) === 63) yield;
 		}
+		nw.anchor = { x: ex, y: ey, z: ez };
 	},
 
 	// ---------------------------------------------------------------- as grades (uma vez, em fatias)
@@ -330,15 +358,25 @@ const Skyline = {
 			uniform mat4 viewProjection;
 			uniform vec4 ring;
 			uniform vec4 misc;
+			uniform vec4 anc0;
+			uniform vec4 anc1;
 			varying vec3 vW;
 			varying vec4 vInfo;
-			varying vec2 vSl;
+			varying vec2 vD;
 			void main(void) {
-				float top = mix(prof.x, prof.y, misc.y);
-				vec3 w = vec3(ring.x + position.x * ring.w, mix(misc.x, ring.y + top * ring.w, position.y), ring.z + position.z * ring.w);
+				// o ponto de verdade no mundo (velho e novo, cada um da sua âncora), reprojetado do olho de agora para o anel
+				vec3 P0 = anc0.xyz + vec3(position.x * prof.y, prof.x * prof.y, position.z * prof.y);
+				vec3 P1 = anc1.xyz + vec3(position.x * prof.w, prof.z * prof.w, position.z * prof.w);
+				vec3 P = mix(P0, P1, misc.y);
+				vec2 v = P.xz - ring.xz;
+				float Lh = max(1.0, length(v));
+				vec2 u = v / Lh;
+				float Rl = ring.w * (info.y > 0.5 ? 0.992 : 1.0);
+				float yTop = max(misc.x, ring.y + (P.y - ring.y) / Lh * Rl);
+				vec3 w = vec3(ring.x + u.x * Rl, mix(misc.x, yTop, position.y), ring.z + u.y * Rl);
 				vW = w;
 				vInfo = info;
-				vSl = vec2(top, mix(prof.z, prof.w, misc.y));
+				vD = vec2(Lh, info.z * mix(prof.y, prof.w, misc.y));
 				gl_Position = viewProjection * vec4(w, 1.0);
 			}`;
 		// ring = olho (xyz) e raio do anel · misc = base do anel (y), mistura, relógio · fogK = teto da névoa, fim da névoa
@@ -348,7 +386,7 @@ const Skyline = {
 			precision highp float;
 			varying vec3 vW;
 			varying vec4 vInfo;
-			varying vec2 vSl;
+			varying vec2 vD;
 			uniform vec4 ring;
 			uniform vec4 misc;
 			uniform vec3 fogC;
@@ -376,14 +414,12 @@ const Skyline = {
 				float Lh = max(1.0, length(dv.xz));
 				vec3 dir = normalize(dv);
 				float s = dv.y / Lh;
-				float th = atan(dv.z, dv.x);
 				float night = winP.x;
 				vec3 col;
 				vec3 glow = vec3(0.0);
 				float D;
-				bool city = s <= vSl.y + 0.0004 && vInfo.w > 0.5;
-				float dF = city ? vInfo.z : vInfo.x;
-				float kind = city ? vInfo.w : vInfo.y;
+				float dF = vD.x;
+				float kind = vInfo.x;
 				float tg = dir.y < -1e-4 ? E.y / -dir.y * length(dir.xz) : 1e9;
 				if (tg < dF && tg > R * 0.9) {
 					D = tg;
@@ -400,7 +436,7 @@ const Skyline = {
 				} else {
 					D = dF;
 					float yF = E.y + s * dF;
-					float xF = th * dF;
+					float xF = vD.y;                                   // (o metro ao longo do arco, preso ao mundo: as fachadas não deslizam)
 					if (kind > 1.5 && kind < 2.5) {
 						col = vec3(0.86, 0.84, 0.8) * tint;
 						glow = vec3(0.95, 0.92, 0.85) * night * 0.55;

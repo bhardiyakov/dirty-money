@@ -77,8 +77,8 @@ class DayNight {
 		P.n = Math.max(P.n, 0.55 * rain);
 		const shadowI = P.sunI;
 		if (fl > 0.001) {                                       // relâmpago
-			P.hemiI += fl * 0.9; P.sunI += fl * 0.5;
-			P.tint = P.tint.map((v) => Math.min(1.4, v + fl * 0.6));
+			P.hemiI += fl * 0.35; P.sunI += fl * 0.15;              // (o raio aparece no céu — SkyDome —: aqui só a luz que ele joga na rua)
+			P.tint = P.tint.map((v) => Math.min(1.2, v + fl * 0.25));
 			P.hemiC = to(P.hemiC, [0.85, 0.9, 1], Math.min(1, fl));
 		}
 		return shadowI;
@@ -87,6 +87,7 @@ class DayNight {
 	apply() {
 		const P = this._params(this.hour);
 		const ge = this.ge;
+		this.nightRaw = P.n;                                      // (a noite de verdade, sem o "escuro" da chuva — NightLights)
 		const shadowI = this._weather(P);
 		if (typeof StoreBurglary !== 'undefined' && StoreBurglary.session) { const k = StoreBurglary.lightMul(); P.hemiI *= k; P.sunI *= k; }      // (loja arrombada: escura por dentro)
 		if (typeof Lighting !== 'undefined') Lighting.sky(P);          // luz física: céu azulado, chão quente, sol quente, sombra mais funda
@@ -119,7 +120,7 @@ class DayNight {
 		// tempestade) também não tem sol direto: as sombras somem (desvanecem e o mapa para) — a passada de sombra inteira sai do quadro
 		// justo quando a chuva e as nuvens custam mais. Céu meio fechado: sombra fraca, refeita a cada 2 quadros a mais.
 		const sm = ge.shadowGenerator.getShadowMap(), gloom = Weather.cur ? Weather.cur.gloom : 0;
-		const overcast = Math.max(0, Math.min(1, (gloom - 0.55) / 0.3));
+		const overcast = Math.max(0, Math.min(1, (gloom - 0.3) / 0.28));      // (nublado: sombra bem fraca; da garoa para cima, nenhuma)
 		const fade = this.forceNoShadows ? 0 : Math.max(0, Math.min(1, (shadowI - 0.25) / 0.17)) * (1 - overcast);
 		const wantShadows = shadowI >= 0.25 && !this.forceNoShadows && fade > 0.005;      // (forceNoShadows: AutoQuality, aparelho fraco)
 		const every = Config.perf.shadowEvery || 1, rate = wantShadows ? (gloom > 0.4 ? every + 1 : every) : 0;      // (Medium: a cada 2 quadros)
@@ -141,6 +142,10 @@ class DayNight {
 			sky[i] = P.clear[i] * 0.55 + hz[i] * P.hemiC[i] * 0.8 * k + P.clear[i] * (1 - k) * 0.35;
 			haze[i] = Math.min(1, sky[i] * 0.8 + (P.sunC[i] * 0.5 + 0.3) * 0.25 * k + 0.02);
 		}
+		// tempo fechado: o ar perde o azul — a névoa e o horizonte vão para o cinza (o mesmo das nuvens do SkyDome; senão a faixa do
+		// horizonte ficava azulada embaixo de um céu cinza)
+		const gk = Weather.cur ? Math.min(1, Weather.cur.gloom) * 0.8 : 0;
+		if (gk > 0) for (const a of [sky, haze]) { const L = a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11; for (let i = 0; i < 3; i++) a[i] += (L * [0.97, 1, 1.04][i] - a[i]) * gk; }
 		// dentro de uma nuvem (render/CloudField.js): a névoa vai para o branco-acinzentado da nuvem
 		const inC = typeof CloudField !== 'undefined' ? CloudField.inside : 0;
 		if (inC > 0.001) { const cc = CloudField.color; for (let i = 0; i < 3; i++) haze[i] += (cc[i] - haze[i]) * inC; }
