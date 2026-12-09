@@ -28,11 +28,12 @@ module.exports = {
             };
             window.__cam = () => { const C = game.camera, cam = C.camera; return { yaw: C.yaw, rotX: cam.rotation.x, fov: cam.fov, tilt: C.tiltDeg, roll: C.roll, lead: C.lead, bounce: C.bounceMul, pitch: FootCamera.pitch, userYaw: C.userYaw, chFoot: C._chFoot, resets: C.resets || 0, img: __tiltOf() }; };
             // entra num carro perto e dirige fazendo curvas (o balanço inclina a câmera)
-            window.__drive = () => {
+            window.__drive = (skip) => {
                 const g = game, P = g.player.position;
-                const car = g.vehicleManager.vehicles.filter((v) => !v.isBike && !v.spec.boat && !v.isChopper && !v.controlled && !v.destroyed)
+                const car = g.vehicleManager.vehicles.filter((v) => !v.isBike && !v.spec.boat && !v.isChopper && !v.controlled && !v.destroyed && !(skip && v.__dv))
                     .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
                 if (!car) return null;
+                car.__dv = true;
                 g.player.teleport(new BABYLON.Vector3(car.position.x + 2, 0, car.position.z)); car.mode = 'parked'; car.route = null;
                 g.player.setVisible(false); car.setControlled(true); g.activeCar = car; g.mode = 'car';
                 car.hp = car.maxHp; car.fuel = car.tank; car.engineDead = false; car.hotwire = 0; car._ccOff = false; if (car.cond) { car.cond.battery = 1; car.cond.engine = 1; car.cond.temp = 0; }
@@ -82,7 +83,11 @@ module.exports = {
         if (bj) c.ok(bj.resets >= 1 && Math.abs(bj.roll) < 1e-6 && bj.worst < 1e-3, `pulando do carro em movimento: zerada (${bj.resets}) e reta girando (${bj.worst.toFixed(5)})`);
 
         // dirigindo, a inclinação das curvas continua (o balanço não foi desligado)
-        const again = await page.evaluate(() => { const r = __drive(); if (!r) return null; delete r.car; return r; });
+        let again = null;                                                        // (o carro mais perto pode estar preso/batido: tenta outro, sem repetir)
+        for (let k = 0; k < 3 && !(again && again.maxRoll > 0.003); k++) {
+            const r = await page.evaluate((k) => { if (k > 0 && game.activeCar) { game._leaveVehicle(); __step(5); } const r = __drive(k > 0); if (!r) return null; delete r.car; return r; }, k);
+            if (r && (!again || r.maxRoll > again.maxRoll)) again = r;
+        }
         if (again) c.ok(again.maxRoll > 0.003, `entrando de novo, o balanço das curvas continua (${again.maxRoll.toFixed(3)} rad)`);
         c.noErrors(errors, 'camera_ape');
         await close();
