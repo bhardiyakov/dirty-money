@@ -22,7 +22,9 @@ module.exports = {
         await gameWait(a.page, 0.2);
         await a.page.evaluate(punch);
         await gameWait(a.page, 0.6);
-        const r = await a.page.evaluate(hp);
+        let r = await a.page.evaluate(hp);
+        // (CI lento: o 1º clique às vezes cai num quadro em que o jogador ainda está saindo do teleporte — um 2º soco, ainda a 2,4 m)
+        if (r.hp >= h0 && r.d > 2.2) { c.note('1º soco não saiu (máquina lenta): tentando de novo'); await a.page.evaluate(punch); await gameWait(a.page, 0.8); r = await a.page.evaluate(hp); }
         c.ok(r.hp < h0, `a 2,4 m o soco avança e acerta (vida ${h0} → ${r.hp}, distância ${r.d.toFixed(2)} m)`);
         const k = await a.page.evaluate(() => {
             const p = game.player; p.hp = p.maxHp;

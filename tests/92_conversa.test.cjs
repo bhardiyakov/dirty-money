@@ -40,7 +40,7 @@ module.exports = {
             const all = new Set(Dialogues.SCRIPTS.flatMap((s) => s.lines.map((l) => l[1])));
             const c0 = { x: P.x + 2.5, z: P.z };
             ns.forEach((q, i) => { __mv(q, c0.x + (i ? 0.6 : -0.6), c0.z); q.fsm.setState(new ChatState(q, ns, c0, i, 60)); });
-            for (let k = 0; k < 70; k++) { await new Promise((r) => setTimeout(r, 300)); for (const b of Bubbles.list) if (ns.includes(b.anchor)) seen.add(b.text); }
+            for (let k = 0; k < 140 && !(k >= 70 && seen.size >= 2); k++) { await new Promise((r) => setTimeout(r, 300)); for (const b of Bubbles.list) if (ns.includes(b.anchor)) seen.add(b.text); }
             ns.forEach((q) => q.toWander());
             const S = [...seen], one = Dialogues.SCRIPTS.some((sc) => S.length >= 2 && S.slice(0, Math.min(S.length, sc.lines.length)).every((t, i) => sc.lines[i][1] === t));      // (as falas na ordem de uma conversa — em 21 s a roda pode emendar a seguinte)
             return { scripts: Dialogues.SCRIPTS.length, lines: all.size, seen: S, ok: one, who: new Set(Bubbles.list.filter((b) => ns.includes(b.anchor)).map((b) => b.anchor.id)).size };
@@ -63,6 +63,7 @@ module.exports = {
         c.ok(s1.ok && s1.state === 'TALK' && s1.bar === 'block' && s1.btns === 4, `o pedestre puxa assunto ("${s1.text}"): para, barra com 4 respostas`);
         await page.keyboard.press('ArrowLeft');
         await page.waitForTimeout(400);
+        for (let k = 0; k < 20 && await page.evaluate(() => !!Talk.cur); k++) await page.waitForTimeout(250);      // (CI lento: a tecla é lida no próximo quadro)
         const r1 = await page.evaluate(() => ({ cur: !!Talk.cur, praise: Talk.stats.replies.praise || 0, bar: document.getElementById('talkBar').style.display, me: (Bubbles.list.find((b) => b.key === 'talkme') || {}).text }));
         c.ok(!r1.cur && r1.praise === 1 && r1.bar === 'none' && !!r1.me, `← apreciar pelo teclado: o jogador fala ("${r1.me}") e a barra fecha`);
 

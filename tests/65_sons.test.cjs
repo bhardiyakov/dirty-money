@@ -186,21 +186,23 @@ module.exports = {
         const cw = await page.evaluate(async () => {
             const A = Ambience, L = AudioFX.listener, M = game.npcManager, keep = M.npcs, out = {};
             const street = { inside: false, shop: null, biome: 'residential', district: 'centro', beach: 0 };
-            const people = (k) => Array.from({ length: k }, (_, i) => ({ alive: true, rag: null, position: { x: L.x + Math.cos(i) * 6, z: L.z + Math.sin(i) * 6 } }));
+            const people = (k) => Array.from({ length: k }, (_, i) => ({ alive: true, rag: null, free: true, index: -1, id: 9000 + i, fsm: { name: 'IDLE', current: null }, position: { x: L.x + Math.cos(i) * 6, z: L.z + Math.sin(i) * 6 } }));
             const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             A.__w2 = A._where; A._where = () => street; game.dayNight.hour = 14;
+            M.__up = M.update; M.update = () => {};                    // (as pessoas de mentira não andam: o gerente não as atualiza)
             try {
                 M.npcs = []; await wait(1500); out.empty = Object.assign({}, A.crowdNow, A.crowdGain);
                 M.npcs = people(6); await wait(1500); out.few = Object.assign({}, A.crowdNow, A.crowdGain);
                 M.npcs = people(22); await wait(1500); out.full = Object.assign({}, A.crowdNow, A.crowdGain);
-                M.npcs = people(10); Calendar.__f = Calendar.fest; Calendar.fest = { kind: 'bloco', x: L.x + 10, z: L.z, actors: [] }; await wait(1500); out.party = Object.assign({}, A.crowdNow, A.crowdGain); Calendar.fest = Calendar.__f;
+                M.npcs = people(10); Calendar.__f = Calendar.fest; Calendar.__u = Calendar.update; Calendar.update = () => {};      // (o calendário de verdade desfaria a festa de mentira)
+                Calendar.fest = { kind: 'bloco', x: L.x + 10, z: L.z, actors: [] }; await wait(1500); out.party = Object.assign({}, A.crowdNow, A.crowdGain); Calendar.fest = Calendar.__f; Calendar.update = Calendar.__u;
                 // dentro: o mesmo tanto de gente num salão pequeno soa mais que na rua
                 const S = ShopLife, sv = { active: S.active, agents: S.agents, cap: S.capacity };
                 S.active = true; S.agents = Array.from({ length: 10 }, () => ({ role: 'customer' })); S.capacity = () => 10;
                 A._where = () => ({ inside: true, shop: { style: 'bar' }, biome: null, district: null, beach: 0 });
                 await wait(1500); out.bar = Object.assign({}, A.crowdNow, A.crowdGain);
                 S.active = sv.active; S.agents = sv.agents; S.capacity = sv.cap;
-            } finally { M.npcs = keep; A._where = A.__w2; }
+            } finally { M.npcs = keep; A._where = A.__w2; M.update = M.__up; }
             return out;
         });
         const f3 = (o) => `${o.n} pessoas → ${(o.k || 0).toFixed(2)}${o.party ? ' + festa ' + o.party.toFixed(2) : ''}`;

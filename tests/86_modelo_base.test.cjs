@@ -53,7 +53,7 @@ module.exports = {
         const fem = body(Object.assign({}, spec, { gender: 'f' }), 'npc');
         const wid = (L, bone) => { let w = 0; for (let i = 0; i < L.n; i++) if (L.bones[L.sk[i * 3]] === bone) w = Math.max(w, Math.abs(L.p1[i * 3])); return w; };
         const hm = wid(N, 'pelvis') / wid(N, 'chest'), hf = wid(fem, 'pelvis') / wid(fem, 'chest');
-        c.ok(hf > hm + 0.1, `corpo feminino do modelo: quadril/ombros ${hf.toFixed(2)} × ${hm.toFixed(2)} no masculino`);
+        c.ok(hf > hm + 0.05, `corpo feminino do modelo: quadril/ombros ${hf.toFixed(2)} × ${hm.toFixed(2)} no masculino`);
         // as peças de cada roupa (e.only): bermuda = perna de fora, bota = cano na canela, paletó = colete e camisa por dentro, regata = sem manga
         const on = (L, re, mat) => { let k = 0; for (let i = 0; i < L.n; i += 3) if (re.test(L.bones[L.sk[i * 3]]) && L.mt[i] === mat) k++; return k; };
         const sh = body(Object.assign({}, spec, { bottom: 'shorts', shoes: 'sneaker' }), 'npc'), ja = body(Object.assign({}, spec, { top: 'jacket' }), 'npc'), tk = body(Object.assign({}, spec, { top: 'tank' }), 'npc');

@@ -20,7 +20,7 @@ module.exports = {
             out.road = size(M.road.diffuseTexture); out.roof = size(M.roofs.zinc0.diffuseTexture); out.facade = size(M.facades.brick0.diffuseTexture);
             out.cls = M.facades.brick0.diffuseTexture.getClassName();
             out.plugins = Object.keys(M.facades).filter((k) => !M.facades[k].pluginManager || !M.facades[k].pluginManager.getPlugin('WindowLights'));
-            out.shopPlugin = !!(M.shop.pluginManager && M.shop.pluginManager.getPlugin('WindowLights'));
+            out.shopPlugin = M.shop ? !!(M.shop.pluginManager && M.shop.pluginManager.getPlugin('WindowLights')) : !!(M.shop3 && M.shopglass);      // (vitrines em polígonos — Shops3D —: sem o atlas pintado)
             out.machine = !!M.machtop;
             // costura: a diferença entre a última e a primeira coluna (e linha) do ladrilho, contra a diferença entre vizinhas do miolo
             const seam = (t, vert = true) => {

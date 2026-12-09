@@ -86,7 +86,7 @@ module.exports = {
         }
         await page.evaluate(() => { for (const n of game.npcManager.npcs) if (n.state === 'FIGHT' || n.state === 'HURT') n.panic(n.position, true); });      // (sem tiro por perto: ele assustaria a próxima)
         await gameWait(page, 0.5);
-        if (r.womenWeapons && await scene(0.01, 0.1, 'punch', 'f')) { await gameWait(page, 1.2); const a = await after(); c.ok(a.st === 'FIGHT' && a.w === 'bat', `soco numa mulher que revida: ela vem de taco (${a.st}/${a.w})`); }
+        if (r.womenWeapons && await scene(0.01, 0.1, 'punch', 'f')) { await gameWait(page, 1.2); let a = await after(); for (let k = 0; k < 6 && a.st === 'HURT'; k++) { await gameWait(page, 0.5); a = await after(); } c.ok(a.st === 'FIGHT' && a.w === 'bat', `soco numa mulher que revida: ela vem de taco (${a.st}/${a.w})`); }
         await page.evaluate(() => { for (const n of game.npcManager.npcs) if (n.state === 'FIGHT' || n.state === 'HURT') n.panic(n.position, true); });
 
         // 4) golpe de pedestre em pedestre acerta (briga de rua: antes só o jogador levava)

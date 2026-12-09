@@ -126,7 +126,7 @@ module.exports = {
         c.ok(taps.k > 0.85 && taps.vmax > hold.vmax * 1.12, `tocando repetido: corre mais (${f1(taps.vmax)} m/s contra ${f1(hold.vmax)} segurando; impulso ${taps.k.toFixed(2)})`);
         c.ok(taps.dsta < hold.dsta, `e gasta mais fôlego (${f1(taps.dsta)}/s contra ${f1(hold.dsta)}/s)`);
         await restart();
-        const back = await phase(1.6);
+        const back = await phase(2.4);                                   // (CI lento: quadros longos — mais tempo para a média da 2ª metade)
         c.ok(back.st === 'jog' && back.kend === 0 && back.v < V.jog * 1.08, `soltou: volta ao trote (${f1(back.v)} m/s)`);
 
         // 3) sem fôlego: não tem sprint, mas trota

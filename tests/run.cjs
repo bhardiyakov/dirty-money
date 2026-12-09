@@ -12,12 +12,20 @@
 const fs = require('fs'), path = require('path');
 const { serve, Check } = require('./lib.cjs');
 
-// Tempo de cada teste no CI (s, --quick), para repartir as partes. (Medido no runner do GitHub; os que faltam, pela máquina dos testes.)
+// Tempo de cada teste no CI (s, --quick), para repartir as partes. (Medido no runner do GitHub em dezembro/2026; os que faltam contam
+// PESO_PADRAO.)
 const PESO = {
-    soak: 1250, low_poly: 1150, personagens3d: 750, doors: 410, telhados: 330, fachadas: 330, chao_luz: 240, poligonos_resto: 220, dano_carros: 150, ceu_clima_voo: 170, graficos_menu: 200, minimo: 160, modelo_base: 450, agua3d: 200, poligonos: 300, camera: 250, aggression: 230,
-    pelada: 225, corrida: 215, lojas: 200, racha: 140, modo_seguro: 125, sprites_hd: 85, roupa: 80, graphics: 75, chuva: 65,
-    fumaca: 61, moto: 55, medicao: 52, aeroporto: 51, assalto: 51, armas: 42, icones: 35, smoke: 34, perseguicao_furtividade: 34,
-    bicicleta: 31, flagrante: 31, ponte_niveis: 60, tutorial: 30, mobile: 28, barraco: 22, systems: 21,
+    soak: 1657, personagens3d: 1138, telhados: 987, low_poly: 940, poligonos: 654, predios: 652, pelada: 487, camera: 481, bichos3d: 466,
+    sprites_hd: 464, modelo_base: 460, doors: 426, mapa_marcos: 398, lojas: 361, camera3p: 337, fachadas: 315, poligonos_resto: 295,
+    aggression: 288, visual_ps3: 265, caos: 250, racha: 249, chao_luz: 239, corrida: 237, ceu_clima_voo: 233, transito: 231,
+    desempenho: 226, suco_desafios: 203, transito_rio: 200, agua3d: 200, minimo: 182, postura: 178, dano_carros: 150, modo_seguro: 132,
+    luz: 125, graficos_menu: 120, ponte_niveis: 113, celular: 112, veiculos_vida: 111, relevo: 101, luta: 96, favela_roca: 95, chuva: 93,
+    bairros: 91, assalto: 88, noite: 85, teste_desenho: 81, chao: 80, conversa: 80, agua: 77, graphics: 76, som_distancia: 75,
+    aeroporto: 72, moto: 70, teto_divisas: 67, postes: 66, fumaca: 63, arvores: 61, sons: 60, armas: 60, variedade: 53,
+    autodromo_torcida: 52, tutorial: 48, animacoes: 48, lagoa: 47, interiores: 47, barraco: 46, perspectiva: 45, bicicleta: 44, icones: 44,
+    populacao: 43, corcovado: 43, roubo_furtivo: 43, flagrante: 42, inquerito_furtividade: 42, smoke: 40, invasao_casa: 40, mobile: 38,
+    direcao: 38, rua_calma: 38, roupa: 37, controles: 36, systems: 36, perseguicao_furtividade: 36, medicao: 35, camera_ape: 33,
+    rua_reage: 33, pe_combate: 32, maracana: 31, hud: 29, cidade_hd: 23,
 };
 const PESO_PADRAO = 120;
 // Parte k de n: o mais lento primeiro, sempre na parte com menos tempo somado (empate: a de menor número) — determinístico.

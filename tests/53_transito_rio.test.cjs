@@ -71,6 +71,9 @@ module.exports = {
                     if (car.mode !== 'drive' || car.controlled || !car.route || car.route.goal || car.ignoreSignals) continue;
                     const v = car.phys && car.phys.getLinearVelocity(); if (!v) continue;
                     const sp = Math.hypot(v.x, v.z); if (sp < 2) continue;
+                    // (de ré para se soltar — TrafficCar.reverseT — ou ainda rodando para trás: o carro aponta no sentido certo, não é contramão)
+                    if (car.reverseT > 0) continue;
+                    const f = car.fwdToRef ? car.fwdToRef(new BABYLON.Vector3()) : null; if (f && f.x * v.x + f.z * v.z < 0) continue;
                     const q = RoadPlan.nearestRoadPoint(car.position.x, car.position.z, 3.5); if (!q || !q.edge.oneway) continue;
                     const dot = (v.x * q.tx + v.z * q.tz) / sp; if (Math.abs(dot) < 0.85) continue;
                     window.__checks++; if ((q.edge.oneway > 0) !== (dot > 0)) window.__wrong++;

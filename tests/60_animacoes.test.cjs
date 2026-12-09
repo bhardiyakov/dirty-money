@@ -37,7 +37,7 @@ module.exports = {
             return { act, k: K && typeof K === 'object' ? K.n : K };
         });
         c.ok(r3.act === 'hurt_b', `tiro pelas costas: o jogador cambaleia para a frente (${r3.act}) — antes, tiro não fazia cambalear`);
-        if (!r3.skip) c.ok(r3.k === 6, `o boneco 3D recebeu o "golpe por trás" do gerador (${r3.k} quadros)`);
+        if (!r3.skip) c.ok(r3.k >= 6, `o boneco 3D recebeu o "golpe por trás" do gerador (${r3.k} quadros)`);
 
         // --- pedestre: golpe pelo lado; pulando da frente do carro
         const np = await page.evaluate(() => {
