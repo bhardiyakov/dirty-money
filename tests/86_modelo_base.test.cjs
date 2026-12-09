@@ -83,6 +83,10 @@ module.exports = {
         await page.evaluate(() => {
             Tutorial.skip(); game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 13; game.dayNight.apply();
             if (game.autoQuality) game.autoQuality.off = true;
+            // (no CI o Chromium por software pode levar segundos por quadro e a vigia do modo seguro achar a tela "em branco": desligada
+            // aqui — no modo simples todos os bonecos ficam no nível mais leve e o teste de níveis não teria o L0)
+            if (SafeMode._obs) { game.scene.onAfterRenderObservable.remove(SafeMode._obs); SafeMode._obs = null; }
+            if (Char3D.safe) { Char3D.safe = false; Char3D.lodBias = (Config.perf && Config.perf.lodBias) || 1; }
             game.player.teleport(new BABYLON.Vector3(63, 0, 30)); game.camera.snapTo(game.player.position);
         });
         await gameWait(page, 8, 400000);
