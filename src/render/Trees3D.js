@@ -115,7 +115,7 @@ const Trees3D = {
             b.trees = null;
         }
         const M = BABYLON.Matrix, Q = BABYLON.Quaternion, V = BABYLON.Vector3;
-        const sc = new V(), tr = new V(), q = new Q(), mtx = new M();
+        const sc = new V(), tr = new V(), q = new Q(), mtx = new M(), bakes = new Map();
         for (const [key, g] of groups) {
             // Geometria PRÓPRIA por malha (não clones dividindo uma): o Babylon guarda o VAO na geometria por shader, gravado com o buffer de
             // instâncias de quem desenhou primeiro — clones que dividem a geometria desenhavam todos as árvores do primeiro (longe da tela).
@@ -154,11 +154,77 @@ const Trees3D = {
             // e o MANTO DE COPAS (bem longe): a copa numa bolha só, sem tronco nem cachos — a mata vira um manto (não projeta sombra:
             // fica além da janela da sombra)
             // (o terreno monta as plantas no detalhe mais leve, sem a gêmea de longe: no aparelho fraco o manto sai direto dela)
-            const manto = far ? this._farMesh(scene, far, model, mats, -1, -2) : !cover && this.lodOn && this.mantoNear ? this._farMesh(scene, mesh, model, mats, lod, -2) : null;
-            if (manto) out.push(manto);
+            // (o manto de todas as espécies de uma célula vai numa malha só — _mantoBake, depois do laço)
+            const cellKey = key.slice(key.indexOf('@'));
+            const manto = far ? this._manto(scene, far, model, mats, -1, cellKey, bakes) : !cover && this.lodOn && this.mantoNear ? this._manto(scene, mesh, model, mats, lod, cellKey, bakes) : null;
+            if (manto && !manto._bakeProxy) out.push(manto);
             if (this.lodOn) this._lodAdd(scene, mesh, far, cover, manto);
         }
+        for (const [cellKey, c] of bakes) out.push(this._mantoBake(scene, `${name}_bake${cellKey}_manto`, c));
         return out;
+    },
+    // MANTO ASSADO: de longe (além de LOD.manto) cada espécie de uma célula era uma malha à parte — ~20 triângulos por copa, mas um
+    // desenho por espécie e célula (no Alto, ~55 desenhos para ~5 mil triângulos). Aqui as bolhas de todas as espécies da célula vão
+    // assadas (já no lugar, na escala e no giro de cada planta) numa malha só, no material irmão sem vento (de longe não se vê) e com o
+    // tom de cada planta já na cor do vértice. Cada espécie liga/desliga o manto pelo seu laço do detalhe (um "procurador" com contador:
+    // a malha aparece enquanto alguma espécie da célula está no manto). Rocha e planta rígida (sem bolha) seguem no caminho antigo;
+    // no Mínimo (filtro de instâncias pela névoa) também.
+    get bakeManto() { return this._bakeSet !== undefined ? this._bakeSet : !(typeof Config !== 'undefined' && Config.perf && Config.perf.minimal) && !(typeof location !== 'undefined' && /[?&]mantoassado=0\b/.test(location.search)); },
+    _manto(scene, src, model, mats, srcLod, cellKey, bakes) {
+        const Mv = this._model(scene, model, -2);
+        if (!this.bakeManto || Mv === this._model(scene, model, -1)) return this._farMesh(scene, src, model, mats, srcLod, -2);
+        if (Mv.indices.length > this._model(scene, model, srcLod).indices.length * 0.75) return null;      // (como no _farMesh: só se for bem mais leve)
+        let c = bakes.get(cellKey);
+        if (!c) bakes.set(cellKey, c = { parts: [], n: 0, mesh: null });
+        c.parts.push({ vd: Mv, mats });
+        return {
+            _bakeProxy: true, _on: false,
+            getTotalIndices() { return Mv.indices.length; },                  // (como a malha instanciada: os índices do modelo de uma planta)
+            isDisposed() { return !!(c.mesh && c.mesh.isDisposed()); },
+            get isVisible() { return this._on; },
+            set isVisible(v) { v = !!v; if (v === this._on) return; this._on = v; c.n += v ? 1 : -1; if (c.mesh) c.mesh.isVisible = c.n > 0; },
+            dist(px, py, pz) {
+                if (!c.mesh) return 0;
+                if (c.r === undefined) { const S = c.mesh.getBoundingInfo().boundingSphere, q = S.centerWorld; c.cx = q.x; c.cy = q.y; c.cz = q.z; c.r = S.radiusWorld; }
+                const dx = c.cx - px, dy = c.cy - py, dz = c.cz - pz;
+                return Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r);
+            },
+        };
+    },
+    _mantoBake(scene, name, c) {
+        let nv = 0, ni = 0;
+        for (const p of c.parts) { const k = p.mats.length / 16; nv += k * p.vd.positions.length / 3; ni += k * p.vd.indices.length; }
+        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 4), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        const m = new BABYLON.Matrix(), v = new BABYLON.Vector3(), o = new BABYLON.Vector3(), fr = (x) => x - Math.floor(x);
+        let pv = 0, pi = 0;
+        for (const p of c.parts) {
+            const vd = p.vd, vp = vd.positions, vn = vd.normals, vc = vd.colors, vi = vd.indices, cnt = vp.length / 3;
+            for (let k = 0; k < p.mats.length / 16; k++) {
+                BABYLON.Matrix.FromArrayToRef(p.mats, k * 16, m);
+                const tx = p.mats[k * 16 + 12], tz = p.mats[k * 16 + 14];
+                // (o tom da planta, como no shader — TreeWindPlugin, CUSTOM_FRAGMENT_UPDATE_DIFFUSE —, pela translação dela)
+                const t1 = fr(Math.sin(tx * 12.9898 + tz * 78.233) * 43758.5453), t2 = fr(Math.sin(tx * 39.346 + tz * 11.135) * 43758.5453);
+                const kk = 0.8 + 0.34 * t1, kr = kk * (1 + (t2 - 0.5) * 0.24), kb = kk * (1 - (t2 - 0.5) * 0.34);
+                for (let j = 0; j < cnt; j++) {
+                    v.set(vp[j * 3], vp[j * 3 + 1], vp[j * 3 + 2]); BABYLON.Vector3.TransformCoordinatesToRef(v, m, o);
+                    P[(pv + j) * 3] = o.x; P[(pv + j) * 3 + 1] = o.y; P[(pv + j) * 3 + 2] = o.z;
+                    v.set(vn[j * 3], vn[j * 3 + 1], vn[j * 3 + 2]); BABYLON.Vector3.TransformNormalToRef(v, m, o); o.normalize();
+                    N[(pv + j) * 3] = o.x; N[(pv + j) * 3 + 1] = o.y; N[(pv + j) * 3 + 2] = o.z;
+                    C[(pv + j) * 4] = vc[j * 4] * kr; C[(pv + j) * 4 + 1] = vc[j * 4 + 1] * kk; C[(pv + j) * 4 + 2] = vc[j * 4 + 2] * kb; C[(pv + j) * 4 + 3] = vc[j * 4 + 3];
+                }
+                for (let j = 0; j < vi.length; j++) I[pi + j] = vi[j] + pv;
+                pv += cnt; pi += vi.length;
+            }
+        }
+        const mesh = new BABYLON.Mesh(name, scene), vd = new BABYLON.VertexData();
+        vd.positions = P; vd.normals = N; vd.colors = C; vd.indices = I;
+        vd.applyToMesh(mesh, false);
+        mesh.material = this.bakedMaterial(scene); mesh.useVertexColors = true;
+        mesh.receiveShadows = true; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = false;
+        mesh.freezeWorldMatrix();
+        c.mesh = mesh; mesh.isVisible = c.n > 0;
+        c.parts = null;
+        return mesh;
     },
     // ------------------------------------------------------------------ NÍVEL DE DETALHE pela distância à câmera (como nos motores atuais)
     // A planta de LONGE: o modelo da espécie no detalhe −1 (PARTS.far: menos cachos, troncos com menos lados, a icosfera mais simples),
@@ -223,7 +289,10 @@ const Trees3D = {
             const dx = e.cx - px, dy = e.cy - py, dz = e.cz - pz, d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - e.r);
             if (e.cover) { const v = covOn && d < COV; if (m.isVisible !== v) m.isVisible = v; continue; }
             if (!e.far && !e.manto) { if (CULL) this._cullInst(m, d, px, pz, R); continue; }
-            const st = e.manto && d > (e.st === 2 ? MANTO * 0.9 : MANTO) ? 2 : e.far && d > (e.st >= 1 ? FAR * 0.9 : FAR) ? 1 : 0;
+            // (manto assado: a decisão do manto é pela CÉLULA inteira — a caixa da malha assada, que contém todas as espécies dela —, para
+            // todas trocarem juntas: uma espécie espalhada lá longe não acende as bolhas de quem está perto)
+            const dm = e.manto && e.manto._bakeProxy ? e.manto.dist(px, py, pz) : d;
+            const st = e.manto && dm > (e.st === 2 ? MANTO * 0.9 : MANTO) ? 2 : e.far && d > (e.st >= 1 ? FAR * 0.9 : FAR) ? 1 : 0;
             if (st !== e.st || m.isVisible !== (st === 0)) {
                 e.st = st; e.isFar = st >= 1;
                 m.isVisible = st === 0; if (e.far) e.far.isVisible = st === 1;
@@ -300,11 +369,21 @@ const Trees3D = {
         new this._wind(m);
         return (this._mat = m);
     },
+    // (o do manto assado: o mesmo, sem o vento e sem o tom por instância — os vértices já estão no mundo e o tom já está na cor)
+    bakedMaterial(scene) {
+        if (this._matB) return this._matB;
+        const m = new BABYLON.StandardMaterial('trees3dBaked', scene);
+        m.specularColor = BABYLON.Color3.Black();
+        m.backFaceCulling = false;
+        if (!this._wind) this._wind = this._windClass();
+        new this._wind(m, true);
+        return (this._matB = m);
+    },
     _windClass() {
         return class TreeWindPlugin extends BABYLON.MaterialPluginBase {
-            constructor(m) { super(m, 'TreeWind', 120, { TREEWIND: false }); this._enable(true); }
+            constructor(m, baked = false) { super(m, 'TreeWind', 120, { TREEWIND: false, TREEBAKED: false }); this._baked = baked; this._enable(true); }
             getClassName() { return 'TreeWindPlugin'; }
-            prepareDefines(d) { d.TREEWIND = true; }
+            prepareDefines(d) { d.TREEWIND = true; d.TREEBAKED = !!this._baked; }
             getUniforms() { return { ubo: [{ name: 'trW', size: 4, type: 'vec4' }, { name: 'trP', size: 4, type: 'vec4' }], vertex: 'uniform vec4 trW;', fragment: 'uniform vec4 trW;\nuniform vec4 trP;' }; }
             bindForSubMesh(ub) {
                 const t = (performance.now() / 1000) % 1000, w = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
@@ -381,7 +460,7 @@ const Trees3D = {
                         }
                         #endif`,
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
-                        #ifdef TREEWIND
+                        #if defined(TREEWIND) && !defined(TREEBAKED)
                         baseColor.rgb *= mix(0.8, 1.14, trTone.x) * vec3(1.0 + (trTone.y - 0.5) * 0.24, 1.0, 1.0 - (trTone.y - 0.5) * 0.34);
                         #endif`,
                 };
@@ -391,7 +470,10 @@ const Trees3D = {
                         varying vec2 trTone;
                         #endif`,
                     CUSTOM_VERTEX_UPDATE_WORLDPOS: `
-                        #ifdef TREEWIND
+                        #ifdef TREEBAKED
+                        trTone = vec2(0.5);
+                        #endif
+                        #if defined(TREEWIND) && !defined(TREEBAKED)
                         {
                             vec2 o = finalWorld[3].xz;
                             trTone = fract(sin(vec2(dot(o, vec2(12.9898, 78.233)), dot(o, vec2(39.346, 11.135)))) * 43758.5453);
