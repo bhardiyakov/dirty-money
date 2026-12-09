@@ -201,10 +201,14 @@ module.exports = {
 
         // 7) bicicleta: o sprint pedala forte (mais rápido, gasta fôlego)
         const bk = await page.evaluate(() => {
-            const vm = game.vehicleManager, pl = game.player, s0 = RoadNet.randomLanePoint(45, { x: pl.position.x, z: pl.position.z, rMin: 0, rMax: 300 });
+            const vm = game.vehicleManager, pl = game.player;
+            let s0 = null; for (let i = 0; i < 4 && !s0; i++) s0 = RoadNet.randomLanePoint(45, { x: pl.position.x, z: pl.position.z, rMin: 0, rMax: 300 * (i + 1) });
             const free = () => vm.vehicles.find((v) => v.spec && v.spec.bike === 'bike' && !v.controlled);
             // (o trânsito sorteia as bicicletas: sem nenhuma solta agora, uma estacionada no meio-fio, como o TrafficManager põe)
-            for (let i = 0; i < 20 && !free(); i++) game.traffic._spawnBike('bicycle', 'parked', null, { x: pl.position.x, z: pl.position.z, rMin: 0, rMax: 400 });
+            // (sem o sorteio de densidade do bairro: num lugar vazio ele recusava as 60 tentativas)
+            const T = game.traffic, dens = T._density; T._density = () => 1;
+            for (let i = 0; i < 20 && !free(); i++) T._spawnBike('bicycle', 'parked', null, { x: pl.position.x, z: pl.position.z, rMin: 0, rMax: 400 * (1 + (i >> 2)) });
+            T._density = dens;
             const b = free();
             if (!b || !s0) return null;
             window.__start = { x: s0.point.x, z: s0.point.z, d: { x: s0.d.dx, z: s0.d.dz } };
