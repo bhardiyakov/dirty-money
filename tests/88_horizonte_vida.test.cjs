@@ -33,7 +33,8 @@ module.exports = {
 			return { camY: +(e.y - lf).toFixed(2), back: +Math.hypot(e.x - P.x, e.z - P.z).toFixed(1), feet: +sy(0).toFixed(2), head: +sy(1.8).toFixed(2), hy: q.y / H, fogD: sc.fogDensity, haze: CompassCamera.hazeMax, blurH: 'horizon' in Lighting,
 				sk: { ready: Skyline.ready, on: Skyline.on, prof: Skyline.stats.profiles, R: Skyline.stats.R, maxZ: Math.round(cam.maxZ), vis: !!(Skyline.mesh && Skyline.mesh.isEnabled()) } };
 		});
-		c.ok(h.camY > 2.0 && h.camY < 2.6 && h.back < 4.5 && h.hy > 0.2 && h.hy < 0.4, `a pé, a câmera logo atrás e acima da cabeça: ${h.camY} m do chão, ${h.back} m atrás, o horizonte a ${(h.hy * 100).toFixed(0)}% do alto da tela`);
+		// (a câmera a pé ficou mais afastada — Config.camera.chase.footBack 4,6)
+		c.ok(h.camY > 2.0 && h.camY < 3.0 && h.back < 5.2 && h.hy > 0.2 && h.hy < 0.4, `a pé, a câmera logo atrás e acima da cabeça: ${h.camY} m do chão, ${h.back} m atrás, o horizonte a ${(h.hy * 100).toFixed(0)}% do alto da tela`);
 		c.ok(h.feet > 0.82 && h.feet < 0.97 && h.head > 0.35 && h.head < 0.52, `o personagem grande no centro de baixo da tela: dos pés a ${(h.feet * 100).toFixed(0)}% à cabeça a ${(h.head * 100).toFixed(0)}% da altura`);
 		c.ok(!h.blurH && h.fogD < -1000 && h.haze < 0.95, `o horizonte sem borrão: a pós não borra a linha (horizon: ${h.blurH}), a névoa para em ${(h.haze * 100).toFixed(0)}% (densidade ${h.fogD})`);
 		c.ok(h.sk.ready && h.sk.on && h.sk.vis && h.sk.prof >= 1 && h.sk.R > h.sk.maxZ * 0.9, `prédios e morros no fim da vista (Skyline): ${h.sk.prof} perfis, anel a ${h.sk.R} m (recorte ${h.sk.maxZ} m)`);
