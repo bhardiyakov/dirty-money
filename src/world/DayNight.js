@@ -19,7 +19,7 @@ class DayNight {
 
 	// Pontos do dia: [hora, parâmetros]. Entre dois pontos tudo é interpolado.
 	static get KEYS() {
-		const night = { sunI: 0.16, sunC: [0.45, 0.55, 1.0], sunH: 1.1, hemiI: 0.34, hemiC: [0.5, 0.56, 0.9], gnd: [0.2, 0.22, 0.38], tint: [0.44, 0.5, 0.75], n: 1, clear: [0.02, 0.04, 0.1] };
+		const night = { sunI: 0.13, sunC: [0.5, 0.58, 0.92], sunH: 1.1, hemiI: 0.29, hemiC: [0.5, 0.56, 0.82], gnd: [0.16, 0.17, 0.28], tint: [0.44, 0.5, 0.75], n: 1, clear: [0.02, 0.04, 0.1] };
 		const day = (sunI, sunH, tint, sunC) => ({ sunI, sunC, sunH, hemiI: 0.46, hemiC: [1, 1, 1], gnd: [0.5, 0.52, 0.65], tint, n: 0, clear: [0.16, 0.38, 0.52] });
 		return [
 			[0.0, night],

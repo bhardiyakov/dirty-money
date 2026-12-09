@@ -42,7 +42,7 @@ module.exports = {
             ns.forEach((q, i) => { __mv(q, c0.x + (i ? 0.6 : -0.6), c0.z); q.fsm.setState(new ChatState(q, ns, c0, i, 60)); });
             for (let k = 0; k < 70; k++) { await new Promise((r) => setTimeout(r, 300)); for (const b of Bubbles.list) if (ns.includes(b.anchor)) seen.add(b.text); }
             ns.forEach((q) => q.toWander());
-            const S = [...seen], one = Dialogues.SCRIPTS.some((sc) => S.every((t, i) => sc.lines[i] && sc.lines[i][1] === t));      // (as falas na ordem de uma conversa)
+            const S = [...seen], one = Dialogues.SCRIPTS.some((sc) => S.length >= 2 && S.slice(0, Math.min(S.length, sc.lines.length)).every((t, i) => sc.lines[i][1] === t));      // (as falas na ordem de uma conversa — em 21 s a roda pode emendar a seguinte)
             return { scripts: Dialogues.SCRIPTS.length, lines: all.size, seen: S, ok: one, who: new Set(Bubbles.list.filter((b) => ns.includes(b.anchor)).map((b) => b.anchor.id)).size };
         });
         c.ok(chat.scripts >= 40 && chat.lines >= 27 * 3, `conversas roteirizadas: ${chat.scripts} conversas, ${chat.lines} falas (antes: 9 frases soltas)`);

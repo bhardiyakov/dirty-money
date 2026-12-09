@@ -3227,10 +3227,10 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		let hit = false;
 		for (const n of people) {
 			if (!n.alive || n.rag || !n.position || !Vehicle.canTouch(n, pl)) continue;      // (sob a ponte: quem anda lá em cima não esbarra)
-			const q = n.position, dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz, rr = R + ((n.params && n.params.radius) || 0.4);
+			const q = n.position, dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz, rr = R + ((n.params && n.params.radius) || 0.4) + 0.12;      // (+ folga: ombros e braços passam do raio)
 			if (d2 >= rr * rr || d2 < 1e-6) continue;
 			const d = Math.sqrt(d2), over = rr - d, ux = dx / d, uz = dz / d, into = -(v.x * ux + v.z * uz);
-			p.x += ux * over * 0.5; p.z += uz * over * 0.5;                         // he gives way by half the overlap...
+			p.x += ux * over; p.z += uz * over;                                     // he steps out of the person entirely (no clipping)...
 			if (into > 0) { v.x += ux * into * 0.7; v.z += uz * into * 0.7; }       // ...and loses most of the speed into the person
 			const push = over * 0.5 + Math.min(0.2, Math.max(0, into) * 0.04);
 			if (n.index >= 0 && this.nav) this.nav.crowd.push(n.index, -ux * push, -uz * push);
