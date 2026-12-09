@@ -6,7 +6,7 @@ const { boot } = require('./lib.cjs');
 module.exports = {
     name: 'contato_sujeira',
     async run(ctx, c) {
-        const { page, errors, close } = await boot(ctx);
+        const { page, errors, close } = await boot(ctx, { query: 'gfx=medium' });      // (o Baixo — padrão dos testes — fica sem a sujeira das paredes)
         page.setDefaultTimeout(0);
         const r = await page.evaluate(async () => {
             Tutorial.skip(); game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; Weather.cur.set('clear', true, true);

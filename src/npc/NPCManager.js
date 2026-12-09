@@ -302,11 +302,12 @@ class NPCManager {
     // 3ª pessoa a gente fica toda dentro dele) e FORA da tela, e só quem está só andando — nunca no banco, no ponto de ônibus, numa
     // conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento.
     _thin(dt) {
-        if (!(this.thinK < 1)) return;
+        const K = Math.min(this.thinK === undefined ? 1 : this.thinK, typeof Life !== 'undefined' ? Life.thinK() : 1);      // (e a vida da cidade)
+        if (!(K < 1)) return;
         this._thT = (this._thT || 0) - dt;
         if (this._thT > 0) return;
         this._thT = 1;
-        const want = Math.max(12, Math.round((this._spawned || this.npcs.length) * this.thinK));
+        const want = Math.max(12, Math.round((this._spawned || this.npcs.length) * K));
         if (this.npcs.length <= want) return;
         const f = this.nav.focus, V = this._viewer(), R2 = Math.min(Config.npc.recycleDist * 0.5, Math.max(12, (Config.camera.chase.far || 80) * 0.5)) ** 2;
         for (const n of this.npcs) {

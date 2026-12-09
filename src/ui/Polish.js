@@ -41,6 +41,11 @@ const Life = {
         return q === 'low' ? 'baixa' : q === 'medium' ? 'media' : 'alta';
     },
     mul() { return this.MUL[this.level()]; },
+    // A POPULAÇÃO DE BASE (pedestres e carros do trânsito): a escolha do jogador (ou o processador no limite) também afina a gente e os
+    // carros que já circulam — antes a vida baixa só tirava os extras e quase não aliviava. No Automático o nível gráfico já cortou a
+    // população na partida (Graphics._crowd): aqui fica 1.
+    THIN: { baixa: 0.6, media: 0.85, alta: 1 },
+    thinK() { return this.forceLow || this.choice() !== 'auto' ? this.THIN[this.level()] : 1; },
     label(c = this.choice()) { return c === 'auto' ? `Automático (${this.LABEL[this.level()]})` : this.LABEL[c]; },
 };
 

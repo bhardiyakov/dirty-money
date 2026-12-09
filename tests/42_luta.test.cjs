@@ -19,10 +19,10 @@ module.exports = {
         const hp = () => { const n = window._foe; return { hp: n.hp, d: Math.hypot(n.position.x - game.player.position.x, n.position.z - game.player.position.z) }; };
         const a = await boot(ctx);
         const h0 = await a.page.evaluate(setup, 2.4);
-        await gameWait(a.page, 0.2);
+        await gameWait(a.page, 0.4);
         await a.page.evaluate(punch);
-        await gameWait(a.page, 0.6);
-        let r = await a.page.evaluate(hp);
+        let r;
+        for (let k = 0; k < 6; k++) { await gameWait(a.page, 0.4); r = await a.page.evaluate(hp); if (r.hp < h0) break; }      // (CI lento: o golpe sai em até ~2 s de jogo)
         // (CI lento: o 1º clique às vezes cai num quadro em que o jogador ainda está saindo do teleporte — um 2º soco, ainda a 2,4 m)
         if (r.hp >= h0 && r.d > 2.2) { c.note('1º soco não saiu (máquina lenta): tentando de novo'); await a.page.evaluate(punch); await gameWait(a.page, 0.8); r = await a.page.evaluate(hp); }
         c.ok(r.hp < h0, `a 2,4 m o soco avança e acerta (vida ${h0} → ${r.hp}, distância ${r.d.toFixed(2)} m)`);

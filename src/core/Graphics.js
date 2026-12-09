@@ -228,7 +228,10 @@ const Graphics = {
 		P.minimal = !!this.minimal;
 		P.lodEvery = P.minimal ? [1, 2, 4, 6] : P.halfFar ? [1, 2, 3, 4] : null;
 		P.halfFarR = P.minimal ? 8 : P.halfFar ? 15 : 22;
-		if (P.minimal) { P.cover = false; P.waterMirror = false; if (Config.light) Config.light.contactAO = false; }      // (Mínimo: sem a faixa de sombra no pé dos prédios — 1 desenho)
+		if (P.minimal) { P.cover = false; P.waterMirror = false; if (Config.light) Config.light.contactAO = false; }
+		// (Baixo: sem a vegetação rasteira — tufos, cascalho, capim, entulho: ~130 mil triângulos perto da câmera na rua, que as faixas
+		// de distância não cortam — e sem a sujeira das paredes da periferia; Gráficos avançados › Vegetação rasteira ainda liga)
+		if (this.level === 'low' || P.minimal) { P.cover = false; if (Config.light) Config.light.wallGrime = false; }      // (Mínimo: sem a faixa de sombra no pé dos prédios — 1 desenho)
 		P.halfLogic = P.minimal;                                                          // (cenário e gestão em quadros alternados — Game._update)
 		// (e o terreno que chega com a distância: em fatias menores por quadro e carregado num raio menor — a câmera do Low vê ~70 m, o
 		// raio de 230 m montava pedaços que ninguém via, cada um um tranco de vários ms dirigindo)

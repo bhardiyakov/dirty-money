@@ -11,8 +11,8 @@
 // ============================================================================
 
 const WallGrime = {
-    CHUNK: 128,
-    SHOW: 150,          // m: pedaços com o centro até aqui ficam ligados
+    CHUNK: 64,          // (pedaços menores: o que fica ligado acompanha o alcance da marca — com 128 m iam ~4× mais quadros desenhados à toa)
+    SHOW: 95,           // m: um pedaço fica ligado se o centro estiver até SHOW + meia diagonal (o fim do FADE: além dele a marca já sumiu)
     FADE: [55, 95],     // m: a marca some entre estas distâncias do olho
     GRAFFITI: 0.28,     // fração das faces (com mais de 3 m) que levam pichação
     meshes: [],
