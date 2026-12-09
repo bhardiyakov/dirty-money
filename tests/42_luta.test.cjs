@@ -42,11 +42,13 @@ module.exports = {
         await a.close();
         const b = await boot(ctx, { query: 'luta=0' });
         const h1 = await b.page.evaluate(setup, 2.4);
+        // (só conta o golpe DO JOGADOR: na rua de verdade outro pedestre — uma briga do caos — pode bater no mesmo alvo)
+        await b.page.evaluate(() => { const C = game.combat, o = C._land.bind(C); window.__byPlayer = 0; C._land = (s, t, ...a) => { if (s && s.source === 'player' && t === window._foe) window.__byPlayer++; return o(s, t, ...a); }; });
         await gameWait(b.page, 0.2);
         await b.page.evaluate(punch);
         await gameWait(b.page, 0.6);
-        const o = await b.page.evaluate(hp);
-        c.ok(o.hp === h1, `?luta=0: a luta de antes (a 2,4 m o soco não chega: vida ${o.hp})`);
+        const o = await b.page.evaluate(() => Object.assign({ by: window.__byPlayer }, { hp: window._foe.hp }));
+        c.ok(o.by === 0, `?luta=0: a luta de antes (a 2,4 m o soco não chega: ${o.by} golpe(s) do jogador, vida ${o.hp}${o.hp !== h1 && !o.by ? ' — outro pedestre bateu' : ''})`);
         c.noErrors(b.errors, 'luta de antes');
         await b.close();
     },
