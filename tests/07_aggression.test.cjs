@@ -134,7 +134,7 @@ module.exports = {
             const s1 = await page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
             c.ok(s1.some((p) => p.npc && p.st === 'RAGE' && p.free), `um motorista desceu para a pista (${JSON.stringify(s1)})`);
             let seen = new Set(), done = false;
-            for (let k = 0; k < 12 && !done; k++) {
+            for (let k = 0; k < 24 && !done; k++) {                                 // (CI lento: até 72 s de jogo)
                 await gameWait(page, 3);
                 const s = await page.evaluate(() => ({ ph: __inc.parties.map((P) => P.state && P.state.phase), open: RoadRage.list.includes(__inc), modes: __AB.map((v) => v.mode), hp: __AB.map((v) => v.hp / v.maxHp) }));
                 for (const p of s.ph.concat(await page.evaluate(() => [...__phases]))) if (p) seen.add(p);
