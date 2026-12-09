@@ -193,6 +193,8 @@ const Config = {
 		// A COR DA HORA (Lighting.hourGrade), por cima da gradação: [hora, { con, sat (× os de cima), hi/lo (tom do claro/do escuro),
 		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde dourado com sombra arroxeada,
 		// noite: o breu frio e quase sem cor, a luz (poste, vitrine, janela) quente — a cena se lê pelas luzes, não pelo luar.
+		wallGrime: true,       // umidade, escorrido e pichação nas paredes da periferia (world/WallGrime.js)
+		contactShadows: true,  // sombra de contato sob pessoas e carros (world/ContactShadows.js): sempre, mais forte sem sol
 		gradeHours: [
 			[0, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
 			[4.8, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],

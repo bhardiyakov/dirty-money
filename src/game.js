@@ -272,6 +272,7 @@ class Game {
 			if (CarArt3D.available()) { await CarArt3D.ready; CarArt3D.init(this.scene); }      // carros em 3D (descomprimidos desde a carga da página)
 			SkidMarks.init(this.scene); SkidMarks.game = this;                  // marcas de pneu no chão (derrapagem, freada, arrancada)
 			Blood.init(this.scene);                                              // sangue no chão (respingo de tiro, rastro de quem sangra)
+			ContactShadows.init(this.scene);                                     // sombra de contato sob pessoas e carros (sempre — mais forte sem sol)
 			BulletHoles.init(this.scene);                                        // marcas de bala na parede e no chão (somem em ~30 s)
 			Footprints.init(this.scene);                                         // pegadas na areia (jogador e pedestres; somem aos poucos)
 			TireTracks.init(this.scene);                                         // rastro de pneu na grama e na areia (carro, moto, bicicleta)
@@ -949,6 +950,8 @@ class Game {
 			TireTracks.focus = this.camera.target; TireTracks.update(dt);
 			Blood.update(dt, null, this);
 			BulletHoles.update(dt, this);
+			ContactShadows.update(dt, this);
+			WallGrime.update(dt, this);                                          // sujeira nas paredes da periferia (montada uma vez, depois da carga)
 			Footprints.update(dt, this);
 			SparkFx.update(dt);
 			if (this.mode === 'car' && this.activeCar && this.input.consumePress('l')) this.activeCar.lightsOn = !this.activeCar.lightsOn;

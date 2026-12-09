@@ -47,7 +47,7 @@ const BulletHoles = {
                     float age = time - color.r;
                     vA = color.g * (1.0 - smoothstep(life * 0.8, life, age)) * step(0.0, age);
                     vDust = 1.0 - smoothstep(0.0, 1.6, age);                       // o pó claro em volta assenta em ~1,5 s
-                    vSeed = color.b; vGround = color.a; vUV = uv;
+                    vSeed = floor(color.b + 0.5); vGround = color.a; vUV = uv;
                     gl_Position = worldViewProjection * vec4(position, 1.0);
                 }`;
             BABYLON.Effect.ShadersStore.bulletHoleFragmentShader = `
@@ -111,7 +111,7 @@ const BulletHoles = {
     // Um quad com centro c, eixos u (meia-largura) e v (meia-altura) já em metros.
     _put(cx, cy, cz, ux, uy, uz, vx, vy, vz, ground) {
         if (!this.mesh) return;
-        const i = this.next, p = this.pos, c = this.col, o = i * 12, q = i * 16, t = this.time, s = Math.random() * 97, k = 0.85 + Math.random() * 0.15;
+        const i = this.next, p = this.pos, c = this.col, o = i * 12, q = i * 16, t = this.time, s = Math.floor(Math.random() * 97), k = 0.85 + Math.random() * 0.15;
         p[o] = cx - ux - vx; p[o + 1] = cy - uy - vy; p[o + 2] = cz - uz - vz;
         p[o + 3] = cx + ux - vx; p[o + 4] = cy + uy - vy; p[o + 5] = cz + uz - vz;
         p[o + 6] = cx - ux + vx; p[o + 7] = cy - uy + vy; p[o + 8] = cz - uz + vz;
