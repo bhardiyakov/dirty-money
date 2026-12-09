@@ -58,14 +58,16 @@ const Lighting = {
 			const T = Config.light.gradeParams;
 			BABYLON.Effect.ShadersStore.luzCorFragmentShader = Lighting.GRADE_FS;
 			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone;      // (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
-			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
+			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
 			t.onApply = (e) => {
 				// (a mesma passada faz a TV de tubo — render/CrtFilter.js —: uma passada de tela cheia a menos por quadro)
 				const C = this.crt, B = this.bloomFx, src = B ? B.ext : t;      // (com o brilho: a cena é a entrada dele)
 				if (C) { e.setFloat4('crt', C.curvature, C.scanlines, C.lineScale, C.vignette); e.setFloat('crtAb', C.aberration || 0); }
 				else { e.setFloat4('crt', -1, 0, 0, 0); e.setFloat('crtAb', 0); }
 				e.setFloat2('screen', src.width, src.height);
-				e.setFloat('contrast', T.contrast); e.setFloat('saturation', T.saturation);
+				const H = this.hourGrade();                                               // a cor da hora (manhã limpa, tarde dourada, noite fria)
+				e.setFloat('contrast', T.contrast * H.con); e.setFloat('saturation', T.saturation * H.sat);
+				e.setFloat3('hiT', H.hi[0], H.hi[1], H.hi[2]); e.setFloat3('loT', H.lo[0], H.lo[1], H.lo[2]); e.setFloat('darkSat', H.dark);
 				e.setFloat2('texel', 1 / Math.max(1, src.width), 1 / Math.max(1, src.height));
 				e.setFloat('soften', soft ? T.soften : 0); e.setFloat('bloom', soft && !B ? T.bloom : 0);
 				if (B) { e.setTextureFromPostProcess('textureSampler', B.ext); e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', B.k); }
@@ -84,6 +86,28 @@ const Lighting = {
 			if (Config.perf.bloom && !(typeof location !== 'undefined' && /[?&]brilho=0\b/.test(location.search))) this.setBloom(true);
 		}
 		console.log(`[LUZ] ${['ceu', 'cor'].filter((k) => F[k]).join(' + ') || 'desligada'}${this.bloomFx ? ' + brilho' : ''}`);
+	},
+
+	// A COR DA HORA (Config.light.gradeHours): contraste e saturação relativos aos do preset, o tom do ALTO (`hi`, o que é claro: sol,
+	// lâmpada, vitrine) e o do BAIXO (`lo`, a sombra e o escuro) e quanto de cor sobra no escuro (`dark`: de noite o olho vê pouca cor
+	// no breu, mas a luz do poste continua amarela). Interpola entre as chaves pela hora; tempo fechado puxa para o cinza frio.
+	_hg: { con: 1, sat: 1, hi: [1, 1, 1], lo: [1, 1, 1], dark: 1 },
+	hourGrade() {
+		const g = typeof window !== 'undefined' && window.game, K = Config.light.gradeHours, o = this._hg;
+		if (!K || !g || !g.dayNight) return o;
+		const h = g.dayNight.hour;
+		let i = 0;
+		while (i < K.length - 2 && K[i + 1][0] <= h) i++;
+		const [h0, a] = K[i], [h1, b] = K[i + 1], t = h1 > h0 ? Math.max(0, Math.min(1, (h - h0) / (h1 - h0))) : 0, s = t * t * (3 - 2 * t);
+		const m = (x, y) => x + (y - x) * s;
+		o.con = m(a.con, b.con); o.sat = m(a.sat, b.sat); o.dark = m(a.dark, b.dark);
+		for (let c = 0; c < 3; c++) { o.hi[c] = m(a.hi[c], b.hi[c]); o.lo[c] = m(a.lo[c], b.lo[c]); }
+		const W = typeof Weather !== 'undefined' && Weather.cur, k = W ? W.gloom || 0 : 0;
+		if (k > 0.001) {                                                               // (chuva/nublado: menos cor, sem o dourado)
+			o.sat *= 1 - 0.18 * k;
+			for (let c = 0; c < 3; c++) { o.hi[c] += (1 - o.hi[c]) * 0.6 * k; o.lo[c] += ([0.97, 1, 1.04][c] - o.lo[c]) * 0.5 * k; }
+		}
+		return o;
 	},
 
 	// Liga/desliga o BRILHO DE VERDADE (init, pelo preset; AutoQuality desliga no degrau 'fill'). Só com a gradação.
@@ -173,6 +197,8 @@ const Lighting = {
 		varying vec2 vUV;
 		uniform sampler2D textureSampler;
 		uniform float contrast, saturation, soften, bloom, lift, roll, warm, vig;
+		uniform vec3 hiT, loT;         // a cor da hora: tom do claro e do escuro (Lighting.hourGrade)
+		uniform float darkSat;         // quanto de cor sobra no escuro (1 de dia, menos de noite)
 		uniform vec2 texel;
 		uniform vec4 crt;              // TV de tubo (render/CrtFilter.js): curvatura (menor que 0 = desligada), scanlines, linhas por px, vinheta
 		uniform float crtAb;           // aberração cromática nos cantos
@@ -230,7 +256,9 @@ const Lighting = {
 			#endif
 			c = (c - 0.5) * contrast + 0.5;
 			float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-			c = mix(vec3(l), c, saturation);
+			float lk = smoothstep(0.04, 0.6, l);
+			c = mix(vec3(l), c, saturation * mix(darkSat, 1.0, lk));
+			c *= mix(loT, hiT, lk);                                                    // a cor da hora: o escuro e o claro com tons próprios
 			c = c + lift * (1.0 - c);                                                   // pretos levantados (sem preto chapado)
 			vec3 hi = max(c - 0.55, 0.0);
 			c -= hi * hi / 0.9 * roll;                                                  // o alto em curva (ombro suave: o branco vira ~0,93)

@@ -213,7 +213,9 @@ class WorldBuilder {
         // O plano d'água cobre o mundo inteiro (e uma margem de mar): é também o piso da física.
         const W = Config.world, size = Math.max(W.maxX - W.minX, W.maxZ - W.minZ) + Config.city.waterMargin * 2;
         this.ground = BABYLON.MeshBuilder.CreateGround('water', { width: size, height: size }, this.scene);
-        this.ground.position.set((W.minX + W.maxX) / 2, 0, (W.minZ + W.maxZ) / 2);
+        // (5 cm abaixo do zero, só no desenho: com a câmera a pé baixa, o deslocamento de profundidade do material — _createMaterials —
+        // não bastava e a água, pintada de chão na terra, cobria o asfalto colado ao jogador; a física segue no zero)
+        this.ground.position.set((W.minX + W.maxX) / 2, -0.05, (W.minZ + W.maxZ) / 2);
         this.ground.material = this.mats.water;
         this.ground.receiveShadows = true;
         this.ground.isPickable = false;

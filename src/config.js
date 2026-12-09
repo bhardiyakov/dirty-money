@@ -136,10 +136,10 @@ const Config = {
 			// A PÉ, a mesma câmera, mais perto: footBack m atrás do personagem (correndo: + footRunBack até footRef m/s), ele footDrop graus
 			// abaixo do centro da tela; a altura do olhar é a da FootCamera (foot3p.pitch). O zoom do jogador aproxima ou afasta (×).
 			// LOGO ATRÁS E UM POUCO ACIMA DA CABEÇA (a perspectiva clássica dos jogos de rua em 3ª pessoa): com o olhar padrão (foot3p.pitch
-			// 11°) o olho fica a back × tan(pitch + footDrop) ≈ 2,3 m do chão, 3,5 m atrás dele, olhando de leve para baixo — o personagem
-			// GRANDE no centro de baixo da tela (dos pés a ~91% da altura à cabeça a ~44%), a rua e o horizonte (a ~30% do alto) à frente;
+			// 11°) o olho fica a back × tan(pitch + footDrop) ≈ 2,8 m do chão, 4,6 m atrás dele, olhando de leve para baixo — o personagem
+			// no centro de baixo da tela sem tapar a rua (dos pés a ~85% da altura à cabeça a ~52%), a rua e o horizonte (a ~30% do alto) à frente;
 			// nunca abaixo de footEyeMin m. Olhando mais para baixo (mouse/analógico/dedo ↕), ela sobe em órbita; correndo, recua um pouco.
-			footBack: 3.5, footDrop: 22, footRunBack: 0.8, footRef: 7, footRoof: 1.8, footEyeMin: 1.25, footZoomMin: 0.6, footZoomMax: 2.2,
+			footBack: 4.6, footDrop: 20, footRunBack: 1.2, footRef: 7, footRoof: 1.8, footEyeMin: 1.25, footZoomMin: 0.6, footZoomMax: 2.2,
 			// NÃO ATRAVESSA PAREDE (CompassCamera._collide): o segmento da cabeça de quem ela segue até ela é testado contra os sólidos do mapa
 			// (prédios, muros, contêineres — CityGrid, mais altos que minH m) e, nos interiores 3D, contra as paredes da sala. Bateu: ela vem
 			// para a frente do sólido (pad m antes dele) na hora; liberou, volta devagar (ease 1/s). Perto dele o plano de corte encolhe.
@@ -190,6 +190,22 @@ const Config = {
 		// firmes, o alto em curva suave e a vinheta de lente; o brilho de verdade (Lighting.setBloom) faz o resto. (Antes: contraste 1,03,
 		// saturação 0,86, desfoque 0,22, pretos 0,025, vinheta 0,18 — o visual de filme lavado.) `?suave=0` tira o desfoque e o brilho.
 		gradeParams: { contrast: 1.08, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.012, roll: 0.34, warm: 0.025, vignette: 0.24 },
+		// A COR DA HORA (Lighting.hourGrade), por cima da gradação: [hora, { con, sat (× os de cima), hi/lo (tom do claro/do escuro),
+		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde dourado com sombra arroxeada,
+		// noite: o breu frio e quase sem cor, a luz (poste, vitrine, janela) quente — a cena se lê pelas luzes, não pelo luar.
+		wallGrime: true,       // umidade, escorrido e pichação nas paredes da periferia (world/WallGrime.js)
+		contactShadows: true,  // sombra de contato sob pessoas e carros (world/ContactShadows.js): sempre, mais forte sem sol
+		gradeHours: [
+			[0, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
+			[4.8, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
+			[6.3, { con: 1.03, sat: 0.98, hi: [1.07, 0.98, 0.9], lo: [0.94, 0.94, 1.06], dark: 0.85 }],
+			[8.5, { con: 1.02, sat: 1.0, hi: [1.0, 1.0, 0.99], lo: [0.97, 0.99, 1.04], dark: 1 }],
+			[12.5, { con: 1.03, sat: 1.0, hi: [1.02, 1.0, 0.97], lo: [0.98, 0.99, 1.02], dark: 1 }],
+			[16.5, { con: 1.04, sat: 1.04, hi: [1.05, 1.0, 0.92], lo: [0.98, 0.96, 1.03], dark: 1 }],
+			[18.2, { con: 1.06, sat: 1.08, hi: [1.1, 0.98, 0.82], lo: [0.97, 0.9, 1.06], dark: 0.95 }],
+			[19.6, { con: 1.08, sat: 0.95, hi: [1.08, 0.98, 0.86], lo: [0.86, 0.9, 1.1], dark: 0.7 }],
+			[24, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
+		],
 		// O CÉU DE VERDADE na perseguição (render/SkyDome.js): degradê, sol, nuvens, lua e estrelas; `?ceu=0` volta à cor lisa.
 		dome: true,
 		// LUZ DE VERDADE À NOITE (render/NightLights.js, etapa 6; em todos os presets — `?noite=0` volta às poças pintadas): postes,

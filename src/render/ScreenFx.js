@@ -40,6 +40,12 @@ const ScreenFx = {
         if (this.speed < 0.003 && !sp) this.speed = 0;
         if (this.hurt < 0.003 && !hurt) this.hurt = 0;
         this.t = (this.t + dt) % 1000;
+        // o ouvido acompanha (mesmo com os efeitos de tela desligados): vida baixa abafa aos poucos, pancada forte abafa por um instante
+        const pl = g.player, f = pl && pl.maxHp > 0 && !g.death ? pl.hp / pl.maxHp : 1, hk = f > 0 && f < 0.3 ? 1 - f / 0.3 : 0;
+        this._ear = (this._ear || 0) * Math.exp(-2.2 * dt);
+        if (pl && pl.hitFlash > (this._ehf || 0) + 0.05) this._ear = Math.max(this._ear, 0.55);
+        this._ehf = pl ? pl.hitFlash || 0 : 0;
+        if (typeof AudioFX !== 'undefined' && AudioFX.setEar) AudioFX.setEar(g.menu && g.menu.isOpen ? 0 : Math.min(1, Math.max(hk * 0.75, this._ear)));
         if (typeof Lighting !== 'undefined') Lighting.fx(this.active);          // (a variante do shader com os efeitos só enquanto há algum)
     },
     get active() { return this.speed > 0 || this.hit > 0 || this.hurt > 0; },
