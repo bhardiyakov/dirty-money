@@ -20,7 +20,8 @@ module.exports = {
         c.ok(w.night, 'as luzes da noite também refletem na água');
         const p = await a.page.evaluate(() => { const q = CityGrid.center(); game.player.teleport(new BABYLON.Vector3(q.x - 60, 0, q.z + 90)); game.camera.snapTo(game.player.position); });
         await gameWait(a.page, 1.2);
-        const d = await a.page.evaluate(look);
+        let d = await a.page.evaluate(look);
+        for (let k = 0; k < 8 && !(!d.seen && d.rate === 0); k++) { await gameWait(a.page, 0.6); d = await a.page.evaluate(look); }      // (CI lento: a água sai da vista alguns quadros depois do teleporte)
         c.ok(!d.seen && d.rate === 0, 'longe da água o espelho para');
         c.noErrors(a.errors, 'água');
         await a.close();
