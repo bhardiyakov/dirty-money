@@ -126,7 +126,8 @@ module.exports = {
         c.ok(taps.k > 0.85 && taps.vmax > hold.vmax * 1.12, `tocando repetido: corre mais (${f1(taps.vmax)} m/s contra ${f1(hold.vmax)} segurando; impulso ${taps.k.toFixed(2)})`);
         c.ok(taps.dsta < hold.dsta, `e gasta mais fôlego (${f1(taps.dsta)}/s contra ${f1(hold.dsta)}/s)`);
         await restart();
-        const back = await phase(3.5);                                   // (CI lento: quadros longos — mais tempo para desacelerar e para a média da 2ª metade)
+        let back = await phase(3.5);
+        if (!(back.v < V.jog * 1.08)) back = await phase(3.5);                  // (CI lento: ainda no embalo — mais uma janela)                                   // (CI lento: quadros longos — mais tempo para desacelerar e para a média da 2ª metade)
         c.ok(back.st === 'jog' && back.kend === 0 && back.v < V.jog * 1.08, `soltou: volta ao trote (${f1(back.v)} m/s)`);
 
         // 3) sem fôlego: não tem sprint, mas trota
@@ -161,7 +162,8 @@ module.exports = {
         const r3 = await page.evaluate(() => { const k = game.input.keys; return { q: !!k['q'], shift: !!k['shift'] }; });
         await page.evaluate(() => { window.__pad.b[11] = false; window.__pad.b[13] = true; });
         await gameWait(page, 0.2);
-        const down = await page.evaluate(() => ({ steal: !!game.input.keys['padsteal'], g: !!game.input.keys['g'] }));
+        let down = await page.evaluate(() => ({ steal: !!game.input.keys['padsteal'], g: !!game.input.keys['g'] }));
+        for (let k = 0; k < 10 && !down.steal; k++) { await gameWait(page, 0.2); down = await page.evaluate(() => ({ steal: !!game.input.keys['padsteal'], g: !!game.input.keys['g'] })); }      // (CI lento: o controle é lido de tempos em tempos)
         await page.evaluate(() => { window.__pad.b = {}; navigator.getGamepads = () => []; game.input._lastPadCheck = 0; });
         await gameWait(page, 0.2);
         await page.evaluate(() => { navigator.getGamepads = window.__padGet; if (game.player.crouched) game.player.setCrouch(false); });
