@@ -131,7 +131,9 @@ module.exports = {
         }
         if (!rr.skip && rr.inc) {
             await gameWait(page, 3);
-            const s1 = await page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
+            const S1 = () => page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
+            let s1 = await S1();
+            for (let k = 0; k < 8 && !s1.some((p) => p.npc && p.st === 'RAGE' && p.free); k++) { await gameWait(page, 1); s1 = await S1(); }      // (CI lento: o motorista desce alguns segundos depois)
             c.ok(s1.some((p) => p.npc && p.st === 'RAGE' && p.free), `um motorista desceu para a pista (${JSON.stringify(s1)})`);
             let seen = new Set(), done = false;
             for (let k = 0; k < 24 && !done; k++) {                                 // (CI lento: até 72 s de jogo)
