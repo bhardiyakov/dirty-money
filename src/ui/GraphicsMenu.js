@@ -56,7 +56,7 @@ const GraphicsMenu = {
 				apply: (v) => { Config.perf.lodBias = v; if (typeof Char3D !== 'undefined' && !Char3D.safe) Char3D.lodBias = v; } },
 			{ k: 'clouds', icon: '💨', label: 'Nuvens no voo', hint: 'as nuvens que se atravessam de avião e helicóptero', C: () => ['auto', true, false], name: onoff, base: () => true, live: true,
 				apply: (v) => { Config.perf.clouds = v; } },
-			{ k: 'life', own: 'life', icon: '🏙️', label: 'Vida da cidade', hint: 'pedestres extras no rush, acontecimentos de rua e movimento das lojas (pesa no processador)', C: () => Life.LEVELS, name: (v) => Life.label(v), live: true },
+			{ k: 'life', own: 'life', icon: '🏙️', label: 'Vida da cidade', hint: 'quantos pedestres e carros circulam, os extras do rush, acontecimentos de rua e movimento das lojas (pesa no processador)', C: () => Life.LEVELS, name: (v) => Life.label(v), live: true },
 			{ k: 'fps', own: 'fps', icon: '🎞️', label: 'Taxa de quadros', hint: '30 = estável e mais frio · 60 = mais fluido, esquenta mais', C: () => Graphics.FPS_CHOICES, name: (v) => (v === 30 ? '30 FPS' : v === 60 ? '60 FPS' : `Automático (${Config.perf.fpsCap})`), live: true },
 			{ k: 'showFps', icon: '📊', label: 'Mostrar FPS na tela', hint: 'o contador no canto: quadros por segundo e o tempo de cada quadro', C: () => [false, true], name: onoff, live: true,
 				apply: (v) => FpsMeter.setEnabled(v) },
