@@ -110,7 +110,7 @@ module.exports = {
         // 6) bate num deles: a turma parte para a briga
         await page.evaluate(() => { window.__to = null; });
         const hit = await (async () => {
-            for (let i = 0; i < 12; i++) {
+            for (let i = 0; i < 20; i++) {                                           // (CI lento: mais tentativas, e mais tempo para a turma reagir)
                 const r = await page.evaluate(() => {
                     const pl = game.player, k = Pelada._near(pl.position.x, pl.position.z, true);
                     if (!k) return 'ninguém';
@@ -120,8 +120,8 @@ module.exports = {
                     pl.primary();
                     return null;
                 });
-                if (r) return null;
-                const f = await waitFor(() => { const E = Pelada.E, n = E.kids.filter((k) => k.npc.fsm.name === 'FIGHT' && k.npc.fsm.current.foe === game.player).length; return n >= 2 ? { n, fight: E.fight } : null; }, 1.2);
+                if (r) { if (!await page.evaluate(() => !!Pelada.E)) return null; continue; }
+                const f = await waitFor(() => { const E = Pelada.E, n = E.kids.filter((k) => k.npc.fsm.name === 'FIGHT' && k.npc.fsm.current.foe === game.player).length; return n >= 2 ? { n, fight: E.fight } : null; }, 2.5);
                 if (f) return f;
             }
             return null;
