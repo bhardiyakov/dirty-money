@@ -21,7 +21,8 @@ module.exports = {
                 if (!MapGeo.isLand(cx, sx) || blocked || MapGeo.waterDepth(cx, sx) > 0) continue;
                 game.player.teleport(new BABYLON.Vector3(cx, 0, sx)); game.player.root.rotation.y = 0;
                 FootCamera.reset(0); game.camera.snapTo(game.player.position);
-                return { cx, sx, z0: o.z0, h: o.h };
+                const base = typeof Relief !== 'undefined' && Relief.on ? Relief.at(cx, sx) : 0;      // (o chão do lugar: no morro, o relevo)
+                return { cx, sx, z0: o.z0, h: o.h, base };
             }
             return null;
         });
@@ -32,7 +33,7 @@ module.exports = {
         const wall = await page.evaluate(async (W) => {
             const p = game.player, n0 = BulletHoles.count;
             for (let i = 0; i < 5; i++) {
-                game.combat.fire({ x: p.position.x, z: p.position.z, angle: 0, owner: 'player', ref: p, aim3: { x: W.cx + (i - 2) * 0.6, y: 1.4, z: W.z0 } }, 'pistol');
+                game.combat.fire({ x: p.position.x, z: p.position.z, angle: 0, owner: 'player', ref: p, aim3: { x: W.cx + (i - 2) * 0.6, y: W.base + 1.4, z: W.z0 } }, 'pistol');
                 await new Promise((r) => setTimeout(r, 120));
             }
             await new Promise((r) => setTimeout(r, 1200));
@@ -43,17 +44,17 @@ module.exports = {
             }
             return { n: B.count - n0, marks: out };
         }, place);
-        const onFace = wall.marks.filter((m) => m.g === 0 && Math.abs(m.z - (place.z0 - 0.015)) < 0.06 && m.y > 0.6 && m.y < 2.4);
-        c.ok(wall.n >= 4 && onFace.length >= 4, `tiros na parede: ${wall.n} marcas, ${onFace.length} rentes à face, na altura do tiro (${wall.marks.map((m) => m.y.toFixed(2)).join(', ')} m)`);
+        const onFace = wall.marks.filter((m) => m.g === 0 && Math.abs(m.z - (place.z0 - 0.015)) < 0.06 && m.y - place.base > 0.6 && m.y - place.base < 2.4);
+        c.ok(wall.n >= 4 && onFace.length >= 4, `tiros na parede: ${wall.n} marcas, ${onFace.length} rentes à face, na altura do tiro (${wall.marks.map((m) => (m.y - place.base).toFixed(2)).join(', ')} m do chão)`);
 
-        const gnd = await page.evaluate(async () => {
-            const p = game.player, n0 = BulletHoles.count;
-            game.combat.fire({ x: p.position.x, z: p.position.z, angle: 0, owner: 'player', ref: p, aim3: { x: p.position.x, y: 0, z: p.position.z + 3 } }, 'pistol');
+        const gnd = await page.evaluate(async (W) => {
+            const p = game.player, n0 = BulletHoles.count, g = typeof Relief !== 'undefined' && Relief.on ? Relief.at(p.position.x, p.position.z + 3) : 0;
+            game.combat.fire({ x: p.position.x, z: p.position.z, angle: 0, owner: 'player', ref: p, aim3: { x: p.position.x, y: g, z: p.position.z + 3 } }, 'pistol');
             await new Promise((r) => setTimeout(r, 900));
             const B = BulletHoles, i = (B.count - 1) % B.N;
-            return { n: B.count - n0, ground: B.col[i * 16 + 3], y: B.pos[i * 12 + 1] };
-        });
-        c.ok(gnd.n === 1 && gnd.ground === 1 && gnd.y < 0.3, `tiro no chão: a marca fica no chão (y ${gnd.y.toFixed(2)})`);
+            return { n: B.count - n0, ground: B.col[i * 16 + 3], y: B.pos[i * 12 + 1] - g };
+        }, place);
+        c.ok(gnd.n === 1 && gnd.ground === 1 && gnd.y < 0.3, `tiro no chão: a marca fica no chão (${gnd.y.toFixed(2)} m acima dele)`);
 
         const life = await page.evaluate(() => ({ life: BulletHoles.LIFE, N: BulletHoles.N }));
         c.ok(life.life <= 60 && life.N <= 128, `as marcas somem em ${life.life} s e o anel tem ${life.N} (não acumula)`);

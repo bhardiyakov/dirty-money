@@ -3,7 +3,7 @@
 //   • a roda de conversa fala roteiros (um puxa, o outro responde) — bem mais falas que antes;
 //   • o pedestre puxa assunto, a barra de resposta aparece (↑ concordar ↓ discordar ← apreciar → depreciar), e a reação segue o
 //     temperamento: bom papo, briga (esquentado) ou fuga (medroso / diante de uma arma).
-const { boot } = require('./lib.cjs');
+const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
     name: 'conversa',
@@ -35,12 +35,14 @@ module.exports = {
         c.ok(ear.whisper === null, `cochicho a 5 m não se ouve`);
 
         // ------------------------------------------------------------------ a roda de conversa
+        await gameWait(page, 0);                                              // (instala o relógio do jogo: window.__gt)
         const chat = await page.evaluate(async () => {
             const P = game.player.position, ns = game.npcManager.npcs.filter((q) => q.alive && !q.rag).slice(0, 2), seen = new Set();
             const all = new Set(Dialogues.SCRIPTS.flatMap((s) => s.lines.map((l) => l[1])));
             const c0 = { x: P.x + 2.5, z: P.z };
             ns.forEach((q, i) => { __mv(q, c0.x + (i ? 0.6 : -0.6), c0.z); q.fsm.setState(new ChatState(q, ns, c0, i, 60)); });
-            for (let k = 0; k < 140 && !(k >= 70 && seen.size >= 2); k++) { await new Promise((r) => setTimeout(r, 300)); for (const b of Bubbles.list) if (ns.includes(b.anchor)) seen.add(b.text); }
+            const r0 = Date.now(); window.__gt = 0;      // (21 s de JOGO — o gancho do gameWait —, não de relógio: no CI lento o jogo anda ~1 s em 10)
+            for (let k = 0; (window.__gt < 21 || seen.size < 2) && window.__gt < 45 && Date.now() - r0 < 400000; k++) { await new Promise((r) => setTimeout(r, 300)); for (const b of Bubbles.list) if (ns.includes(b.anchor)) seen.add(b.text); }
             ns.forEach((q) => q.toWander());
             const S = [...seen], one = Dialogues.SCRIPTS.some((sc) => S.length >= 2 && S.slice(0, Math.min(S.length, sc.lines.length)).every((t, i) => sc.lines[i][1] === t));      // (as falas na ordem de uma conversa — em 21 s a roda pode emendar a seguinte)
             return { scripts: Dialogues.SCRIPTS.length, lines: all.size, seen: S, ok: one, who: new Set(Bubbles.list.filter((b) => ns.includes(b.anchor)).map((b) => b.anchor.id)).size };

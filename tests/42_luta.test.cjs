@@ -7,7 +7,7 @@ module.exports = {
     async run(ctx, c) {
         const setup = (d) => {
             Tutorial.skip(); Config.time.cycleSeconds = 1e12; game.dayNight.hour = 13; game.dayNight.apply();
-            const p = game.player.position, n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER')
+            const p = game.player.position, n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER' && !m.__lutaUsed)
                 .sort((a, b) => Math.hypot(a.position.x - p.x, a.position.z - p.z) - Math.hypot(b.position.x - p.x, b.position.z - p.z))[0];
             n.setSpeed(0); n.fsm.setState({ name: 'IDLE', update() {} });         // (parado: o teste mede o avanço do jogador)
             game.player.teleport(new BABYLON.Vector3(n.position.x - d, 0, n.position.z));
@@ -18,13 +18,19 @@ module.exports = {
         const punch = () => { game._tryPrimary(); };
         const hp = () => { const n = window._foe; return { hp: n.hp, d: Math.hypot(n.position.x - game.player.position.x, n.position.z - game.player.position.z) }; };
         const a = await boot(ctx);
-        const h0 = await a.page.evaluate(setup, 2.4);
-        await gameWait(a.page, 0.4);
-        await a.page.evaluate(punch);
-        let r;
-        for (let k = 0; k < 6; k++) { await gameWait(a.page, 0.4); r = await a.page.evaluate(hp); if (r.hp < h0) break; }      // (CI lento: o golpe sai em até ~2 s de jogo)
-        // (CI lento: o 1º clique às vezes cai num quadro em que o jogador ainda está saindo do teleporte — um 2º soco, ainda a 2,4 m)
-        if (r.hp >= h0 && r.d > 2.2) { c.note('1º soco não saiu (máquina lenta): tentando de novo'); await a.page.evaluate(punch); await gameWait(a.page, 0.8); r = await a.page.evaluate(hp); }
+        let h0, r;
+        // (a cena é a rua de verdade: outro pedestre ou um bicho no caminho do punho leva o soco no lugar — o golpe acerta só o 1º.
+        // Até 3 tentativas, cada uma com um pedestre novo, e cada repetição fica anotada)
+        for (let tries = 0; tries < 3; tries++) {
+            h0 = await a.page.evaluate(setup, 2.4);
+            await gameWait(a.page, 0.4);
+            await a.page.evaluate(punch);
+            for (let k = 0; k < 6; k++) { await gameWait(a.page, 0.4); r = await a.page.evaluate(hp); if (r.hp < h0) break; }      // (CI lento: o golpe sai em até ~2 s de jogo)
+            if (r.hp < h0) break;
+            c.note(`soco ${tries + 1} não acertou o alvo (distância ${r.d.toFixed(2)} m): outra cena`);
+            await a.page.evaluate(() => { window._foe.__lutaUsed = true; window._foe.toWander(); });
+            await gameWait(a.page, 1.5);
+        }
         c.ok(r.hp < h0, `a 2,4 m o soco avança e acerta (vida ${h0} → ${r.hp}, distância ${r.d.toFixed(2)} m)`);
         const k = await a.page.evaluate(() => {
             const p = game.player; p.hp = p.maxHp;

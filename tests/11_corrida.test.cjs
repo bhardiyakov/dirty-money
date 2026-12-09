@@ -188,11 +188,11 @@ module.exports = {
             await restart(true); await sprintKey(false);
             const breast = await phase(1.4);
             await restart(true); await sprintKey(true);
-            const crawl = await phase(1.8);
+            const crawl = await phase(2.6);                                  // (o impulso dos toques sobe aos poucos: 2,6 s nos dois, a 2ª metade já no embalo)
             await sprintKey(false);
             await restart(true);
             await page.evaluate(() => { window.__tap = true; });
-            const crawlT = await phase(1.8);
+            const crawlT = await phase(2.6);
             await sprintKey(false);
             c.ok(breast.swim > 0.9 && breast.crawl === 0, `nadando sem sprint: nado peito (${f1(breast.v)} m/s)`);
             c.ok(crawl.crawl > 0.5 && crawl.v > breast.v * 1.2, `sprint na água: crawl (${f1(crawl.v)} m/s contra ${f1(breast.v)} no peito)`);

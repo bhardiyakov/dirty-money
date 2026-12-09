@@ -16,12 +16,14 @@ module.exports = {
             // um carro estacionado ao lado do jogador
             const car = game.vehicleManager.vehicles.find((v) => !v.isBoat && v.mode === 'parked') || game.vehicleManager.vehicles.find((v) => !v.isBoat);
             car.teleport(P.x + 3, P.z, 0); if (car.mode !== undefined) car.mode = 'parked';
-            game.dayNight.hour = 13; game.dayNight.apply(); await wait(600);
             const k = () => { const C = ContactShadows, ks = []; for (let i = 0; i < C.n; i++) ks.push(C.col[i * 16]); return ks; };
+            // (CI lento: um quadro pode levar mais de 0,6 s — espera o quadro que já usou a hora nova: a força de base muda)
+            const settle = async (h) => { game.dayNight.hour = h; game.dayNight.apply(); const b0 = ContactShadows._base; for (let i = 0; i < 60; i++) { await wait(250); if (ContactShadows._base !== b0 && i >= 2) break; } await wait(500); };
+            await settle(13);
             out.day = { n: ContactShadows.n, k: Math.max(...k()) };
             const near = (x, z) => { const C = ContactShadows; for (let i = 0; i < C.n; i++) { const o = i * 12, cx = (C.pos[o] + C.pos[o + 9]) / 2, cz = (C.pos[o + 2] + C.pos[o + 11]) / 2; if (Math.hypot(cx - x, cz - z) < 0.3) return true; } return false; };
             out.player = near(P.x, P.z); out.car = near(car.position.x, car.position.z);
-            game.dayNight.hour = 23; game.dayNight.apply(); await wait(600);
+            await settle(23);
             out.night = { n: ContactShadows.n, k: Math.max(...k()) };
             // sujeira: só nas paredes da periferia; liga perto da câmera
             const ms = WallGrime.meshes;
