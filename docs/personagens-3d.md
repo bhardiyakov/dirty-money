@@ -351,6 +351,21 @@ detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
 Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
 arquivo ficou de fora (marcava as facetas).
 
+### O protagonista de cueca e a roupa trocável (dezembro/2026)
+
+O modelo do jogador agora é `assets/personagens/heroi_base.glb`, um corpo só de cueca. A roupa é pintada por cima da textura conforme a peça vestida no `Outfit`, como nos NPCs (`HeroGLB.lookOf` → `NpcGLB.material`, com a regra `NpcGLB._wearNude`).
+
+- **Peças e cores:** a forma vem da ficha do jogador (`PlayerLook.spec`) e a cor é a da peça ou a tingida.
+  - Parte de cima: regata (`tank`), camiseta, polo e camisa de time (`tee`), moletom e jaqueta (`long`).
+  - Parte de baixo: bermuda (`shorts`) ou calça (`pants`).
+  - Calçado: tênis, ou chinelo, que deixa o pé de pele e pinta só a sola.
+  - Cabeça: boné, touca e chapéu de pescador viram peças de malha (`NpcGLBWear`).
+- **Cortes:** são por altura (`NpcGLB.NUDE_Y`: pescoço, cintura, barra da bermuda, sola), não pelo osso, para a borda sair reta.
+- **Troca de roupa:** `Char3D._playerSpec` chama `HeroGLB.dress` e o modelo é repintado na hora.
+- **Roupa de sempre:** passou a ser regata, bermuda e chinelo (`Outfit.DEFAULT`, `LOOK_VERSION` 3). Camiseta branca, calça preta e tênis branco continuam no guarda-roupa. Saves que estavam com o visual padrão antigo, sem mudança, passam ao novo.
+- `?heroi=antigo` volta ao `heroi.glb`, que tem a roupa fixa e continua sendo a referência do esqueleto em `tools/glb_rig`.
+- **Limitações:** estampas (listras, floral, camisa de time) e detalhes (zíper, colete) ainda não são pintados, só a cor da peça. Cabelo, barba e acessórios vão chegar como modelos separados.
+
 ## NPCs em GLB (dezembro/2026)
 
 Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O código fica em `src/art/NpcGLB.js`; as peças de malha (saia e chapéus) ficam em `NpcGLBWear`, no mesmo arquivo.
