@@ -392,8 +392,12 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Soldado do Exército | `soldado_exercito.glb` | o tipo `exercito` (bloqueios e reforço do Exército) |
 | BOPE | `pm_bope.glb` | o tipo `bope_capacete` |
 | PM de balaclava | `pm_balaclava.glb` | o tipo `bope_touca` e, na operação na favela (`PoliceOperation`, `ator._op`), metade da tropa (`OP_BALACLAVA = 0.5`) |
-| PM mulher | `pm_mulher.glb` | o tipo `pm_policial_f`: patrulha a pé, viatura e combate. O PM homem continua no gerador |
+| PM mulher | `pm_mulher.glb` | o tipo `pm_policial_f`: patrulha a pé, viatura e combate |
+| PM homem | `pm_homem.glb` | o tipo `pm_policial`: a dupla da PM mulher na patrulha, na viatura e no combate |
 | Mototaxista | `mototaxi.glb` | quem pilota mototáxi: os que cortam os becos (`MotoTaxi`), os que esperam no ponto e o que leva o jogador (`MotoStands`). `Bikes.actor` marca `rider._mototaxi` |
+| Bandido do Flamengo | `bandido_flamengo.glb` | traficante dos bondes (`GangManager`, `ator._gang`), sempre dentro da favela. O pano na cabeça é pintado na cor da facção (`band`): verde no C.V, vermelho no C.P.C |
+| Bandido do Vasco | `bandido_vasco.glb` | idem (metade Flamengo, metade Vasco) |
+| Bandido playboy | `bandido_playboy.glb` | traficante armado da favela e da borda dela: metade dos bondes da entrada (fundura < 0,4) e 15% dos de dentro (`NpcGLB.GANG`) |
 
 **Na areia** (`Footprints.isSand`, ou quem nada ou toma sol), `SAND_SWIM`:
 - 90% dos homens vão de sunga ou sem camisa.
