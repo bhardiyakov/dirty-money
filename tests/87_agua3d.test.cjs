@@ -185,9 +185,10 @@ module.exports = {
             out.stacked = 0;
             for (const c of L) {
                 const e = c.mesh.position.y - Sea.restY(c.floater), p = c.mesh.position;
-                const on = Math.abs(e - H) < 0.03 && L.some((o) => o !== c && Math.hypot(o.mesh.position.x - p.x, o.mesh.position.z - p.z) < P.crateSize && o.mesh.position.y < p.y - H * 0.6);
+                const on = Math.abs(e - H) < 0.03 && L.some((o) => o !== c && Math.hypot(o.mesh.position.x - p.x, o.mesh.position.z - p.z) < P.crateSize * 1.5 && o.mesh.position.y < p.y - H * 0.6);      // (girada, apoia pela diagonal: até ~1,4 lado)
                 if (on) { out.stacked++; continue; }
                 out.crates.push(+e.toFixed(4));
+                if (Math.abs(e) > 0.01) (out.off || (out.off = [])).push(`${c.mesh.name} e=${e.toFixed(2)} (${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)}) água=${Sea.isWater(p.x, p.z)} perto=${L.filter((o) => o !== c).map((o) => Math.hypot(o.mesh.position.x - p.x, o.mesh.position.z - p.z).toFixed(1) + '@' + o.mesh.position.y.toFixed(2)).join('/')}`);
             }
             out.crateRest = +Sea.restY(Sea.crateList[0].floater).toFixed(4);
             out.crateDrag = Sea.crateList[0].floater.drag;
@@ -201,7 +202,7 @@ module.exports = {
             return out;
         });
         const crateErr = Math.max(...fl.crates.map(Math.abs));
-        okn(crates.n === 8 && fl.crates.length >= 6 && crateErr < 0.01, `?caixas=1: 8 caixas de 100 kg (1 × 0,5 × 1 m) boiando no calado de 10 cm (erro ${(crateErr * 100).toFixed(2)} cm${fl.stacked ? `; ${fl.stacked} empilhada(s) em outra` : ''})`);
+        okn(crates.n === 8 && fl.crates.length >= 6 && crateErr < 0.01, `?caixas=1: 8 caixas de 100 kg (1 × 0,5 × 1 m) boiando no calado de 10 cm (erro ${(crateErr * 100).toFixed(2)} cm${fl.stacked ? `; ${fl.stacked} empilhada(s) em outra` : ''}${fl.off ? '; fora: ' + fl.off.join(' | ') : ''})`);
         c.ok(fl.crateDrag === fl.labDrag, `as caixas usam o dragPerProbe do laboratório (${fl.crateDrag})`);
         const kinds = Object.keys(fl.boats);
         c.ok(['jetski', 'lancha', 'barco'].every((k) => kinds.includes(k)), `jet ski, lancha e barco boiam (${kinds.join(', ')})`);
