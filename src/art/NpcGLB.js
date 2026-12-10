@@ -469,18 +469,18 @@ const NpcGLB = {
 	// O corpo de cueca VESTIDO pela peça (nada de roupa na textura): o tronco é a blusa (sem camisa: pele), o braço só na manga, o
 	// quadril e a coxa a calça (bermuda ou calça), a canela só na calça comprida, o pé o tênis (chinelo: pele — a sola é fina); a cabeça
 	// e as mãos ficam como vieram (o cabelo, a pele).
+	// (Os cortes do tronco e das pernas são por ALTURA — fração da altura do modelo, NUDE_Y —, não pelo osso: a borda fica reta.)
+	NUDE_Y: { neck: 0.815, waist: 0.555, shorts: 0.37, sole: 0.035 },
 	_wearNude(k, part, y, look) {
 		if (k === 2) return 2;
-		const top = look.top, legs = look.legs;
-		switch (part) {
-			case 2: return top === 'bare' ? 1 : 3;
-			case 4: return top === 'long' || top === 'tee' ? 3 : 1;
-			case 5: return top === 'long' ? 3 : 1;
-			case 3: case 7: return legs === 'swim' && part === 7 ? 1 : 4;
-			case 8: return legs === 'pants' ? 4 : 1;
-			case 9: return look.flip ? 1 : 5;
-		}
-		return k === 1 ? 1 : 0;                                            // (rosto e mãos: a pele no tom da ficha; olho, boca e sobrancelha como vieram)
+		const top = look.top, legs = look.legs, Y = this.NUDE_Y;
+		if (part === 4 || part === 5) return top === 'long' || (top === 'tee' && part === 4) ? 3 : 1;
+		if (part === 6) return k === 1 ? 1 : 0;
+		if (part === 1 || y >= Y.neck) return k === 1 ? 1 : 0;
+		if (y >= Y.waist) return top === 'bare' ? 1 : 3;                          // tronco: a blusa
+		if (part === 9 || y < Y.sole * 3) return look.flip ? (y < Y.sole ? 5 : 1) : 5; // pé: tênis (chinelo: só a sola)
+		if (legs === 'pants') return 4;
+		return y >= Y.shorts ? 4 : 1;                                             // bermuda até acima do joelho
 	},
 	_wear(k, part, y, look, B) {
 		if (k === 0) { if (part === 4 || part === 5) k = 1; else if (part === 7 || part === 8) k = 4; else return 0; }      // (o pixel sem região no braço é pele; na perna, calça)
@@ -526,7 +526,7 @@ const NpcGLB = {
 			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
-				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
+				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
 				r = T[0] * l; g = T[1] * l; b = T[2] * l;
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
