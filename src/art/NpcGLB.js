@@ -5,6 +5,8 @@
 // Poucos modelos, INÚMERAS pessoas:
 //   • MODELOS: mulher, mulher idosa, homem magro, homem gordo e homem idoso. O TIPO do NPC escolhe o modelo (a vovó, a idosa; o senhor,
 //     o idoso; o torcedor, o gordo…) e, onde cabe, a variante sorteia (parte dos trabalhadores é gorda). O sorteio é fixo pela variante.
+//     O homem magro ainda tem cinco versões JÁ VESTIDAS (bermuda e camiseta, regata, casaco, sem camisa, sunga), escolhidas pelo
+//     contexto em que a pessoa aparece — praia, corrida, frio, ida ao trabalho (dressFor).
 //   • CORES: a textura do modelo é repintada com as cores da ficha da variante (NpcData.variantSpec: pele, cabelo, blusa, calça,
 //     tênis, chapéu). A mesma NPC tem sempre as mesmas cores.
 //   • ROUPA: o tipo diz o traje (com opções sorteadas pela variante): manga curta, comprida (casaco, moletom, terno, social), regata,
@@ -35,6 +37,12 @@ const NpcGLB = {
 		homem_magro: { url: './assets/personagens/homem_magro.glb' },
 		homem_gordo: { url: './assets/personagens/homem_gordo.glb', style: 'heavy' },
 		homem_idoso: { url: './assets/personagens/homem_idoso.glb', hairLight: true, style: 'old' },
+		// Os homens magros JÁ VESTIDOS (dressed: a roupa vem modelada; a pintura só troca as cores — ver DRESSED e dressFor)
+		homem_magro_trabalho: { url: './assets/personagens/homem_magro_trabalho.glb', dressed: { top: 'tee', legs: 'shorts' } },
+		homem_magro_regata: { url: './assets/personagens/homem_magro_regata.glb', dressed: { top: 'tank', legs: 'shorts' } },
+		homem_magro_casaco: { url: './assets/personagens/homem_magro_casaco.glb', dressed: { top: 'long', legs: 'pants' } },
+		homem_magro_semcamisa: { url: './assets/personagens/homem_magro_semcamisa.glb', dressed: { top: 'bare', legs: 'shorts' } },
+		homem_magro_sunga: { url: './assets/personagens/homem_magro_sunga.glb', dressed: { top: 'bare', legs: 'swim' } },
 	},
 
 	// O TRAJE de cada tipo. model: o modelo (ou [modelo, chance de gordo] para os homens comuns); w: largura; top / legs / hat: opções
@@ -90,6 +98,62 @@ const NpcGLB = {
 		return { model, top, legs, hat: one(T.hat, 3), w: model === 'homem_gordo' ? 1 : T.w || 1 };
 	},
 
+	// O HOMEM MAGRO JÁ VESTIDO: troca o modelo base pelo de roupa modelada conforme a pessoa e a hora em que ela aparece —
+	//   bermuda e camiseta: quem vai trabalhar (de manhã e no fim da tarde), no centro e na periferia;
+	//   regata: quem corre (na orla, na Lagoa) ou treina na academia; um pouco em qualquer lugar;
+	//   casaco: frio — à noite e com chuva;
+	//   sem camisa e sunga: praia e mar (quem toma sol, nada, joga bola na areia).
+	// Sorteado UMA vez por pessoa (guardado no ator até ela reaparecer em outro lugar — NPC.relocate): não troca de roupa no meio da cena.
+	dressFor(P, I, a) {
+		if (P.model !== 'homem_magro') return P;
+		const k = I.type + '#' + I.v;
+		if (a._glbOut && a._glbOut.k === k) return a._glbOut.P;
+		const C = this.ctxOf(a), W = this.outfitWeights(I.type, C);
+		if (a._glbSeed == null) a._glbSeed = Math.random();
+		const r = (this._hash(k + ':' + a._glbSeed) % 1000) / 1000, r2 = (this._hash(k + ':h:' + a._glbSeed) % 1000) / 1000;
+		let tot = 0;
+		for (const id in W) tot += W[id];
+		let x = r * tot, pick = 'homem_magro';
+		for (const id in W) { x -= W[id]; if (x < 0) { pick = id; break; } }
+		let out = P;
+		if (pick !== 'homem_magro') {
+			const D = this.MODELS[pick].dressed, hat = pick === 'homem_magro_casaco' ? (r2 < 0.45 ? 'beanie' : P.hat === 'cap' ? 'cap' : null)
+				: pick === 'homem_magro_regata' ? (r2 < 0.3 ? 'cap' : null) : pick === 'homem_magro_trabalho' ? (P.hat === 'cap' || P.hat === 'bucket' ? P.hat : null) : null;
+			out = { model: pick, top: D.top, legs: D.legs, hat, w: 1 };
+		}
+		a._glbOut = { k, P: out };
+		return out;
+	},
+	// Onde e quando a pessoa aparece: o papel dela (corre, toma sol, nada), o bairro, a hora e a chuva.
+	ctxOf(a) {
+		const N = a._npc, g = typeof window !== 'undefined' ? window.game : null, p = (N && N.position) || (a.mesh && a.mesh.position);
+		let biome = null, district = null;
+		if (p && typeof CityGrid !== 'undefined' && CityGrid._blockAtPoint) { const b = CityGrid._blockAtPoint(p.x, p.z); if (b) { biome = b.biome; district = b.district; } }
+		const dn = g && g.dayNight, h = dn ? dn.hour : 12, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
+		const role = N ? N.role : null;
+		return {
+			role, biome, district, hour: h, night: dn ? dn.night || 0 : 0, rain,
+			beach: role === 'sun' || role === 'swim' || biome === 'beach' || biome === 'resort',
+			jog: role === 'jog', commute: (h >= 5.5 && h < 10) || (h >= 16.5 && h < 19.5),
+			city: biome === 'downtown' || biome === 'commercial' || district === 'favela' || biome === 'residential' || biome === 'industrial',
+		};
+	},
+	WORKERS: /civil_trabalhador|loja_atendente|civil_ambulante|civil_mano|loja_homem|civil_estudante|civil_topete|trafic_pistola/,
+	// Os pesos de cada traje (homem_magro: o modelo base com a roupa pintada, como antes).
+	outfitWeights(type, C) {
+		const W = { homem_magro: 1, homem_magro_trabalho: 0, homem_magro_regata: 0.2, homem_magro_casaco: 0, homem_magro_semcamisa: 0, homem_magro_sunga: 0 };
+		if (type === 'civil_banhista' || C.role === 'swim' || C.role === 'sun') { W.homem_magro = 0.15; W.homem_magro_sunga = C.role === 'sun' ? 2.5 : 3; W.homem_magro_semcamisa = 3; W.homem_magro_regata = 0.5; return W; }
+		if (C.jog || type === 'academia_m') { W.homem_magro = 0.3; W.homem_magro_regata = 4; W.homem_magro_semcamisa = C.beach ? 1.5 : 0.2; return W; }
+		if (C.beach) { W.homem_magro_semcamisa = 1.5; W.homem_magro_sunga = 0.8; W.homem_magro_regata = 0.8; }
+		if (type === 'trafic_fuzil') W.homem_magro_semcamisa += 1;
+		const cold = Math.max(Math.min(1, C.night * 1.2), C.rain > 0.03 ? 1 : 0);
+		if (cold > 0.3 && !C.beach) W.homem_magro_casaco = 2.2 * cold + (C.rain > 0.03 ? 1 : 0);
+		if (this.WORKERS.test(type)) W.homem_magro_trabalho = 1.4 * (C.city ? 1.3 : 1) * (C.commute ? 1.6 : 1);
+		else if (!/executivo/.test(type)) W.homem_magro_trabalho = C.city && C.commute ? 0.5 : 0.25;
+		if (/executivo/.test(type)) { W.homem_magro = 3; W.homem_magro_regata = 0; }
+		return W;
+	},
+
 	// O tipo e a variante do ator (pela linha da paleta dele): { type, v, spec } — null se não for NPC do gerador.
 	identOf(a) {
 		if (typeof NpcArt === 'undefined' || !a || !a.npcType) return null;
@@ -111,7 +175,7 @@ const NpcGLB = {
 		const a = C3.actor, key = (a.npcType || '') + ':' + (a.npcRow | 0);
 		if (C3._glbKey === key) return;
 		C3._glbKey = key;
-		const I = this.identOf(a), P = I && I.spec && this.pick(I.type, I.v);
+		const I = this.identOf(a), P0 = I && I.spec && this.pick(I.type, I.v), P = P0 && this.dressFor(P0, I, a);
 		if (!this.on || !P) { if (C3.glb) { C3.glb.dispose(); C3.glb = null; } return; }
 		const look = this.lookOf(I.spec, P);
 		if (C3.glb && C3.glb.modelId === P.model) { this._dress(C3.glb, look); return; }
@@ -232,6 +296,15 @@ const NpcGLB = {
 			const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0, lum = 0.3 * r + 0.59 * gg + 0.11 * b;
 			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
 			let k = 0;
+			if (M.dressed) {                                                                                                   // (já vestido: o que não é pele nem cabelo é roupa)
+				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;
+				else if (head && y > 0.84 && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
+				else if (head) k = 7;                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
+				else if (pt === 9) k = 5;
+				else if (pt >= 2 && pt <= 8 && pt !== 6) k = 6;                                                                // (blusa ou calça: decidido abaixo pela cor)
+				cls[i] = k;
+				continue;
+			}
 			if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;                                     // pele (alaranjada)
 			else if (head && y > 0.84 && (lum < 0.3 ? sat < 0.5 : M.hairLight && lum > 0.42 && sat < 0.2)) k = 2;              // cabelo
 			else if ((body || pt === 3) && lum > 0.5 && sat < 0.25) k = 3;                                                    // blusa (clara)
@@ -240,6 +313,7 @@ const NpcGLB = {
 			cls[i] = k;
 			if (k) { const s = sum[k]; s[0] += r; s[1] += gg; s[2] += b; s[3]++; }
 		}
+		if (M.dressed) this._splitCloth(px, cls, part, sum);
 		// (as bordas das regiões — o pixel misturado na costura — ficavam sem região: o pixel cercado por uma região entra nela; duas passadas)
 		for (let it = 0; it < 2; it++) {
 			const nc = cls.slice();
@@ -260,7 +334,28 @@ const NpcGLB = {
 		const ps = new Float64Array(10), pn = new Float64Array(10);
 		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
 		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
-		return { S, px, cls, part, hy, avg, lum, skinL, chest: M.chest || [0.68, 0.76] };
+		return { S, px, cls, part, hy, avg, lum, skinL, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
+	},
+	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
+	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
+	// (pouco pano em cima), tudo é a peça de baixo. Na cabeça (7), o que tem a cor da blusa é o capuz ou a gola; o resto fica como veio. Refaz a soma das cores de todas as classes (a média da pintura).
+	_splitCloth(px, cls, part, sum) {
+		const n = cls.length, mT = [0, 0, 0, 0], mL = [0, 0, 0, 0];
+		for (let i = 0; i < n; i++) {
+			if (cls[i] !== 6) continue;
+			const p = part[i], m = p === 2 || p === 4 || p === 5 ? mT : p === 7 || p === 8 ? mL : null;
+			if (m) { m[0] += px[i * 4]; m[1] += px[i * 4 + 1]; m[2] += px[i * 4 + 2]; m[3]++; }
+		}
+		const top = mT[3] > 0.08 * (mT[3] + mL[3]) && mT[3] > 400, mean = (m) => [m[0] / (m[3] || 1), m[1] / (m[3] || 1), m[2] / (m[3] || 1)], cT = mean(mT), cL = mean(mL);
+		const d2 = (i, c) => (px[i * 4] - c[0]) ** 2 + (px[i * 4 + 1] - c[1]) ** 2 + (px[i * 4 + 2] - c[2]) ** 2;
+		for (let k = 0; k < 6; k++) sum[k].fill(0);
+		for (let i = 0; i < n; i++) {
+			// (no tronco, só vira calça o que é BEM mais parecido com ela: a dobra escura do casaco escuro continua casaco)
+			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 7 || p === 8 ? 4 : p === 4 || p === 5 ? 3 : d2(i, cL) < 0.45 * d2(i, cT) ? 4 : 3; }
+			else if (cls[i] === 7) cls[i] = top && d2(i, cT) < 3 * 55 * 55 ? 3 : 0;
+			const k = cls[i];
+			if (k) { const s = sum[k]; s[0] += px[i * 4] / 255; s[1] += px[i * 4 + 1] / 255; s[2] += px[i * 4 + 2] / 255; s[3]++; }
+		}
 	},
 	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
 	_wear(k, part, y, look, B) {
@@ -299,7 +394,7 @@ const NpcGLB = {
 		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.dressed ? k : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
 				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));

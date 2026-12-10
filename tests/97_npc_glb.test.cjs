@@ -1,7 +1,9 @@
 // OS NPCs EM GLB (art/NpcGLB.js — assets/personagens/*.glb): os modelos de verdade (mulher, idosa, homem magro, gordo, idoso) no
 // lugar do boneco do gerador, com as cores da ficha e o traje do tipo. Confere: os NPCs por perto viram GLB (o corpo do gerador
 // escondido), em pé e na altura de gente; mais de um modelo na rua; fardas, capacete e máscara ficam no gerador; o traje escolhido é
-// fixo pela variante (e as peças de malha — saia, chapéu — aparecem); a mesma pessoa mantém as cores; ?npcglb=0 desliga.
+// fixo pela variante (e as peças de malha — saia, chapéu — aparecem); a mesma pessoa mantém as cores; os homens magros JÁ VESTIDOS
+// (trabalho, regata, casaco, sem camisa, sunga) montam em pé, com a textura pintada, e o traje segue o contexto (praia, corrida, frio,
+// ida ao trabalho) e não muda depois de sorteado; ?npcglb=0 desliga.
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -24,6 +26,18 @@ module.exports = {
                 if (K && (by.get(K.model) || []).length < 2) by.set(K.model, [...(by.get(K.model) || []), n]);
             }
             const L = [...by.values()].flat().slice(0, 8);
+            // + um homem magro em cada traje modelado (o traje forçado no ator: NpcGLB.dressFor guarda o sorteio em a._glbOut)
+            const DR = Object.keys(NpcGLB.MODELS).filter((m) => NpcGLB.MODELS[m].dressed);
+            for (const n of game.npcManager.npcs) {
+                if (!DR.length) break;
+                if (!n.alive || n.isCop || !n.actor || L.includes(n)) continue;
+                const I = NpcGLB.identOf(n.actor), K = I && NpcGLB.pick(I.type, I.v);
+                if (!K || K.model !== 'homem_magro') continue;
+                const m = DR.shift(), D = NpcGLB.MODELS[m].dressed;
+                n.actor._glbOut = { k: I.type + '#' + I.v, P: { model: m, top: D.top, legs: D.legs, hat: null, w: 1 } };
+                const C = Char3D.npcs.get(n.actor); if (C) C._glbKey = null;
+                L.push(n);
+            }
             window.__st = [];
             L.forEach((n, i) => {
                 const q = game.nav.closestPoint(new BABYLON.Vector3(P.x - 3 + (i % 4) * 2.5, 0, P.z + 4 + Math.floor(i / 4) * 3), 8);
@@ -71,6 +85,26 @@ module.exports = {
         // o traje é fixo pela variante (o mesmo sorteio sempre)
         const fixed = await page.evaluate(() => Object.keys(NpcGLB.TYPES).every((t) => [0, 1, 2, 3].every((v) => JSON.stringify(NpcGLB.pick(t, v)) === JSON.stringify(NpcGLB.pick(t, v)))));
         c.ok(fixed, 'o modelo e o traje de cada variante são sempre os mesmos');
+        const dr = st.filter((o) => /^homem_magro_/.test(o.model));
+        c.ok(dr.length >= 4, `homens magros já vestidos em pé e pintados (${dr.map((o) => o.model.replace('homem_magro_', '')).join(', ')})`);
+        // o traje pelo contexto: quem nada vai de sunga ou sem camisa, quem corre de regata, no frio de casaco, indo trabalhar de bermuda
+        // e camiseta; o sorteio fica guardado (a mesma pessoa não troca de roupa)
+        const ctxR = await page.evaluate(() => {
+            const share = (type, npc, set, N = 200) => {
+                let k = 0;
+                for (let i = 0; i < N; i++) { const a = { _npc: npc, mesh: null }; const P = NpcGLB.dressFor({ model: 'homem_magro', top: 'tee', legs: 'pants', hat: null, w: 1 }, { type, v: i % 4 }, a); if (set.includes(P.model)) k++; }
+                return k / N;
+            };
+            const g = game.dayNight, h0 = g.hour, n0 = g.night, pos = new BABYLON.Vector3(1e6, 0, 1e6);
+            const r = { swim: share('civil_banhista', { role: 'swim', position: pos }, ['homem_magro_sunga', 'homem_magro_semcamisa']), jog: share('civil_skatista', { role: 'jog', position: pos }, ['homem_magro_regata']) };
+            g.hour = 8; g.night = 0; r.work = share('civil_trabalhador', { role: null, position: pos }, ['homem_magro_trabalho']);
+            g.hour = 23; g.night = 1; r.cold = share('civil_estudante', { role: null, position: pos }, ['homem_magro_casaco']);
+            g.hour = h0; g.night = n0;
+            const a = { _npc: { role: 'swim', position: pos } }, I = { type: 'civil_banhista', v: 1 }, p1 = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model;
+            a._npc.role = null; r.keep = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model === p1;
+            return r;
+        });
+        c.ok(ctxR.swim > 0.8 && ctxR.jog > 0.5 && ctxR.work > 0.45 && ctxR.cold > 0.3 && ctxR.keep, `traje pelo contexto (nadando ${Math.round(ctxR.swim * 100)}% praia · correndo ${Math.round(ctxR.jog * 100)}% regata · 8h ${Math.round(ctxR.work * 100)}% bermuda e camiseta · noite ${Math.round(ctxR.cold * 100)}% casaco) e guardado na pessoa`);
 
         // a mesma pessoa, as mesmas cores (depois de um tempo)
         await gameWait(page, 6, 200000);

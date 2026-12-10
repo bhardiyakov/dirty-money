@@ -365,6 +365,22 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Homem gordo | `homem_gordo.glb` | torcedor, e parte dos trabalhadores, ambulantes, turistas, executivos e clientes |
 | Homem idoso | `homem_idoso.glb` | senhor, senhor de cabelo repartido, cliente idoso |
 
+**Homens magros já vestidos** (a roupa vem modelada; a pintura só troca as cores). Substituem o magro base conforme quem é a pessoa e onde e quando ela aparece:
+
+| Modelo | Arquivo | Quando aparece |
+| --- | --- | --- |
+| Bermuda e camiseta | `homem_magro_trabalho.glb` | quem vai trabalhar (trabalhador, atendente, ambulante, estudante…), mais no centro e na periferia, mais de manhã (5h30–10h) e no fim da tarde (16h30–19h30) |
+| Regata | `homem_magro_regata.glb` | quem corre (na orla, na Lagoa) e a academia; um pouco em qualquer lugar |
+| Casaco | `homem_magro_casaco.glb` | à noite e com chuva (às vezes de gorro); nunca na praia |
+| Sem camisa | `homem_magro_semcamisa.glb` | quem toma sol, nada ou joga bola na areia; parte de quem corre na orla |
+| Sunga | `homem_magro_sunga.glb` | quem toma sol e nada |
+
+- **Escolha:** `NpcGLB.dressFor` sorteia pelos pesos de `outfitWeights(tipo, contexto)`. O contexto (`ctxOf`) é o papel do NPC (corre, toma sol, nada), o bloco da cidade (praia, centro, favela…), a hora e a chuva no momento em que ele aparece.
+  - O sorteio fica guardado no ator (`a._glbOut`). A pessoa não troca de roupa no meio da cena; só sorteia de novo quando reaparece em outro lugar (`NPC.relocate`).
+- **Cores:** fora a pele e o cabelo, o pano de cada modelo é separado em parte de cima e parte de baixo pela cor média do tronco e das pernas (`_splitCloth`). Na cabeça, o que tem a cor da blusa é o capuz ou a gola. O resto (corrente, luva, sandália) fica como veio.
+- **Peso:** cada um tem cerca de 2.500 triângulos (o de bermuda e camiseta, 968), contra 9.141 do magro base.
+- Os pilotos de lancha e jet ski ainda são desenhos 2,5D (`BoatSheet`): ficam de fora por enquanto.
+
 - **Esqueleto:** os arquivos originais não tinham ossos. `tools/glb_rig/rig.cjs` aplica neles o esqueleto do herói (`heroi.glb`), em três passos:
   1. ajusta o esqueleto à malha pela distância entre as duas superfícies (tronco por caixas; braços e pernas por segmentos, espelhados);
   2. copia os pesos do herói pelo ponto mais próximo com a normal parecida, solda as costuras e suaviza;

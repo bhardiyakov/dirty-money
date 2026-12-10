@@ -68,6 +68,7 @@ class NPC {
 		const sheet = this.id % 2 === 0 ? sprites.sheets.civA : sprites.sheets.civB;
 		const variant = 2 + (this.id * 7) % sprites.civilianVariants;
 		this.actor = new SpriteActor(this.scene, sheet, variant, `npcSprite${this.id}`);
+		this.actor._npc = this;                                // (NpcGLB.ctxOf: o papel e o lugar de quem veste o modelo)
 		this.actor.play('idle');
 		this.heading = Math.random() * Math.PI * 2;
 		this.actor.setHeading(this.heading);
@@ -502,6 +503,7 @@ class NPC {
 		if (this.index < 0) this.index = this.nav.crowd.addAgent(pos, this.params, this.transform);
 		else { this.nav.crowd.agentTeleport(this.index, pos); this.nav.crowd.updateAgentParameters(this.index, this.params); }
 		this.role = role;
+		this.actor._glbOut = null;                             // (outra pessoa: o traje do modelo GLB é sorteado de novo — NpcGLB.dressFor)
 		if (style) this.setStyle(style);
 		this.target = pos.clone();
 		this.actor.mesh.position.y = 0.5;
