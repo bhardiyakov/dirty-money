@@ -158,10 +158,13 @@ const Buoyancy = {
             f.body.getLinearVelocityToRef(v);
             f.body.getAngularVelocityToRef(w);
             const qx = q.x, qy = q.y, qz = q.z, qw = q.w, Pr = f.probes;
+            // DE CABEÇA PARA BAIXO (o eixo y do corpo apontando para baixo): as probes vão para a face que está embaixo agora. Antes ficavam
+            // na de cima e o corpo virado boiava afundado uma altura inteira (a caixa do laboratório que capotou ao cair: 50 cm abaixo).
+            const flip = 1 - 2 * (qx * qx + qz * qz) < 0 ? -1 : 1;
             let sub = 0;
             for (let k = 0; k < 12; k += 3) {
                 // r = q · probe (rotação pelo quaternião, à mão)
-                const lx = Pr[k], ly = Pr[k + 1], lz = Pr[k + 2];
+                const lx = Pr[k], ly = Pr[k + 1] * flip, lz = Pr[k + 2];
                 const tx = 2 * (qy * lz - qz * ly), ty = 2 * (qz * lx - qx * lz), tz = 2 * (qx * ly - qy * lx);
                 const rx = lx + qw * tx + (qy * tz - qz * ty), ry = ly + qw * ty + (qz * tx - qx * tz), rz = lz + qw * tz + (qx * ty - qy * tx);
                 const x = c.x + rx, y = c.y + ry, z = c.z + rz;

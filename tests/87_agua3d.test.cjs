@@ -202,6 +202,19 @@ module.exports = {
             return out;
         });
         const crateErr = Math.max(...fl.crates.map(Math.abs));
+        // ---- caixa DE CABEÇA PARA BAIXO: boia no mesmo calado (as probes vão para a face de baixo — Buoyancy.step)
+        await page.evaluate(() => {
+            const c = Sea.crateList[0], b = c.aggregate.body, m = c.mesh;
+            b.disablePreStep = false;
+            m.position.y = 0.8;
+            m.rotationQuaternion = BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, Math.PI);
+            b.setLinearVelocity(BABYLON.Vector3.Zero()); b.setAngularVelocity(BABYLON.Vector3.Zero());
+            setTimeout(() => { b.disablePreStep = true; }, 300);
+        });
+        await gameWait(page, 8);
+        for (let k = 0; k < 4 && await page.evaluate(() => { const c = Sea.crateList[0]; return Math.abs(c.mesh.position.y - Sea.restY(c.floater)) > 0.01; }); k++) await gameWait(page, 4);
+        const virada = await page.evaluate(() => { const c = Sea.crateList[0], q = c.mesh.rotationQuaternion; return { e: c.mesh.position.y - Sea.restY(c.floater), up: 1 - 2 * (q.x * q.x + q.z * q.z) }; });
+        c.ok(virada.up < -0.5 && Math.abs(virada.e) < 0.02, `caixa de cabeça para baixo boia no mesmo calado (erro ${(virada.e * 100).toFixed(1)} cm, eixo y ${virada.up.toFixed(2)})`);
         okn(crates.n === 8 && fl.crates.length >= 6 && crateErr < 0.01, `?caixas=1: 8 caixas de 100 kg (1 × 0,5 × 1 m) boiando no calado de 10 cm (erro ${(crateErr * 100).toFixed(2)} cm${fl.stacked ? `; ${fl.stacked} empilhada(s) em outra` : ''}${fl.off ? '; fora: ' + fl.off.join(' | ') : ''})`);
         c.ok(fl.crateDrag === fl.labDrag, `as caixas usam o dragPerProbe do laboratório (${fl.crateDrag})`);
         const kinds = Object.keys(fl.boats);
