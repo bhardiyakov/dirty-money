@@ -107,6 +107,7 @@ class PoliceOperation {
             const p = nav.closestPoint(new BABYLON.Vector3((rp ? rp.x : this.center.x) + (Math.random() - 0.5) * 4, 0, (rp ? rp.z : this.center.z) + (Math.random() - 0.5) * 6));
             const o = new PoliceOfficer(pm.scene, nav, p, pm._nextId++, pm.sprites, pm, true, i % 4 === 0 ? 'swat' : 'cop');
             o.op = true; o.drawn = true;
+            if (o.actor) o.actor._op = true;                                  // (3D: metade da tropa da operação de balaclava — NpcGLB._forced)
             pm.officers.push(o);
         }
     }

@@ -134,6 +134,7 @@ const Bikes = {
         const b = this.base(kind);
         const a = new RiderActor(game.scene, this.ART[kind], this.paintOf(kind, Math.floor(Math.random() * 97)), CarArt.scaledSeat(this.SEAT[b]), this.SCALE[b]);
         a.setRider(variant, game.sprites.sheets.rider, kind === 'moto' ? 'ride_moto' : 'ride_bike');
+        if (a.rider && /^(mototaxi|mtStand|mtRide)/.test(name)) a.rider._mototaxi = true;      // (3D: o piloto do mototáxi veste o colete — NpcGLB._forced)
         return a;
     },
 };

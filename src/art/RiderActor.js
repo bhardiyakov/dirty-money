@@ -90,12 +90,22 @@ class RiderActor {
             r.setPosition(this.x + x2 * c + z1 * s, this.z - x2 * s + z1 * c);
             r.setHeading(h);
             r.mesh.position.y = base + y2 + 0.5;
+            this._ground(r);
             return;
         }
         const sz = B.sz || 0;
         r.setPosition(this.x + s * S.z + c * S.x + s * sz, this.z + c * S.z - s * S.x + c * sz);     // (vai junto com a suspensão)
         r.setHeading(h);
         r.mesh.position.y = this._back ? base + 0.5 : S.y != null ? base + S.y + 0.5 : this.y + 0.08;
+        this._ground(r);
+    }
+
+    // O chão do piloto é o da MOTO (o relevo no centro do veículo, como o CarArt3D a apoia), não o do ponto do banco: na ladeira e no
+    // chão irregular da favela os dois mudam diferente a cada passo e o piloto "pulava" em cima da moto (até ~20 cm).
+    _ground(r) {
+        if (!r.lift || typeof Relief === 'undefined' || !Relief.on || this._back) return;
+        const y = r.under ? Relief.ground(this.x, this.z) : Relief.at(this.x, this.z);
+        if (r.lift.position.y !== y) r.lift.position.y = y;
     }
 
     setPosition(x, z) { this.x = x; this.z = z; this.body.setPosition(x, z); this._place(); }

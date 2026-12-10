@@ -385,6 +385,22 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Shorts | `mulher_shorts.glb` | em qualquer lugar; a maioria de quem corre e da academia |
 | Manequim careca | `mulher_careca.glb` | não sai nas ruas: é a base para medir e encaixar cabelos novos |
 
+**Fardas e coletes** (`uniform`: a textura fica como veio; só a pele é pintada no tom da ficha da pessoa). Quem usa cada um é decidido em `NpcGLB.FORCE` e `NpcGLB._forced`, antes de qualquer sorteio de roupa:
+
+| Modelo | Arquivo | Quem usa |
+| --- | --- | --- |
+| Soldado do Exército | `soldado_exercito.glb` | o tipo `exercito` (bloqueios e reforço do Exército) |
+| BOPE | `pm_bope.glb` | o tipo `bope_capacete` |
+| PM de balaclava | `pm_balaclava.glb` | o tipo `bope_touca` e, na operação na favela (`PoliceOperation`, `ator._op`), metade da tropa (`OP_BALACLAVA = 0.5`) |
+| PM mulher | `pm_mulher.glb` | o tipo `pm_policial_f`: patrulha a pé, viatura e combate. O PM homem continua no gerador |
+| Mototaxista | `mototaxi.glb` | quem pilota mototáxi: os que cortam os becos (`MotoTaxi`), os que esperam no ponto e o que leva o jogador (`MotoStands`). `Bikes.actor` marca `rider._mototaxi` |
+
+**Na areia** (`Footprints.isSand`, ou quem nada ou toma sol), `SAND_SWIM`:
+- 90% dos homens vão de sunga ou sem camisa.
+- Toda mulher vai de biquíni.
+- Os modelos sem traje de banho modelado (gordo, idosos) ganham a sunga ou o biquíni pintado.
+- No calçadão (orla, fora da areia) a roupa continua variada.
+
 - **Escolha:** `NpcGLB.dressFor` sorteia pelos pesos de `outfitWeights` (homens) e `outfitWeightsF` (mulheres), pelo tipo e pelo contexto. O contexto (`ctxOf`) é o papel do NPC (corre, toma sol, nada), o bloco da cidade (praia, centro, favela…), a hora e a chuva no momento em que ele aparece.
   - O sorteio fica guardado no ator (`a._glbOut`, um por desenho: quem veste outro por um tempo e volta, volta com a mesma roupa). A pessoa não troca de roupa no meio da cena; só sorteia de novo quando reaparece em outro lugar (`NPC.relocate`).
 - **Cores:** fora a pele e o cabelo, o pano de cada modelo é separado em parte de cima e parte de baixo pela cor média do tronco e das pernas (`_splitCloth`). Na cabeça, o que tem a cor da blusa é o capuz ou a gola. O resto (corrente, luva, sandália) fica como veio.
@@ -417,5 +433,12 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
   - fardados (PM, BOPE, Exército, socorrista);
   - o motoboy de capacete e o mascarado;
   - NPCs de longe (LOD 3).
-- **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`. `?glbstyle=0` tira só o ajuste do andar.
+- **Desempenho:**
+  - Esqueleto enxuto (`HeroGLB.lite`): os 28 ossos que nunca saem do repouso em relação ao pai (torções, joelho, cotovelo, clavícula, rosto, olhos, ponta do pé, raiz) são juntados ao ancestral que se mexe. São 50 ossos em vez de 78, e a deformação é idêntica (o teste confere).
+  - Dedos abertos não são recompostos a cada quadro.
+  - A pose dos NPCs a média distância (LOD 1 e 2) é refeita a meia taxa, alternando entre eles.
+  - Os modelos já vestidos (~2.500 triângulos) são a maioria; os modelos base (~9.000) ficam para o que eles não cobrem (terno, roupa social, turista).
+  - Medido na multidão de 14 NPCs em GLB, as funções do esqueleto caíram de ~1,9 ms para ~0,7 ms por quadro.
+  - Orçamento para modelos novos: [orcamento-modelos-3d.md](orcamento-modelos-3d.md).
+- **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`. `?glbstyle=0` tira só o ajuste do andar. `?glblite=0` usa o esqueleto inteiro; `?glbhalf=0` refaz a pose a todo quadro.
 - **Teste:** `tests/97_npc_glb.test.cjs`.
