@@ -164,7 +164,7 @@ module.exports = {
             const { d, dn, f } = window.__fig;
             return { drunk: d && d.actor.clip && d.actor.clip.name, dance: dn && dn.actor.clip && dn.actor.clip.name, faint: f && f.actor.clip && f.actor.clip.name };
         });
-        c.ok(/walk_drunk|idle|walk/.test(figClips.drunk || '') && figClips.dance === 'dance' && /lie|hurt_b|hurt/.test(figClips.faint || ''), `as poses: bêbado ${figClips.drunk}, dançando ${figClips.dance}, desmaiado ${figClips.faint}`);
+        c.ok(/walk_drunk|idle|walk|lie|hurt|getup/.test(figClips.drunk || '') && figClips.dance === 'dance' && /lie|hurt_b|hurt/.test(figClips.faint || ''), `as poses (o bêbado às vezes capota: deitado também vale): bêbado ${figClips.drunk}, dançando ${figClips.dance}, desmaiado ${figClips.faint}`);
 
         // dinheiro voando: as notas no chão e todo mundo correndo para pegar
         await regroup();

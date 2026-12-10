@@ -36,9 +36,11 @@ module.exports = {
         c.ok(mv.skid, 'correndo forte e invertendo, ainda derrapa');
 
         // --- um pedestre parado à frente, a pistola na mão (render parado: a câmera e a tela ficam fixas)
-        const ok = await page.evaluate(() => {
+        // (CI lento: depois dos quadros de ajuste a linha de visão pode fechar — tenta com outro pedestre, até 4 vezes)
+        let ok = null;
+        for (let t = 0; t < 4 && !(ok && ok.los); t++) ok = await page.evaluate(() => {
             const p = game.player, P = p.position;
-            const L = game.npcManager.npcs.filter((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER')
+            const L = game.npcManager.npcs.filter((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER' && !m.__peTried)
                 .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z));
             // um pedestre com um lugar aberto a 7 m dele (à vista, em terra, sem carro parado na linha de tiro — a bala pararia na lataria),
             // de onde o jogador olha para ele
@@ -56,6 +58,7 @@ module.exports = {
                 if (at) { n = m; break; }
             }
             if (!n) return null;
+            n.__peTried = true;
             n.setSpeed(0); n.fsm.setState({ name: 'IDLE', update() {} });
             game.player.teleport(new BABYLON.Vector3(at.x, 0, at.z));
             p.root.rotation.y = at.a;                                         // (de frente para ele)

@@ -30,6 +30,8 @@ module.exports = {
         c.ok(hid.goalBox && hid.mission, 'a fila de metas e o painel de missão saem no celular (o chip diz o que fazer)');
 
         // --- um aviso grande por vez
+        // (antes: a chegada de VERDADE — o bairro onde o jogo começou — sai do ar, senão ela conta como a do teste)
+        for (let k = 0; k < 30; k++) { if (await page.evaluate(() => { const a = document.getElementById('arrive'); return !EmpireUI._pending && !(a && a.classList.contains('show')); })) break; await page.waitForTimeout(500); }
         const ban = await page.evaluate(() => {
             const out = {};
             Juice.banner('goal', 'Juntar R$ 9', '+R$ 1');
@@ -37,7 +39,7 @@ module.exports = {
             out.jban = document.body.classList.contains('jban');
             EmpireUI.arrive('BAIRRO TESTE', 'sub');
             const a = document.getElementById('arrive');
-            out.arriveDuring = !!(a && a.classList.contains('show'));
+            out.arriveDuring = !!(a && a.classList.contains('show') && /BAIRRO TESTE/.test(a.textContent));
             for (let i = 0; i < 80 && (Juice._cur || Juice._q.length); i++) Juice.update(game, 0.1);
             out.jbanAfter = document.body.classList.contains('jban');
             return out;
