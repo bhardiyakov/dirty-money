@@ -282,12 +282,13 @@ class TrafficManager {
     // thinK do normal; os que sobram saem um por segundo, sempre longe da tela (adormecidos ou fora da bolha acordada), como os extras
     // da chuva. Nunca: o que você dirige ou mexe, os seus e os de vitrine (keep), ônibus, ambulância, motoboys, motos e bicicletas.
     _thin(dt) {
-        if (!(this.thinK < 1)) return;
+        const K = Math.min(this.thinK === undefined ? 1 : this.thinK, typeof Life !== 'undefined' ? Life.thinK() : 1);      // (e a vida da cidade)
+        if (!(K < 1)) return;
         this._thT = (this._thT || 0) - dt;
         if (this._thT > 0) return;
         this._thT = 1;
         const L = this.vm.vehicles.filter((c) => c.baseMode === 'drive' && !c.keep && !c.courier && !c.isBike && !c._rainExtra && c instanceof TrafficCar);
-        if (L.length <= Math.round(TrafficManager.scaled(Config.traffic.count) * this.thinK)) return;
+        if (L.length <= Math.round(TrafficManager.scaled(Config.traffic.count) * K)) return;
         const pp = this.focus();
         const c = L.find((q) => !q.controlled && !q.hold && !q.cutoff && !q.wrecked && !(q.burning > 0) && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
         if (!c) return;

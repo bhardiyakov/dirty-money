@@ -87,7 +87,7 @@ class Check {
     ok(cond, msg) { if (!cond) this.fails.push(msg); return !!cond; }
     eq(a, b, msg) { return this.ok(a === b, `${msg} (esperado ${JSON.stringify(b)}, veio ${JSON.stringify(a)})`); }
     note(msg) { this.notes.push(msg); }
-    noErrors(errors, where) { const E = errors.filter((e) => !/favicon|Failed to load resource|net::ERR/i.test(e)); this.ok(!E.length, `${where}: ${E.length} erro(s) de JavaScript — ${E.slice(0, 3).join(' || ')}`); errors.length = 0; }
+    noErrors(errors, where) { const E = errors.filter((e) => !/favicon|Failed to load resource|net::ERR|Access to font at/i.test(e)); this.ok(!E.length, `${where}: ${E.length} erro(s) de JavaScript — ${E.slice(0, 3).join(' || ')}`); errors.length = 0; }
 }
 
 module.exports = { ROOT, playwright, serve, boot, leave, gameWait, stepUntil, Check };

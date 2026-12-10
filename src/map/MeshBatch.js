@@ -410,4 +410,36 @@ class PropInstances {
         this.kinds.clear();
         return meshes;
     }
+    // ASSADAS no lote `key` do pedaço (W._batch: o acabamento — mesmo material sólido de cor por vértice): cada peça entra já girada,
+    // escalada e no lugar, na malha que o pedaço já desenha. Antes cada tipo era uma malha instanciada por pedaço (na favela: antenas
+    // brancas, azuis, de parede e ar-condicionados — 4 desenhos por pedaço, ~32 na tela, e mais 4 no mapa de sombras). A altura já
+    // vem pronta (y de quem chamou): âncora 0, o relevo não soma de novo.
+    bake(W, key = 'trim') {
+        let n = 0;
+        for (const [, K] of this.kinds) {
+            const tb = new MeshBatch();
+            K.make(tb);
+            tb._unspill();
+            const P = tb.pos, N = tb.nor, Co = tb.col, I = tb.idx, nv = P.length / 3, L = K.list, hasCol = Co.length >= nv * 4;
+            for (let i = 0; i < L.length; i += 5) {
+                const x = L[i], y = L[i + 1], z = L[i + 2], cy = Math.cos(L[i + 3]), sy = Math.sin(L[i + 3]), s = L[i + 4];
+                const b = W._batch(key, x, z);
+                if (b.pos.length >= MeshBatch.SPILL * 3) b._spill();
+                const base = b._nv(), prev = MeshBatch.anchor;
+                for (let v = 0; v < nv; v++) {
+                    const px = P[v * 3] * s, py = P[v * 3 + 1] * s, pz = P[v * 3 + 2] * s, nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
+                    // (a mesma matriz do build: +Z do modelo vira (sen giro, cos giro))
+                    b.pos.push(x + px * cy + pz * sy, y + py, z - px * sy + pz * cy);
+                    b.nor.push(nx * cy + nz * sy, ny, -nx * sy + nz * cy);
+                    b.uv.push(0, 0);
+                    if (hasCol) b.col.push(Co[v * 4], Co[v * 4 + 1], Co[v * 4 + 2], Co[v * 4 + 3]); else b.col.push(1, 1, 1, 1);
+                }
+                for (let j = 0; j < I.length; j++) b.idx.push(I[j] + base);
+                MeshBatch.anchor = { h: 0 }; b._anc(nv); MeshBatch.anchor = prev;
+                n++;
+            }
+        }
+        this.kinds.clear();
+        return n;
+    }
 }

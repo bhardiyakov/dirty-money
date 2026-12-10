@@ -122,7 +122,8 @@ module.exports = {
                 return { id: b.spec.id };
             }, r.wsand);
             if (c.ok(!!st, 'carro para dirigir na areia')) {
-                await gameWait(page, 2.5);
+                // (máquina lenta: o carro arranca devagar na areia — espera até 4 trechos ou 7,5 s de jogo)
+                for (let k = 0; k < 3; k++) { await gameWait(page, 2.5); if (await page.evaluate(() => (TireTracks.next - __n0 + TireTracks.N) % TireTracks.N >= 4)) break; }
                 const dr = await page.evaluate(async () => {
                     window.__ax = { x: 0, z: 0 };
                     const b = __b, n = (TireTracks.next - __n0 + TireTracks.N) % TireTracks.N;

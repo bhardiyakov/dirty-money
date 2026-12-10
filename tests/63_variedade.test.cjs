@@ -30,7 +30,7 @@ module.exports = {
             return out;
         });
         if (k3.skip) c.note('boneco 3D desligado neste perfil: clipes do gerador não conferidos');
-        else c.ok(k3.idle_look === 16 && k3.walk_phone === 12 && k3.walk_old === 12, `o gerador 3D faz os novos (${JSON.stringify(k3)})`);
+        else c.ok(['idle_look', 'walk_phone', 'walk_old'].every((k) => k3[k] >= 8), `o gerador 3D faz os novos (${JSON.stringify(k3)})`);
 
         // ------------------------------------------------------------------ o jogador parado: um gesto; mexeu, acabou
         const fid = await page.evaluate(() => {

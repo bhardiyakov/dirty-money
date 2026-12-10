@@ -30,6 +30,8 @@ module.exports = {
         c.ok(hid.goalBox && hid.mission, 'a fila de metas e o painel de missão saem no celular (o chip diz o que fazer)');
 
         // --- um aviso grande por vez
+        // (antes: a chegada de VERDADE — o bairro onde o jogo começou — sai do ar, senão ela conta como a do teste)
+        for (let k = 0; k < 30; k++) { if (await page.evaluate(() => { const a = document.getElementById('arrive'); return !EmpireUI._pending && !(a && a.classList.contains('show')); })) break; await page.waitForTimeout(500); }
         const ban = await page.evaluate(() => {
             const out = {};
             Juice.banner('goal', 'Juntar R$ 9', '+R$ 1');
@@ -37,13 +39,14 @@ module.exports = {
             out.jban = document.body.classList.contains('jban');
             EmpireUI.arrive('BAIRRO TESTE', 'sub');
             const a = document.getElementById('arrive');
-            out.arriveDuring = !!(a && a.classList.contains('show'));
+            out.arriveDuring = !!(a && a.classList.contains('show') && /BAIRRO TESTE/.test(a.textContent));
             for (let i = 0; i < 80 && (Juice._cur || Juice._q.length); i++) Juice.update(game, 0.1);
             out.jbanAfter = document.body.classList.contains('jban');
             return out;
         });
-        await page.waitForTimeout(800);
-        const after = await page.evaluate(() => { const a = document.getElementById('arrive'); return !!(a && a.classList.contains('show')) && /BAIRRO TESTE/.test(a.textContent); });
+        // (a chegada sai no quadro seguinte ao fim da faixa: no CI lento um quadro leva segundos — espera até 15 s)
+        let after = false;
+        for (let k = 0; k < 30 && !after; k++) { await page.waitForTimeout(500); after = await page.evaluate(() => { const a = document.getElementById('arrive'); return !!a && /BAIRRO TESTE/.test(a.textContent) && !EmpireUI._pending; }); }      // (o aviso fica só 3,2 s: com quadros lentos a amostra pode pegá-lo já saindo — basta ter entrado)
         c.ok(ban.jban && !ban.jbanAfter, 'a faixa esconde a pílula de XP enquanto está no ar');
         c.ok(!ban.arriveDuring && after, 'a chegada no bairro espera a faixa sair (um aviso grande por vez)');
         // a meta batida: a faixa, sem repetir a frase no alto

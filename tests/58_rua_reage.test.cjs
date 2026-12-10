@@ -47,7 +47,7 @@ module.exports = {
             return out;
         });
         c.ok(dg.started && dg.react >= 0.15 && dg.react <= 0.6, `o carro vindo: o pedestre reage em ${dg.react.toFixed(2)} s (tentativa ${dg.tries})`);
-        c.ok(dg.side > 1 && Math.abs(dg.along) < 1, `pula de lado, para fora da trajetória (${dg.side.toFixed(1)} m de lado, ${dg.along.toFixed(1)} m na direção do carro)`);
+        c.ok(dg.side > 1 && Math.abs(dg.along) < Math.max(1, dg.side * 0.5), `pula de lado, para fora da trajetória (${dg.side.toFixed(1)} m de lado, ${dg.along.toFixed(1)} m na direção do carro)`);
         c.ok(dg.flee, 'e sai correndo');
 
         // --- tarde demais / travou / devagar

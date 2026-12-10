@@ -42,8 +42,10 @@ module.exports = {
         });
         // o detector funciona? 8 buzinas falsas no mesmo ponto têm que ser acusadas (e depois a lista é zerada)
         await page.evaluate(() => { window.__gt = window.__gt || 0; for (let k = 0; k < 8; k++) AudioFX.honk(99999, 99999, 1, 0.1); });
-        await page.waitForTimeout(1500);
-        c.ok(await page.evaluate(() => Object.keys(window.__soak.issues).some((k) => k.startsWith('honk:'))), 'o detector de buzina repetida acusa um caso de teste');
+        // (o detector roda num setInterval de 0,5 s: na máquina lenta do CI o quadro pesado atrasa o intervalo — espera até 20 s)
+        let honkOk = false;
+        for (let k = 0; k < 40 && !honkOk; k++) { await page.waitForTimeout(500); honkOk = await page.evaluate(() => Object.keys(window.__soak.issues).some((k) => k.startsWith('honk:'))); }
+        c.ok(honkOk, 'o detector de buzina repetida acusa um caso de teste');
         await page.evaluate(() => { window.__soak.issues = {}; window.__soak.honks = []; });
         for (const S of SCENES) {
             await page.evaluate((S) => {

@@ -10,6 +10,9 @@ module.exports = {
         const state = async (s) => {
             await page.evaluate((s) => Weather.cur.set(s, true, true), s);
             await gameWait(page, 0.5);
+            // (CI lento: o efeito liga/desliga no quadro seguinte — espera até ele refletir o tempo pedido, ou desistir em ~4 s de jogo)
+            const want = { clear: [false, false], drizzle: [true, false], rain: [true, true], storm: [true, true] }[s];
+            for (let k = 0; k < 8 && want && !(await page.evaluate((w) => { const fx = Weather.cur.fx; return !!fx && fx.drops.isEnabled() === w[0] && fx.hits.isEnabled() === w[1] || (!fx && !w[0]); }, want)); k++) await gameWait(page, 0.5);
             return page.evaluate(() => {
                 const fx = Weather.cur.fx, pp = Smooth.pp, cam = game.camera.camera;
                 return {

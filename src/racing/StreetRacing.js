@@ -142,7 +142,7 @@ const StreetRacing = {
                 const r = Gps.route(S, B), pts = this._join([r], false);
                 if (r.len > 700 && r.len < 2600 && pts.length >= 3 && this._sane(pts, false)) ev.route = { pts, len: r.len };
             } else {
-                const pts = this._blockLoop(S, tries % 2 ? -1 : 1, 40 + Math.random() * 160, 90 + Math.random() * 220);
+                const pts = this._blockLoop(S, tries % 2 ? -1 : 1, 40 + Math.random() * 160, 90 + Math.random() * 220) || this._graphLoop(S, 180 + Math.random() * 380);
                 if (!pts) continue;
                 const len = new RacePath(pts, { loop: true, halfW: 4 }).len;
                 if (len > 500 && len < 1700 && this._sane(pts, true)) ev.route = { pts, len, loop: true };
@@ -206,6 +206,8 @@ const StreetRacing = {
             let a = null;
             if (wantTurn) { a = arm(n, rx, rz); if (a) { phase++; run = 0; } }
             if (!a) a = arm(n, hx, hz);
+            // sem reta à frente (rua que dobra, esquina em L) nos dois primeiros lados: vira antes da hora — o retângulo só fica menor
+            if (!a && !wantTurn && phase < 2) { a = arm(n, rx, rz); if (a) { phase++; run = 0; } }
             if (!a || a.e === E) return null;
             const e = a.e, back = e.b === n;
             if (e.pts && e.pts.length > 2) for (let i = 1; i + 1 < e.pts.length; i++) { const p = e.pts[back ? e.pts.length - 1 - i : i]; pts.push({ x: p[0], z: p[1] }); }
@@ -220,6 +222,55 @@ const StreetRacing = {
             else return null;                                                      // (passou pela esquina de trás fora de hora)
         }
         return null;
+    },
+    // CIRCUITO pelo grafo, quando o retângulo não fecha (rua que dobra, esquina em T, quadra irregular): do fim do trecho de S (N0) até
+    // um ponto W a ~reach m de rua, e de W de volta à esquina de trás (NB) sem repetir rua nem cruzamento da ida — a volta fecha pelo trecho
+    // de S. Caminho mais curto (Dijkstra) nos dois lados, com um pouco de sorteio no peso de cada rua para variar o traçado.
+    _graphLoop(S, reach) {
+        const E = S.e;
+        if (!E || !E.a || !E.b) return null;
+        const fwd = (E.b.x - E.a.x) * S.tx + (E.b.z - E.a.z) * S.tz > 0, N0 = fwd ? E.b : E.a, NB = fwd ? E.a : E.b;
+        const ok = (e) => e.cls !== 'trail' && e.cls !== 'fav' && !e.layer;
+        const elen = (e) => { if (e._rl) return e._rl; let l = 0; const p = e.pts; if (p && p.length > 1) for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); else l = Math.hypot(e.a.x - e.b.x, e.a.z - e.b.z); return (e._rl = l); };
+        const jit = new Map();
+        const w = (e) => { let j = jit.get(e); if (j === undefined) jit.set(e, (j = 0.85 + Math.random() * 0.4)); return elen(e) * j; };
+        const dijk = (src, banE, banN, stopAt, maxD) => {
+            const dist = new Map([[src, 0]]), prev = new Map(), done = new Set(), open = [src];
+            while (open.length) {
+                let bi = 0; for (let i = 1; i < open.length; i++) if (dist.get(open[i]) < dist.get(open[bi])) bi = i;
+                const n = open.splice(bi, 1)[0];
+                if (done.has(n)) continue;
+                done.add(n);
+                if (n === stopAt) break;
+                const d = dist.get(n);
+                if (d > maxD) continue;
+                for (const a of n.arms || []) {
+                    if (!a.to || !ok(a.e) || banE.has(a.e) || banN.has(a.to) || done.has(a.to)) continue;
+                    const nd = d + w(a.e);
+                    if (nd < (dist.has(a.to) ? dist.get(a.to) : Infinity)) { dist.set(a.to, nd); prev.set(a.to, { n, a }); open.push(a.to); }
+                }
+            }
+            return { dist, prev };
+        };
+        const path = (prev, src, dst) => { const out = []; for (let n = dst; n !== src; ) { const p = prev.get(n); if (!p) return null; out.push(p); n = p.n; } return out.reverse(); };
+        const r1 = dijk(N0, new Set([E]), new Set([NB]), null, reach * 1.4);
+        const cand = [];
+        for (const [n, d] of r1.dist) if (d > reach * 0.7 && d < reach * 1.3 && Math.hypot(n.x - S.x, n.z - S.z) > 90) cand.push(n);
+        if (!cand.length) return null;
+        const W = cand[(Math.random() * cand.length) | 0], leg1 = path(r1.prev, N0, W);
+        if (!leg1) return null;
+        const banE = new Set([E, ...leg1.map((p) => p.a.e)]), banN = new Set([N0, ...leg1.map((p) => p.n)]);
+        banN.delete(W);
+        const r2 = dijk(W, banE, banN, NB, 2000);
+        const leg2 = r2.dist.has(NB) && path(r2.prev, W, NB);
+        if (!leg2) return null;
+        const pts = [{ x: S.x, z: S.z }, { x: N0.x, z: N0.z }];
+        for (const { n, a } of [...leg1, ...leg2]) {
+            const e = a.e, back = e.b === n;
+            if (e.pts && e.pts.length > 2) for (let i = 1; i + 1 < e.pts.length; i++) { const p = e.pts[back ? e.pts.length - 1 - i : i]; pts.push({ x: p[0], z: p[1] }); }
+            pts.push({ x: a.to.x, z: a.to.z });
+        }
+        return pts;
     },
     // Junta as rotas do GPS numa polilinha só, sem os "degraus" de poucos metros (cada rota começa e termina no ponto da FAIXA e passa
     // pelo eixo da rua: dois pontos a ~2 m, uma quina falsa que faria o piloto frear do nada).

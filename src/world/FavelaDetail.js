@@ -22,8 +22,10 @@ const FavelaDetail = {
 		for (const l of lots) { const k = this._k((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2); (this._lotGrid.get(k) || this._lotGrid.set(k, []).get(k)).push(l); }
 		this.inst = new PropInstances();
 		this._roofs(W, lots, rng, st);
-		const nInst = this.inst.count, nMesh = Config.perf.minimal ? 0 : this.inst.build(W, 'fav');      // (Mínimo: sem antenas nem ar-condicionados — 8 a 11 desenhos na favela)
-		st.inst = `${nInst} antenas e ar-condicionados em ${nMesh} malhas instanciadas`;
+		// (assadas no acabamento de cada pedaço — PropInstances.bake: sem desenho próprio; antes eram 4 malhas instanciadas por pedaço)
+		const nInst = this.inst.count, nBaked = Config.perf.minimal ? 0 : this.inst.bake(W, 'trim');      // (Mínimo: sem antenas nem ar-condicionados)
+		if (Config.perf.minimal) this.inst.kinds.clear();
+		st.baked = nBaked; st.inst = `${nInst} antenas e ar-condicionados (${nBaked} assadas no acabamento)`;
 		this._wires(W, rng, st);
 		if (!Config.perf.minimal) for (const F of Favelas.built) this._ground(W, F, rng, st);      // (Mínimo: sem pedras, tufos, sacos de lixo e entulho)
 		MeshBatch.anchor = null;

@@ -64,6 +64,12 @@ module.exports = {
         const ring = await page.evaluate(() => {
             const g = game, P = g.player.position;
             const r0 = Chaos.stats.rings;
+            // (no CI lento a qualidade automática afina a gente: traz uns curiosos calmos para perto, para a roda ter de quem se formar)
+            const A = window.__ab[0].position, from = Config.chaos.ring.from;
+            g.npcManager.npcs.filter((n) => Chaos._calm(n) && !window.__ab.includes(n) && n.index >= 0 && !n.free).slice(0, 6).forEach((n, i) => {
+                const a = i / 6 * Math.PI * 2, p = g.nav.closestPoint(new BABYLON.Vector3(A.x + Math.cos(a) * from * 0.5, 0, A.z + Math.sin(a) * from * 0.5));
+                g.nav.crowd.agentTeleport(n.index, p); n.transform.position.copyFrom(p);
+            });
             Chaos._fights(g, P);
             const R = Chaos.rings.find((r) => r.kind === 'fight' && [...r.members].some((m) => window.__ab.includes(m)));
             if (!R) return { none: true, r0, rn: Chaos.stats.rings };
@@ -158,7 +164,7 @@ module.exports = {
             const { d, dn, f } = window.__fig;
             return { drunk: d && d.actor.clip && d.actor.clip.name, dance: dn && dn.actor.clip && dn.actor.clip.name, faint: f && f.actor.clip && f.actor.clip.name };
         });
-        c.ok(/walk_drunk|idle|walk/.test(figClips.drunk || '') && figClips.dance === 'dance' && /lie|hurt_b|hurt/.test(figClips.faint || ''), `as poses: bêbado ${figClips.drunk}, dançando ${figClips.dance}, desmaiado ${figClips.faint}`);
+        c.ok(/walk_drunk|idle|walk|lie|hurt|getup/.test(figClips.drunk || '') && figClips.dance === 'dance' && /lie|hurt_b|hurt/.test(figClips.faint || ''), `as poses (o bêbado às vezes capota: deitado também vale): bêbado ${figClips.drunk}, dançando ${figClips.dance}, desmaiado ${figClips.faint}`);
 
         // dinheiro voando: as notas no chão e todo mundo correndo para pegar
         await regroup();

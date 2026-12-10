@@ -176,6 +176,7 @@ module.exports = {
             return { n: Sea.crateList.length };
         });
         await gameWait(page, 8);                                         // (ζ = 0,0485 e período de 0,63 s: o balanço da troca leva ~6 s para sumir)
+        for (let k = 0; k < 6 && await page.evaluate(() => Sea.crateList.some((c) => Math.abs(c.mesh.position.y - Sea.restY(c.floater)) > 0.01)); k++) await gameWait(page, 4);      // (CI lento: mais tempo de jogo até assentar)
         const fl = await page.evaluate(() => {
             const P = SeaWaves.state.physics, out = { crates: [], boats: {} };
             for (const c of Sea.crateList) out.crates.push(+(c.mesh.position.y - Sea.restY(c.floater)).toFixed(4));

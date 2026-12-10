@@ -56,7 +56,7 @@ const GraphicsMenu = {
 				apply: (v) => { Config.perf.lodBias = v; if (typeof Char3D !== 'undefined' && !Char3D.safe) Char3D.lodBias = v; } },
 			{ k: 'clouds', icon: '💨', label: 'Nuvens no voo', hint: 'as nuvens que se atravessam de avião e helicóptero', C: () => ['auto', true, false], name: onoff, base: () => true, live: true,
 				apply: (v) => { Config.perf.clouds = v; } },
-			{ k: 'life', own: 'life', icon: '🏙️', label: 'Vida da cidade', hint: 'pedestres extras no rush, acontecimentos de rua e movimento das lojas (pesa no processador)', C: () => Life.LEVELS, name: (v) => Life.label(v), live: true },
+			{ k: 'life', own: 'life', icon: '🏙️', label: 'Vida da cidade', hint: 'quantos pedestres e carros circulam, os extras do rush, acontecimentos de rua e movimento das lojas (pesa no processador)', C: () => Life.LEVELS, name: (v) => Life.label(v), live: true },
 			{ k: 'fps', own: 'fps', icon: '🎞️', label: 'Taxa de quadros', hint: '30 = estável e mais frio · 60 = mais fluido, esquenta mais', C: () => Graphics.FPS_CHOICES, name: (v) => (v === 30 ? '30 FPS' : v === 60 ? '60 FPS' : `Automático (${Config.perf.fpsCap})`), live: true },
 			{ k: 'showFps', icon: '📊', label: 'Mostrar FPS na tela', hint: 'o contador no canto: quadros por segundo e o tempo de cada quadro', C: () => [false, true], name: onoff, live: true,
 				apply: (v) => FpsMeter.setEnabled(v) },
@@ -208,7 +208,8 @@ const DeviceTest = {
 	run(g, secs = 20, done = null) {
 		if (this.on || !g || !g.gameEngine) return false;
 		this.on = true;
-		// (aquecimento: 1,5 s E 15 quadros — o 1º quadro depois de fechar a pausa leva segundos para retomar o desenho)
+		// (aquecimento: 1,5 s E 15 quadros — o 1º quadro depois de fechar a pausa leva segundos para retomar o desenho —, ou 4 s no aparelho
+		// que mal passa de 3 quadros por segundo: senão o teste curto terminava sem medir nada, 0 FPS)
 		const eng = g.gameEngine.engine, iv = [], work = [], t0 = performance.now(), warm = 1500;
 		let last = 0, gpu = null, nWarm = 0;
 		// (o tempo da placa só com placa de verdade: no rasterizador por software a consulta trava cada quadro)
@@ -218,7 +219,7 @@ const DeviceTest = {
 		const fe = Perf.frameEnd;
 		Perf.frameEnd = function () {
 			const r = fe.apply(this, arguments), t = performance.now();
-			if (t - t0 > warm && ++nWarm > 15) { if (last) iv.push(t - last); work.push(Perf.frameMs || 0); }
+			if (t - t0 > warm && (++nWarm > 15 || t - t0 > 4000)) { if (last) iv.push(t - last); work.push(Perf.frameMs || 0); }
 			last = t;
 			return r;
 		};

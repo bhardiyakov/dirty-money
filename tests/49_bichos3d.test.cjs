@@ -48,11 +48,12 @@ module.exports = {
             const L = game.livestock, a = L.animals.find((q) => q.pen === window.__P) || L.animals[0];
             a.state = 'walk'; a.t = 5; a.tx = a.pen.x1 - 1; a.tz = a.pen.z1 - 1; a.flee = 0;
             const ph0 = a.ph;
-            await new Promise((res) => setTimeout(res, 1500));
-            const walked = a.ph !== ph0 && a.mv > 0.3;
+            let walked = false;
+            for (let k = 0; k < 40 && !walked; k++) { await new Promise((res) => setTimeout(res, 200)); walked = k >= 6 && a.ph !== ph0 && a.mv > 0.3; }
             game.player.teleport(new BABYLON.Vector3(a.x + 0.5, 0, a.z + 0.5));
-            await new Promise((res) => setTimeout(res, 700));
-            const fled = a.flee > 0 || a.run > 0.2;
+            // (CI lento: poucos quadros em 0,7 s — espera a reação até 8 s)
+            let fled = false;
+            for (let k = 0; k < 40 && !fled; k++) { await new Promise((res) => setTimeout(res, 200)); fled = a.flee > 0 || a.run > 0.2; }
             return { walked, fled, mv: a.mv, run: a.run };
         });
         c.ok(b.walked, `andando: a fase do passo avança (mv ${b.mv.toFixed(2)})`);

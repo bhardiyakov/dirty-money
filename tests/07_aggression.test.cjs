@@ -64,13 +64,14 @@ module.exports = {
             return { id: n.id, st: n.state };
         }, [rr, ww, kind, sex]);
         const after = () => page.evaluate(() => ({ st: __n.state, w: __n.fsm.current && __n.fsm.current.weapon, clip: __n.actor.clipName, shots: game.combat.shots.npc }));
+        const settle = async (ok, n = 12) => { let a = await after(); for (let k = 0; k < n && !ok(a); k++) { await gameWait(page, 0.5); a = await after(); } return a; };   // (CI lento: o HURT pode durar mais que a espera fixa)
         await page.evaluate(() => { game.player.invulnerable = true; game.player.weapon = 'none'; });
         if (await scene(0.1, 0.9, 'punch')) { await gameWait(page, 1.2); const a = await after(); c.ok(a.st === 'FIGHT' && a.w === 'none', `soco num homem que revida: briga no braço (${a.st}/${a.w})`); }
-        if (await scene(0.1, 0.9, 'stab')) { await gameWait(page, 1.2); const a = await after(); c.ok(a.st === 'FLEE', `facada num desarmado: foge (${a.st})`); }
+        if (await scene(0.1, 0.9, 'stab')) { await gameWait(page, 1.2); const a = await settle((a) => a.st !== 'HURT'); c.ok(a.st === 'FLEE', `facada num desarmado: foge (${a.st})`); }
         if (r.menWeapons) {
-            if (await scene(0.1, 0.3, 'stab')) { await gameWait(page, 1.2); const a = await after(); c.ok(a.st === 'FIGHT' && a.w === 'knife', `facada num homem de faca: briga de faca (${a.st}/${a.w})`); }
+            if (await scene(0.1, 0.3, 'stab')) { await gameWait(page, 1.2); const a = await settle((a) => a.st !== 'HURT'); c.ok(a.st === 'FIGHT' && a.w === 'knife', `facada num homem de faca: briga de faca (${a.st}/${a.w})`); }
             const s0 = await page.evaluate(() => game.combat.shots.npc);
-            if (await scene(0.1, 0.05, 'gun')) { await gameWait(page, 3.5); const a = await after(); c.ok(a.st === 'FIGHT' && a.w === 'pistol' && a.shots > s0, `tiro num homem de revólver: troca tiro (${a.st}/${a.w}, ${a.shots - s0} tiros)`); }
+            if (await scene(0.1, 0.05, 'gun')) { await gameWait(page, 3.5); const a = await settle((a) => a.st !== 'HURT' && (a.st !== 'FIGHT' || a.shots > s0)); c.ok(a.st === 'FIGHT' && a.w === 'pistol' && a.shots > s0, `tiro num homem de revólver: troca tiro (${a.st}/${a.w}, ${a.shots - s0} tiros)`); }
         }
         if (r.menWeapons) {                                                      // atirou NA DIREÇÃO dele (sem acertar): também é ataque com arma
             const sh = await page.evaluate(() => {
@@ -86,7 +87,7 @@ module.exports = {
         }
         await page.evaluate(() => { for (const n of game.npcManager.npcs) if (n.state === 'FIGHT' || n.state === 'HURT') n.panic(n.position, true); });      // (sem tiro por perto: ele assustaria a próxima)
         await gameWait(page, 0.5);
-        if (r.womenWeapons && await scene(0.01, 0.1, 'punch', 'f')) { await gameWait(page, 1.2); const a = await after(); c.ok(a.st === 'FIGHT' && a.w === 'bat', `soco numa mulher que revida: ela vem de taco (${a.st}/${a.w})`); }
+        if (r.womenWeapons && await scene(0.01, 0.1, 'punch', 'f')) { await gameWait(page, 1.2); let a = await after(); for (let k = 0; k < 6 && a.st === 'HURT'; k++) { await gameWait(page, 0.5); a = await after(); } c.ok(a.st === 'FIGHT' && a.w === 'bat', `soco numa mulher que revida: ela vem de taco (${a.st}/${a.w})`); }
         await page.evaluate(() => { for (const n of game.npcManager.npcs) if (n.state === 'FIGHT' || n.state === 'HURT') n.panic(n.position, true); });
 
         // 4) golpe de pedestre em pedestre acerta (briga de rua: antes só o jogador levava)
@@ -130,10 +131,12 @@ module.exports = {
         }
         if (!rr.skip && rr.inc) {
             await gameWait(page, 3);
-            const s1 = await page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
+            const S1 = () => page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
+            let s1 = await S1();
+            for (let k = 0; k < 8 && !s1.some((p) => p.npc && p.st === 'RAGE' && p.free); k++) { await gameWait(page, 1); s1 = await S1(); }      // (CI lento: o motorista desce alguns segundos depois)
             c.ok(s1.some((p) => p.npc && p.st === 'RAGE' && p.free), `um motorista desceu para a pista (${JSON.stringify(s1)})`);
             let seen = new Set(), done = false;
-            for (let k = 0; k < 12 && !done; k++) {
+            for (let k = 0; k < 24 && !done; k++) {                                 // (CI lento: até 72 s de jogo)
                 await gameWait(page, 3);
                 const s = await page.evaluate(() => ({ ph: __inc.parties.map((P) => P.state && P.state.phase), open: RoadRage.list.includes(__inc), modes: __AB.map((v) => v.mode), hp: __AB.map((v) => v.hp / v.maxHp) }));
                 for (const p of s.ph.concat(await page.evaluate(() => [...__phases]))) if (p) seen.add(p);

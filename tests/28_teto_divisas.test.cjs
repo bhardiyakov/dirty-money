@@ -15,6 +15,7 @@ module.exports = {
             out.noFade = ![P.hiMaterial, P.loMaterial].some((m) => m.options && m.options.uniforms.includes('useFade'));
             out.mask = !!(P.maskMaterial && P.maskMaterial.disableColorWrite);
             out.masks = XRaySilhouette.masks.size;
+            out.trees3d = typeof Trees3D !== 'undefined' && !!(Config.art && Config.art.trees3d);     // (árvores 3D: escrevem profundidade, a silhueta sai como atrás dos prédios — sem máscara)
             out.reveal = typeof Reveal === 'undefined';
             // peças do teto
             const U = RoofCut.units;
@@ -46,7 +47,7 @@ module.exports = {
             return out;
         });
         c.ok(r.noFade && r.reveal, 'copas e estruturas sem o furo/fade em volta do jogador (RevealPlugin e useFade fora)');
-        c.ok(r.mask && r.masks > 0, `máscara das copas para a silhueta dourada (${r.masks} malhas)`);
+        c.ok(r.mask && (r.masks > 0 || r.trees3d), `máscara das copas para a silhueta dourada (${r.trees3d ? 'árvores 3D: pela profundidade' : r.masks + ' malhas'})`);
         c.ok(r.units > 10, `peças de teto registradas (viaduto, ponte, túnel, cobertura): ${r.units}`);
         c.ok(!!r.via && r.via.under >= 1 && r.via.deck === 0 && r.via.away === 0, `viaduto: some em cima de quem passa por baixo, nada para quem está no tabuleiro ou longe (${JSON.stringify(r.via)})`);
         c.eq(r.can, 1, 'cobertura do posto some com o jogador embaixo');

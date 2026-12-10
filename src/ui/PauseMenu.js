@@ -1138,7 +1138,7 @@ class PauseMenu {
 			tiltSteer: ['📱 ' + T('settings.tilt') + ' ' + sub(T('settings.tilt.hint')), tog(s.tiltSteer)],
 			touchSize: ['👆 Tamanho dos botões na tela ' + sub('os botões do celular: maiores para dedos grandes, menores para ver mais do jogo'), `<div class="pm-toggle is-on">${Math.round((s.touchSize || 1) * 100)}%</div>`],
 			cars3d: ['🚘 ' + T('settings.cars3d') + ' ' + sub(T('settings.cars3d.hint')), tog(s.cars3d)],
-			life: ['🏙️ Vida da cidade ' + sub('pedestres no rush, acontecimentos de rua, jogos no bar e movimento das lojas — baixe se o celular engasgar'), `<div class="pm-toggle is-on">${Life.label(s.life || 'auto')}</div>`],
+			life: ['🏙️ Vida da cidade ' + sub('pedestres e carros na rua, acontecimentos, jogos no bar e movimento das lojas — baixe se o jogo engasgar'), `<div class="pm-toggle is-on">${Life.label(s.life || 'auto')}</div>`],
 			screenFx: ['🎬 Efeitos de tela ' + sub('borrão de velocidade, impacto, tela sem cor com a vida baixa, luzes da polícia nas bordas e o batimento'), tog(s.screenFx !== false)],
 			cleanHud: ['✨ Tela limpa ' + sub('só o essencial por cima do jogo: sem faixas, cartões, títulos nem avisos que você não pediu'), tog(s.cleanHud !== false)],
 			tutSkip: ['⏩ Pular os primeiros passos ' + sub('o tutorial do começo — o passo da vez vai na linha do objetivo'), '<div class="pm-toggle is-on">pular</div>'],

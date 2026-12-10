@@ -763,6 +763,7 @@ const Char3D = {
 		const typeOf = (a) => String((a.sheet && a.sheet.baseId) || a.npcType).replace(/#d\d+$/, ''), lodOf = (a) => {
 			const C = this.npcs.get(a), L = C && C.model ? C.model._lod : -1, d = d2.get(a) || 0;
 			if (poly) {
+				if (this.safe) return 3;                                           // (modo simples: todos no nível mais leve, perto ou longe)
 				// TAMANHO NA TELA: a altura do boneco (~1,8 m) sobre a altura da tela, pela distância à CÂMERA (LOD_SCREEN, com folga de 15%)
 				const p = Char3D.posOf(a), e = V.eye, dc = Math.max(0.5, Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z));
 				const frac = (m5 * 0.9) / dc / this.lodBias, T = this.LOD_SCREEN;

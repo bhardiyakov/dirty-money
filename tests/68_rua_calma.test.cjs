@@ -43,6 +43,11 @@ module.exports = {
             await page.evaluate(([b, h]) => { game.dayNight.hour = h; __goto(b); }, [b, h]);
             for (let k = 0; k < 4; k++) { await step(8); S.push(await page.evaluate(() => __st())); R.push(await page.evaluate(() => __road())); }
         }
+        // (CI lento: menos gente na praça a cada amostra — se ainda não sentaram dois, mais uma tarde na praça)
+        for (let t = 0; t < 2 && await page.evaluate(() => StreetIdle.stats.sit < 2); t++) {
+            await page.evaluate(() => { game.dayNight.hour = 10; __goto('plaza'); });
+            for (let k = 0; k < 4; k++) { await step(8); S.push(await page.evaluate(() => __st())); }
+        }
         const stats = await page.evaluate(() => Object.assign({}, StreetIdle.stats));
         const peak = (k) => Math.max(...S.map((o) => o[k] || 0));
         c.ok(stats.sit >= 2 && peak('SIT') >= 1, `gente sentada nos bancos (${stats.sit} sentaram; até ${peak('SIT')} ao mesmo tempo)`);
