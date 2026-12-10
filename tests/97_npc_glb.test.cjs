@@ -138,7 +138,7 @@ module.exports = {
             for (let i = 0; i < 200; i++) if (f({ _op: true }, 'pm_policial') === 'pm_balaclava') b++;
             r.op = b / 200;
             // BANDIDOS: no fundo da favela quase todos de camisa de time; na borda metade playboy; o pano da cabeça na cor da facção
-            const gang = (gf, d) => { const n = {}; let cv = 0; for (let i = 0; i < 400; i++) { const P = NpcGLB._forced({ _gang: { f: gf, d } }, { type: 'trafic_fuzil', v: i % 8 }); n[P.model] = (n[P.model] || 0) + 1; if (P.band && P.band[1] > P.band[0]) cv++; } return { n, green: cv / 400 }; };
+            const gang = (gf, d) => { const n = {}; let cv = 0, nb = 0; for (let i = 0; i < 400; i++) { const P = NpcGLB._forced({ _gang: { f: gf, d } }, { type: 'trafic_fuzil', v: i % 8 }); n[P.model] = (n[P.model] || 0) + 1; if (P.band) { nb++; if (P.band[1] > P.band[0]) cv++; } } return { n, green: nb ? cv / nb : -1 }; };      // (verde entre os que usam o pano: o playboy não usa)
             r.gIn = gang('cv', 0.8); r.gEdge = gang('cpc', 0.1);
             return r;
         });
