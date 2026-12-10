@@ -303,12 +303,13 @@ class NPCManager {
     // conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento.
     _thin(dt) {
         const K = Math.min(this.thinK === undefined ? 1 : this.thinK, typeof Life !== 'undefined' ? Life.thinK() : 1);      // (e a vida da cidade)
-        if (!(K < 1)) return;
+        if (!(K < 1) && !(this._cut > 0)) return;
         this._thT = (this._thT || 0) - dt;
         if (this._thT > 0) return;
         this._thT = 1;
         const want = Math.max(12, Math.round((this._spawned || this.npcs.length) * K));
-        if (this.npcs.length <= want) return;
+        if (this.npcs.length < want) { if (this._cut > 0) this._regrow(); return; }      // (a vida subiu de novo: quem saiu volta)
+        if (this.npcs.length === want) return;
         const f = this.nav.focus, V = this._viewer(), R2 = Math.min(Config.npc.recycleDist * 0.5, Math.max(12, (Config.camera.chase.far || 80) * 0.5)) ** 2;
         for (const n of this.npcs) {
             if (!this._calm(n) || n.beggar || n.mugger || n.thief || !/^(WANDER|IDLE|JOG)$/.test(n.state)) continue;
@@ -316,8 +317,20 @@ class NPCManager {
             if (dx * dx + dz * dz < R2 || this._inView(n.position.x, n.position.z, V)) continue;
             this.removeNpc(n);
             this.thinned = (this.thinned || 0) + 1;
+            this._cut = (this._cut || 0) + 1;
             return;
         }
+    }
+    // MAIS GENTE DE NOVO (a vida da cidade subiu, ou a qualidade automática voltou atrás): quem _thin tirou volta, um por segundo, como
+    // gente nova num lugar escondido do anel (fora da tela) — nunca além do que saiu.
+    _regrow() {
+        const { pos, role } = this._hidden(this._roleFor(Math.random()), ...this._ring());
+        if (!pos) return;
+        const npc = new NPC(this.scene, this.nav, pos, 16000 + (this._rgId = (this._rgId || 0) + 1), this.sprites, this.ctx, role);
+        npc.setStyle(this._style(pos, role));
+        this.npcs.push(npc);
+        this._cut--;
+        this.regrown = (this.regrown || 0) + 1;
     }
 
     // Um pedestre do pool vira OUTRA pessoa por um tempo (o motorista de uma briga de trânsito — RoadRage): o mais longe do jogador (fora

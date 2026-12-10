@@ -156,7 +156,7 @@ const StreetLife = {
         const v = L[Math.floor(Math.random() * L.length)], t = game.npcManager.npcs.filter((n) => n !== v && this._calm(n) && hypot(n.position.x - v.position.x, n.position.z - v.position.z) < 18)
             .sort((m, n) => hypot(m.position.x - v.position.x, m.position.z - v.position.z) - hypot(n.position.x - v.position.x, n.position.z - v.position.z))[0];
         if (!t) return;
-        t.setStyle('poor');
+        // (o pivete é quem já estava ali, com a mesma roupa: trocar a roupa na hora era um NPC mudando de skin na tela)
         t.panic(v.position, true);                                     // (sai correndo, para longe da vítima)
         t.thief = true;
         const value = 80 + Math.floor(Math.random() * 380);
