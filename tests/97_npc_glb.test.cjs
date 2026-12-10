@@ -29,11 +29,11 @@ module.exports = {
             // + um homem magro em cada traje modelado (o traje forçado no ator: NpcGLB.dressFor guarda o sorteio em a._glbOut)
             const DR = Object.keys(NpcGLB.MODELS).filter((m) => NpcGLB.MODELS[m].dressed);
             for (const m of DR) {
-                const base = /^mulher/.test(m) ? 'mulher' : 'homem_magro';
+                const base = /^(mulher|pm_mulher)/.test(m) ? 'mulher' : 'homem_magro';
                 const n = game.npcManager.npcs.find((n) => { if (!n.alive || n.isCop || !n.actor || L.includes(n)) return false; const I = NpcGLB.identOf(n.actor), K = I && NpcGLB.pick(I.type, I.v); return K && K.model === base; });
                 if (!n) continue;
                 const I = NpcGLB.identOf(n.actor), D = NpcGLB.MODELS[m].dressed;
-                n.actor._glbOut = new Map([[I.type + '#' + I.v, { model: m, top: D.top, legs: D.legs, hat: null, w: 1 }]]);
+                n.actor._glbOut = new Map([[I.type + '#' + I.v, { model: m, top: D.top, legs: D.legs, hat: null, w: 1, uniform: !!NpcGLB.MODELS[m].uniform }]]);
                 const C = Char3D.npcs.get(n.actor); if (C) C._glbKey = null;
                 L.push(n);
             }
@@ -102,8 +102,8 @@ module.exports = {
             return null;
         });
         c.ok(lite && lite.bones < lite.full && lite.cm < 0.01, `esqueleto enxuto deforma igual (${lite ? lite.bones + ' de ' + lite.full + ' ossos, diferença ' + lite.cm.toFixed(4) + ' cm' : 'sem NPC'})`);
-        const dr = st.filter((o) => /^(homem_magro_|mulher_(bikini|vestido|casaco|shorts|careca))/.test(o.model));
-        c.ok(dr.length >= 7, `homens e mulheres já vestidos em pé e pintados (${dr.map((o) => o.model).join(', ')})`);
+        const dr = st.filter((o) => /^(homem_magro_|mulher_(bikini|vestido|casaco|shorts|careca)|soldado_|pm_|mototaxi)/.test(o.model));
+        c.ok(dr.length >= 12, `homens e mulheres já vestidos em pé e pintados (${dr.map((o) => o.model).join(', ')})`);
         // o traje pelo contexto: quem nada vai de sunga ou sem camisa, quem corre de regata, no frio de casaco, indo trabalhar de bermuda
         // e camiseta; o sorteio fica guardado (a mesma pessoa não troca de roupa)
         const ctxR = await page.evaluate(() => {
@@ -121,8 +121,26 @@ module.exports = {
             g.hour = h0; g.night = n0;
             const a = { _npc: { role: 'swim', position: pos } }, I = { type: 'civil_banhista', v: 1 }, p1 = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model;
             a._npc.role = null; r.keep = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model === p1;
+            // NA AREIA (sem papel de praia: só o chão): 90% dos homens de banho, toda mulher de biquíni, o gordo de sunga pintada
+            let sp = null;
+            for (let x = -1500; x < 1500 && !sp; x += 6) for (let z = -1500; z < 1500 && !sp; z += 6) if (Footprints.isSand(x, z)) sp = new BABYLON.Vector3(x, 0, z);
+            if (sp) {
+                r.sandM = share('civil_trabalhador', { role: null, position: sp }, ['homem_magro_sunga', 'homem_magro_semcamisa']);
+                r.sandF = share('civil_executiva', { role: null, position: sp }, ['mulher_bikini'], 200, 'mulher');
+                let k = 0;
+                for (let i = 0; i < 200; i++) if (NpcGLB.dressFor({ model: 'homem_gordo', top: 'tee', legs: 'pants', hat: null, w: 1 }, { type: 'civil_torcedor', v: i % 4 }, { _npc: { role: null, position: sp } }).legs === 'swim') k++;
+                r.sandG = k / 200;
+            }
+            // FARDAS: o tipo → o modelo; na operação metade de balaclava; o mototaxista de colete
+            const f = (a, type) => { const P = NpcGLB._forced(a, { type, v: 0 }); return P && P.model; };
+            r.farda = [f({}, 'exercito'), f({}, 'bope_capacete'), f({}, 'bope_touca'), f({}, 'pm_policial_f'), f({}, 'pm_policial'), f({ _mototaxi: true }, 'civil_mano')];
+            let b = 0;
+            for (let i = 0; i < 200; i++) if (f({ _op: true }, 'pm_policial') === 'pm_balaclava') b++;
+            r.op = b / 200;
             return r;
         });
+        c.ok(ctxR.sandM >= 0.8 && ctxR.sandF === 1 && ctxR.sandG >= 0.8, `na areia: homens ${Math.round(ctxR.sandM * 100)}% de sunga/sem camisa · mulheres ${Math.round(ctxR.sandF * 100)}% de biquíni · gordo ${Math.round(ctxR.sandG * 100)}% de sunga`);
+        c.ok(ctxR.farda.join() === 'soldado_exercito,pm_bope,pm_balaclava,pm_mulher,,mototaxi' && ctxR.op > 0.35 && ctxR.op < 0.65, `fardas (${ctxR.farda.join(', ')}) · operação ${Math.round(ctxR.op * 100)}% de balaclava`);
         c.ok(ctxR.bikini > 0.7 && ctxR.run > 0.7, `mulheres: nadando ${Math.round(ctxR.bikini * 100)}% de biquíni · correndo ${Math.round(ctxR.run * 100)}% de shorts`);
         c.ok(ctxR.swim > 0.8 && ctxR.jog > 0.5 && ctxR.work > 0.45 && ctxR.cold > 0.3 && ctxR.keep, `traje pelo contexto (nadando ${Math.round(ctxR.swim * 100)}% praia · correndo ${Math.round(ctxR.jog * 100)}% regata · 8h ${Math.round(ctxR.work * 100)}% bermuda e camiseta · noite ${Math.round(ctxR.cold * 100)}% casaco) e guardado na pessoa`);
 
