@@ -36,8 +36,9 @@ const StreetCrime = {
         const m = L.filter((n) => n !== v && calm(n) && dist(n.position, v.position) > 4 && dist(n.position, v.position) < 18)
             .sort((a, b) => dist(a.position, v.position) - dist(b.position, v.position))[0];
         if (!m) return false;
-        const id = Math.random() < 0.55 ? 'trafic_pistola' : 'trafic_mascarado', T = NpcData.type(id);
-        const look = { id, row: NpcArt.row(id, Math.floor(Math.random() * T.nvar)), knife: Math.random() < 0.4 && T.clips.includes('holdup:knife') };
+        // (o assaltante é o próprio pedestre, com a cara e a roupa DELE: ninguém troca de skin na frente do jogador)
+        const T = NpcData.type(m.actor.npcType) || {}, clips = T.clips || [];
+        const look = { knife: Math.random() < 0.4 && clips.includes('holdup:knife') || !clips.includes('holdup:pistol') && clips.includes('stab:knife') && Math.random() < 0.5 };
         const st = new MugState(m, v, look, game);
         m.fsm.setState(st);
         this.active = { npc: m, state: st };
@@ -57,9 +58,6 @@ class MugState {
 
     enter() {
         const n = this.npc, a = n.actor;
-        this._sheet = a.sheet; this._row = a.npcRow;
-        a.useSheet(NpcArt.sheet(this.look.id));             // veste o assaltante (a forma volta ao normal no fim)
-        a.npcRow = this.look.row;
         if (this.arm === 'knife') this.weapon = 'knife';            // (a faca vem na mão desde a chegada)
         a.play('walk', this.weapon, { restart: true });
         n.mugger = true;
@@ -124,10 +122,8 @@ class MugState {
     exit() {
         const n = this.npc, v = this.victim, a = n.actor;
         if (v.surrendered) v.endSurrender(n.position);
-        if (!n.alive) return;                                                               // (o corpo fica com a cara do assaltante; ver NPC.respawn)
+        if (!n.alive) return;
         n.mugger = false;
-        a.useSheet(this._sheet);
-        a.npcRow = this._row;
         a.play('idle', 'none', { restart: true });
     }
 }

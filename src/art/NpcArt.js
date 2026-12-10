@@ -1157,6 +1157,7 @@ class NpcSheet {
 		}
 		if (!c && w === 'knife') c = this.getClip(name, 'none');            // (faca sem o desenho dela neste atlas: o clipe de mãos livres)
 		if (!c && NpcSheet.ONLY3D[name]) c = this._only3d(name, w);
+		if (!c) c = this._subst(name, w);
 		if (!c && this.legacy && CharacterRig.CLIPS[name]) c = this.legacy.getClip(name, w);      // (clipes novos, como 'holdup', só existem aqui)
 		if (!c && CharacterRig.CLIPS[name] && !CharacterRig.CLIPS[name].weapons) c = NpcArt.clip(this.atlasName, 'idle:none');
 		this.clips[key] = c || null;
@@ -1176,6 +1177,35 @@ class NpcSheet {
 			phone: { as: 'idle', n: 10, fps: 3, loop: true }, rummage: { as: 'pick', n: 9, fps: 8, loop: true },
 			idle_look: { as: 'idle', n: 16, fps: 6, loop: false }, idle_stretch: { as: 'idle', n: 16, fps: 6, loop: false }, idle_watch: { as: 'idle', n: 14, fps: 6, loop: false },
 		});
+	}
+	// SUBSTITUTO DA MESMA PESSOA: o atlas deste tipo não tem o clipe (ex.: 'pick', 'vault', 'swing:bat', 'shoot:smg'). Antes caía na folha
+	// antiga (civA/civB) — outra roupa, outra pele, o NPC "trocava de skin" no meio da ação. Agora: o mesmo clipe com outra arma (a pistola,
+	// depois mãos livres) ou um parecido deste atlas, copiado com o NOME, a arma e o TEMPO do pedido (o 3D pede o de verdade pelo nome).
+	static get SUBST() {
+		return NpcSheet._sb || (NpcSheet._sb = {
+			carjack: ['opendoor', 'punch'], pick: ['kneel'], rummage: ['kneel'], pickpocket: ['pay', 'idle'], vault: ['climb', 'tumble', 'run'],
+			swing: ['punch'], stab: ['punch'], holdup: ['aim', 'idle'], draw: ['idle'], aim: ['idle'], shoot: ['punch', 'idle'], punchL: ['punch'], kick: ['punch'], walk_up: ['walk'], climb: ['vault', 'walk'],
+			surrender: ['kneel', 'scared'], scared: ['surrender'], kneel: ['surrender'], getup: ['idle'], lie: ['dead'], tumble: ['hurt'], flail: ['swim', 'hurt'],
+			wade: ['walk'], wade_idle: ['idle'], wade_dive: ['dive'], swim_breast: ['swim'], swim_idle: ['swim'], dive_in: ['dive'], dive_out: ['swim'],
+			walk_hold: ['walk'], idle_hold: ['idle'], run_hold: ['run'], walk_heavy: ['walk'], run_heavy: ['run'], idle_heavy: ['idle'], walk_pull: ['walk'], idle_pull: ['idle'],
+			crouch: ['kneel'], sneak: ['walk'], strafe: ['walk'], cover: ['kneel'], crouch_aim: ['aim'], crouch_shoot: ['shoot'],
+			mount: ['idle'], fallen_bike: ['lie', 'dead'], fallen_moto: ['lie', 'dead'], park_bike: ['pick', 'kneel', 'idle'], park_moto: ['pick', 'kneel', 'idle'],
+			pay: ['idle'], browse: ['idle'], phone: ['idle'], drink: ['idle'], work: ['idle'], opendoor: ['idle'], enter: ['walk'], hurt: ['scared'], dead: ['lie'],
+		});
+	}
+	_subst(name, w) {
+		if (NpcArt._lib && this === NpcArt._lib.sheets.hero) return null;    // (o jogador: a lista dele já tem tudo; o resto segue como era)
+		const L = this.atlasList(), ws = [w];
+		if (w !== 'none') { if (w !== 'pistol' && w !== 'knife' && w !== 'bat' && w !== 'baton') ws.push('pistol'); ws.push('none'); }
+		const find = (n, ww) => { for (const id of L) { const c = NpcArt.clip(id, this._key(n, ww)); if (c) return c; } return null; };
+		let b = null;
+		for (let i = 1; i < ws.length && !b; i++) b = find(name, ws[i]);
+		for (const alt of NpcSheet.SUBST[name] || []) { for (const ww of ws) if ((b = find(alt, ww))) break; if (b) break; }
+		if (!b) return null;
+		const def = CharacterRig.CLIPS[name], c = Object.assign(Object.create(Object.getPrototypeOf(b)), b);
+		c.name = name; c.weapon = w; c.subst = b.name;
+		if (def) { c.loop = !!def.loop; c.fps = b.frames / (def.frames / def.fps); }
+		return c;
 	}
 	_only3d(name, w) {
 		const V = NpcSheet.ONLY3D[name], b = this.getClip(V.as, w) || this.getClip(V.as, 'none');

@@ -179,7 +179,16 @@ module.exports = {
         for (let k = 0; k < 6 && await page.evaluate(() => Sea.crateList.some((c) => Math.abs(c.mesh.position.y - Sea.restY(c.floater)) > 0.01)); k++) await gameWait(page, 4);      // (CI lento: mais tempo de jogo até assentar)
         const fl = await page.evaluate(() => {
             const P = SeaWaves.state.physics, out = { crates: [], boats: {} };
-            for (const c of Sea.crateList) out.crates.push(+(c.mesh.position.y - Sea.restY(c.floater)).toFixed(4));
+            // (caixa EMPILHADA — caiu em cima de outra e ficou lá: meia altura de caixa acima do calado, com outra logo embaixo — não é
+            //  erro do empuxo; no CI lento a física às vezes junta duas ao cair)
+            const L = Sea.crateList, H = P.crateSize * 0.5;
+            out.stacked = 0;
+            for (const c of L) {
+                const e = c.mesh.position.y - Sea.restY(c.floater), p = c.mesh.position;
+                const on = Math.abs(e - H) < 0.03 && L.some((o) => o !== c && Math.hypot(o.mesh.position.x - p.x, o.mesh.position.z - p.z) < P.crateSize && o.mesh.position.y < p.y - H * 0.6);
+                if (on) { out.stacked++; continue; }
+                out.crates.push(+e.toFixed(4));
+            }
             out.crateRest = +Sea.restY(Sea.crateList[0].floater).toFixed(4);
             out.crateDrag = Sea.crateList[0].floater.drag;
             out.labDrag = P.dragPerProbe;
@@ -192,7 +201,7 @@ module.exports = {
             return out;
         });
         const crateErr = Math.max(...fl.crates.map(Math.abs));
-        okn(crates.n === 8 && crateErr < 0.01, `?caixas=1: 8 caixas de 100 kg (1 × 0,5 × 1 m) boiando no calado de 10 cm (erro ${(crateErr * 100).toFixed(2)} cm)`);
+        okn(crates.n === 8 && fl.crates.length >= 6 && crateErr < 0.01, `?caixas=1: 8 caixas de 100 kg (1 × 0,5 × 1 m) boiando no calado de 10 cm (erro ${(crateErr * 100).toFixed(2)} cm${fl.stacked ? `; ${fl.stacked} empilhada(s) em outra` : ''})`);
         c.ok(fl.crateDrag === fl.labDrag, `as caixas usam o dragPerProbe do laboratório (${fl.crateDrag})`);
         const kinds = Object.keys(fl.boats);
         c.ok(['jetski', 'lancha', 'barco'].every((k) => kinds.includes(k)), `jet ski, lancha e barco boiam (${kinds.join(', ')})`);

@@ -283,12 +283,17 @@ class TrafficManager {
     // da chuva. Nunca: o que você dirige ou mexe, os seus e os de vitrine (keep), ônibus, ambulância, motoboys, motos e bicicletas.
     _thin(dt) {
         const K = Math.min(this.thinK === undefined ? 1 : this.thinK, typeof Life !== 'undefined' ? Life.thinK() : 1);      // (e a vida da cidade)
-        if (!(K < 1)) return;
+        if (!(K < 1) && !(this._cut > 0)) return;
         this._thT = (this._thT || 0) - dt;
         if (this._thT > 0) return;
         this._thT = 1;
         const L = this.vm.vehicles.filter((c) => c.baseMode === 'drive' && !c.keep && !c.courier && !c.isBike && !c._rainExtra && c instanceof TrafficCar);
-        if (L.length <= Math.round(TrafficManager.scaled(Config.traffic.count) * K)) return;
+        const want = Math.round(TrafficManager.scaled(Config.traffic.count) * K);
+        if (L.length < want && this._cut > 0) {                           // (a vida subiu de novo: os que saíram voltam, um por segundo, fora da tela)
+            if (this._spawnCar('drive')) { this._cut--; this.regrown = (this.regrown || 0) + 1; }
+            return;
+        }
+        if (L.length <= want) return;
         const pp = this.focus();
         const c = L.find((q) => !q.controlled && !q.hold && !q.cutoff && !q.wrecked && !(q.burning > 0) && (q._asleep || hypot(q.position.x - pp.x, q.position.z - pp.z) > Zones.sr + 15));
         if (!c) return;
@@ -298,6 +303,7 @@ class TrafficManager {
         if (this.game) this.game.carLights.release(c);
         c.dispose(this.shadow);
         this.thinned = (this.thinned || 0) + 1;
+        this._cut = (this._cut || 0) + 1;
     }
 
     // CHUVA = TRÂNSITO PESADO: quem andaria a pé vai de carro — entram carros a mais (até rainExtra × a frota, conforme a força da chuva),
