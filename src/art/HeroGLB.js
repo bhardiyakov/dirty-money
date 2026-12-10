@@ -23,7 +23,11 @@
 // ============================================================================
 
 const HeroGLB = {
-	url: './assets/personagens/heroi.glb',
+	// O protagonista DE CUECA (heroi_base.glb): a roupa é pintada por cima, pela peça que ele veste (Outfit → lookOf → NpcGLB.material,
+	// _wearNude). ?heroi=antigo volta ao modelo de roupa fixa (heroi.glb — que segue sendo a referência do esqueleto: tools/glb_rig).
+	url: './assets/personagens/heroi_base.glb',
+	OLD: './assets/personagens/heroi.glb',
+	get urlNow() { return typeof location !== 'undefined' && /[?&]heroi=antigo\b/.test(location.search) ? this.OLD : this.url; },
 	get on() {
 		const q = typeof location !== 'undefined' ? location.search : '';
 		if (/[?&]heroi=gerador\b/.test(q)) return false;
@@ -127,10 +131,35 @@ const HeroGLB = {
 	// Liga o GLB ao boneco 3D do jogador (Char3DActor): o modelo chega e passa a valer no próximo quadro.
 	attach(C3) {
 		if (!this.on || typeof AssetIO === 'undefined' || !AssetIO.available) return;
-		this.load().then((D) => {
+		const url = this.urlNow, nude = url === this.url && typeof NpcGLB !== 'undefined';
+		this.load(url).then((D) => {
 			if (!D || C3.root.isDisposed()) return;
-			try { C3.glb = new HeroGLBRig(C3.scene, C3, D); } catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
+			try {
+				if (nude) D._model = 'heroi';
+				const look = nude ? this.lookOf() : null;
+				C3.glb = new HeroGLBRig(C3.scene, C3, D, look ? { material: NpcGLB.material(C3.scene, D, look) } : {});
+				if (look) { C3.glb.dressed = true; NpcGLB._dress(C3.glb, look); }
+			} catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
 		});
+	},
+	// A ROUPA DO JOGADOR no modelo de cueca: a ficha dele (PlayerLook.spec — a peça vestida, a cor tingida, a pele e o cabelo) vira o traje
+	// da pintura dos NPCs (top: regata · camiseta · manga comprida; legs: bermuda · calça; o chinelo deixa o pé de pele; boné, touca e
+	// chapéu de pescador são peças de malha).
+	TOP: { tank: 'tank', tshirt: 'tee', polo: 'tee', jersey: 'tee', hoodie: 'long', jacket: 'long', none: 'bare' },
+	HAT: { cap: 'cap', cap_back: 'cap', beanie: 'beanie', bucket: 'bucket' },
+	lookOf(spec) {
+		if (!spec) spec = typeof PlayerLook !== 'undefined' && PlayerLook.spec ? PlayerLook.spec() : {};
+		const P = { model: 'heroi', top: this.TOP[spec.top] || (spec.top ? 'tee' : 'bare'), legs: /shorts/.test(spec.bottom || '') ? 'shorts' : 'pants', hat: this.HAT[spec.head] || null, w: 1 };
+		const L = NpcGLB.lookOf(spec, P);
+		L.flip = spec.shoes === 'flipflop';
+		L.key += L.flip ? '|chinelo' : '';
+		return L;
+	},
+	// Trocou de roupa (Char3D._playerSpec): repinta o modelo.
+	dress(C3, spec) {
+		const R = C3 && C3.glb;
+		if (!R || !R.dressed) return;
+		try { NpcGLB._dress(R, this.lookOf(spec)); } catch (e) { console.warn('[HeroGLB] roupa:', e); }
 	},
 };
 

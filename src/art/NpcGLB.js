@@ -57,6 +57,8 @@ const NpcGLB = {
 		pm_balaclava: { url: './assets/personagens/pm_balaclava.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
 		pm_mulher: { url: './assets/personagens/pm_mulher.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
 		mototaxi: { url: './assets/personagens/mototaxi.glb', dressed: { top: 'tee', legs: 'pants' }, uniform: true },
+		// O PROTAGONISTA de cueca (nude: a roupa inteira é pintada por cima do corpo pela peça vestida — HeroGLB.lookOf, _wearNude)
+		heroi: { url: './assets/personagens/heroi_base.glb', nude: true },
 		pm_homem: { url: './assets/personagens/pm_homem.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
 		// OS BANDIDOS (band: o pano amarrado na cabeça ganha a cor da facção — verde o C.V, vermelho o C.P.C; ver GANG)
 		bandido_flamengo: { url: './assets/personagens/bandido_flamengo.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true },
@@ -422,7 +424,7 @@ const NpcGLB = {
 		const ps = new Float64Array(10), pn = new Float64Array(10);
 		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
 		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
-		return { S, px, cls, part, hy, h7, avg, lum, skinL, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
+		return { S, px, cls, part, hy, h7, avg, lum, skinL, nude: !!M.nude, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
 	},
 	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
 	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
@@ -464,6 +466,22 @@ const NpcGLB = {
 		}
 	},
 	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
+	// O corpo de cueca VESTIDO pela peça (nada de roupa na textura): o tronco é a blusa (sem camisa: pele), o braço só na manga, o
+	// quadril e a coxa a calça (bermuda ou calça), a canela só na calça comprida, o pé o tênis (chinelo: pele — a sola é fina); a cabeça
+	// e as mãos ficam como vieram (o cabelo, a pele).
+	_wearNude(k, part, y, look) {
+		if (k === 2) return 2;
+		const top = look.top, legs = look.legs;
+		switch (part) {
+			case 2: return top === 'bare' ? 1 : 3;
+			case 4: return top === 'long' || top === 'tee' ? 3 : 1;
+			case 5: return top === 'long' ? 3 : 1;
+			case 3: case 7: return legs === 'swim' && part === 7 ? 1 : 4;
+			case 8: return legs === 'pants' ? 4 : 1;
+			case 9: return look.flip ? 1 : 5;
+		}
+		return k === 1 ? 1 : 0;                                            // (rosto e mãos: a pele no tom da ficha; olho, boca e sobrancelha como vieram)
+	},
 	_wear(k, part, y, look, B) {
 		if (k === 0) { if (part === 4 || part === 5) k = 1; else if (part === 7 || part === 8) k = 4; else return 0; }      // (o pixel sem região no braço é pele; na perna, calça)
 		if (k === 2 || k === 5) return k;
@@ -505,7 +523,7 @@ const NpcGLB = {
 		}
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
 				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));

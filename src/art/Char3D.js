@@ -691,6 +691,7 @@ const Char3D = {
 		const sig = JSON.stringify(spec);
 		if (!force && sig === this._pSig) return;
 		this._pSig = sig;
+		if (typeof HeroGLB !== 'undefined' && P) HeroGLB.dress(P, spec);          // (o GLB de cueca: a roupa nova pintada por cima)
 		const M = new Char3DModel(this._scene, { spec, spacing: this.C.spacing || 1.0, kind: 'player', level: 'hero' });
 		M.onReady = () => { if (M !== this._pNext) { M.dispose(); return; } this._pWait = M; this._pWaitT = 0; };      // (a troca é no _playerSwap, com a pose já chegada)
 		this._pNext = M;
