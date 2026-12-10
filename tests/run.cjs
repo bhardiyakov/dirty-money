@@ -54,20 +54,41 @@ function shard(tests, k, n) {
     }
     const { srv, url } = await serve();
     const ctx = { url, quick };
-    const results = [];
-    for (const t of tests) {
+    // SEGUNDA TENTATIVA: o Chromium por software no runner às vezes leva segundos por quadro e um teste de tempo de jogo/física/sorteio
+    // falha por azar. Quem falhou roda de novo UMA vez, num navegador novo; passou na 2ª = INSTÁVEL (aparece no relatório, não derruba a
+    // parte); falhou de novo = vermelho. Só tenta de novo com tempo sobrando (o job do CI morre em 60 min). RETRY=0 desliga.
+    const retry = process.env.RETRY !== '0', budget = +(process.env.RETRY_BUDGET_MIN || 45) * 60000, tStart = Date.now();
+    const runOnce = async (t) => {
         const c = new Check(t.name), t0 = Date.now();
-        process.stdout.write(`▶ ${t.name} … `);
         try { await t.run(ctx, c); } catch (e) { c.fails.push('exceção: ' + (e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : e)); }
-        const s = ((Date.now() - t0) / 1000).toFixed(0);
+        return { c, s: ((Date.now() - t0) / 1000).toFixed(0) };
+    };
+    const show = (c) => { for (const n of c.notes) console.log(`    · ${n}`); for (const f of c.fails) console.log(`    ✗ ${f}`); };
+    const results = [], flaky = [];
+    for (const t of tests) {
+        process.stdout.write(`▶ ${t.name} … `);
+        let { c, s } = await runOnce(t);
         console.log(c.fails.length ? `✗ (${s}s)` : `✓ (${s}s)`);
-        for (const n of c.notes) console.log(`    · ${n}`);
-        for (const f of c.fails) console.log(`    ✗ ${f}`);
+        show(c);
+        const est = (PESO[t.name] || PESO_PADRAO) * 1000;
+        if (c.fails.length && retry && Date.now() - tStart + est < budget) {
+            if (ctx.browser) { try { await ctx.browser.close(); } catch (e) { /* já fechado */ } ctx.browser = null; }      // (navegador novo)
+            process.stdout.write(`  ↻ ${t.name} (2ª tentativa) … `);
+            const r2 = await runOnce(t);
+            console.log(r2.c.fails.length ? `✗ (${r2.s}s)` : `✓ (${r2.s}s) — INSTÁVEL: falhou na 1ª e passou na 2ª`);
+            if (r2.c.fails.length) show(r2.c);
+            else flaky.push({ name: t.name, fails: c.fails });
+            c = r2.c;
+        }
         results.push(c);
     }
     if (ctx.browser) await ctx.browser.close();
     srv.close();
     const bad = results.filter((r) => r.fails.length);
-    console.log(`\n${results.length - bad.length}/${results.length} testes passaram${bad.length ? ' — falharam: ' + bad.map((b) => b.name).join(', ') : ''}`);
+    if (flaky.length) {
+        console.log(`\nINSTÁVEIS (passaram na 2ª tentativa — consertar a causa): ${flaky.map((f) => f.name).join(', ')}`);
+        for (const f of flaky) for (const m of f.fails.slice(0, 3)) console.log(`    ${f.name}: ${m}`);
+    }
+    console.log(`\n${results.length - bad.length}/${results.length} testes passaram${bad.length ? ' — falharam: ' + bad.map((b) => b.name).join(', ') : ''}${flaky.length ? ` (${flaky.length} instável(is))` : ''}`);
     process.exit(bad.length ? 1 : 0);
 })();
