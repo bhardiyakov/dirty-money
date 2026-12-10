@@ -84,6 +84,24 @@ module.exports = {
         // o traje é fixo pela variante (o mesmo sorteio sempre)
         const fixed = await page.evaluate(() => Object.keys(NpcGLB.TYPES).every((t) => [0, 1, 2, 3].every((v) => JSON.stringify(NpcGLB.pick(t, v)) === JSON.stringify(NpcGLB.pick(t, v)))));
         c.ok(fixed, 'o modelo e o traje de cada variante são sempre os mesmos');
+        // o esqueleto enxuto (HeroGLB.lite: 50 ossos) deforma igual ao inteiro (78): mesma pose, mão abrindo e fechando
+        const lite = await page.evaluate(() => {
+            for (const [, C] of Char3D.npcs) {
+                const R = C.glb;
+                if (!R || !R._on || !R.D._full) continue;
+                const F = new HeroGLBRig(C.scene, C, R.D._full, { name: 'cmp', xray: false, material: R.material });
+                F.style = R.style; F._rest(C.model);
+                for (const cv of [0, 0, 0.6, 0.6, 0, 0]) for (const X of [R, F]) { X.curl = { R: cv, L: 0.3 - cv / 2 }; X._apply(C._B); X.skel.prepare(); }
+                const a = R.mesh.getPositionData(true), b = F.mesh.getPositionData(true);
+                let mx = 0;
+                for (let i = 0; i < a.length; i++) mx = Math.max(mx, Math.abs(a[i] - b[i]));
+                const r = { bones: R.skel.bones.length, full: F.skel.bones.length, cm: mx * 100 };
+                F.dispose(); R._show(true);
+                return r;
+            }
+            return null;
+        });
+        c.ok(lite && lite.bones < lite.full && lite.cm < 0.01, `esqueleto enxuto deforma igual (${lite ? lite.bones + ' de ' + lite.full + ' ossos, diferença ' + lite.cm.toFixed(4) + ' cm' : 'sem NPC'})`);
         const dr = st.filter((o) => /^(homem_magro_|mulher_(bikini|vestido|casaco|shorts|careca))/.test(o.model));
         c.ok(dr.length >= 7, `homens e mulheres já vestidos em pé e pintados (${dr.map((o) => o.model).join(', ')})`);
         // o traje pelo contexto: quem nada vai de sunga ou sem camisa, quem corre de regata, no frio de casaco, indo trabalhar de bermuda

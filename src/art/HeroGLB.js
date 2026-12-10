@@ -47,6 +47,40 @@ const HeroGLB = {
 		m.setEnabled(false); m.isPickable = false;
 		return m;
 	},
+	// O ESQUELETO ENXUTO (para os NPCs): os ossos que nunca saem da pose de repouso em relação ao pai — as torções do braço, antebraço,
+	// coxa e canela, os ossos de joelho e cotovelo, a clavícula, o rosto, os olhos, a ponta do pé e a raiz — são juntados ao primeiro
+	// ancestral que se mexe: o vértice preso a um deles anda exatamente como se estivesse preso ao ancestral (a cadeia de repouso entre
+	// os dois é fixa), então a imagem é a mesma, com 50 ossos em vez de 78 para calcular a cada quadro. LIVE: os que o retarget move
+	// (HeroGLBRig.MAP) e os dedos (fecham em volta do que está na mão). Uma vez por modelo; ?glblite=0 usa o esqueleto inteiro.
+	LIVE: /^(Hip|Pelvis|Waist|Spine0[12]|NeckTwist0[12]|Head|[RL]_(Upperarm|Forearm|Hand|Thigh|Calf|Foot)|[RL]_(Index|Mid|Ring|Pinky|Thumb)[123])$/,
+	lite(D) {
+		if (!D || D._full) return D;
+		if (D._lite) return D._lite;
+		if (typeof location !== 'undefined' && /[?&]glblite=0\b/.test(location.search)) return D;
+		const J = D.joints, live = J.map((j) => this.LIVE.test(j.name));
+		const hip = J.findIndex((j) => j.name === 'Hip');
+		if (hip < 0) return D;
+		const V = BABYLON.Vector3, Q = BABYLON.Quaternion, M4 = BABYLON.Matrix;
+		const L = J.map((j) => M4.Compose(new V(j.s[0], j.s[1], j.s[2]), new Q(j.q[0], j.q[1], j.q[2], j.q[3]), new V(j.t[0], j.t[1], j.t[2])));
+		const up = (k) => { let p = J[k].parent; while (p >= 0 && !live[p]) p = J[p].parent; return p; };
+		const idx = new Int32Array(J.length).fill(-1), joints = [];
+		J.forEach((j, k) => { if (live[k]) { idx[k] = joints.length; joints.push(null); } });
+		J.forEach((j, k) => {
+			if (!live[k]) return;
+			let M = L[k], p = J[k].parent;
+			while (p >= 0 && !live[p]) { M = M.multiply(L[p]); p = J[p].parent; }         // (linha × pai: o repouso do osso visto do ancestral vivo)
+			const s = new V(), q = new Q(), t = new V();
+			M.decompose(s, q, t);
+			joints[idx[k]] = { name: j.name, node: j.node, parent: p >= 0 ? idx[p] : -1, t: [t.x, t.y, t.z], q: [q.x, q.y, q.z, q.w], s: [s.x, s.y, s.z] };
+		});
+		const to = J.map((j, k) => (live[k] ? idx[k] : up(k) >= 0 ? idx[up(k)] : idx[hip]));      // (o osso de cada junta antiga)
+		const ji = new Uint16Array(D.ji.length);
+		for (let i = 0; i < ji.length; i++) ji[i] = to[D.ji[i]];
+		const order = [], seen = new Set(), visit = (k) => { if (seen.has(k)) return; const p = joints[k].parent; if (p >= 0) visit(p); seen.add(k); order.push(k); };
+		joints.forEach((_, k) => visit(k));
+		const E = (D._lite = { joints, order, pos: D.pos, nrm: D.nrm, uv: D.uv, idx: D.idx, ji, jw: D.jw, color: D.color, normal: D.normal, tint: D.tint, _full: D });
+		return E;
+	},
 	// GLB → { joints: [{ name, parent, t, q, s }], order, pos, nrm, uv, idx, ji, jw, images: [{ mime, bytes }], color, normal }
 	parse(buf) {
 		const dv = new DataView(buf);
@@ -237,6 +271,7 @@ class HeroGLBRig {
 		this.wantXray = opts.xray !== undefined ? opts.xray : C3.wantXray;
 		this._xrayBuild(C3);
 		this.W = J.map(() => new Float32Array(9));
+		this._g3 = [0, 0, 0]; this._w3 = [0, 0, 0]; this._r3 = [0, 0, 0]; this._atRest = new Uint8Array(n);
 		this._tq = [0, 0, 0, 1]; this._T = new Float32Array(9); this._Rg = Array.from({ length: 16 }, () => new Float32Array(9));
 		this._on = false;
 		this.conv.setEnabled(false);
@@ -285,8 +320,10 @@ class HeroGLBRig {
 	sync() {
 		const C = this.C3, M = C.model;
 		if (!M || !C.shown || (this.gate && !this.gate(C)) || !this._rest(M)) { this._show(false); return; }
-		this._fist(C);
-		this._apply(C._B);
+		// (meia taxa: o NPC a média distância — nível de detalhe 1 ou mais — refaz a pose um quadro sim, outro não, alternando entre eles;
+		// o lugar e o giro do corpo seguem o nó do boneco a cada quadro)
+		const half = this.half && (M._lod | 0) >= 1 && this._on && ((C.scene.getEngine().frameId + this._ph) & 1);
+		if (!half) { this._fist(C); this._apply(C._B); }
 		const s = this.scale * (C._sc || 1);
 		if (C._posed) { C._posed = false; this._props(C, s, M); }
 		const sh = this.shape, h = sh ? sh.h : 1, w = sh ? sh.w : 1;          // (porte do NPC: altura e largura)
@@ -373,7 +410,13 @@ class HeroGLBRig {
 			} else if (p >= 0) {
 				const F = this.fingerOf.get(k), c = F ? this.curl[F[0]] : 0;
 				if (c > 0.01) H3.mul(W[p], H3.mul(this.Lb[k], HeroGLBRig._axisRot(F[1].axis, c * F[1].s, HeroGLBRig._mc), HeroGLBRig._mc), W[k]);
-				else H3.mul(W[p], this.Lb[k], W[k]);
+				else {
+					H3.mul(W[p], this.Lb[k], W[k]);
+					// (dedo aberto, já na pose de repouso desde o quadro anterior: o osso local não muda — nada a recompor)
+					if (this._atRest[k]) { const Pc = this.Pc[k], a = W[p], pp = this.Pc[p], t = J[k].t; Pc[0] = pp[0] + a[0] * t[0] + a[1] * t[1] + a[2] * t[2]; Pc[1] = pp[1] + a[3] * t[0] + a[4] * t[1] + a[5] * t[2]; Pc[2] = pp[2] + a[6] * t[0] + a[7] * t[1] + a[8] * t[2]; continue; }
+					this._atRest[k] = 2;          // (marcado depois de gravar o repouso abaixo)
+				}
+				if (c > 0.01) this._atRest[k] = 0;
 			}
 			else W[k].set(this.Lb[k]);
 			// rotação local = (mundo do pai)ᵀ · mundo
@@ -383,17 +426,19 @@ class HeroGLBRig {
 			Q.set(q[0], q[1], q[2], q[3]);
 			let t = j.t;
 			if (k === this.hip) {             // o quadril anda com a pélvis do gerador
-				const d = 1 * 12, g = [B[d + 3] - this.restT[0], B[d + 7] - this.restT[1], B[d + 11] - this.restT[2]];
-				const P = this.Pb[k], kk = this.k, w = [P[0] + sg[0] * g[ix[0]] * kk, P[1] + sg[1] * g[ix[1]] * kk, P[2] + sg[2] * g[ix[2]] * kk];
-				if (p >= 0) { const pp = this.Pb[p], r = H3.tv(W[p], [w[0] - pp[0], w[1] - pp[1], w[2] - pp[2]]); t = r; } else t = w;
+				const d = 1 * 12, g = this._g3, w = this._w3, P = this.Pb[k], kk = this.k;
+				g[0] = B[d + 3] - this.restT[0]; g[1] = B[d + 7] - this.restT[1]; g[2] = B[d + 11] - this.restT[2];
+				for (let c = 0; c < 3; c++) w[c] = P[c] + sg[c] * g[ix[c]] * kk;
+				if (p >= 0) { const pp = this.Pb[p], a = W[p], x = w[0] - pp[0], y = w[1] - pp[1], z = w[2] - pp[2], r = this._r3; r[0] = a[0] * x + a[3] * y + a[6] * z; r[1] = a[1] * x + a[4] * y + a[7] * z; r[2] = a[2] * x + a[5] * y + a[8] * z; t = r; } else t = w;
 			}
 			const Pc = this.Pc[k];
-			if (p >= 0) { const r = H3.mv(W[p], t), pp = this.Pc[p]; Pc[0] = pp[0] + r[0]; Pc[1] = pp[1] + r[1]; Pc[2] = pp[2] + r[2]; } else { Pc[0] = t[0]; Pc[1] = t[1]; Pc[2] = t[2]; }
+			if (p >= 0) { const a = W[p], pp = this.Pc[p]; Pc[0] = pp[0] + a[0] * t[0] + a[1] * t[1] + a[2] * t[2]; Pc[1] = pp[1] + a[3] * t[0] + a[4] * t[1] + a[5] * t[2]; Pc[2] = pp[2] + a[6] * t[0] + a[7] * t[1] + a[8] * t[2]; } else { Pc[0] = t[0]; Pc[1] = t[1]; Pc[2] = t[2]; }
 			this._v.set(t[0], t[1], t[2]); this._s.set(j.s[0], j.s[1], j.s[2]);
 			BABYLON.Matrix.ComposeToRef(this._s, Q, this._v, Mx);
 			const bone = this.bones[k];
 			bone.getLocalMatrix().copyFrom(Mx);
 			bone.markAsDirty();
+			if (this._atRest[k] === 2) this._atRest[k] = 1;
 		}
 	}
 	// O JEITO DE ANDAR do modelo, por cima da pose do gerador (os ossos dele no espaço do glTF: frente +Z, direita −X, Y para cima):

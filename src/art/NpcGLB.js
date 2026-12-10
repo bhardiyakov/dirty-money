@@ -159,9 +159,10 @@ const NpcGLB = {
 		};
 	},
 	WORKERS: /civil_trabalhador|loja_atendente|civil_ambulante|civil_mano|loja_homem|civil_estudante|civil_topete|trafic_pistola/,
-	// Os pesos de cada traje (homem_magro: o modelo base com a roupa pintada, como antes).
+	// Os pesos de cada traje (homem_magro: o modelo base com a roupa pintada, como antes). Os já vestidos são a maioria: têm ~2.500
+	// triângulos, o base 9.141 — o base fica para o que eles não cobrem (terno, calça social, roupa de turista...).
 	outfitWeights(type, C) {
-		const W = { homem_magro: 1, homem_magro_trabalho: 0, homem_magro_regata: 0.2, homem_magro_casaco: 0, homem_magro_semcamisa: 0, homem_magro_sunga: 0 };
+		const W = { homem_magro: 0.35, homem_magro_trabalho: 0, homem_magro_regata: 0.2, homem_magro_casaco: 0, homem_magro_semcamisa: 0, homem_magro_sunga: 0 };
 		if (type === 'civil_banhista' || C.role === 'swim' || C.role === 'sun') { W.homem_magro = 0.15; W.homem_magro_sunga = C.role === 'sun' ? 2.5 : 3; W.homem_magro_semcamisa = 3; W.homem_magro_regata = 0.5; return W; }
 		if (C.jog || type === 'academia_m') { W.homem_magro = 0.3; W.homem_magro_regata = 4; W.homem_magro_semcamisa = C.beach ? 1.5 : 0.2; return W; }
 		if (C.beach) { W.homem_magro_semcamisa = 1.5; W.homem_magro_sunga = 0.8; W.homem_magro_regata = 0.8; }
@@ -176,7 +177,7 @@ const NpcGLB = {
 
 	// Os pesos de cada traje da mulher (mulher: o modelo base com a roupa pintada, como antes).
 	outfitWeightsF(type, C) {
-		const W = { mulher: 1, mulher_bikini: 0, mulher_vestido: 0.7, mulher_casaco: 0, mulher_shorts: 0.6 };
+		const W = { mulher: 0.4, mulher_bikini: 0, mulher_vestido: 0.7, mulher_casaco: 0, mulher_shorts: 0.6 };
 		if (type === 'civil_praia' || C.role === 'swim' || C.role === 'sun') { W.mulher = 0.4; W.mulher_bikini = C.role === 'swim' ? 6 : 4; W.mulher_shorts = 0.6; W.mulher_vestido = 0.3; return W; }
 		if (C.jog || type === 'academia_f' || type === 'civil_corredora') { W.mulher = 0.4; W.mulher_shorts = 4; W.mulher_vestido = 0; return W; }
 		if (C.beach) { W.mulher_bikini = 1.5; W.mulher_shorts += 0.6; }
@@ -214,8 +215,9 @@ const NpcGLB = {
 		if (C3.glb) { C3.glb.dispose(); C3.glb = null; }
 		if (C3._glbWait) { C3._glbKey = null; return; }
 		C3._glbWait = true;
-		HeroGLB.load(this.MODELS[P.model].url).then((D) => {
+		HeroGLB.load(this.MODELS[P.model].url).then((D0) => {
 			C3._glbWait = false;
+			const D = D0 && HeroGLB.lite(D0);                                   // (o esqueleto enxuto: 50 ossos — HeroGLB.lite)
 			if (!D || C3.root.isDisposed() || C3.glb || C3._glbKey !== key) { if (C3._glbKey !== key) C3._glbKey = null; return; }
 			try {
 				D._model = P.model;
@@ -223,6 +225,7 @@ const NpcGLB = {
 				R.modelId = P.model;
 				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
 				R.gate = (C) => !(C.model && (C.model._lod | 0) > this.MAX_LOD);
+				R.half = !/[?&]glbhalf=0\b/.test(location.search); R._ph = (Math.random() * 2) | 0;      // (pose a meia taxa de longe; ?glbhalf=0 desliga)
 				this._dress(R, look);
 			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
 		});
