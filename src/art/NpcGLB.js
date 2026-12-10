@@ -1,0 +1,615 @@
+// ============================================================================
+// NpcGLB — os NPCs em modelos 3D de verdade (assets/personagens/*.glb: cada um com o esqueleto do herói posto por
+// tools/glb_rig/rig.cjs), no lugar do boneco do gerador. Ver docs/personagens-3d.md ("NPCs em GLB").
+//
+// Poucos modelos, INÚMERAS pessoas:
+//   • MODELOS: mulher, mulher idosa, homem magro, homem gordo e homem idoso. O TIPO do NPC escolhe o modelo (a vovó, a idosa; o senhor,
+//     o idoso; o torcedor, o gordo…) e, onde cabe, a variante sorteia (parte dos trabalhadores é gorda). O sorteio é fixo pela variante.
+//     O homem magro ainda tem cinco versões JÁ VESTIDAS (bermuda e camiseta, regata, casaco, sem camisa, sunga), escolhidas pelo
+//     contexto em que a pessoa aparece — praia, corrida, frio, ida ao trabalho (dressFor).
+//   • CORES: a textura do modelo é repintada com as cores da ficha da variante (NpcData.variantSpec: pele, cabelo, blusa, calça,
+//     tênis, chapéu). A mesma NPC tem sempre as mesmas cores.
+//   • ROUPA: o tipo diz o traje (com opções sorteadas pela variante): manga curta, comprida (casaco, moletom, terno, social), regata,
+//     sem camisa, biquíni; calça, bermuda, sunga, vestido (a saia é uma peça de malha presa ao quadril e às coxas); e chapéus (boné,
+//     pescador, chapéu de aba, de praia, gorro), presos ao osso da cabeça. A pintura troca a cor de cada pedaço do corpo (a textura é
+//     separada uma vez em regiões — pele, cabelo, blusa, calça, tênis — e em partes do corpo pelo osso de cada triângulo).
+//   • JEITO DE ANDAR: o do gerador (o idoso já anda com o clipe walk_old), com um ajuste por modelo no retarget (HeroGLBRig._style):
+//     idoso curvado e de joelho dobrado; gordo de pernas e braços abertos, balançando o tronco.
+// Fica no gerador: fardas (PM, BOPE, Exército, socorrista), o motoboy de capacete, o mascarado e os NPCs de longe (o nível de detalhe
+// mais leve — pequenos na tela, o boneco de poucos triângulos basta).
+// Config.art.char3d.npcGlb = false (ou ?npcglb=0) desliga.
+// ============================================================================
+
+const NpcGLB = {
+	get on() {
+		const q = typeof location !== 'undefined' ? location.search : '';
+		if (/[?&]npcglb=0\b/.test(q)) return false;
+		const C = (typeof Config !== 'undefined' && Config.art && Config.art.char3d) || {};
+		return C.npcGlb !== false && typeof HeroGLB !== 'undefined' && typeof NpcData !== 'undefined' && NpcData.ok && typeof AssetIO !== 'undefined' && AssetIO.available;
+	},
+	MAX_LOD: 2,           // até o nível L2 (L3, o menor na tela, fica no gerador)
+
+	// Os modelos. hairLight: cabelo grisalho (claro) na textura; style: o ajuste do andar (HeroGLBRig._style); chest: a altura do peito
+	// (fração da altura — a faixa do biquíni).
+	MODELS: {
+		mulher: { url: './assets/personagens/mulher_base.glb', chest: [0.67, 0.75] },
+		mulher_idosa: { url: './assets/personagens/mulher_idosa.glb', hairLight: true, style: 'old', chest: [0.66, 0.74] },
+		homem_magro: { url: './assets/personagens/homem_magro.glb' },
+		homem_gordo: { url: './assets/personagens/homem_gordo.glb', style: 'heavy' },
+		homem_idoso: { url: './assets/personagens/homem_idoso.glb', hairLight: true, style: 'old' },
+		// Os homens magros JÁ VESTIDOS (dressed: a roupa vem modelada; a pintura só troca as cores — ver DRESSED e dressFor)
+		homem_magro_trabalho: { url: './assets/personagens/homem_magro_trabalho.glb', dressed: { top: 'tee', legs: 'shorts' } },
+		homem_magro_regata: { url: './assets/personagens/homem_magro_regata.glb', dressed: { top: 'tank', legs: 'shorts' } },
+		homem_magro_casaco: { url: './assets/personagens/homem_magro_casaco.glb', dressed: { top: 'long', legs: 'pants' }, longTop: true },
+		homem_magro_semcamisa: { url: './assets/personagens/homem_magro_semcamisa.glb', dressed: { top: 'bare', legs: 'shorts' } },
+		homem_magro_sunga: { url: './assets/personagens/homem_magro_sunga.glb', dressed: { top: 'bare', legs: 'swim' } },
+		// (longTop: o casaco desce até o quadril — o tronco todo é blusa; hairLight: o cabelo da textura é grisalho)
+		// As mulheres JÁ VESTIDAS (print: a chance de manter a estampa original do pano em vez de pintar de uma cor)
+		mulher_bikini: { url: './assets/personagens/mulher_bikini.glb', dressed: { top: 'bikini', legs: 'bikini' }, print: 0.4 },
+		mulher_vestido: { url: './assets/personagens/mulher_vestido.glb', dressed: { top: 'tee', legs: 'dress' } },
+		mulher_casaco: { url: './assets/personagens/mulher_casaco.glb', dressed: { top: 'long', legs: 'pants' }, longTop: true, hairLight: true },
+		mulher_shorts: { url: './assets/personagens/mulher_shorts.glb', dressed: { top: 'tank', legs: 'shorts' } },
+		// O MANEQUIM (careca, de biquíni): a base para medir e encaixar cabelos novos; não sai nas ruas por enquanto
+		mulher_careca: { url: './assets/personagens/mulher_careca.glb', dressed: { top: 'bikini', legs: 'bikini' }, print: 0.4, mannequin: true },
+	},
+
+	// O TRAJE de cada tipo. model: o modelo (ou [modelo, chance de gordo] para os homens comuns); w: largura; top / legs / hat: opções
+	// (a variante sorteia uma de cada lista; chapéu null = sem; pair: a parte de baixo acompanha a de cima, na mesma posição da lista).
+	//   top: tee (manga curta) · long (manga comprida: casaco, moletom, terno, social) · tank (regata) · bare (sem camisa) · bikini
+	//   legs: pants · shorts · swim (sunga) · bikini · dress (vestido: a cor da blusa e a saia de malha)
+	//   hat: cap · bucket (pescador) · fedora (chapéu de aba) · sunhat (de praia) · beanie (gorro)
+	TYPES: {
+		civil_trabalhador: { model: ['homem_magro', 0.35], top: ['tee', 'tee', 'long'], legs: ['pants'], hat: [null, null, 'cap'] },
+		civil_senhor: { model: 'homem_idoso', top: ['long', 'tee'], legs: ['pants'], hat: ['fedora', null] },
+		civil_praia: { model: 'mulher', top: ['bikini', 'tank'], legs: ['bikini', 'shorts'], pair: true, hat: [null, 'sunhat'] },
+		civil_executiva: { model: 'mulher', top: ['long'], legs: ['pants', 'dress'] },
+		civil_turista: { model: ['homem_magro', 0.45], top: ['tee'], legs: ['shorts'], hat: ['cap', 'bucket', 'sunhat'] },
+		civil_estudante: { model: 'homem_magro', w: 0.96, top: ['tee', 'long'], legs: ['pants'] },
+		civil_ambulante: { model: ['homem_magro', 0.35], top: ['tee', 'tank'], legs: ['shorts'], hat: ['cap', 'bucket', null] },
+		civil_black_power: { model: 'mulher', top: ['tee', 'tank'], legs: ['pants', 'dress', 'shorts'] },
+		civil_entregador: { model: 'homem_magro', top: ['long'], legs: ['pants'], hat: ['beanie'] },
+		civil_torcedor: { model: 'homem_gordo', top: ['tee'], legs: ['shorts'], hat: [null, 'bucket'] },
+		civil_banhista: { model: ['homem_magro', 0.3], w: 1.05, top: ['bare'], legs: ['swim', 'shorts'] },
+		civil_corredora: { model: 'mulher', w: 0.96, top: ['tank'], legs: ['shorts'], hat: [null, 'cap'] },
+		civil_executivo: { model: ['homem_magro', 0.3], top: ['long'], legs: ['pants'] },
+		civil_vovo: { model: 'mulher_idosa', top: ['long', 'tee'], legs: ['dress', 'pants'], hat: [null, null, 'sunhat'] },
+		civil_skatista: { model: 'homem_magro', w: 0.96, top: ['long', 'tee'], legs: ['shorts', 'pants'], hat: ['cap', 'beanie'] },
+		civil_mano: { model: 'homem_magro', top: ['tee', 'tank'], legs: ['shorts'], hat: ['bucket', 'cap'] },
+		civil_chanel: { model: 'mulher', top: ['tee', 'long'], legs: ['pants', 'dress'] },
+		civil_trancas: { model: 'mulher', w: 1.08, top: ['tee', 'tank'], legs: ['shorts', 'dress'] },
+		civil_topete: { model: 'homem_magro', w: 0.95, top: ['tee', 'long'], legs: ['pants'] },
+		civil_repartido: { model: 'homem_idoso', top: ['long'], legs: ['pants'], hat: [null, 'fedora'] },
+		trafic_fuzil: { model: 'homem_magro', top: ['tank', 'bare'], legs: ['shorts'], hat: ['cap'] },
+		trafic_pistola: { model: 'homem_magro', top: ['tee'], legs: ['shorts'] },
+		academia_m: { model: 'homem_magro', w: 1.08, top: ['tank'], legs: ['shorts'] },
+		academia_f: { model: 'mulher', top: ['tank'], legs: ['pants', 'shorts'] },
+		loja_homem: { model: ['homem_magro', 0.35], top: ['tee'], legs: ['pants'] },
+		loja_mulher: { model: 'mulher', top: ['tee', 'long'], legs: ['pants', 'dress'] },
+		loja_jovem: { model: 'homem_magro', w: 0.95, top: ['long', 'tee'], legs: ['shorts'] },
+		loja_executivo: { model: 'homem_magro', top: ['long'], legs: ['pants'] },
+		loja_executiva: { model: 'mulher', top: ['long'], legs: ['pants', 'dress'] },
+		loja_senhor: { model: 'homem_idoso', top: ['tee', 'long'], legs: ['pants'], hat: [null, 'fedora'] },
+		loja_atendente: { model: 'homem_magro', top: ['tee'], legs: ['pants'] },
+		loja_atendente_f: { model: 'mulher', top: ['tee'], legs: ['pants'] },
+	},
+
+	_hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; },
+	// O modelo e o traje do tipo / variante (fixo): { model, top, legs, hat, w } — ou null (fica no gerador). Também serve ao NPC.js (o
+	// passo do gordo), com o GLB ligado ou não.
+	pick(type, v) {
+		const T = this.TYPES[type];
+		if (!T) return null;
+		const h = this._hash(type + '#' + v), r = (k) => (this._hash(h + ':' + k) % 997) / 997;
+		const one = (L, k) => (L && L.length ? L[Math.floor(r(k) * L.length) % L.length] : null);
+		const model = Array.isArray(T.model) ? (r(0) < T.model[1] ? 'homem_gordo' : T.model[0]) : T.model;
+		const top = one(T.top, 1), legs = T.pair ? T.legs[T.top.indexOf(top)] || T.legs[0] : one(T.legs, 2);
+		return { model, top, legs, hat: one(T.hat, 3), w: model === 'homem_gordo' ? 1 : T.w || 1 };
+	},
+
+	// OS MODELOS JÁ VESTIDOS: trocam o modelo base (homem magro, mulher) pelo de roupa modelada conforme a pessoa e a hora em que ela
+	// aparece —
+	//   homem: bermuda e camiseta (quem vai trabalhar, de manhã e no fim da tarde, no centro e na periferia); regata (quem corre ou treina;
+	//          um pouco em qualquer lugar); casaco (à noite e com chuva); sem camisa e sunga (praia e mar);
+	//   mulher: biquíni (praia e mar); vestido (qualquer lugar); casaco (à noite e com chuva); shorts (qualquer lugar, mais quem corre e a
+	//          academia).
+	// Sorteado UMA vez por pessoa (guardado no ator até ela reaparecer em outro lugar — NPC.relocate): não troca de roupa no meio da cena.
+	dressFor(P, I, a) {
+		if (P.model !== 'homem_magro' && P.model !== 'mulher') return P;
+		const k = I.type + '#' + I.v;
+		if (!a._glbOut) a._glbOut = new Map();                                  // (por desenho: quem veste outro por um tempo e volta, volta igual)
+		if (a._glbOut.has(k)) return a._glbOut.get(k);
+		const C = this.ctxOf(a), W = P.model === 'mulher' ? this.outfitWeightsF(I.type, C) : this.outfitWeights(I.type, C);
+		if (a._glbSeed == null) a._glbSeed = Math.random();
+		const rr = (s) => (this._hash(k + ':' + s + ':' + a._glbSeed) % 1000) / 1000, r = rr('m'), r2 = rr('h');
+		let tot = 0;
+		for (const id in W) tot += W[id];
+		let x = r * tot, pick = P.model;
+		for (const id in W) { x -= W[id]; if (x < 0) { pick = id; break; } }
+		let out = P;
+		if (pick !== P.model) {
+			const M = this.MODELS[pick], D = M.dressed;
+			out = { model: pick, top: D.top, legs: D.legs, hat: this._hatFor(pick, P, r2, C), w: 1, print: !!(M.print && rr('p') < M.print) };
+		}
+		a._glbOut.set(k, out);
+		return out;
+	},
+	_hatFor(id, P, r, C) {
+		switch (id) {
+			case 'homem_magro_casaco': case 'mulher_casaco': return r < 0.4 ? 'beanie' : P.hat === 'cap' ? 'cap' : null;
+			case 'homem_magro_regata': return r < 0.3 ? 'cap' : null;
+			case 'mulher_shorts': return r < 0.25 ? 'cap' : null;
+			case 'homem_magro_trabalho': return P.hat === 'cap' || P.hat === 'bucket' ? P.hat : null;
+			case 'mulher_bikini': return r < 0.3 ? 'sunhat' : null;
+			case 'mulher_vestido': return C.beach && r < 0.35 ? 'sunhat' : null;
+		}
+		return null;
+	},
+	// Onde e quando a pessoa aparece: o papel dela (corre, toma sol, nada), o bairro, a hora e a chuva.
+	ctxOf(a) {
+		const N = a._npc, g = typeof window !== 'undefined' ? window.game : null, p = (N && N.position) || (a.mesh && a.mesh.position);
+		let biome = null, district = null;
+		if (p && typeof CityGrid !== 'undefined' && CityGrid._blockAtPoint) { const b = CityGrid._blockAtPoint(p.x, p.z); if (b) { biome = b.biome; district = b.district; } }
+		const dn = g && g.dayNight, h = dn ? dn.hour : 12, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
+		const role = N ? N.role : null;
+		return {
+			role, biome, district, hour: h, night: dn ? dn.night || 0 : 0, rain,
+			beach: role === 'sun' || role === 'swim' || biome === 'beach' || biome === 'resort',
+			jog: role === 'jog', commute: (h >= 5.5 && h < 10) || (h >= 16.5 && h < 19.5),
+			city: biome === 'downtown' || biome === 'commercial' || district === 'favela' || biome === 'residential' || biome === 'industrial',
+		};
+	},
+	WORKERS: /civil_trabalhador|loja_atendente|civil_ambulante|civil_mano|loja_homem|civil_estudante|civil_topete|trafic_pistola/,
+	// Os pesos de cada traje (homem_magro: o modelo base com a roupa pintada, como antes).
+	outfitWeights(type, C) {
+		const W = { homem_magro: 1, homem_magro_trabalho: 0, homem_magro_regata: 0.2, homem_magro_casaco: 0, homem_magro_semcamisa: 0, homem_magro_sunga: 0 };
+		if (type === 'civil_banhista' || C.role === 'swim' || C.role === 'sun') { W.homem_magro = 0.15; W.homem_magro_sunga = C.role === 'sun' ? 2.5 : 3; W.homem_magro_semcamisa = 3; W.homem_magro_regata = 0.5; return W; }
+		if (C.jog || type === 'academia_m') { W.homem_magro = 0.3; W.homem_magro_regata = 4; W.homem_magro_semcamisa = C.beach ? 1.5 : 0.2; return W; }
+		if (C.beach) { W.homem_magro_semcamisa = 1.5; W.homem_magro_sunga = 0.8; W.homem_magro_regata = 0.8; }
+		if (type === 'trafic_fuzil') W.homem_magro_semcamisa += 1;
+		const cold = Math.max(Math.min(1, C.night * 1.2), C.rain > 0.03 ? 1 : 0);
+		if (cold > 0.3 && !C.beach) W.homem_magro_casaco = 2.2 * cold + (C.rain > 0.03 ? 1 : 0);
+		if (this.WORKERS.test(type)) W.homem_magro_trabalho = 1.4 * (C.city ? 1.3 : 1) * (C.commute ? 1.6 : 1);
+		else if (!/executivo/.test(type)) W.homem_magro_trabalho = C.city && C.commute ? 0.5 : 0.25;
+		if (/executivo/.test(type)) { W.homem_magro = 3; W.homem_magro_regata = 0; }
+		return W;
+	},
+
+	// Os pesos de cada traje da mulher (mulher: o modelo base com a roupa pintada, como antes).
+	outfitWeightsF(type, C) {
+		const W = { mulher: 1, mulher_bikini: 0, mulher_vestido: 0.7, mulher_casaco: 0, mulher_shorts: 0.6 };
+		if (type === 'civil_praia' || C.role === 'swim' || C.role === 'sun') { W.mulher = 0.4; W.mulher_bikini = C.role === 'swim' ? 6 : 4; W.mulher_shorts = 0.6; W.mulher_vestido = 0.3; return W; }
+		if (C.jog || type === 'academia_f' || type === 'civil_corredora') { W.mulher = 0.4; W.mulher_shorts = 4; W.mulher_vestido = 0; return W; }
+		if (C.beach) { W.mulher_bikini = 1.5; W.mulher_shorts += 0.6; }
+		const cold = Math.max(Math.min(1, C.night * 1.2), C.rain > 0.03 ? 1 : 0);
+		if (cold > 0.3 && !C.beach) { W.mulher_casaco = 2.2 * cold + (C.rain > 0.03 ? 1 : 0); W.mulher_shorts *= 0.4; }
+		if (/executiva/.test(type)) { W.mulher = 2.5; W.mulher_vestido = 1.2; W.mulher_shorts = 0; }
+		return W;
+	},
+
+	// O tipo e a variante do ator (pela linha da paleta dele): { type, v, spec } — null se não for NPC do gerador.
+	identOf(a) {
+		if (typeof NpcArt === 'undefined' || !a || !a.npcType) return null;
+		const row = a.npcRow | 0;
+		if (!this._rowKey || this._rowN !== NpcArt._rows.size) {          // (linha → chave "tipo#variante", refeito quando nascem linhas)
+			this._rowKey = new Map();
+			for (const [k, r] of NpcArt._rows) this._rowKey.set(r, k);
+			this._rowN = NpcArt._rows.size;
+		}
+		const k = this._rowKey.get(row);
+		if (!k) return null;
+		const parts = String(k).split('#'), v = +parts[parts.length - 1] || 0;
+		return { type: parts[0], v, spec: NpcArt._rowSpec.get(k) || null };
+	},
+	specOf(a) { const I = this.identOf(a); return I && I.spec; },
+
+	// A cada quadro, para cada NPC 3D (Char3DActor com paleta), antes do lugar dela: liga, troca ou solta o GLB.
+	ensure(C3) {
+		const a = C3.actor, key = (a.npcType || '') + ':' + (a.npcRow | 0);
+		if (C3._glbKey === key) return;
+		C3._glbKey = key;
+		const I = this.identOf(a), P0 = I && I.spec && this.pick(I.type, I.v), P = P0 && this.dressFor(P0, I, a);
+		if (!this.on || !P) { if (C3.glb) { C3.glb.dispose(); C3.glb = null; } return; }
+		const look = this.lookOf(I.spec, P);
+		if (C3.glb && C3.glb.modelId === P.model) { this._dress(C3.glb, look); return; }
+		if (C3.glb) { C3.glb.dispose(); C3.glb = null; }
+		if (C3._glbWait) { C3._glbKey = null; return; }
+		C3._glbWait = true;
+		HeroGLB.load(this.MODELS[P.model].url).then((D) => {
+			C3._glbWait = false;
+			if (!D || C3.root.isDisposed() || C3.glb || C3._glbKey !== key) { if (C3._glbKey !== key) C3._glbKey = null; return; }
+			try {
+				D._model = P.model;
+				const R = (C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, material: this.material(C3.scene, D, look) }));
+				R.modelId = P.model;
+				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
+				R.gate = (C) => !(C.model && (C.model._lod | 0) > this.MAX_LOD);
+				this._dress(R, look);
+			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
+		});
+	},
+	_dress(R, look) {
+		R.shape = { w: look.w, h: 1 };
+		const m = this.material(R.mesh.getScene(), R.D, look);
+		if (R.mesh.material !== m) { R.mesh.material = m; R.material = m; }
+		if (!R.look || R.look.parts !== look.parts) NpcGLBWear.fit(R, look);
+		R.look = look;
+	},
+
+	// As cores da ficha (um tom de cada rampa de 5), o traje e o porte. key: a textura; parts: as peças de malha.
+	lookOf(spec, P) {
+		const PAL = NpcData.PAL, hex = NpcData.hexrgb, pick = (name, fb, t = 3) => hex((PAL[name] || PAL[fb] || PAL.cinza)[t]);
+		const L = {
+			model: P.model, top: P.top, legs: P.legs, hat: P.hat, w: P.w,
+			skin: pick(spec.skin, 'pele_parda', 2), hair: pick(spec.hair_color, 'preto', 2), cloth: pick(spec.top_color, 'branco', 3),
+			bottom: pick(spec.bottom_color, 'jeans', 2), shoe: pick(spec.shoe_color, 'tenis_branco', 3), hatC: pick(spec.hat_color, 'roupa_preta', 2),
+		};
+		// (biquíni e sunga: uma cor de praia — a da calça costuma ser jeans; o tom mais vivo da blusa)
+		if (P.legs === 'bikini' || P.legs === 'swim') L.bottom = pick(spec.top_color, 'azul', 2);
+		if (P.top === 'bare' || P.top === 'bikini') L.cloth = P.top === 'bikini' ? L.bottom : L.cloth;
+		if (P.hat && !spec.hat_color) L.hatC = pick(spec.bottom_color, 'roupa_preta', 2);
+		const dressed = !!(this.MODELS[P.model] || {}).dressed;
+		if (dressed && P.legs === 'dress') L.bottom = L.cloth;                       // (o vestido modelado: uma peça, uma cor)
+		L.print = !!P.print;                                                        // (a estampa original do pano: só pele e cabelo pintados)
+		L.skirt = P.legs === 'dress' && !dressed;                                   // (a saia de malha: só no vestido pintado)
+		L.key = [P.model, P.top, P.legs, L.print ? 'estampa' : '', ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
+		L.parts = [P.model, L.skirt ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');
+		return L;
+	},
+
+	// ---------------------------------------------------------------- texturas e materiais por combinação
+	_mats: new Map(),     // key → { mat, look, D } (as menos usadas saem acima de MAX_MATS)
+	MAX_MATS: 48,
+	material(scene, D, look) {
+		let e = this._mats.get(look.key);
+		if (e && !e.mat.isDisposed) { this._mats.delete(look.key); this._mats.set(look.key, e); return e.mat; }       // (vai para o fim: usada agora)
+		const base = this._base(scene, D);
+		const mat = new BABYLON.StandardMaterial('npc_glb_mat', scene);
+		mat.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06); mat.specularPower = 24; mat.backFaceCulling = false;
+		mat.diffuseTexture = base ? this._paint(scene, base, look) : null;
+		e = { mat, look, D };
+		this._mats.set(look.key, e);
+		while (this._mats.size > this.MAX_MATS) {
+			const [k, old] = this._mats.entries().next().value;
+			if (scene.meshes.some((m) => m.material === old.mat)) { this._mats.delete(k); this._mats.set(k, old); break; }      // (em uso: fica)
+			this._mats.delete(k); if (old.mat.diffuseTexture) old.mat.diffuseTexture.dispose(); old.mat.dispose();
+		}
+		return mat;
+	},
+	// A textura do modelo em pixels + o MAPA DE REGIÕES (uma vez por modelo). A imagem chega depois: até lá o NPC usa a textura como veio
+	// (sem pintura); quem pintou cedo é refeito quando ela chega.
+	_base(scene, D) {
+		if (D._npcBase !== undefined) return D._npcBase;
+		D._npcBase = null;
+		if (!D.color || typeof document === 'undefined') return null;
+		const img = new Image(), url = URL.createObjectURL(new Blob([D.color.bytes], { type: D.color.mime }));
+		img.onload = () => {
+			URL.revokeObjectURL(url);
+			try {
+				D._npcBase = this._regions(D, img);
+				for (const e of this._mats.values()) if (e.D === D && !e.mat.isDisposed) { const old = e.mat.diffuseTexture; e.mat.diffuseTexture = this._paint(scene, D._npcBase, e.look); if (old) old.dispose(); }
+			} catch (err) { console.warn('[NpcGLB] regiões:', err); }
+		};
+		img.src = url;
+		return null;
+	},
+	// PARTES DO CORPO pelo osso que mais puxa o triângulo: 1 cabeça · 2 tronco · 3 quadril · 4 braço · 5 antebraço · 6 mão · 7 coxa ·
+	// 8 canela · 9 pé.
+	PART_OF: [[/Head|Facial|Eye|Neck/, 1], [/Spine|Waist|Clavicle/, 2], [/Hip|Pelvis|BoneRoot/, 3], [/Upperarm|Elbow/, 4], [/Forearm/, 5],
+		[/Hand|Pinky|Ring|Mid|Index|Thumb/, 6], [/Thigh|Knee/, 7], [/Calf/, 8], [/Foot|Toe/, 9]],
+	// Regiões (pela cor do pixel e a parte): 0 resto · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis. Guarda por pixel a classe, a
+	// parte, a altura (fração) e a cor média de cada região (a base da conta da pintura).
+	_regions(D, img) {
+		const M = this.MODELS[D._model] || {};
+		const S = 512, c = document.createElement('canvas');
+		c.width = c.height = S;
+		const g = c.getContext('2d');
+		g.drawImage(img, 0, 0, S, S);
+		const px = g.getImageData(0, 0, S, S).data;
+		let top = 0;
+		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
+		const partOfJ = D.joints.map((j) => { for (const [re, p] of this.PART_OF) if (re.test(j.name)) return p; return 2; });
+		const rc = document.createElement('canvas');
+		rc.width = rc.height = S;
+		const rg = rc.getContext('2d');
+		rg.fillStyle = '#000'; rg.fillRect(0, 0, S, S);
+		const I = D.idx, P = D.pos, U = D.uv, JI = D.ji, JW = D.jw, acc = new Float32Array(10);
+		for (let t = 0; t < I.length; t += 3) {
+			acc.fill(0);
+			for (let e = 0; e < 3; e++) { const v = I[t + e]; for (let q = 0; q < 4; q++) acc[partOfJ[JI[v * 4 + q]]] += JW[v * 4 + q]; }
+			let part = 1;
+			for (let p = 2; p < 10; p++) if (acc[p] > acc[part]) part = p;
+			const a = I[t], b = I[t + 1], d = I[t + 2], y = (P[a * 3 + 1] + P[b * 3 + 1] + P[d * 3 + 1]) / (3 * top);
+			rg.fillStyle = 'rgb(' + part * 25 + ',' + Math.round(Math.max(0, Math.min(1, y)) * 255) + ',0)';
+			rg.beginPath();
+			rg.moveTo(U[a * 2] * S, U[a * 2 + 1] * S); rg.lineTo(U[b * 2] * S, U[b * 2 + 1] * S); rg.lineTo(U[d * 2] * S, U[d * 2 + 1] * S);
+			rg.closePath(); rg.fill(); rg.lineWidth = 1.5; rg.strokeStyle = rg.fillStyle; rg.stroke();
+		}
+		const pp = rg.getImageData(0, 0, S, S).data, cls = new Uint8Array(S * S), part = new Uint8Array(S * S), hy = new Uint8Array(S * S);
+		const sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]);
+		for (let i = 0; i < S * S; i++) {
+			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, pt = Math.round(pp[i * 4] / 25), y = pp[i * 4 + 1] / 255;
+			part[i] = pt; hy[i] = pp[i * 4 + 1];
+			const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0, lum = 0.3 * r + 0.59 * gg + 0.11 * b;
+			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
+			let k = 0;
+			if (M.dressed) {                                                                                                   // (já vestido: o que não é pele nem cabelo é roupa)
+				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;
+				else if (head && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;
+				else if (head && M.hairLight && y > 0.8 && lum > 0.42 && sat < 0.2) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
+				else if (head) k = 7;                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
+				else if (pt === 9) k = 5;
+				else if (pt >= 2 && pt <= 8 && pt !== 6) k = 6;                                                                // (blusa ou calça: decidido abaixo pela cor)
+				cls[i] = k;
+				continue;
+			}
+			if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;                                     // pele (alaranjada)
+			else if (head && y > 0.84 && (lum < 0.3 ? sat < 0.5 : M.hairLight && lum > 0.42 && sat < 0.2)) k = 2;              // cabelo
+			else if ((body || pt === 3) && lum > 0.5 && sat < 0.25) k = 3;                                                    // blusa (clara)
+			else if ((legs || pt === 2) && b > r + 0.02 && lum < 0.5 && lum > 0.02) k = 4;                                   // calça (azul-escura)
+			else if (pt === 9 && lum > 0.5 && sat < 0.25) k = 5;                                                              // tênis (claro)
+			cls[i] = k;
+			if (k) { const s = sum[k]; s[0] += r; s[1] += gg; s[2] += b; s[3]++; }
+		}
+		if (M.dressed && M.print) this._printIslands(cls, S);
+		if (M.dressed) this._splitCloth(px, cls, part, sum, M.longTop);
+		// (as bordas das regiões — o pixel misturado na costura — ficavam sem região: o pixel cercado por uma região entra nela; duas passadas)
+		for (let it = 0; it < 2; it++) {
+			const nc = cls.slice();
+			for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+				const i = y * S + x;
+				if (cls[i]) continue;
+				const cnt = [0, 0, 0, 0, 0, 0];
+				for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) cnt[cls[i + dy * S + dx]]++;
+				let best = 0;
+				for (let k = 1; k < 6; k++) if (cnt[k] > cnt[best] || (best === 0 && cnt[k] >= 4)) best = k;
+				if (best && cnt[best] >= 4) nc[i] = best;
+			}
+			cls.set(nc);
+		}
+		const avg = sum.map((s) => (s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1]));
+		// (a pele de cada parte do corpo tem o seu claro médio: o rosto vem mais escuro que os braços na textura — cada parte conta
+		// a sombra em relação à média dela, e o tom fica igual no corpo todo)
+		const ps = new Float64Array(10), pn = new Float64Array(10);
+		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
+		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
+		return { S, px, cls, part, hy, avg, lum, skinL, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
+	},
+	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
+	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
+	// (pouco pano em cima), tudo é a peça de baixo. Na cabeça (7), o que tem a cor da blusa é o capuz ou a gola; o resto fica como veio. Refaz a soma das cores de todas as classes (a média da pintura).
+	// A ESTAMPA (flores laranja no biquíni): o pixel "de pele" cercado de pano (numa janela de 9×9, mais pano que pele) é pano.
+	_printIslands(cls, S) {
+		const R = 4, W = S + 1, ic = new Int32Array(W * W), is = new Int32Array(W * W);
+		for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+			const i = y * S + x, j = (y + 1) * W + x + 1;
+			ic[j] = (cls[i] === 6) + ic[j - 1] + ic[j - W] - ic[j - W - 1];
+			is[j] = (cls[i] === 1) + is[j - 1] + is[j - W] - is[j - W - 1];
+		}
+		const box = (A, x0, y0, x1, y1) => A[y1 * W + x1] - A[y0 * W + x1] - A[y1 * W + x0] + A[y0 * W + x0];
+		const out = [];
+		for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+			const i = y * S + x;
+			if (cls[i] !== 1) continue;
+			const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(S, x + R + 1), y1 = Math.min(S, y + R + 1);
+			if (box(ic, x0, y0, x1, y1) > box(is, x0, y0, x1, y1)) out.push(i);
+		}
+		for (const i of out) cls[i] = 6;
+	},
+	_splitCloth(px, cls, part, sum, longTop) {
+		const n = cls.length, mT = [0, 0, 0, 0], mL = [0, 0, 0, 0];
+		for (let i = 0; i < n; i++) {
+			if (cls[i] !== 6) continue;
+			const p = part[i], m = p === 2 || p === 4 || p === 5 ? mT : p === 7 || p === 8 ? mL : null;
+			if (m) { m[0] += px[i * 4]; m[1] += px[i * 4 + 1]; m[2] += px[i * 4 + 2]; m[3]++; }
+		}
+		const top = mT[3] > 0.08 * (mT[3] + mL[3]) && mT[3] > 400, mean = (m) => [m[0] / (m[3] || 1), m[1] / (m[3] || 1), m[2] / (m[3] || 1)], cT = mean(mT), cL = mean(mL);
+		const d2 = (i, c) => (px[i * 4] - c[0]) ** 2 + (px[i * 4 + 1] - c[1]) ** 2 + (px[i * 4 + 2] - c[2]) ** 2;
+		for (let k = 0; k < 6; k++) sum[k].fill(0);
+		for (let i = 0; i < n; i++) {
+			// (no tronco, só vira calça o que é BEM mais parecido com ela: a dobra escura do casaco escuro continua casaco)
+			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 7 || p === 8 ? 4 : p === 4 || p === 5 || (longTop && p === 2) ? 3 : d2(i, cL) < 0.45 * d2(i, cT) ? 4 : 3; }
+			else if (cls[i] === 7) cls[i] = top && d2(i, cT) < 3 * 55 * 55 ? 3 : 0;
+			const k = cls[i];
+			if (k) { const s = sum[k]; s[0] += px[i * 4] / 255; s[1] += px[i * 4 + 1] / 255; s[2] += px[i * 4 + 2] / 255; s[3]++; }
+		}
+	},
+	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
+	_wear(k, part, y, look, B) {
+		if (k === 0) { if (part === 4 || part === 5) k = 1; else if (part === 7 || part === 8) k = 4; else return 0; }      // (o pixel sem região no braço é pele; na perna, calça)
+		if (k === 2 || k === 5) return k;
+		const top = look.top, legs = look.legs, nude = top === 'bare' || top === 'bikini';
+		switch (part) {
+			case 1: case 6: case 9: return k;
+			case 2:                                                         // tronco
+				if (k === 4) return legs === 'dress' ? 3 : (legs === 'bikini' || legs === 'swim') && nude ? 1 : 4;
+				if (top === 'bare') return 1;
+				if (top === 'bikini') return y > B.chest[0] && y < B.chest[1] ? 3 : 1;
+				return k;
+			case 4:                                                         // braço
+				if (top === 'long') return 3;
+				if (top === 'tank' || nude) return 1;
+				return k;
+			case 5: return top === 'long' ? 3 : k;                          // antebraço
+			case 3:                                                         // quadril
+				if (legs === 'dress') return 3;
+				if (k === 3) return nude ? 4 : 3;
+				return 4;
+			case 7:                                                         // coxa
+				if (legs === 'dress') return 3;
+				if (legs === 'bikini') return 1;
+				if (legs === 'swim') return y > 0.4 ? 4 : 1;
+				return 4;
+			case 8: return legs === 'pants' ? 4 : 1;                        // canela
+		}
+		return k;
+	},
+	// Pinta: cada pixel ganha a cor do que veste (pele, cabelo, blusa, calça, tênis) e guarda o claro e escuro dele (a luminância relativa à
+	// média da região de origem: quase toda na pele — a sombra e o detalhe do rosto ficam —, suavizada no pano, e pouca quando o pano vira pele).
+	_paint(scene, B, look) {
+		if (!B) return null;
+		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
+		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
+		for (let i = 0; i < S * S; i++) {
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
+			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
+			if (w) {
+				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
+				r = T[0] * l; g = T[1] * l; b = T[2] * l;
+			}
+			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
+		}
+		const t = BABYLON.RawTexture.CreateRGBATexture(out, S, S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+		t.name = 'npc_glb_tex';
+		return t;
+	},
+};
+
+// ============================================================================
+// NpcGLBWear — as PEÇAS DE MALHA por cima do modelo (a saia do vestido e os chapéus), com a pele no mesmo esqueleto do NPC: a saia
+// presa ao quadril e às coxas (anda com as pernas), o chapéu à cabeça. A forma é medida na malha do modelo (uma vez por modelo e peça):
+// a saia veste o contorno do quadril e das coxas (a maior distância do meio em cada direção, por altura), o chapéu, o alto da cabeça.
+// ============================================================================
+const NpcGLBWear = {
+	_geo: new Map(),      // "modelo|peça" → VertexData (no espaço do glTF do modelo)
+	_mats: new Map(),     // cor → material liso
+	fit(R, look) {
+		for (const m of R.extras || []) m.dispose();
+		R.extras = [];
+		const scene = R.mesh.getScene(), D = R.D, add = (kind, color) => {
+			const vd = this._shape(D, kind);
+			if (!vd) return;
+			const m = new BABYLON.Mesh('npc_glb_' + kind, scene);
+			vd.applyToMesh(m, false);
+			m.parent = R.conv; m.skeleton = R.skel; m.numBoneInfluencers = 4;
+			m.material = this._mat(scene, color);
+			m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
+			m.renderingGroupId = R.mesh.renderingGroupId;
+			R.extras.push(m);
+		};
+		if (look.skirt) add('saia', look.cloth);
+		if (look.hat) add(look.hat, look.hatC);
+	},
+	_mat(scene, c) {
+		const k = c.join('.');
+		let m = this._mats.get(k);
+		if (m && !m.isDisposed) return m;
+		m = new BABYLON.StandardMaterial('npc_glb_peca', scene);
+		m.diffuseColor = new BABYLON.Color3(c[0] / 255, c[1] / 255, c[2] / 255);
+		m.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05); m.backFaceCulling = false;
+		this._mats.set(k, m);
+		return m;
+	},
+	// As medidas do modelo (uma vez): a altura, os ossos, a cabeça e o contorno do corpo por altura.
+	_measure(D) {
+		if (D._wear) return D._wear;
+		const P = D.pos, n = P.length / 3, byName = new Map(D.joints.map((j, k) => [j.name, k]));
+		let top = 0;
+		for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
+		const arm = new Set(D.joints.map((j, k) => (/Clavicle|arm|Elbow|Hand|Pinky|Ring|Mid|Index|Thumb/.test(j.name) ? k : -1)).filter((k) => k >= 0));
+		const domJ = new Int32Array(n);
+		for (let v = 0; v < n; v++) { let b = 0; for (let q = 1; q < 4; q++) if (D.jw[v * 4 + q] > D.jw[v * 4 + b]) b = q; domJ[v] = D.ji[v * 4 + b]; }
+		const head = byName.get('Head'), hv = [];
+		for (let i = 0; i < n; i++) if (domJ[i] === head) hv.push(i);
+		// a cabeça: o alto e o contorno acima da testa
+		let hTop = 0, hMin = 1e9;
+		for (const i of hv) { hTop = Math.max(hTop, P[i * 3 + 1]); hMin = Math.min(hMin, P[i * 3 + 1]); }
+		const brow = hTop - (hTop - hMin) * 0.38;
+		let cx = 0, cn = 0, rx = 0, rz0 = 1e9, rz1 = -1e9;
+		for (const i of hv) if (P[i * 3 + 1] > brow) { cx += P[i * 3]; cn++; }
+		cx /= cn || 1;
+		for (const i of hv) if (P[i * 3 + 1] > brow) { rx = Math.max(rx, Math.abs(P[i * 3] - cx)); rz0 = Math.min(rz0, P[i * 3 + 2]); rz1 = Math.max(rz1, P[i * 3 + 2]); }
+		const W = (D._wear = { top, byName, head: { x: cx, z: (rz0 + rz1) / 2, top: hTop, brow, rx, rz: (rz1 - rz0) / 2 } });
+		const inBand = (i, y) => Math.abs(P[i * 3 + 1] - y) <= top * 0.012 && !arm.has(domJ[i]);
+		// o contorno do corpo (sem os braços) numa altura: a maior distância do meio em cada uma de N direções
+		W.ring = (y, N, cxz) => {
+			const R = new Float32Array(N);
+			for (let i = 0; i < n; i++) {
+				if (!inBand(i, y)) continue;
+				const dx = P[i * 3] - cxz[0], dz = P[i * 3 + 2] - cxz[1], a = Math.atan2(dz, dx), s = Math.round(((a / (2 * Math.PI)) * N + N) % N) % N, d = Math.hypot(dx, dz);
+				for (let q = -1; q <= 1; q++) { const j = (s + q + N) % N; if (d > R[j]) R[j] = d; }
+			}
+			return R;
+		};
+		W.center = (y) => {
+			let x = 0, z = 0, c = 0;
+			for (let i = 0; i < n; i++) if (inBand(i, y)) { x += P[i * 3]; z += P[i * 3 + 2]; c++; }
+			return [x / (c || 1), z / (c || 1)];
+		};
+		return W;
+	},
+	_shape(D, kind) {
+		const key = (D._model || '') + '|' + kind;
+		if (this._geo.has(key)) return this._geo.get(key);
+		const W = this._measure(D);
+		let vd = null;
+		try { vd = kind === 'saia' ? this._skirt(W) : this._hat(W, kind); } catch (e) { console.warn('[NpcGLB] peça', kind, e); }
+		this._geo.set(key, vd);
+		return vd;
+	},
+	// A SAIA: anéis da cintura (55% da altura) até o joelho (30%), cada um no contorno do corpo naquela altura (e nunca mais estreito que
+	// o de cima), um pouco folgado e abrindo para baixo. A pele: o alto no quadril; para baixo, cada lado vai passando para a coxa do lado
+	// (o glTF tem a direita em −X).
+	_skirt(W) {
+		const N = 28, RINGS = 9, y0 = W.top * 0.55, y1 = W.top * 0.3, c0 = W.center(y0);
+		const pos = [], idx = [], ji = [], jw = [], hip = W.byName.has('Pelvis') ? W.byName.get('Pelvis') : W.byName.get('Hip'), tR = W.byName.get('R_Thigh'), tL = W.byName.get('L_Thigh');
+		let prev = null;
+		for (let r = 0; r < RINGS; r++) {
+			const t = r / (RINGS - 1), y = y0 + (y1 - y0) * t, R = W.ring(y, N, c0);
+			for (let s = 0; s < N; s++) {
+				R[s] = Math.max(R[s], prev ? prev[s] : 0);                    // (o contorno cru: a folga não acumula de anel em anel)
+				const d = R[s] * (1.04 + 0.06 * t) + W.top * 0.004;
+				const a = (s / N) * 2 * Math.PI, side = Math.cos(a);
+				pos.push(c0[0] + side * d, y, c0[1] + Math.sin(a) * d);
+				const f = Math.min(1, t * 1.15) * 0.8, wR = f * Math.max(0, Math.min(1, 0.5 - side * 0.9)), wL = f * Math.max(0, Math.min(1, 0.5 + side * 0.9));
+				const s2 = wR + wL, kR = s2 > f ? (wR / s2) * f : wR, kL = s2 > f ? (wL / s2) * f : wL;
+				ji.push(hip, tR, tL, 0); jw.push(1 - kR - kL, kR, kL, 0);
+			}
+			prev = R;
+		}
+		for (let r = 0; r < RINGS - 1; r++) for (let s = 0; s < N; s++) {
+			const a = r * N + s, b = r * N + ((s + 1) % N), c = a + N, d = b + N;
+			idx.push(a, c, b, b, c, d);
+		}
+		return this._vd(pos, idx, ji, jw);
+	},
+	// CHAPÉUS (no espaço do glTF, presos 100% à cabeça): copa (meia esfera ou cilindro) e aba (anel); o boné tem a pala para a frente (+Z).
+	_hat(W, kind) {
+		const H = W.head, h = H.top - H.brow, rx = H.rx * 1.12, rz = H.rz * 1.12, pos = [], idx = [], NR = 24;
+		const ring = (y, ax, az) => { const b = pos.length / 3; for (let s = 0; s < NR; s++) { const a = (s / NR) * 2 * Math.PI; pos.push(H.x + Math.cos(a) * ax, y, H.z + Math.sin(a) * az); } return b; };
+		const strip = (a, b) => { for (let s = 0; s < NR; s++) { const s1 = (s + 1) % NR; idx.push(a + s, b + s, a + s1, a + s1, b + s, b + s1); } };
+		const cap = (a) => { const c = pos.length / 3; pos.push(H.x, pos[a * 3 + 1], H.z); for (let s = 0; s < NR; s++) idx.push(c, a + s, a + ((s + 1) % NR)); };
+		const dome = (yb, hh, sx, sz, steps = 5) => {
+			let prev = ring(yb, sx, sz);
+			for (let k = 1; k <= steps; k++) { const t = k / steps, e = Math.cos((t * Math.PI) / 2), cur = ring(yb + hh * Math.sin((t * Math.PI) / 2), sx * Math.max(0.05, e), sz * Math.max(0.05, e)); strip(prev, cur); prev = cur; }
+			cap(prev);
+		};
+		const y0 = H.brow + h * 0.12;
+		if (kind === 'cap') {
+			dome(y0, h * 1.0, rx, rz);
+			const b = pos.length / 3, N = 12;            // a pala: meia-lua para a frente
+			for (let s = 0; s <= N; s++) { const a = Math.PI * (s / N); pos.push(H.x + Math.cos(a) * rx * 0.95, y0, H.z + Math.sin(a) * rz * 0.9, H.x + Math.cos(a) * rx * 0.95, y0 - h * 0.05, H.z + Math.sin(a) * rz * 1.75); }
+			for (let s = 0; s < N; s++) { const a = b + s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+		} else if (kind === 'beanie') {
+			dome(y0 - h * 0.12, h * 1.08, rx * 1.02, rz * 1.02);
+		} else if (kind === 'bucket') {
+			const a = ring(y0, rx * 1.02, rz * 1.02), b = ring(y0 + h * 0.85, rx * 0.88, rz * 0.88);
+			strip(a, b); cap(b); strip(ring(y0 - h * 0.18, rx * 1.45, rz * 1.45), a);
+		} else if (kind === 'fedora') {
+			const a = ring(y0, rx, rz), b = ring(y0 + h * 1.0, rx * 0.86, rz * 0.82);
+			strip(a, b); cap(b); strip(ring(y0 - h * 0.02, rx * 1.6, rz * 1.6), a);
+		} else if (kind === 'sunhat') {
+			dome(y0, h * 0.85, rx, rz, 4);
+			strip(ring(y0 - h * 0.18, rx * 2.1, rz * 2.1), ring(y0, rx, rz));
+		} else return null;
+		const hd = W.byName.get('Head'), n = pos.length / 3, ji = [], jw = [];
+		for (let i = 0; i < n; i++) { ji.push(hd, 0, 0, 0); jw.push(1, 0, 0, 0); }
+		return this._vd(pos, idx, ji, jw);
+	},
+	_vd(pos, idx, ji, jw) {
+		const vd = new BABYLON.VertexData(), nrm = [];
+		vd.positions = pos; vd.indices = idx;
+		BABYLON.VertexData.ComputeNormals(pos, idx, nrm);
+		vd.normals = nrm; vd.matricesIndices = ji; vd.matricesWeights = jw;
+		return vd;
+	},
+};

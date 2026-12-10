@@ -49,8 +49,8 @@ module.exports = {
         for (let t = 0; t < fl.tris; t++) if (fl.bones[fl.sk[t * 9]] === 'chest' && acc.has(fl.mt[t * 3])) chestAcc++;
         c.ok(chestAcc === 0, 'estampa floral: nenhuma face de peito pintada inteira (o shader pinta as flores por pixel)');
 
-        // ---- no jogo
-        const { page, errors, close } = await boot(ctx, { query: 'gfx=high&poly=1' });
+        // ---- no jogo (o boneco do gerador: o jogador e as NPCs sem GLB — o teste é do shader low poly)
+        const { page, errors, close } = await boot(ctx, { query: 'gfx=high&poly=1&heroi=gerador&npcglb=0' });
         page.setDefaultTimeout(0);
         await page.evaluate(() => {
             Tutorial.skip(); game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 13; game.dayNight.apply();

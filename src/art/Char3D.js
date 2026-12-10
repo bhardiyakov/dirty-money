@@ -631,6 +631,7 @@ const Char3D = {
 		if (this.C.player !== false && typeof PlayerLook !== 'undefined') {
 			game.player.char3d = new Char3DActor(this._scene, game.player.actor, null, { name: 'jogador3d', xray: true });
 			this._playerSpec(true);
+			if (typeof HeroGLB !== 'undefined') HeroGLB.attach(game.player.char3d);      // (o modelo GLB do personagem principal, se houver)
 		}
 		// (roda dentro do desenho de cada quadro: um erro aqui pararia a cena INTEIRA — a tela fica só com o céu. Erro: avisa no console
 		// e, repetindo, desliga o 3D — todo mundo volta ao 2,5D — em vez de travar o jogo)
@@ -819,7 +820,9 @@ const Char3D = {
 				const i = hero(a) ? -1 : this._pool.findIndex((P) => P.model === M);
 				const P = i >= 0 ? this._pool.splice(i, 1)[0] : null;
 				if (P) P.rebind(a);
-				this.npcs.set(a, P || new Char3DActor(this._scene, a, M, hero(a) ? { name: 'jogador3d_piloto' } : { name: 'npc3d', pal: true }));
+				const N = P || new Char3DActor(this._scene, a, M, hero(a) ? { name: 'jogador3d_piloto' } : { name: 'npc3d', pal: true });
+				if (!P && hero(a) && typeof HeroGLB !== 'undefined') HeroGLB.attach(N);         // (o jogador no veículo: o mesmo GLB)
+				this.npcs.set(a, N);
 			}
 		}
 		for (const [a, C] of this.npcs) if (!keep.has(a)) { this._free(C); this.npcs.delete(a); }
@@ -1257,7 +1260,11 @@ class Char3DActor {
 		this._sh3 = m;
 	}
 	// Ligado pelo XRaySilhouette.update a cada quadro (no lugar das cópias do desenho 2,5D).
-	xray(on) { if (this._xr) for (const m of this._xr) if (m.isEnabled() !== on) m.setEnabled(on); }
+	xray(on) {
+		const g = !!(this.glb && this.glb._on);                       // (jogador em GLB: a silhueta é a dele — art/HeroGLB.js)
+		if (this._xr) for (const m of this._xr) if (m.isEnabled() !== (on && !g)) m.setEnabled(on && !g);
+		if (this.glb) this.glb.xray(on && g);
+	}
 	_prop(name) {
 		let P = this.props.get(name);
 		if (P !== undefined) return P;
@@ -1340,6 +1347,8 @@ class Char3DActor {
 		if (ev <= 1 || !this.shown || this._fadeT >= 0 || (Char3D._frame + this._ph) % ev === 0) this._pose(K, a, K.key === key || K.key.startsWith(c.name + ':'));
 		this._place(a);
 		if (!this.shown) { this.shown = true; this.root.setEnabled(true); }
+		if (this.pal && typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);       // (NPC mulher: o modelo GLB — art/NpcGLB.js)
+		if (this.glb) this.glb.sync();                                   // (jogador em GLB: a pose do gerador vai para o esqueleto dele)
 		this._show2d(false);
 	}
 	// Quadro do clipe na mesma FASE do SpriteActor (o número de quadros é o mesmo do atlas; misturando os dois vizinhos: suave).
@@ -1377,6 +1386,7 @@ class Char3DActor {
 			if (!P.mesh.isEnabled()) P.mesh.setEnabled(true);
 		}
 		for (const [name, P] of this.props) if (P && !on.has(name) && P.mesh.isEnabled()) P.mesh.setEnabled(false);
+		this._posed = true;                                              // (HeroGLB: os objetos da mão deste quadro ainda na mão do gerador)
 	}
 	// TRANSIÇÃO entre clipes: guarda a pose de agora (rotação de cada osso em quatérnio, posição e escala) e, por fadeS segundos
 	// (Config.art.char3d.fade, 0,2 s), mistura a pose do clipe novo com ela — sem o "pulo" de uma pose para a outra.
@@ -1464,6 +1474,7 @@ class Char3DActor {
 	}
 	dispose() {
 		this._clear();
+		if (this.glb) { this.glb.dispose(); this.glb = null; }
 		if (this._flash) this._flash.dispose();
 		this.shadowMesh.dispose();
 		this.root.dispose();
