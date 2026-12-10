@@ -1,0 +1,394 @@
+// ============================================================================
+// HeroGLB — o PERSONAGEM PRINCIPAL num modelo 3D de verdade (assets/personagens/heroi.glb: malha com textura e esqueleto de 78 ossos),
+// no lugar do boneco montado pelo gerador. Ver docs/personagens-3d.md ("O jogador em GLB").
+//
+// O modelo não traz animações: quem anima é o mesmo gerador de sempre. O Char3DActor do jogador continua calculando, a cada quadro, a
+// pose dos 16 ossos do gerador (todos os ~100 clipes: andar, correr, armas, briga, carro, nadar…) — aqui essa pose é RETARGETADA para
+// o esqueleto do GLB:
+//   • cada osso do GLB que tem par no gerador (quadril, coluna, cabeça, braço, antebraço, mão, coxa, canela, pé) recebe a rotação do
+//     osso do gerador em relação ao repouso dele (no repouso do gerador os membros apontam para baixo e o resto é a identidade);
+//     braços e pernas do GLB são primeiro "endireitados" para baixo (A: do jeito que vierem — pose A, pose T —, a direção do osso vai
+//     para a vertical), e só então giram junto;
+//   • a coluna do meio e o pescoço ficam com metade do caminho entre os vizinhos; clavículas, ossos de torção, dedos e olhos seguem o pai
+//     do jeito que estão no repouso;
+//   • o quadril anda junto com a pélvis do gerador (pulo, agachar, cair), na escala do modelo.
+// O corpo do gerador fica escondido; o que ele tem na mão (armas, garrafa, celular), a sombra projetada e a silhueta do raio-X
+// continuam vindo dele (a mesma pose: caem no lugar).
+// Config.art.char3d.heroGlb = false (ou ?heroi=gerador) volta ao boneco do gerador.
+//
+// O arquivo é lido aqui mesmo (GLB 2.0: JSON + binário; uma malha com pele) — o Babylon do jogo vem sem o carregador de glTF.
+// Espaços: o glTF é destro com Y para cima e o boneco olha para +Z, com a mão DIREITA em −X; o corpo do gerador é Z para cima, olha
+// para +Y, direita em +X. M (gerador → glTF) = (x, y, z) → (−x, z, y), uma rotação própria. O nó `conv` leva o glTF ao Babylon
+// (canhoto): espelha X — no Babylon o boneco olha para +Z com a direita em +X, como o corpo do gerador (p.x, p.z, p.y).
+// ============================================================================
+
+const HeroGLB = {
+	url: './assets/personagens/heroi.glb',
+	get on() {
+		const q = typeof location !== 'undefined' ? location.search : '';
+		if (/[?&]heroi=gerador\b/.test(q)) return false;
+		const C = (typeof Config !== 'undefined' && Config.art && Config.art.char3d) || {};
+		return C.heroGlb !== false;
+	},
+	_data: null,          // o arquivo já lido (promessa)
+	load() {
+		if (!this._data) this._data = AssetIO.bytes(this.url).then((b) => (b ? HeroGLB.parse(b) : null)).catch((e) => { console.warn('[HeroGLB] não leu o modelo:', e); return null; });
+		return this._data;
+	},
+	// GLB → { joints: [{ name, parent, t, q, s }], order, pos, nrm, uv, idx, ji, jw, images: [{ mime, bytes }], color, normal }
+	parse(buf) {
+		const dv = new DataView(buf);
+		if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('não é GLB');
+		const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+		const binOff = 20 + jl + 8;
+		const T = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+		const W = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+		const acc = (i) => {
+			const a = J.accessors[i], v = J.bufferViews[a.bufferView], C = T[a.componentType], n = a.count * W[a.type];
+			const off = binOff + (v.byteOffset || 0) + (a.byteOffset || 0);
+			if (v.byteStride && v.byteStride !== C.BYTES_PER_ELEMENT * W[a.type]) throw new Error('GLB com dados intercalados');
+			return new C(buf.slice(off, off + n * C.BYTES_PER_ELEMENT));
+		};
+		const nodes = J.nodes, par = {};
+		nodes.forEach((n, i) => (n.children || []).forEach((c) => { par[c] = i; }));
+		const skin = J.skins[0], jidx = new Map(skin.joints.map((n, k) => [n, k]));
+		const mn = nodes.findIndex((n) => n.mesh !== undefined && n.skin !== undefined);
+		const prim = J.meshes[nodes[mn].mesh].primitives[0], A = prim.attributes;
+		// o pai de cada junta (um nó que não é junta no meio — "Armature" — entra como transformação fixa da junta de cima)
+		const joints = skin.joints.map((n) => {
+			const N = nodes[n];
+			if (N.matrix) throw new Error('GLB com matriz no nó');
+			let p = par[n], pre = null;
+			while (p !== undefined && !jidx.has(p)) { const P = nodes[p]; if (P.rotation || P.translation || (P.scale && P.scale.some((x) => Math.abs(x - 1) > 1e-4))) pre = P; p = par[p]; }
+			if (pre) throw new Error('GLB: nó intermediário com transformação');
+			return { name: N.name, node: n, parent: p === undefined ? -1 : jidx.get(p), t: N.translation || [0, 0, 0], q: N.rotation || [0, 0, 0, 1], s: N.scale || [1, 1, 1] };
+		});
+		// pais antes dos filhos (o Babylon calcula os ossos na ordem da lista)
+		const order = [], seen = new Set(), visit = (k) => { if (seen.has(k)) return; const p = joints[k].parent; if (p >= 0) visit(p); seen.add(k); order.push(k); };
+		joints.forEach((_, k) => visit(k));
+		const mat = J.materials[prim.material] || {}, pbr = mat.pbrMetallicRoughness || {};
+		const img = (ti) => {
+			if (!ti) return null;
+			const im = J.images[J.textures[ti.index].source], v = J.bufferViews[im.bufferView], off = binOff + (v.byteOffset || 0);
+			return { mime: im.mimeType, bytes: buf.slice(off, off + v.byteLength) };
+		};
+		return {
+			joints, order, pos: acc(A.POSITION), nrm: acc(A.NORMAL), uv: A.TEXCOORD_0 !== undefined ? acc(A.TEXCOORD_0) : null,
+			idx: acc(prim.indices), ji: acc(A.JOINTS_0), jw: acc(A.WEIGHTS_0),
+			color: img(pbr.baseColorTexture), normal: img(mat.normalTexture), tint: pbr.baseColorFactor || null,
+		};
+	},
+	// Liga o GLB ao boneco 3D do jogador (Char3DActor): o modelo chega e passa a valer no próximo quadro.
+	attach(C3) {
+		if (!this.on || typeof AssetIO === 'undefined' || !AssetIO.available) return;
+		this.load().then((D) => {
+			if (!D || C3.root.isDisposed()) return;
+			try { C3.glb = new HeroGLBRig(C3.scene, C3, D); } catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
+		});
+	},
+};
+
+// ---------------------------------------------------------------- matrizes 3×3 (linhas) — poucas e sem alocar a cada quadro
+const H3 = {
+	mul(a, b, o) {
+		const r = H3._t;
+		for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+		for (let k = 0; k < 9; k++) o[k] = r[k];
+		return o;
+	},
+	tmul(a, b, o) {          // aᵀ·b
+		const r = H3._t;
+		for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = a[i] * b[j] + a[3 + i] * b[3 + j] + a[6 + i] * b[6 + j];
+		for (let k = 0; k < 9; k++) o[k] = r[k];
+		return o;
+	},
+	transpose(a, o) { o[0] = a[0]; o[1] = a[3]; o[2] = a[6]; o[3] = a[1]; o[4] = a[4]; o[5] = a[7]; o[6] = a[2]; o[7] = a[5]; o[8] = a[8]; return o; },
+	tv(a, v) { return [a[0] * v[0] + a[3] * v[1] + a[6] * v[2], a[1] * v[0] + a[4] * v[1] + a[7] * v[2], a[2] * v[0] + a[5] * v[1] + a[8] * v[2]]; },
+	mv(a, v) { return [a[0] * v[0] + a[1] * v[1] + a[2] * v[2], a[3] * v[0] + a[4] * v[1] + a[5] * v[2], a[6] * v[0] + a[7] * v[1] + a[8] * v[2]]; },
+	ofQ(q, o = new Float32Array(9)) {
+		const [x, y, z, w] = q;
+		o[0] = 1 - 2 * (y * y + z * z); o[1] = 2 * (x * y - z * w); o[2] = 2 * (x * z + y * w);
+		o[3] = 2 * (x * y + z * w); o[4] = 1 - 2 * (x * x + z * z); o[5] = 2 * (y * z - x * w);
+		o[6] = 2 * (x * z - y * w); o[7] = 2 * (y * z + x * w); o[8] = 1 - 2 * (x * x + y * y);
+		return o;
+	},
+	toQ(m, q) {              // → [x, y, z, w]
+		const t = m[0] + m[4] + m[8];
+		let x, y, z, w;
+		if (t > 0) { const s = 0.5 / Math.sqrt(t + 1); w = 0.25 / s; x = (m[7] - m[5]) * s; y = (m[2] - m[6]) * s; z = (m[3] - m[1]) * s; }
+		else if (m[0] > m[4] && m[0] > m[8]) { const s = 2 * Math.sqrt(1 + m[0] - m[4] - m[8]); w = (m[7] - m[5]) / s; x = 0.25 * s; y = (m[1] + m[3]) / s; z = (m[2] + m[6]) / s; }
+		else if (m[4] > m[8]) { const s = 2 * Math.sqrt(1 + m[4] - m[0] - m[8]); w = (m[2] - m[6]) / s; x = (m[1] + m[3]) / s; y = 0.25 * s; z = (m[5] + m[7]) / s; }
+		else { const s = 2 * Math.sqrt(1 + m[8] - m[0] - m[4]); w = (m[3] - m[1]) / s; x = (m[2] + m[6]) / s; y = (m[5] + m[7]) / s; z = 0.25 * s; }
+		q[0] = x; q[1] = y; q[2] = z; q[3] = w;
+		return q;
+	},
+	// a menor rotação que leva a direção a (unitária) para b
+	between(a, b) {
+		const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		if (d < -0.9999) return H3.ofQ([1, 0, 0, 0]);
+		const w = 1 + d, n = Math.hypot(c[0], c[1], c[2], w);
+		return H3.ofQ([c[0] / n, c[1] / n, c[2] / n, w / n]);
+	},
+	_t: new Float32Array(9),
+};
+
+class HeroGLBRig {
+	// O par de cada osso do GLB no gerador. g: osso do gerador (índice na ordem do Worker: root, pelvis, chest, head, uarm_R, farm_R,
+	// hand_R, thigh_R, shin_R, foot_R, uarm_L, farm_L, hand_L, thigh_L, shin_L, foot_L); mix: [outro osso, fração] (metade do caminho);
+	// to: o osso filho que dá a direção do membro (endireitado para baixo no repouso).
+	static get MAP() {
+		const M = {
+			Hip: { g: 1 }, Pelvis: { g: 1 }, Waist: { g: 1 }, Spine01: { g: 1, mix: [2, 0.5] }, Spine02: { g: 2 },
+			NeckTwist01: { g: 2, mix: [3, 0.5] }, NeckTwist02: { g: 3 }, Head: { g: 3 },
+		};
+		for (const [sd, o] of [['R', 0], ['L', 6]]) {
+			M[sd + '_Upperarm'] = { g: 4 + o, to: sd + '_Forearm' };
+			M[sd + '_Forearm'] = { g: 5 + o, to: sd + '_Hand' };
+			M[sd + '_Hand'] = { g: 6 + o, to: sd + '_Mid1' };
+			M[sd + '_Thigh'] = { g: 7 + o, to: sd + '_Calf' };
+			M[sd + '_Calf'] = { g: 8 + o, to: sd + '_Foot' };
+			M[sd + '_Foot'] = { g: 9 + o };
+		}
+		return M;
+	}
+	constructor(scene, C3, D) {
+		this.C3 = C3; this.D = D;
+		const n = D.joints.length, J = D.joints;
+		// repouso: rotação e posição no mundo do glTF
+		this.Wb = J.map(() => new Float32Array(9)); this.Pb = J.map(() => [0, 0, 0]); this.Lb = J.map((j) => H3.ofQ(j.q));
+		for (const k of D.order) {
+			const j = J[k], p = j.parent;
+			if (p < 0) { this.Wb[k].set(this.Lb[k]); this.Pb[k] = j.t.slice(); }
+			else { H3.mul(this.Wb[p], this.Lb[k], this.Wb[k]); const d = H3.mv(this.Wb[p], j.t); this.Pb[k] = [this.Pb[p][0] + d[0], this.Pb[p][1] + d[1], this.Pb[p][2] + d[2]]; }
+		}
+		const byName = new Map(J.map((j, k) => [j.name, k])), MAP = HeroGLBRig.MAP;
+		this.map = J.map(() => null);
+		for (const [name, m] of Object.entries(MAP)) {
+			const k = byName.get(name);
+			if (k === undefined) continue;
+			const e = { g: m.g, mix: m.mix || null, base: new Float32Array(this.Wb[k]) };
+			if (m.to && byName.has(m.to)) {         // endireitado: a direção do membro vai para baixo (−Y)
+				const c = this.Pb[byName.get(m.to)], p = this.Pb[k], d = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], L = Math.hypot(d[0], d[1], d[2]) || 1;
+				H3.mul(H3.between([d[0] / L, d[1] / L, d[2] / L], [0, -1, 0]), this.Wb[k], e.base);
+			}
+			this.map[k] = e;
+		}
+		this.wrist = { R: byName.get('R_Hand'), L: byName.get('L_Hand') };
+		// DEDOS: fechados em volta do que está na mão (e na briga). Cada falange gira no eixo dos nós dos dedos (do mindinho ao
+		// indicador, no repouso), para o lado da palma; o polegar fecha menos.
+		this.curl = { R: 0, L: 0 }; this.fingers = { R: [], L: [] };
+		for (const sd of ['R', 'L']) {
+			const ix = byName.get(sd + '_Index1'), pk = byName.get(sd + '_Pinky1'), h = byName.get(sd + '_Hand');
+			if (ix === undefined || pk === undefined || h === undefined) continue;
+			const a = this.Pb[ix], b = this.Pb[pk], ax = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], L = Math.hypot(ax[0], ax[1], ax[2]) || 1;
+			for (let c = 0; c < 3; c++) ax[c] /= L;
+			// a palma olha para o corpo: a ponta do dedo médio girada um pouco tem de chegar mais perto do meio (x = 0)
+			const m1 = this.Pb[byName.get(sd + '_Mid1')], hp = this.Pb[h], d = [m1[0] - hp[0], m1[1] - hp[1], m1[2] - hp[2]];
+			const tip = H3.mv(HeroGLBRig._axisRot(ax, 0.3), d), sgn = Math.abs(hp[0] + tip[0]) < Math.abs(hp[0] + d[0]) ? 1 : -1;
+			for (const f of ['Index', 'Mid', 'Ring', 'Pinky', 'Thumb']) for (let n = 1; n <= 3; n++) {
+				const k = byName.get(sd + '_' + f + n);
+				if (k === undefined) continue;
+				const al = H3.tv(this.Wb[k], ax);          // o eixo no espaço do osso
+				this.fingers[sd].push({ k, axis: al, s: sgn * (f === 'Thumb' ? (n === 1 ? 0.15 : 0.45) : n === 1 ? 1.25 : 1.35) });
+				this.map[k] = this.map[k] || null;
+			}
+		}
+		this.fingerOf = new Map();
+		for (const sd of ['R', 'L']) for (const F of this.fingers[sd]) this.fingerOf.set(F.k, [sd, F]);
+		this.Pc = J.map(() => [0, 0, 0]);
+		this.hip = byName.get('Hip');
+		if (this.hip === undefined) throw new Error('GLB sem o osso Hip');
+		let top = 0;
+		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
+		this.height = top;
+		// a malha (no espaço do glTF, debaixo do nó que espelha X para o Babylon)
+		this.conv = new BABYLON.TransformNode('heroi_glb', scene);
+		this.conv.parent = C3.root;
+		const mesh = this.mesh = new BABYLON.Mesh('heroi_glb_malha', scene);
+		mesh.parent = this.conv;
+		const vd = new BABYLON.VertexData();
+		vd.positions = D.pos; vd.normals = D.nrm; if (D.uv) vd.uvs = D.uv; vd.indices = D.idx;
+		vd.matricesIndices = Float32Array.from(D.ji); vd.matricesWeights = D.jw;
+		vd.applyToMesh(mesh, false);
+		mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh._char3d = true;
+		mesh.renderingGroupId = C3.actor.mesh.renderingGroupId;
+		// o esqueleto (os ossos na ordem pais-antes; o índice de cada um é o da junta no arquivo)
+		const sk = this.skel = new BABYLON.Skeleton('heroi_glb_esqueleto', 'heroi_glb_esqueleto', scene);
+		this.bones = new Array(n);
+		this._m = new BABYLON.Matrix(); this._q = new BABYLON.Quaternion(); this._v = new BABYLON.Vector3(); this._s = new BABYLON.Vector3();
+		for (const k of D.order) {
+			const j = J[k], L = BABYLON.Matrix.Compose(new BABYLON.Vector3(j.s[0], j.s[1], j.s[2]), new BABYLON.Quaternion(j.q[0], j.q[1], j.q[2], j.q[3]), new BABYLON.Vector3(j.t[0], j.t[1], j.t[2]));
+			this.bones[k] = new BABYLON.Bone(j.name, sk, j.parent >= 0 ? this.bones[j.parent] : null, L, L.clone(), L.clone(), k);
+		}
+		mesh.skeleton = sk;
+		mesh.numBoneInfluencers = 4;
+		mesh.material = this.material = HeroGLBRig.material(scene, D);
+		this._xrayBuild(C3);
+		this.W = J.map(() => new Float32Array(9));
+		this._tq = [0, 0, 0, 1]; this._T = new Float32Array(9); this._Rg = Array.from({ length: 16 }, () => new Float32Array(9));
+		this._on = false;
+		this.conv.setEnabled(false);
+	}
+	// RAIO-X (render/XRaySilhouette.js): o jogador atrás de um prédio, carro ou copa de árvore aparece em silhueta dourada — as duas
+	// cópias da malha (o mesmo esqueleto), como as do boneco do gerador (Char3DActor._xrayBuild).
+	_xrayBuild(C3) {
+		this.xr = [];
+		if (typeof XRaySilhouette === 'undefined' || !C3.wantXray) return;
+		const C = BABYLON.Constants, L = XRaySilhouette.DRAW_LAST, S = typeof NpcArt !== 'undefined' ? NpcArt.SILHOUETTE : { x: 1, y: 0.86, z: 0.38, w: 0.62 };
+		XRaySilhouette.stencil(this.mesh, C.ALWAYS, 2, C.REPLACE);
+		for (const [over, ai, func, ref, pass, depth] of [[false, L, C.NOTEQUAL, 2, C.REPLACE, C.GREATER], [true, L + 1, C.EQUAL, 1, C.KEEP, C.ALWAYS]]) {
+			const m = this.mesh.clone(this.mesh.name + (over ? '_xrayC' : '_xray'), this.conv);
+			const mat = new BABYLON.StandardMaterial(m.name + '_mat', this.mesh.getScene());
+			mat.disableLighting = true; mat.emissiveColor = new BABYLON.Color3(S.x, S.y, S.z); mat.diffuseColor = BABYLON.Color3.Black(); mat.specularColor = BABYLON.Color3.Black();
+			mat.alpha = S.w; mat.disableDepthWrite = true; mat.depthFunction = depth; mat.backFaceCulling = true;
+			m.material = mat; m.skeleton = this.skel; m.alphaIndex = ai; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
+			m.renderingGroupId = this.mesh.renderingGroupId;
+			XRaySilhouette.stencil(m, func, ref, pass);
+			m.setEnabled(false);
+			this.xr.push(m);
+		}
+	}
+	xray(on) { for (const m of this.xr) if (m.isEnabled() !== on) m.setEnabled(on); }
+	static material(scene, D) {
+		const m = new BABYLON.StandardMaterial('heroi_glb_mat', scene);
+		const tex = (im) => {
+			const url = URL.createObjectURL(new Blob([im.bytes], { type: im.mime }));
+			const t = new BABYLON.Texture(url, scene, false, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, () => URL.revokeObjectURL(url));
+			return t;
+		};
+		if (D.color) m.diffuseTexture = tex(D.color);
+		// (o mapa de normais do arquivo fica de fora: nesta malha ele marcava as facetas em vez de suavizar)
+		m.specularColor = new BABYLON.Color3(0.08, 0.08, 0.08);
+		m.specularPower = 24;
+		m.backFaceCulling = false;
+		return m;
+	}
+	// Mostra / esconde o GLB e o corpo do gerador (o que está na mão, a sombra e o raio-X continuam do gerador).
+	_show(on) {
+		const C = this.C3;
+		for (const m of [C.body, C.polyMesh]) if (m && m.isEnabled() === on) m.setEnabled(!on);
+		if (this._on !== on) { this._on = on; this.conv.setEnabled(on); }
+	}
+	// A cada quadro, depois do Char3DActor calcular a pose (_B: 16 ossos, 3 linhas de 4 cada) e lugar.
+	sync() {
+		const C = this.C3, M = C.model;
+		if (!M || !C.shown) { this._show(false); return; }
+		if (!this._rest(M)) { this._show(false); return; }
+		this._fist(C);
+		this._apply(C._B);
+		const s = this.scale * (C._sc || 1);
+		if (C._posed) { C._posed = false; this._props(C, s, M); }
+		this.conv.scaling.set(-s, s, s);
+		this.conv.position.y = -(M.lift || 0);
+		const g = C.actor.mesh.renderingGroupId;
+		if (this.mesh.renderingGroupId !== g) for (const m of [this.mesh, ...this.xr]) m.renderingGroupId = g;
+		this._show(true);
+	}
+	// A pélvis do gerador em pé (o 1º quadro da parada) e a escala: o quadril do GLB na altura do quadril do gerador.
+	_rest(M) {
+		if (this._restOf === M) return true;
+		const I = M.clips.get('idle:none');
+		if (!I || typeof I !== 'object' || !I.B) return false;
+		const z = I.B[1 * 12 + 9 + 2];
+		this.restZ = z;
+		this.scale = (z * M.unit + (M.lift || 0)) / this.Pb[this.hip][1];
+		this.k = M.unit / this.scale;          // unidade do gerador → unidade do glTF
+		this.restT = [I.B[1 * 12 + 9], I.B[1 * 12 + 10], z];
+		// o tronco e a cabeça do gerador na parada (a cabeça vem erguida 10° para a câmera do alto, o peito um pouco inclinado): o GLB
+		// já tem a postura dele — conta só o que muda em relação a ela
+		const sg = HeroGLBRig._SG, ix = HeroGLBRig._IX;
+		this.Rrest = [1, 2, 3].map((g) => { const R = new Float32Array(9), o = g * 12; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) R[a * 3 + b] = sg[a] * sg[b] * I.B[o + ix[a] * 3 + ix[b]]; return R; });
+		this._restOf = M;
+		return true;
+	}
+	// O que está NA MÃO (arma, garrafa, celular) vem do gerador, preso à mão DELE: vai junto para o pulso do GLB (a mão mais perto do
+	// objeto; longe das duas — coldre, mochila — fica onde está). O clarão do tiro anda com a mão direita.
+	_props(C, S, M) {
+		const B = C._B, u = M.unit * (C._sc || 1), d = this._dh || (this._dh = { R: [0, 0, 0], L: [0, 0, 0] });
+		for (const [sd, gi] of [['R', 6], ['L', 12]]) {
+			const k = this.wrist[sd], o = gi * 12, D = d[sd];
+			if (k === undefined) { D[0] = D[1] = D[2] = 0; continue; }
+			const g = this.Pc[k];          // glTF → corpo do gerador: (−x·S, z·S, y·S − lift) / u
+			D[0] = (-g[0] * S) / u - B[o + 3]; D[1] = (g[2] * S) / u - B[o + 7]; D[2] = (g[1] * S - (M.lift || 0)) / u - B[o + 11];
+		}
+		const near = (x, y, z, o) => { const a = x - B[o + 3], b = y - B[o + 7], c = z - B[o + 11]; return a * a + b * b + c * c; };
+		for (const P of C.props.values()) {
+			if (!P || !P.mesh.isEnabled()) continue;
+			const X = P.B, x = X[3], y = X[7], z = X[11], dr = near(x, y, z, 6 * 12), dl = near(x, y, z, 12 * 12);
+			if (Math.min(dr, dl) > 400) continue;               // (mais de 20 unidades de qualquer mão: no corpo)
+			const D = dr <= dl ? d.R : d.L;
+			X[3] += D[0]; X[7] += D[1]; X[11] += D[2];
+		}
+		const F = C._flash;
+		if (F && F.isEnabled()) { F.position.x += d.R[0] * u; F.position.y += d.R[2] * u; F.position.z += d.R[1] * u; }
+	}
+	// Mão fechada: segurando alguma coisa (o objeto perto daquela mão) ou brigando. Fecha e abre em ~0,15 s.
+	_fist(C) {
+		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|grab|choke|climb|ride_|drive)/.test(c.name));
+		const want = { R: fight ? 1 : 0, L: fight ? 1 : 0 };
+		for (const P of C.props.values()) {
+			if (!P || !P.mesh.isEnabled()) continue;
+			const X = P.B, dd = (o) => (X[3] - B[o + 3]) ** 2 + (X[7] - B[o + 7]) ** 2 + (X[11] - B[o + 11]) ** 2, dr = dd(72), dl = dd(144);
+			if (Math.min(dr, dl) < 400) want[dr <= dl ? 'R' : 'L'] = 1;
+		}
+		const dt = Math.min(0.1, C.scene.getEngine().getDeltaTime() / 1000), k = Math.min(1, dt * 7);
+		for (const sd of ['R', 'L']) this.curl[sd] += (want[sd] - this.curl[sd]) * k;
+	}
+	_apply(B) {
+		const D = this.D, J = D.joints, W = this.W, T = this._T, Rg = this._Rg, sg = HeroGLBRig._SG, ix = HeroGLBRig._IX;
+		// os ossos do gerador no espaço do glTF: R' = M·R·Mᵀ
+		for (let i = 0; i < 16; i++) {
+			const d = i * 12, R = Rg[i];
+			for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) R[a * 3 + b] = sg[a] * sg[b] * B[d + ix[a] * 4 + ix[b]];
+			if (i >= 1 && i <= 3) { const X = HeroGLBRig._mx; H3.mul(R, H3.transpose(this.Rrest[i - 1], X), R); }
+		}
+		const q = this._tq, qa = HeroGLBRig._qa, qb = HeroGLBRig._qb, Mx = this._m, Q = this._q;
+		for (const k of D.order) {
+			const p = J[k].parent, e = this.map[k];
+			if (e) {
+				let R = Rg[e.g];
+				if (e.mix) {          // metade do caminho entre dois ossos
+					H3.toQ(R, qa); H3.toQ(Rg[e.mix[0]], qb);
+					const f = e.mix[1], dt = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3], sb = dt < 0 ? -f : f;
+					for (let c = 0; c < 4; c++) q[c] = qa[c] * (1 - f) + qb[c] * sb;
+					const L = Math.hypot(q[0], q[1], q[2], q[3]); for (let c = 0; c < 4; c++) q[c] /= L;
+					R = H3.ofQ(q, HeroGLBRig._mx);
+				}
+				H3.mul(R, e.base, W[k]);
+			} else if (p >= 0) {
+				const F = this.fingerOf.get(k), c = F ? this.curl[F[0]] : 0;
+				if (c > 0.01) H3.mul(W[p], H3.mul(this.Lb[k], HeroGLBRig._axisRot(F[1].axis, c * F[1].s, HeroGLBRig._mc), HeroGLBRig._mc), W[k]);
+				else H3.mul(W[p], this.Lb[k], W[k]);
+			}
+			else W[k].set(this.Lb[k]);
+			// rotação local = (mundo do pai)ᵀ · mundo
+			if (p >= 0) H3.tmul(W[p], W[k], T); else T.set(W[k]);
+			H3.toQ(T, q);
+			const j = J[k];
+			Q.set(q[0], q[1], q[2], q[3]);
+			let t = j.t;
+			if (k === this.hip) {             // o quadril anda com a pélvis do gerador
+				const d = 1 * 12, g = [B[d + 3] - this.restT[0], B[d + 7] - this.restT[1], B[d + 11] - this.restT[2]];
+				const P = this.Pb[k], kk = this.k, w = [P[0] + sg[0] * g[ix[0]] * kk, P[1] + sg[1] * g[ix[1]] * kk, P[2] + sg[2] * g[ix[2]] * kk];
+				if (p >= 0) { const pp = this.Pb[p], r = H3.tv(W[p], [w[0] - pp[0], w[1] - pp[1], w[2] - pp[2]]); t = r; } else t = w;
+			}
+			const Pc = this.Pc[k];
+			if (p >= 0) { const r = H3.mv(W[p], t), pp = this.Pc[p]; Pc[0] = pp[0] + r[0]; Pc[1] = pp[1] + r[1]; Pc[2] = pp[2] + r[2]; } else { Pc[0] = t[0]; Pc[1] = t[1]; Pc[2] = t[2]; }
+			this._v.set(t[0], t[1], t[2]); this._s.set(j.s[0], j.s[1], j.s[2]);
+			BABYLON.Matrix.ComposeToRef(this._s, Q, this._v, Mx);
+			const bone = this.bones[k];
+			bone.getLocalMatrix().copyFrom(Mx);
+			bone.markAsDirty();
+		}
+	}
+	dispose() {
+		for (const m of this.xr) { m.material.dispose(); m.dispose(); }
+		this.mesh.dispose(); this.skel.dispose(); this.material.dispose(); this.conv.dispose();
+	}
+}
+HeroGLBRig._SG = [-1, 1, 1];          // M: (x, y, z) → (−x, z, y)
+HeroGLBRig._IX = [0, 2, 1];
+// rotação de ângulo t em volta do eixo unitário a (linhas)
+HeroGLBRig._axisRot = (a, t, o = new Float32Array(9)) => { const h = t / 2, sn = Math.sin(h); return H3.ofQ([a[0] * sn, a[1] * sn, a[2] * sn, Math.cos(h)], o); };
+HeroGLBRig._mc = new Float32Array(9);
+HeroGLBRig._qa = [0, 0, 0, 1]; HeroGLBRig._qb = [0, 0, 0, 1]; HeroGLBRig._mx = new Float32Array(9);

@@ -325,3 +325,28 @@ coxa, a costura do lado com pesponto, o grão do couro, a trama da lona e as DOB
 jeans amontoado no tornozelo), mais a sombra do pano que entra no cinto e debaixo do braço. A trama some com a distância
 (`fwidth`) antes de serrilhar. O tipo de textura em `ux.z` agora vai ÷ 8 (1 tecido do pacote, 2 cabelo, 3–6 tecido procedural).
 Atenção: comentários dentro do GLSL com `=` ou símbolos como `−`/`π` quebraram a compilação no Babylon — evite.
+
+## O jogador em GLB (dezembro/2026)
+
+O personagem principal agora é um modelo 3D de verdade — `assets/personagens/heroi.glb` (malha de ~11 mil vértices com textura, esqueleto
+de 78 ossos, sem animações) — no lugar do boneco montado pelo gerador. Os NPCs continuam no gerador (roupas, variações, níveis de
+detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
+
+- **Leitura**: o Babylon do jogo vem sem o carregador de glTF; o `HeroGLB.parse` lê o GLB direto (JSON + binário: posições, normais, UV,
+  juntas e pesos, a textura de cor). A malha vira um `Mesh` com `Skeleton` do Babylon (a pele na GPU).
+- **Animação = a do gerador (retarget)**: o `Char3DActor` do jogador continua calculando a pose dos 16 ossos do gerador a cada quadro
+  (todos os clipes: andar, correr, armas, briga, moto, carro, nadar…). O `HeroGLBRig` passa essa pose ao esqueleto do GLB:
+  - quadril, coluna, pescoço, cabeça, braço, antebraço, mão, coxa, canela e pé recebem a rotação do osso par no gerador em relação ao
+    repouso dele; braços e pernas do GLB são antes "endireitados" para baixo (vale para pose A ou pose T);
+  - tronco e cabeça contam só a diferença para a parada do gerador (a cabeça dele vem erguida 10° para a câmera do alto);
+  - a coluna do meio e o pescoço ficam no meio do caminho; clavículas, ossos de torção, olhos e dedos seguem o pai;
+  - o quadril anda com a pélvis do gerador (pulo, agachar, cair), na escala do modelo (o quadril do GLB na altura do do gerador).
+- **Na mão**: armas, garrafa, celular continuam vindo do gerador; o objeto perto de uma mão é levado ao pulso do GLB, e essa mão fecha
+  (os dedos giram no eixo dos nós). Na briga e pilotando, as mãos também fecham. O clarão do tiro anda com a mão direita.
+- **Raio-X**: as duas cópias da silhueta dourada passam a ser do GLB (as do gerador ficariam dentro dele e pintariam o modelo de dourado).
+- A sombra projetada continua a do boneco do gerador (a mesma pose: cai no lugar).
+- O piloto (o jogador na moto, bicicleta, carro) usa o mesmo GLB.
+- `Config.art.char3d.heroGlb = false` ou `?heroi=gerador` voltam ao boneco do gerador. Teste: `tests/96_heroi_glb.test.cjs`.
+
+Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
+arquivo ficou de fora (marcava as facetas).
