@@ -32,8 +32,9 @@ module.exports = {
         }
         // ✕ nas janelas
         await page.evaluate(() => { Phone.toggle(true); });
-        await page.waitForTimeout(700);
-        c.ok(await page.evaluate(() => !!document.querySelector('#phone > .mx-close')), 'celular tem ✕');
+        // (o ✕ entra pelo relógio de 0,25 s do MobileUI: na máquina lenta, com modelos carregando, pode passar de 0,7 s)
+        const hasX = await page.waitForFunction(() => !!document.querySelector('#phone > .mx-close'), null, { timeout: 5000 }).then(() => true).catch(() => false);
+        c.ok(hasX, 'celular tem ✕');
         await page.evaluate(() => document.querySelector('#phone > .mx-close').click());
         c.ok(await page.evaluate(() => !Phone.open), 'o ✕ fecha o celular');
         await page.evaluate(() => { game.inventory.cash = 5000; Economy.day = 13; game.dayNight.hour = 10; Calendar.betPanel(game); });

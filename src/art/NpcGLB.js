@@ -40,9 +40,17 @@ const NpcGLB = {
 		// Os homens magros JÁ VESTIDOS (dressed: a roupa vem modelada; a pintura só troca as cores — ver DRESSED e dressFor)
 		homem_magro_trabalho: { url: './assets/personagens/homem_magro_trabalho.glb', dressed: { top: 'tee', legs: 'shorts' } },
 		homem_magro_regata: { url: './assets/personagens/homem_magro_regata.glb', dressed: { top: 'tank', legs: 'shorts' } },
-		homem_magro_casaco: { url: './assets/personagens/homem_magro_casaco.glb', dressed: { top: 'long', legs: 'pants' } },
+		homem_magro_casaco: { url: './assets/personagens/homem_magro_casaco.glb', dressed: { top: 'long', legs: 'pants' }, longTop: true },
 		homem_magro_semcamisa: { url: './assets/personagens/homem_magro_semcamisa.glb', dressed: { top: 'bare', legs: 'shorts' } },
 		homem_magro_sunga: { url: './assets/personagens/homem_magro_sunga.glb', dressed: { top: 'bare', legs: 'swim' } },
+		// (longTop: o casaco desce até o quadril — o tronco todo é blusa; hairLight: o cabelo da textura é grisalho)
+		// As mulheres JÁ VESTIDAS (print: a chance de manter a estampa original do pano em vez de pintar de uma cor)
+		mulher_bikini: { url: './assets/personagens/mulher_bikini.glb', dressed: { top: 'bikini', legs: 'bikini' }, print: 0.4 },
+		mulher_vestido: { url: './assets/personagens/mulher_vestido.glb', dressed: { top: 'tee', legs: 'dress' } },
+		mulher_casaco: { url: './assets/personagens/mulher_casaco.glb', dressed: { top: 'long', legs: 'pants' }, longTop: true, hairLight: true },
+		mulher_shorts: { url: './assets/personagens/mulher_shorts.glb', dressed: { top: 'tank', legs: 'shorts' } },
+		// O MANEQUIM (careca, de biquíni): a base para medir e encaixar cabelos novos; não sai nas ruas por enquanto
+		mulher_careca: { url: './assets/personagens/mulher_careca.glb', dressed: { top: 'bikini', legs: 'bikini' }, print: 0.4, mannequin: true },
 	},
 
 	// O TRAJE de cada tipo. model: o modelo (ou [modelo, chance de gordo] para os homens comuns); w: largura; top / legs / hat: opções
@@ -98,31 +106,43 @@ const NpcGLB = {
 		return { model, top, legs, hat: one(T.hat, 3), w: model === 'homem_gordo' ? 1 : T.w || 1 };
 	},
 
-	// O HOMEM MAGRO JÁ VESTIDO: troca o modelo base pelo de roupa modelada conforme a pessoa e a hora em que ela aparece —
-	//   bermuda e camiseta: quem vai trabalhar (de manhã e no fim da tarde), no centro e na periferia;
-	//   regata: quem corre (na orla, na Lagoa) ou treina na academia; um pouco em qualquer lugar;
-	//   casaco: frio — à noite e com chuva;
-	//   sem camisa e sunga: praia e mar (quem toma sol, nada, joga bola na areia).
+	// OS MODELOS JÁ VESTIDOS: trocam o modelo base (homem magro, mulher) pelo de roupa modelada conforme a pessoa e a hora em que ela
+	// aparece —
+	//   homem: bermuda e camiseta (quem vai trabalhar, de manhã e no fim da tarde, no centro e na periferia); regata (quem corre ou treina;
+	//          um pouco em qualquer lugar); casaco (à noite e com chuva); sem camisa e sunga (praia e mar);
+	//   mulher: biquíni (praia e mar); vestido (qualquer lugar); casaco (à noite e com chuva); shorts (qualquer lugar, mais quem corre e a
+	//          academia).
 	// Sorteado UMA vez por pessoa (guardado no ator até ela reaparecer em outro lugar — NPC.relocate): não troca de roupa no meio da cena.
 	dressFor(P, I, a) {
-		if (P.model !== 'homem_magro') return P;
+		if (P.model !== 'homem_magro' && P.model !== 'mulher') return P;
 		const k = I.type + '#' + I.v;
-		if (a._glbOut && a._glbOut.k === k) return a._glbOut.P;
-		const C = this.ctxOf(a), W = this.outfitWeights(I.type, C);
+		if (!a._glbOut) a._glbOut = new Map();                                  // (por desenho: quem veste outro por um tempo e volta, volta igual)
+		if (a._glbOut.has(k)) return a._glbOut.get(k);
+		const C = this.ctxOf(a), W = P.model === 'mulher' ? this.outfitWeightsF(I.type, C) : this.outfitWeights(I.type, C);
 		if (a._glbSeed == null) a._glbSeed = Math.random();
-		const r = (this._hash(k + ':' + a._glbSeed) % 1000) / 1000, r2 = (this._hash(k + ':h:' + a._glbSeed) % 1000) / 1000;
+		const rr = (s) => (this._hash(k + ':' + s + ':' + a._glbSeed) % 1000) / 1000, r = rr('m'), r2 = rr('h');
 		let tot = 0;
 		for (const id in W) tot += W[id];
-		let x = r * tot, pick = 'homem_magro';
+		let x = r * tot, pick = P.model;
 		for (const id in W) { x -= W[id]; if (x < 0) { pick = id; break; } }
 		let out = P;
-		if (pick !== 'homem_magro') {
-			const D = this.MODELS[pick].dressed, hat = pick === 'homem_magro_casaco' ? (r2 < 0.45 ? 'beanie' : P.hat === 'cap' ? 'cap' : null)
-				: pick === 'homem_magro_regata' ? (r2 < 0.3 ? 'cap' : null) : pick === 'homem_magro_trabalho' ? (P.hat === 'cap' || P.hat === 'bucket' ? P.hat : null) : null;
-			out = { model: pick, top: D.top, legs: D.legs, hat, w: 1 };
+		if (pick !== P.model) {
+			const M = this.MODELS[pick], D = M.dressed;
+			out = { model: pick, top: D.top, legs: D.legs, hat: this._hatFor(pick, P, r2, C), w: 1, print: !!(M.print && rr('p') < M.print) };
 		}
-		a._glbOut = { k, P: out };
+		a._glbOut.set(k, out);
 		return out;
+	},
+	_hatFor(id, P, r, C) {
+		switch (id) {
+			case 'homem_magro_casaco': case 'mulher_casaco': return r < 0.4 ? 'beanie' : P.hat === 'cap' ? 'cap' : null;
+			case 'homem_magro_regata': return r < 0.3 ? 'cap' : null;
+			case 'mulher_shorts': return r < 0.25 ? 'cap' : null;
+			case 'homem_magro_trabalho': return P.hat === 'cap' || P.hat === 'bucket' ? P.hat : null;
+			case 'mulher_bikini': return r < 0.3 ? 'sunhat' : null;
+			case 'mulher_vestido': return C.beach && r < 0.35 ? 'sunhat' : null;
+		}
+		return null;
 	},
 	// Onde e quando a pessoa aparece: o papel dela (corre, toma sol, nada), o bairro, a hora e a chuva.
 	ctxOf(a) {
@@ -151,6 +171,18 @@ const NpcGLB = {
 		if (this.WORKERS.test(type)) W.homem_magro_trabalho = 1.4 * (C.city ? 1.3 : 1) * (C.commute ? 1.6 : 1);
 		else if (!/executivo/.test(type)) W.homem_magro_trabalho = C.city && C.commute ? 0.5 : 0.25;
 		if (/executivo/.test(type)) { W.homem_magro = 3; W.homem_magro_regata = 0; }
+		return W;
+	},
+
+	// Os pesos de cada traje da mulher (mulher: o modelo base com a roupa pintada, como antes).
+	outfitWeightsF(type, C) {
+		const W = { mulher: 1, mulher_bikini: 0, mulher_vestido: 0.7, mulher_casaco: 0, mulher_shorts: 0.6 };
+		if (type === 'civil_praia' || C.role === 'swim' || C.role === 'sun') { W.mulher = 0.4; W.mulher_bikini = C.role === 'swim' ? 6 : 4; W.mulher_shorts = 0.6; W.mulher_vestido = 0.3; return W; }
+		if (C.jog || type === 'academia_f' || type === 'civil_corredora') { W.mulher = 0.4; W.mulher_shorts = 4; W.mulher_vestido = 0; return W; }
+		if (C.beach) { W.mulher_bikini = 1.5; W.mulher_shorts += 0.6; }
+		const cold = Math.max(Math.min(1, C.night * 1.2), C.rain > 0.03 ? 1 : 0);
+		if (cold > 0.3 && !C.beach) { W.mulher_casaco = 2.2 * cold + (C.rain > 0.03 ? 1 : 0); W.mulher_shorts *= 0.4; }
+		if (/executiva/.test(type)) { W.mulher = 2.5; W.mulher_vestido = 1.2; W.mulher_shorts = 0; }
 		return W;
 	},
 
@@ -215,8 +247,12 @@ const NpcGLB = {
 		if (P.legs === 'bikini' || P.legs === 'swim') L.bottom = pick(spec.top_color, 'azul', 2);
 		if (P.top === 'bare' || P.top === 'bikini') L.cloth = P.top === 'bikini' ? L.bottom : L.cloth;
 		if (P.hat && !spec.hat_color) L.hatC = pick(spec.bottom_color, 'roupa_preta', 2);
-		L.key = [P.model, P.top, P.legs, ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
-		L.parts = [P.model, P.legs === 'dress' ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');
+		const dressed = !!(this.MODELS[P.model] || {}).dressed;
+		if (dressed && P.legs === 'dress') L.bottom = L.cloth;                       // (o vestido modelado: uma peça, uma cor)
+		L.print = !!P.print;                                                        // (a estampa original do pano: só pele e cabelo pintados)
+		L.skirt = P.legs === 'dress' && !dressed;                                   // (a saia de malha: só no vestido pintado)
+		L.key = [P.model, P.top, P.legs, L.print ? 'estampa' : '', ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
+		L.parts = [P.model, L.skirt ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');
 		return L;
 	},
 
@@ -298,7 +334,8 @@ const NpcGLB = {
 			let k = 0;
 			if (M.dressed) {                                                                                                   // (já vestido: o que não é pele nem cabelo é roupa)
 				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;
-				else if (head && y > 0.84 && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
+				else if (head && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;
+				else if (head && M.hairLight && y > 0.8 && lum > 0.42 && sat < 0.2) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
 				else if (head) k = 7;                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
 				else if (pt === 9) k = 5;
 				else if (pt >= 2 && pt <= 8 && pt !== 6) k = 6;                                                                // (blusa ou calça: decidido abaixo pela cor)
@@ -313,7 +350,8 @@ const NpcGLB = {
 			cls[i] = k;
 			if (k) { const s = sum[k]; s[0] += r; s[1] += gg; s[2] += b; s[3]++; }
 		}
-		if (M.dressed) this._splitCloth(px, cls, part, sum);
+		if (M.dressed && M.print) this._printIslands(cls, S);
+		if (M.dressed) this._splitCloth(px, cls, part, sum, M.longTop);
 		// (as bordas das regiões — o pixel misturado na costura — ficavam sem região: o pixel cercado por uma região entra nela; duas passadas)
 		for (let it = 0; it < 2; it++) {
 			const nc = cls.slice();
@@ -339,7 +377,25 @@ const NpcGLB = {
 	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
 	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
 	// (pouco pano em cima), tudo é a peça de baixo. Na cabeça (7), o que tem a cor da blusa é o capuz ou a gola; o resto fica como veio. Refaz a soma das cores de todas as classes (a média da pintura).
-	_splitCloth(px, cls, part, sum) {
+	// A ESTAMPA (flores laranja no biquíni): o pixel "de pele" cercado de pano (numa janela de 9×9, mais pano que pele) é pano.
+	_printIslands(cls, S) {
+		const R = 4, W = S + 1, ic = new Int32Array(W * W), is = new Int32Array(W * W);
+		for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+			const i = y * S + x, j = (y + 1) * W + x + 1;
+			ic[j] = (cls[i] === 6) + ic[j - 1] + ic[j - W] - ic[j - W - 1];
+			is[j] = (cls[i] === 1) + is[j - 1] + is[j - W] - is[j - W - 1];
+		}
+		const box = (A, x0, y0, x1, y1) => A[y1 * W + x1] - A[y0 * W + x1] - A[y1 * W + x0] + A[y0 * W + x0];
+		const out = [];
+		for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+			const i = y * S + x;
+			if (cls[i] !== 1) continue;
+			const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(S, x + R + 1), y1 = Math.min(S, y + R + 1);
+			if (box(ic, x0, y0, x1, y1) > box(is, x0, y0, x1, y1)) out.push(i);
+		}
+		for (const i of out) cls[i] = 6;
+	},
+	_splitCloth(px, cls, part, sum, longTop) {
 		const n = cls.length, mT = [0, 0, 0, 0], mL = [0, 0, 0, 0];
 		for (let i = 0; i < n; i++) {
 			if (cls[i] !== 6) continue;
@@ -351,7 +407,7 @@ const NpcGLB = {
 		for (let k = 0; k < 6; k++) sum[k].fill(0);
 		for (let i = 0; i < n; i++) {
 			// (no tronco, só vira calça o que é BEM mais parecido com ela: a dobra escura do casaco escuro continua casaco)
-			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 7 || p === 8 ? 4 : p === 4 || p === 5 ? 3 : d2(i, cL) < 0.45 * d2(i, cT) ? 4 : 3; }
+			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 7 || p === 8 ? 4 : p === 4 || p === 5 || (longTop && p === 2) ? 3 : d2(i, cL) < 0.45 * d2(i, cT) ? 4 : 3; }
 			else if (cls[i] === 7) cls[i] = top && d2(i, cT) < 3 * 55 * 55 ? 3 : 0;
 			const k = cls[i];
 			if (k) { const s = sum[k]; s[0] += px[i * 4] / 255; s[1] += px[i * 4 + 1] / 255; s[2] += px[i * 4 + 2] / 255; s[3]++; }
@@ -394,7 +450,7 @@ const NpcGLB = {
 		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = B.dressed ? k : this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
 				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
@@ -430,7 +486,7 @@ const NpcGLBWear = {
 			m.renderingGroupId = R.mesh.renderingGroupId;
 			R.extras.push(m);
 		};
-		if (look.legs === 'dress') add('saia', look.cloth);
+		if (look.skirt) add('saia', look.cloth);
 		if (look.hat) add(look.hat, look.hatC);
 	},
 	_mat(scene, c) {

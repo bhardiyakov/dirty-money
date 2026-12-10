@@ -375,10 +375,22 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Sem camisa | `homem_magro_semcamisa.glb` | quem toma sol, nada ou joga bola na areia; parte de quem corre na orla |
 | Sunga | `homem_magro_sunga.glb` | quem toma sol e nada |
 
-- **Escolha:** `NpcGLB.dressFor` sorteia pelos pesos de `outfitWeights(tipo, contexto)`. O contexto (`ctxOf`) é o papel do NPC (corre, toma sol, nada), o bloco da cidade (praia, centro, favela…), a hora e a chuva no momento em que ele aparece.
-  - O sorteio fica guardado no ator (`a._glbOut`). A pessoa não troca de roupa no meio da cena; só sorteia de novo quando reaparece em outro lugar (`NPC.relocate`).
+**Mulheres já vestidas** (do mesmo jeito, no lugar do modelo `mulher`):
+
+| Modelo | Arquivo | Quando aparece |
+| --- | --- | --- |
+| Biquíni | `mulher_bikini.glb` | quem toma sol e nada; parte de quem passa na praia. Em 40% delas a estampa floral original fica; nas outras, o biquíni ganha uma cor |
+| Vestido | `mulher_vestido.glb` | em qualquer lugar (mais as executivas); chapéu de praia às vezes, na praia |
+| Casaco | `mulher_casaco.glb` | à noite e com chuva (às vezes de gorro); nunca na praia |
+| Shorts | `mulher_shorts.glb` | em qualquer lugar; a maioria de quem corre e da academia |
+| Manequim careca | `mulher_careca.glb` | não sai nas ruas: é a base para medir e encaixar cabelos novos |
+
+- **Escolha:** `NpcGLB.dressFor` sorteia pelos pesos de `outfitWeights` (homens) e `outfitWeightsF` (mulheres), pelo tipo e pelo contexto. O contexto (`ctxOf`) é o papel do NPC (corre, toma sol, nada), o bloco da cidade (praia, centro, favela…), a hora e a chuva no momento em que ele aparece.
+  - O sorteio fica guardado no ator (`a._glbOut`, um por desenho: quem veste outro por um tempo e volta, volta com a mesma roupa). A pessoa não troca de roupa no meio da cena; só sorteia de novo quando reaparece em outro lugar (`NPC.relocate`).
 - **Cores:** fora a pele e o cabelo, o pano de cada modelo é separado em parte de cima e parte de baixo pela cor média do tronco e das pernas (`_splitCloth`). Na cabeça, o que tem a cor da blusa é o capuz ou a gola. O resto (corrente, luva, sandália) fica como veio.
-- **Peso:** cada um tem cerca de 2.500 triângulos (o de bermuda e camiseta, 968), contra 9.141 do magro base.
+  - Estampa (`print`): as manchinhas "cor de pele" no meio do pano (as flores laranja do biquíni) continuam pano (`_printIslands`).
+  - Casaco (`longTop`): o tronco todo é blusa (casaco e calça vêm escuros na textura, a cor não separa). Cabelo grisalho na textura (`hairLight`) também é repintado com a cor da ficha.
+- **Peso:** cada um tem cerca de 2.500 triângulos (o de bermuda e camiseta, 968), contra 9.141 do magro base e 8.889 da mulher base.
 - Os pilotos de lancha e jet ski ainda são desenhos 2,5D (`BoatSheet`): ficam de fora por enquanto.
 
 - **Esqueleto:** os arquivos originais não tinham ossos. `tools/glb_rig/rig.cjs` aplica neles o esqueleto do herói (`heroi.glb`), em três passos:
