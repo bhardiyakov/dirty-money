@@ -383,10 +383,10 @@ const NpcGLB = {
 			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
 			let k = 0;
 			if (M.dressed) {                                                                                                   // (já vestido: o que não é pele nem cabelo é roupa)
-				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;
-				else if (head && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;
+				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12 && (!M.band || gg > r * 0.42)) k = 1;     // (bandido: o vermelho da camisa não é pele)
+				else if (head && !M.band && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;      // (bandido: o escuro da cabeça é o pano amarrado, não cabelo)
 				else if (head && M.hairLight && y > 0.8 && lum > 0.42 && sat < 0.2) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
-				else if (head) { k = 7; h7[i] = 1; }                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
+				else if (head) { k = 7; h7[i] = y > 0.86 ? 1 : 0; }                                                          // (o pano: do queixo para cima)                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
 				else if (pt === 9) k = 5;
 				else if (pt >= 2 && pt <= 8 && pt !== 6) k = 6;                                                                // (blusa ou calça: decidido abaixo pela cor)
 				cls[i] = k;
