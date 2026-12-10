@@ -350,3 +350,26 @@ detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
 
 Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
 arquivo ficou de fora (marcava as facetas).
+
+## NPCs mulheres em GLB (dezembro/2026)
+
+O modelo feminino (`assets/personagens/mulher_base.glb`) entra no lugar do boneco do gerador para as NPCs mulheres. O código fica em `src/art/NpcGLB.js`.
+
+- **Esqueleto:** o modelo original não tinha ossos. `tools/glb_rig/rig.cjs` aplica nele o esqueleto do herói (`heroi.glb`), em três passos:
+  1. ajusta o esqueleto à malha pela distância entre as duas superfícies (tronco por caixas; braços e pernas por segmentos, espelhados);
+  2. copia os pesos do herói pelo ponto mais próximo com a normal parecida, solda as costuras e suaviza;
+  3. dá o cabelo, achado pela textura, à cabeça e ao pescoço.
+
+  Uso: `node tools/glb_rig/rig.cjs entrada.glb saida.glb [--ref heroi.glb]`. Leva cerca de 4 min. Serve para qualquer modelo humano novo em pé de braços abertos.
+- **Animação:** o mesmo retarget do jogador (`HeroGLBRig`). A geometria é uma só, compartilhada por clones, e cada NPC tem o seu esqueleto.
+- **Variações:** cada NPC repinta a textura com as cores da sua ficha (`NpcArt._rowSpec`): pele, cabelo, blusa, calça e tênis.
+  - A textura é separada em regiões uma vez: a parte do corpo vem da altura do triângulo, a classe vem da cor do pixel.
+  - Cada combinação de cores gera uma textura de 512 px e um material. São no máximo 40 em cache, e as menos usadas saem.
+  - O porte (magra, forte, gorda) alarga o modelo.
+  - A mesma NPC tem sempre as mesmas cores.
+- **Ficam no gerador:**
+  - homens;
+  - fardadas, quem usa capacete, quepe, colete ou máscara;
+  - NPCs de longe (LOD 3).
+- **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`.
+- **Teste:** `tests/97_npc_glb.test.cjs`.

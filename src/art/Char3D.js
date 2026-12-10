@@ -1347,6 +1347,7 @@ class Char3DActor {
 		if (ev <= 1 || !this.shown || this._fadeT >= 0 || (Char3D._frame + this._ph) % ev === 0) this._pose(K, a, K.key === key || K.key.startsWith(c.name + ':'));
 		this._place(a);
 		if (!this.shown) { this.shown = true; this.root.setEnabled(true); }
+		if (this.pal && typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);       // (NPC mulher: o modelo GLB — art/NpcGLB.js)
 		if (this.glb) this.glb.sync();                                   // (jogador em GLB: a pose do gerador vai para o esqueleto dele)
 		this._show2d(false);
 	}

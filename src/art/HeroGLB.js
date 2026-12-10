@@ -30,10 +30,22 @@ const HeroGLB = {
 		const C = (typeof Config !== 'undefined' && Config.art && Config.art.char3d) || {};
 		return C.heroGlb !== false;
 	},
-	_data: null,          // o arquivo já lido (promessa)
-	load() {
-		if (!this._data) this._data = AssetIO.bytes(this.url).then((b) => (b ? HeroGLB.parse(b) : null)).catch((e) => { console.warn('[HeroGLB] não leu o modelo:', e); return null; });
-		return this._data;
+	_data: new Map(),     // url → o arquivo já lido (promessa)
+	load(url = this.url) {
+		let P = this._data.get(url);
+		if (!P) this._data.set(url, (P = AssetIO.bytes(url).then((b) => (b ? HeroGLB.parse(b) : null)).catch((e) => { console.warn('[HeroGLB] não leu o modelo:', url, e); return null; })));
+		return P;
+	},
+	// A malha de um modelo, uma vez por cena (desligada): cada boneco é um CLONE dela — a geometria na placa é uma só para todos.
+	source(scene, D) {
+		if (D._src && !D._src.isDisposed()) return D._src;
+		const m = (D._src = new BABYLON.Mesh('glb_fonte', scene)), vd = new BABYLON.VertexData();
+		vd.positions = D.pos; vd.normals = D.nrm; if (D.uv) vd.uvs = D.uv; vd.indices = D.idx;
+		vd.matricesIndices = Float32Array.from(D.ji); vd.matricesWeights = D.jw;
+		vd.applyToMesh(m, false);
+		m.numBoneInfluencers = 4;
+		m.setEnabled(false); m.isPickable = false;
+		return m;
 	},
 	// GLB → { joints: [{ name, parent, t, q, s }], order, pos, nrm, uv, idx, ji, jw, images: [{ mime, bytes }], color, normal }
 	parse(buf) {
@@ -151,7 +163,8 @@ class HeroGLBRig {
 		}
 		return M;
 	}
-	constructor(scene, C3, D) {
+	// opts: { material (o da cor do NPC; sem ele, o do arquivo), xray (as cópias da silhueta: só o jogador), name }
+	constructor(scene, C3, D, opts = {}) {
 		this.C3 = C3; this.D = D;
 		const n = D.joints.length, J = D.joints;
 		// repouso: rotação e posição no mundo do glTF
@@ -202,18 +215,15 @@ class HeroGLBRig {
 		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
 		this.height = top;
 		// a malha (no espaço do glTF, debaixo do nó que espelha X para o Babylon)
-		this.conv = new BABYLON.TransformNode('heroi_glb', scene);
+		const nm = opts.name || 'heroi_glb';
+		this.conv = new BABYLON.TransformNode(nm, scene);
 		this.conv.parent = C3.root;
-		const mesh = this.mesh = new BABYLON.Mesh('heroi_glb_malha', scene);
-		mesh.parent = this.conv;
-		const vd = new BABYLON.VertexData();
-		vd.positions = D.pos; vd.normals = D.nrm; if (D.uv) vd.uvs = D.uv; vd.indices = D.idx;
-		vd.matricesIndices = Float32Array.from(D.ji); vd.matricesWeights = D.jw;
-		vd.applyToMesh(mesh, false);
+		const mesh = this.mesh = HeroGLB.source(scene, D).clone(nm + '_malha', this.conv);
+		mesh.setEnabled(true);
 		mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh._char3d = true;
 		mesh.renderingGroupId = C3.actor.mesh.renderingGroupId;
 		// o esqueleto (os ossos na ordem pais-antes; o índice de cada um é o da junta no arquivo)
-		const sk = this.skel = new BABYLON.Skeleton('heroi_glb_esqueleto', 'heroi_glb_esqueleto', scene);
+		const sk = this.skel = new BABYLON.Skeleton(nm + '_esqueleto', nm + '_esqueleto', scene);
 		this.bones = new Array(n);
 		this._m = new BABYLON.Matrix(); this._q = new BABYLON.Quaternion(); this._v = new BABYLON.Vector3(); this._s = new BABYLON.Vector3();
 		for (const k of D.order) {
@@ -222,7 +232,9 @@ class HeroGLBRig {
 		}
 		mesh.skeleton = sk;
 		mesh.numBoneInfluencers = 4;
-		mesh.material = this.material = HeroGLBRig.material(scene, D);
+		this.ownMat = !opts.material;
+		mesh.material = this.material = opts.material || HeroGLBRig.material(scene, D);
+		this.wantXray = opts.xray !== undefined ? opts.xray : C3.wantXray;
 		this._xrayBuild(C3);
 		this.W = J.map(() => new Float32Array(9));
 		this._tq = [0, 0, 0, 1]; this._T = new Float32Array(9); this._Rg = Array.from({ length: 16 }, () => new Float32Array(9));
@@ -233,7 +245,7 @@ class HeroGLBRig {
 	// cópias da malha (o mesmo esqueleto), como as do boneco do gerador (Char3DActor._xrayBuild).
 	_xrayBuild(C3) {
 		this.xr = [];
-		if (typeof XRaySilhouette === 'undefined' || !C3.wantXray) return;
+		if (typeof XRaySilhouette === 'undefined' || !this.wantXray) return;
 		const C = BABYLON.Constants, L = XRaySilhouette.DRAW_LAST, S = typeof NpcArt !== 'undefined' ? NpcArt.SILHOUETTE : { x: 1, y: 0.86, z: 0.38, w: 0.62 };
 		XRaySilhouette.stencil(this.mesh, C.ALWAYS, 2, C.REPLACE);
 		for (const [over, ai, func, ref, pass, depth] of [[false, L, C.NOTEQUAL, 2, C.REPLACE, C.GREATER], [true, L + 1, C.EQUAL, 1, C.KEEP, C.ALWAYS]]) {
@@ -272,13 +284,15 @@ class HeroGLBRig {
 	// A cada quadro, depois do Char3DActor calcular a pose (_B: 16 ossos, 3 linhas de 4 cada) e lugar.
 	sync() {
 		const C = this.C3, M = C.model;
-		if (!M || !C.shown) { this._show(false); return; }
-		if (!this._rest(M)) { this._show(false); return; }
+		if (!M || !C.shown || (this.gate && !this.gate(C)) || !this._rest(M)) { this._show(false); return; }
 		this._fist(C);
 		this._apply(C._B);
 		const s = this.scale * (C._sc || 1);
 		if (C._posed) { C._posed = false; this._props(C, s, M); }
-		this.conv.scaling.set(-s, s, s);
+		const sh = this.shape, h = sh ? sh.h : 1, w = sh ? sh.w : 1;          // (porte do NPC: altura e largura)
+		this.conv.scaling.set(-s * h * w, s * h, s * h * w);
+		const al = C._alpha === undefined ? 1 : C._alpha;                   // (NPC nascendo / sumindo: esmaece)
+		if (this.mesh.visibility !== al) this.mesh.visibility = al;
 		this.conv.position.y = -(M.lift || 0);
 		const g = C.actor.mesh.renderingGroupId;
 		if (this.mesh.renderingGroupId !== g) for (const m of [this.mesh, ...this.xr]) m.renderingGroupId = g;
@@ -383,7 +397,8 @@ class HeroGLBRig {
 	}
 	dispose() {
 		for (const m of this.xr) { m.material.dispose(); m.dispose(); }
-		this.mesh.dispose(); this.skel.dispose(); this.material.dispose(); this.conv.dispose();
+		this._show(false);
+		this.mesh.dispose(); this.skel.dispose(); if (this.ownMat) this.material.dispose(); this.conv.dispose();
 	}
 }
 HeroGLBRig._SG = [-1, 1, 1];          // M: (x, y, z) → (−x, z, y)
