@@ -292,10 +292,10 @@ class HeroGLBRig {
 		const sh = this.shape, h = sh ? sh.h : 1, w = sh ? sh.w : 1;          // (porte do NPC: altura e largura)
 		this.conv.scaling.set(-s * h * w, s * h, s * h * w);
 		const al = C._alpha === undefined ? 1 : C._alpha;                   // (NPC nascendo / sumindo: esmaece)
-		if (this.mesh.visibility !== al) this.mesh.visibility = al;
+		if (this.mesh.visibility !== al) { this.mesh.visibility = al; for (const m of this.extras || []) m.visibility = al; }
 		this.conv.position.y = -(M.lift || 0);
 		const g = C.actor.mesh.renderingGroupId;
-		if (this.mesh.renderingGroupId !== g) for (const m of [this.mesh, ...this.xr]) m.renderingGroupId = g;
+		if (this.mesh.renderingGroupId !== g) for (const m of [this.mesh, ...this.xr, ...(this.extras || [])]) m.renderingGroupId = g;
 		this._show(true);
 	}
 	// A pélvis do gerador em pé (o 1º quadro da parada) e a escala: o quadril do GLB na altura do quadril do gerador.
@@ -356,6 +356,7 @@ class HeroGLBRig {
 			for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) R[a * 3 + b] = sg[a] * sg[b] * B[d + ix[a] * 4 + ix[b]];
 			if (i >= 1 && i <= 3) { const X = HeroGLBRig._mx; H3.mul(R, H3.transpose(this.Rrest[i - 1], X), R); }
 		}
+		if (this.style) this._style(Rg);
 		const q = this._tq, qa = HeroGLBRig._qa, qb = HeroGLBRig._qb, Mx = this._m, Q = this._q;
 		for (const k of D.order) {
 			const p = J[k].parent, e = this.map[k];
@@ -395,7 +396,25 @@ class HeroGLBRig {
 			bone.markAsDirty();
 		}
 	}
+	// O JEITO DE ANDAR do modelo, por cima da pose do gerador (os ossos dele no espaço do glTF: frente +Z, direita −X, Y para cima):
+	//   old   — idoso: o tronco mais curvado para a frente, a cabeça erguida para olhar o caminho, os braços um pouco adiante (o modelo já
+	//           vem curvado e de joelho dobrado; o passo curto e lento é o clipe walk_old do gerador).
+	//   heavy — gordo: pernas abertas (a barriga e as coxas), braços afastados do corpo, e o tronco balança para o lado da perna de apoio.
+	_style(Rg) {
+		const X = HeroGLBRig._sx, pre = (i, ax, t) => { if (t) H3.mul(HeroGLBRig._axisRot(ax, t, X), Rg[i], Rg[i]); }, ex = [1, 0, 0], ez = [0, 0, 1], d = Math.PI / 180;
+		if (this.style === 'old') {
+			pre(1, ex, 3 * d); pre(2, ex, 9 * d); pre(3, ex, -4 * d);
+			pre(4, ex, -6 * d); pre(10, ex, -6 * d);
+		} else if (this.style === 'heavy') {
+			// a fase do passo: qual coxa está à frente (a direção do osso, para baixo no repouso, ganha Z para a frente)
+			const zR = -Rg[7][7], zL = -Rg[13][7], ph = Math.max(-1, Math.min(1, (zR - zL) / 0.5));
+			pre(7, ez, -5 * d); pre(13, ez, 5 * d); pre(8, ez, 2 * d); pre(14, ez, -2 * d);
+			pre(4, ez, -13 * d); pre(10, ez, 13 * d); pre(5, ez, -6 * d); pre(11, ez, 6 * d);
+			pre(2, ez, 5 * d * ph); pre(1, ez, -2.5 * d * ph); pre(3, ez, -3 * d * ph);
+		}
+	}
 	dispose() {
+		for (const m of this.extras || []) m.dispose();
 		for (const m of this.xr) { m.material.dispose(); m.dispose(); }
 		this._show(false);
 		this.mesh.dispose(); this.skel.dispose(); if (this.ownMat) this.material.dispose(); this.conv.dispose();
@@ -406,4 +425,5 @@ HeroGLBRig._IX = [0, 2, 1];
 // rotação de ângulo t em volta do eixo unitário a (linhas)
 HeroGLBRig._axisRot = (a, t, o = new Float32Array(9)) => { const h = t / 2, sn = Math.sin(h); return H3.ofQ([a[0] * sn, a[1] * sn, a[2] * sn, Math.cos(h)], o); };
 HeroGLBRig._mc = new Float32Array(9);
+HeroGLBRig._sx = new Float32Array(9);
 HeroGLBRig._qa = [0, 0, 0, 1]; HeroGLBRig._qb = [0, 0, 0, 1]; HeroGLBRig._mx = new Float32Array(9);

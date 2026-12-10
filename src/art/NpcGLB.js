@@ -1,21 +1,24 @@
 // ============================================================================
-// NpcGLB — as NPCs MULHERES num modelo 3D de verdade (assets/personagens/mulher_base.glb, com o esqueleto do herói posto por
+// NpcGLB — os NPCs em modelos 3D de verdade (assets/personagens/*.glb: cada um com o esqueleto do herói posto por
 // tools/glb_rig/rig.cjs), no lugar do boneco do gerador. Ver docs/personagens-3d.md ("NPCs em GLB").
 //
-// Um modelo só, INÚMERAS pessoas: cada NPC pinta a textura do modelo com as cores da FICHA dela (a mesma que o gerador usa: tom de pele,
-// cor da blusa, da calça, do cabelo, do tênis — NpcData.variantSpec, pela linha da paleta do ator), e o porte do corpo (magra, forte,
-// gorda) alarga o modelo. A mesma NPC tem sempre as mesmas cores (a ficha não muda).
-//   • A textura é separada em REGIÕES uma vez (pele, cabelo, blusa, calça, tênis): cada triângulo da malha diz em que parte do corpo está
-//     (pela altura no repouso) e a cor do pixel diz o que é (pele = tom alaranjado; cabelo = escuro na cabeça; blusa = claro no tronco…).
-//   • Cada combinação de cores vira uma textura (512 px, guardadas por combinação, as menos usadas saem) e um material compartilhado.
-//   • A animação é a do gerador, pelo mesmo retarget do jogador (HeroGLBRig).
-// Fica no gerador: fardas (PM, socorrista), quem usa capacete ou colete, e as NPCs de longe (o nível de detalhe mais leve — pequenas
-// na tela, o boneco de poucos triângulos basta).
+// Poucos modelos, INÚMERAS pessoas:
+//   • MODELOS: mulher, mulher idosa, homem magro, homem gordo e homem idoso. O TIPO do NPC escolhe o modelo (a vovó, a idosa; o senhor,
+//     o idoso; o torcedor, o gordo…) e, onde cabe, a variante sorteia (parte dos trabalhadores é gorda). O sorteio é fixo pela variante.
+//   • CORES: a textura do modelo é repintada com as cores da ficha da variante (NpcData.variantSpec: pele, cabelo, blusa, calça,
+//     tênis, chapéu). A mesma NPC tem sempre as mesmas cores.
+//   • ROUPA: o tipo diz o traje (com opções sorteadas pela variante): manga curta, comprida (casaco, moletom, terno, social), regata,
+//     sem camisa, biquíni; calça, bermuda, sunga, vestido (a saia é uma peça de malha presa ao quadril e às coxas); e chapéus (boné,
+//     pescador, chapéu de aba, de praia, gorro), presos ao osso da cabeça. A pintura troca a cor de cada pedaço do corpo (a textura é
+//     separada uma vez em regiões — pele, cabelo, blusa, calça, tênis — e em partes do corpo pelo osso de cada triângulo).
+//   • JEITO DE ANDAR: o do gerador (o idoso já anda com o clipe walk_old), com um ajuste por modelo no retarget (HeroGLBRig._style):
+//     idoso curvado e de joelho dobrado; gordo de pernas e braços abertos, balançando o tronco.
+// Fica no gerador: fardas (PM, BOPE, Exército, socorrista), o motoboy de capacete, o mascarado e os NPCs de longe (o nível de detalhe
+// mais leve — pequenos na tela, o boneco de poucos triângulos basta).
 // Config.art.char3d.npcGlb = false (ou ?npcglb=0) desliga.
 // ============================================================================
 
 const NpcGLB = {
-	url: './assets/personagens/mulher_base.glb',
 	get on() {
 		const q = typeof location !== 'undefined' ? location.search : '';
 		if (/[?&]npcglb=0\b/.test(q)) return false;
@@ -23,10 +26,72 @@ const NpcGLB = {
 		return C.npcGlb !== false && typeof HeroGLB !== 'undefined' && typeof NpcData !== 'undefined' && NpcData.ok && typeof AssetIO !== 'undefined' && AssetIO.available;
 	},
 	MAX_LOD: 2,           // até o nível L2 (L3, o menor na tela, fica no gerador)
-	BODY_W: { slim: 0.92, normal: 1, muscular: 1.06, heavy: 1.16 },
 
-	// A ficha do ator (a da linha da paleta dele): null se não for NPC do gerador.
-	specOf(a) {
+	// Os modelos. hairLight: cabelo grisalho (claro) na textura; style: o ajuste do andar (HeroGLBRig._style); chest: a altura do peito
+	// (fração da altura — a faixa do biquíni).
+	MODELS: {
+		mulher: { url: './assets/personagens/mulher_base.glb', chest: [0.67, 0.75] },
+		mulher_idosa: { url: './assets/personagens/mulher_idosa.glb', hairLight: true, style: 'old', chest: [0.66, 0.74] },
+		homem_magro: { url: './assets/personagens/homem_magro.glb' },
+		homem_gordo: { url: './assets/personagens/homem_gordo.glb', style: 'heavy' },
+		homem_idoso: { url: './assets/personagens/homem_idoso.glb', hairLight: true, style: 'old' },
+	},
+
+	// O TRAJE de cada tipo. model: o modelo (ou [modelo, chance de gordo] para os homens comuns); w: largura; top / legs / hat: opções
+	// (a variante sorteia uma de cada lista; chapéu null = sem; pair: a parte de baixo acompanha a de cima, na mesma posição da lista).
+	//   top: tee (manga curta) · long (manga comprida: casaco, moletom, terno, social) · tank (regata) · bare (sem camisa) · bikini
+	//   legs: pants · shorts · swim (sunga) · bikini · dress (vestido: a cor da blusa e a saia de malha)
+	//   hat: cap · bucket (pescador) · fedora (chapéu de aba) · sunhat (de praia) · beanie (gorro)
+	TYPES: {
+		civil_trabalhador: { model: ['homem_magro', 0.35], top: ['tee', 'tee', 'long'], legs: ['pants'], hat: [null, null, 'cap'] },
+		civil_senhor: { model: 'homem_idoso', top: ['long', 'tee'], legs: ['pants'], hat: ['fedora', null] },
+		civil_praia: { model: 'mulher', top: ['bikini', 'tank'], legs: ['bikini', 'shorts'], pair: true, hat: [null, 'sunhat'] },
+		civil_executiva: { model: 'mulher', top: ['long'], legs: ['pants', 'dress'] },
+		civil_turista: { model: ['homem_magro', 0.45], top: ['tee'], legs: ['shorts'], hat: ['cap', 'bucket', 'sunhat'] },
+		civil_estudante: { model: 'homem_magro', w: 0.96, top: ['tee', 'long'], legs: ['pants'] },
+		civil_ambulante: { model: ['homem_magro', 0.35], top: ['tee', 'tank'], legs: ['shorts'], hat: ['cap', 'bucket', null] },
+		civil_black_power: { model: 'mulher', top: ['tee', 'tank'], legs: ['pants', 'dress', 'shorts'] },
+		civil_entregador: { model: 'homem_magro', top: ['long'], legs: ['pants'], hat: ['beanie'] },
+		civil_torcedor: { model: 'homem_gordo', top: ['tee'], legs: ['shorts'], hat: [null, 'bucket'] },
+		civil_banhista: { model: ['homem_magro', 0.3], w: 1.05, top: ['bare'], legs: ['swim', 'shorts'] },
+		civil_corredora: { model: 'mulher', w: 0.96, top: ['tank'], legs: ['shorts'], hat: [null, 'cap'] },
+		civil_executivo: { model: ['homem_magro', 0.3], top: ['long'], legs: ['pants'] },
+		civil_vovo: { model: 'mulher_idosa', top: ['long', 'tee'], legs: ['dress', 'pants'], hat: [null, null, 'sunhat'] },
+		civil_skatista: { model: 'homem_magro', w: 0.96, top: ['long', 'tee'], legs: ['shorts', 'pants'], hat: ['cap', 'beanie'] },
+		civil_mano: { model: 'homem_magro', top: ['tee', 'tank'], legs: ['shorts'], hat: ['bucket', 'cap'] },
+		civil_chanel: { model: 'mulher', top: ['tee', 'long'], legs: ['pants', 'dress'] },
+		civil_trancas: { model: 'mulher', w: 1.08, top: ['tee', 'tank'], legs: ['shorts', 'dress'] },
+		civil_topete: { model: 'homem_magro', w: 0.95, top: ['tee', 'long'], legs: ['pants'] },
+		civil_repartido: { model: 'homem_idoso', top: ['long'], legs: ['pants'], hat: [null, 'fedora'] },
+		trafic_fuzil: { model: 'homem_magro', top: ['tank', 'bare'], legs: ['shorts'], hat: ['cap'] },
+		trafic_pistola: { model: 'homem_magro', top: ['tee'], legs: ['shorts'] },
+		academia_m: { model: 'homem_magro', w: 1.08, top: ['tank'], legs: ['shorts'] },
+		academia_f: { model: 'mulher', top: ['tank'], legs: ['pants', 'shorts'] },
+		loja_homem: { model: ['homem_magro', 0.35], top: ['tee'], legs: ['pants'] },
+		loja_mulher: { model: 'mulher', top: ['tee', 'long'], legs: ['pants', 'dress'] },
+		loja_jovem: { model: 'homem_magro', w: 0.95, top: ['long', 'tee'], legs: ['shorts'] },
+		loja_executivo: { model: 'homem_magro', top: ['long'], legs: ['pants'] },
+		loja_executiva: { model: 'mulher', top: ['long'], legs: ['pants', 'dress'] },
+		loja_senhor: { model: 'homem_idoso', top: ['tee', 'long'], legs: ['pants'], hat: [null, 'fedora'] },
+		loja_atendente: { model: 'homem_magro', top: ['tee'], legs: ['pants'] },
+		loja_atendente_f: { model: 'mulher', top: ['tee'], legs: ['pants'] },
+	},
+
+	_hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; },
+	// O modelo e o traje do tipo / variante (fixo): { model, top, legs, hat, w } — ou null (fica no gerador). Também serve ao NPC.js (o
+	// passo do gordo), com o GLB ligado ou não.
+	pick(type, v) {
+		const T = this.TYPES[type];
+		if (!T) return null;
+		const h = this._hash(type + '#' + v), r = (k) => (this._hash(h + ':' + k) % 997) / 997;
+		const one = (L, k) => (L && L.length ? L[Math.floor(r(k) * L.length) % L.length] : null);
+		const model = Array.isArray(T.model) ? (r(0) < T.model[1] ? 'homem_gordo' : T.model[0]) : T.model;
+		const top = one(T.top, 1), legs = T.pair ? T.legs[T.top.indexOf(top)] || T.legs[0] : one(T.legs, 2);
+		return { model, top, legs, hat: one(T.hat, 3), w: model === 'homem_gordo' ? 1 : T.w || 1 };
+	},
+
+	// O tipo e a variante do ator (pela linha da paleta dele): { type, v, spec } — null se não for NPC do gerador.
+	identOf(a) {
 		if (typeof NpcArt === 'undefined' || !a || !a.npcType) return null;
 		const row = a.npcRow | 0;
 		if (!this._rowKey || this._rowN !== NpcArt._rows.size) {          // (linha → chave "tipo#variante", refeito quando nascem linhas)
@@ -35,57 +100,65 @@ const NpcGLB = {
 			this._rowN = NpcArt._rows.size;
 		}
 		const k = this._rowKey.get(row);
-		return (k && NpcArt._rowSpec.get(k)) || null;
+		if (!k) return null;
+		const parts = String(k).split('#'), v = +parts[parts.length - 1] || 0;
+		return { type: parts[0], v, spec: NpcArt._rowSpec.get(k) || null };
 	},
-	// Quem vira GLB: mulher, sem farda, capacete, quepe ou colete.
-	wants(spec) {
-		if (!spec || spec.gender !== 'f') return false;
-		if (/^uniform/.test(spec.top || '') || spec.vest || /helmet|police_cap/.test(spec.head || '') || spec.mask) return false;
-		return true;
-	},
+	specOf(a) { const I = this.identOf(a); return I && I.spec; },
 
 	// A cada quadro, para cada NPC 3D (Char3DActor com paleta), antes do lugar dela: liga, troca ou solta o GLB.
 	ensure(C3) {
 		const a = C3.actor, key = (a.npcType || '') + ':' + (a.npcRow | 0);
 		if (C3._glbKey === key) return;
 		C3._glbKey = key;
-		const spec = this.specOf(a);
-		if (!this.on || !this.wants(spec)) { if (C3.glb) { C3.glb.dispose(); C3.glb = null; } return; }
-		const look = this.lookOf(spec);
-		if (C3.glb) { this._dress(C3.glb, look); return; }
-		if (C3._glbWait) return;
+		const I = this.identOf(a), P = I && I.spec && this.pick(I.type, I.v);
+		if (!this.on || !P) { if (C3.glb) { C3.glb.dispose(); C3.glb = null; } return; }
+		const look = this.lookOf(I.spec, P);
+		if (C3.glb && C3.glb.modelId === P.model) { this._dress(C3.glb, look); return; }
+		if (C3.glb) { C3.glb.dispose(); C3.glb = null; }
+		if (C3._glbWait) { C3._glbKey = null; return; }
 		C3._glbWait = true;
-		HeroGLB.load(this.url).then((D) => {
+		HeroGLB.load(this.MODELS[P.model].url).then((D) => {
 			C3._glbWait = false;
 			if (!D || C3.root.isDisposed() || C3.glb || C3._glbKey !== key) { if (C3._glbKey !== key) C3._glbKey = null; return; }
 			try {
-				C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, material: this.material(C3.scene, D, look) });
-				C3.glb.gate = (C) => !(C.model && (C.model._lod | 0) > this.MAX_LOD);
-				this._dress(C3.glb, look);
-			} catch (e) { console.warn('[NpcGLB] não montou a NPC:', e); this.failed = true; }
+				D._model = P.model;
+				const R = (C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, material: this.material(C3.scene, D, look) }));
+				R.modelId = P.model;
+				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
+				R.gate = (C) => !(C.model && (C.model._lod | 0) > this.MAX_LOD);
+				this._dress(R, look);
+			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
 		});
 	},
 	_dress(R, look) {
 		R.shape = { w: look.w, h: 1 };
-		const D = R.D, m = this.material(R.mesh.getScene(), D, look);
+		const m = this.material(R.mesh.getScene(), R.D, look);
 		if (R.mesh.material !== m) { R.mesh.material = m; R.material = m; }
+		if (!R.look || R.look.parts !== look.parts) NpcGLBWear.fit(R, look);
 		R.look = look;
 	},
 
-	// As cores da ficha (o tom do meio de cada rampa de 5) e o porte.
-	lookOf(spec) {
+	// As cores da ficha (um tom de cada rampa de 5), o traje e o porte. key: a textura; parts: as peças de malha.
+	lookOf(spec, P) {
 		const PAL = NpcData.PAL, hex = NpcData.hexrgb, pick = (name, fb, t = 3) => hex((PAL[name] || PAL[fb] || PAL.cinza)[t]);
 		const L = {
-			skin: pick(spec.skin, 'pele_parda', 3), hair: pick(spec.hair_color, 'preto', 2), top: pick(spec.top_color, 'branco', 3),
-			bottom: pick(spec.bottom_color, 'jeans', 2), shoe: pick(spec.shoe_color, 'tenis_branco', 3), w: this.BODY_W[spec.body] || 1,
+			model: P.model, top: P.top, legs: P.legs, hat: P.hat, w: P.w,
+			skin: pick(spec.skin, 'pele_parda', 2), hair: pick(spec.hair_color, 'preto', 2), cloth: pick(spec.top_color, 'branco', 3),
+			bottom: pick(spec.bottom_color, 'jeans', 2), shoe: pick(spec.shoe_color, 'tenis_branco', 3), hatC: pick(spec.hat_color, 'roupa_preta', 2),
 		};
-		L.key = [L.skin, L.hair, L.top, L.bottom, L.shoe].map((c) => c.join('.')).join('|');
+		// (biquíni e sunga: uma cor de praia — a da calça costuma ser jeans; o tom mais vivo da blusa)
+		if (P.legs === 'bikini' || P.legs === 'swim') L.bottom = pick(spec.top_color, 'azul', 2);
+		if (P.top === 'bare' || P.top === 'bikini') L.cloth = P.top === 'bikini' ? L.bottom : L.cloth;
+		if (P.hat && !spec.hat_color) L.hatC = pick(spec.bottom_color, 'roupa_preta', 2);
+		L.key = [P.model, P.top, P.legs, ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
+		L.parts = [P.model, P.legs === 'dress' ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');
 		return L;
 	},
 
-	// ---------------------------------------------------------------- texturas e materiais por combinação de cores
-	_mats: new Map(),     // key → material (as menos usadas saem acima de MAX_MATS)
-	MAX_MATS: 40,
+	// ---------------------------------------------------------------- texturas e materiais por combinação
+	_mats: new Map(),     // key → { mat, look, D } (as menos usadas saem acima de MAX_MATS)
+	MAX_MATS: 48,
 	material(scene, D, look) {
 		let e = this._mats.get(look.key);
 		if (e && !e.mat.isDisposed) { this._mats.delete(look.key); this._mats.set(look.key, e); return e.mat; }       // (vai para o fim: usada agora)
@@ -93,7 +166,7 @@ const NpcGLB = {
 		const mat = new BABYLON.StandardMaterial('npc_glb_mat', scene);
 		mat.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06); mat.specularPower = 24; mat.backFaceCulling = false;
 		mat.diffuseTexture = base ? this._paint(scene, base, look) : null;
-		e = { mat };
+		e = { mat, look, D };
 		this._mats.set(look.key, e);
 		while (this._mats.size > this.MAX_MATS) {
 			const [k, old] = this._mats.entries().next().value;
@@ -102,69 +175,72 @@ const NpcGLB = {
 		}
 		return mat;
 	},
-	// A textura do modelo em pixels + o MAPA DE REGIÕES (uma vez por modelo): 0 resto · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis,
-	// e a cor média de cada região (a base da conta da pintura).
+	// A textura do modelo em pixels + o MAPA DE REGIÕES (uma vez por modelo). A imagem chega depois: até lá o NPC usa a textura como veio
+	// (sem pintura); quem pintou cedo é refeito quando ela chega.
 	_base(scene, D) {
 		if (D._npcBase !== undefined) return D._npcBase;
 		D._npcBase = null;
 		if (!D.color || typeof document === 'undefined') return null;
 		const img = new Image(), url = URL.createObjectURL(new Blob([D.color.bytes], { type: D.color.mime }));
-		// (a imagem chega depois: até lá a NPC usa a textura como veio; quem pintou cedo é refeito quando ela chega)
 		img.onload = () => {
 			URL.revokeObjectURL(url);
-			try { D._npcBase = this._regions(D, img); for (const e of this._mats.values()) this._repaint(scene, e); } catch (err) { console.warn('[NpcGLB] regiões:', err); }
+			try {
+				D._npcBase = this._regions(D, img);
+				for (const e of this._mats.values()) if (e.D === D && !e.mat.isDisposed) { const old = e.mat.diffuseTexture; e.mat.diffuseTexture = this._paint(scene, D._npcBase, e.look); if (old) old.dispose(); }
+			} catch (err) { console.warn('[NpcGLB] regiões:', err); }
 		};
 		img.src = url;
 		return null;
 	},
-	_repaint(scene, e) {
-		const k = [...this._mats.entries()].find(([, v]) => v === e);
-		if (!k || !e.mat || e.mat.isDisposed) return;
-		const look = { key: k[0] }, parts = k[0].split('|').map((s) => s.split('.').map(Number));
-		[look.skin, look.hair, look.top, look.bottom, look.shoe] = parts;
-		const old = e.mat.diffuseTexture;
-		e.mat.diffuseTexture = this._paint(scene, this._base(scene, this._D), look);
-		if (old) old.dispose();
-	},
+	// PARTES DO CORPO pelo osso que mais puxa o triângulo: 1 cabeça · 2 tronco · 3 quadril · 4 braço · 5 antebraço · 6 mão · 7 coxa ·
+	// 8 canela · 9 pé.
+	PART_OF: [[/Head|Facial|Eye|Neck/, 1], [/Spine|Waist|Clavicle/, 2], [/Hip|Pelvis|BoneRoot/, 3], [/Upperarm|Elbow/, 4], [/Forearm/, 5],
+		[/Hand|Pinky|Ring|Mid|Index|Thumb/, 6], [/Thigh|Knee/, 7], [/Calf/, 8], [/Foot|Toe/, 9]],
+	// Regiões (pela cor do pixel e a parte): 0 resto · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis. Guarda por pixel a classe, a
+	// parte, a altura (fração) e a cor média de cada região (a base da conta da pintura).
 	_regions(D, img) {
-		this._D = D;
+		const M = this.MODELS[D._model] || {};
 		const S = 512, c = document.createElement('canvas');
 		c.width = c.height = S;
 		const g = c.getContext('2d');
 		g.drawImage(img, 0, 0, S, S);
 		const px = g.getImageData(0, 0, S, S).data;
-		// a parte do corpo de cada triângulo (a altura média no repouso, em fração da altura do modelo), pintada no espaço da UV
 		let top = 0;
 		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
+		const partOfJ = D.joints.map((j) => { for (const [re, p] of this.PART_OF) if (re.test(j.name)) return p; return 2; });
 		const rc = document.createElement('canvas');
 		rc.width = rc.height = S;
 		const rg = rc.getContext('2d');
 		rg.fillStyle = '#000'; rg.fillRect(0, 0, S, S);
-		const PART = ['#000', '#100', '#200', '#300', '#400'];       // 1 cabeça · 2 tronco e braços · 3 pernas · 4 pés
-		const I = D.idx, P = D.pos, U = D.uv;
+		const I = D.idx, P = D.pos, U = D.uv, JI = D.ji, JW = D.jw, acc = new Float32Array(10);
 		for (let t = 0; t < I.length; t += 3) {
+			acc.fill(0);
+			for (let e = 0; e < 3; e++) { const v = I[t + e]; for (let q = 0; q < 4; q++) acc[partOfJ[JI[v * 4 + q]]] += JW[v * 4 + q]; }
+			let part = 1;
+			for (let p = 2; p < 10; p++) if (acc[p] > acc[part]) part = p;
 			const a = I[t], b = I[t + 1], d = I[t + 2], y = (P[a * 3 + 1] + P[b * 3 + 1] + P[d * 3 + 1]) / (3 * top);
-			const part = y > 0.8 ? 1 : y > 0.49 ? 2 : y > 0.075 ? 3 : 4;
-			rg.fillStyle = 'rgb(' + part * 40 + ',0,0)';
+			rg.fillStyle = 'rgb(' + part * 25 + ',' + Math.round(Math.max(0, Math.min(1, y)) * 255) + ',0)';
 			rg.beginPath();
 			rg.moveTo(U[a * 2] * S, U[a * 2 + 1] * S); rg.lineTo(U[b * 2] * S, U[b * 2 + 1] * S); rg.lineTo(U[d * 2] * S, U[d * 2 + 1] * S);
 			rg.closePath(); rg.fill(); rg.lineWidth = 1.5; rg.strokeStyle = rg.fillStyle; rg.stroke();
 		}
-		const pp = rg.getImageData(0, 0, S, S).data, cls = new Uint8Array(S * S), sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]);
+		const pp = rg.getImageData(0, 0, S, S).data, cls = new Uint8Array(S * S), part = new Uint8Array(S * S), hy = new Uint8Array(S * S);
+		const sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]);
 		for (let i = 0; i < S * S; i++) {
-			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, part = Math.round(pp[i * 4] / 40);
+			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, pt = Math.round(pp[i * 4] / 25), y = pp[i * 4 + 1] / 255;
+			part[i] = pt; hy[i] = pp[i * 4 + 1];
 			const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0, lum = 0.3 * r + 0.59 * gg + 0.11 * b;
+			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
 			let k = 0;
-			if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;                       // pele (tom alaranjado)
-			else if (part === 1 && lum < 0.3 && sat < 0.5) k = 2;                                               // cabelo
-			else if (part === 2 && lum > 0.5 && sat < 0.25) k = 3;                                              // blusa (clara)
-			else if ((part === 3 || part === 2) && b > r + 0.02 && lum < 0.5 && lum > 0.04) k = 4;                // calça (azul-escura; o quadril sobe até a cintura)
-			else if (part === 4 && lum > 0.5 && sat < 0.25) k = 5;                                              // tênis (claro)
+			if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;                                     // pele (alaranjada)
+			else if (head && y > 0.84 && (lum < 0.3 ? sat < 0.5 : M.hairLight && lum > 0.42 && sat < 0.2)) k = 2;              // cabelo
+			else if ((body || pt === 3) && lum > 0.5 && sat < 0.25) k = 3;                                                    // blusa (clara)
+			else if ((legs || pt === 2) && b > r + 0.02 && lum < 0.5 && lum > 0.02) k = 4;                                   // calça (azul-escura)
+			else if (pt === 9 && lum > 0.5 && sat < 0.25) k = 5;                                                              // tênis (claro)
 			cls[i] = k;
 			if (k) { const s = sum[k]; s[0] += r; s[1] += gg; s[2] += b; s[3]++; }
 		}
-		// (as bordas das regiões — o pixel misturado na costura, o filtro da imagem — ficavam sem região e apareciam como pontinhos da
-		// cor antiga: o pixel sem região, cercado por uma região, entra nela; duas passadas)
+		// (as bordas das regiões — o pixel misturado na costura — ficavam sem região: o pixel cercado por uma região entra nela; duas passadas)
 		for (let it = 0; it < 2; it++) {
 			const nc = cls.slice();
 			for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
@@ -179,21 +255,54 @@ const NpcGLB = {
 			cls.set(nc);
 		}
 		const avg = sum.map((s) => (s[3] ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : [1, 1, 1]));
-		return { S, px, cls, avg, lum: avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) };
+		// (a pele de cada parte do corpo tem o seu claro médio: o rosto vem mais escuro que os braços na textura — cada parte conta
+		// a sombra em relação à média dela, e o tom fica igual no corpo todo)
+		const ps = new Float64Array(10), pn = new Float64Array(10);
+		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
+		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
+		return { S, px, cls, part, hy, avg, lum, skinL, chest: M.chest || [0.68, 0.76] };
 	},
-	// Pinta: a PELE multiplica cada canal (o tom muda, a sombra e o detalhe ficam); roupa, cabelo e tênis trocam a cor e guardam o claro e
-	// escuro do pixel (a luminância relativa à média da região).
+	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
+	_wear(k, part, y, look, B) {
+		if (k === 0) { if (part === 4 || part === 5) k = 1; else if (part === 7 || part === 8) k = 4; else return 0; }      // (o pixel sem região no braço é pele; na perna, calça)
+		if (k === 2 || k === 5) return k;
+		const top = look.top, legs = look.legs, nude = top === 'bare' || top === 'bikini';
+		switch (part) {
+			case 1: case 6: case 9: return k;
+			case 2:                                                         // tronco
+				if (k === 4) return legs === 'dress' ? 3 : (legs === 'bikini' || legs === 'swim') && nude ? 1 : 4;
+				if (top === 'bare') return 1;
+				if (top === 'bikini') return y > B.chest[0] && y < B.chest[1] ? 3 : 1;
+				return k;
+			case 4:                                                         // braço
+				if (top === 'long') return 3;
+				if (top === 'tank' || nude) return 1;
+				return k;
+			case 5: return top === 'long' ? 3 : k;                          // antebraço
+			case 3:                                                         // quadril
+				if (legs === 'dress') return 3;
+				if (k === 3) return nude ? 4 : 3;
+				return 4;
+			case 7:                                                         // coxa
+				if (legs === 'dress') return 3;
+				if (legs === 'bikini') return 1;
+				if (legs === 'swim') return y > 0.4 ? 4 : 1;
+				return 4;
+			case 8: return legs === 'pants' ? 4 : 1;                        // canela
+		}
+		return k;
+	},
+	// Pinta: cada pixel ganha a cor do que veste (pele, cabelo, blusa, calça, tênis) e guarda o claro e escuro dele (a luminância relativa à
+	// média da região de origem: quase toda na pele — a sombra e o detalhe do rosto ficam —, suavizada no pano, e pouca quando o pano vira pele).
 	_paint(scene, B, look) {
 		if (!B) return null;
 		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
-		const tgt = [null, look.skin, look.hair, look.top, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
+		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i];
+			const o = i * 4, k = cls[i], pt = B.part[i], w = this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
-			if (k === 1) { const A = avg[1], T = tgt[1]; r *= T[0] / A[0]; g *= T[1] / A[1]; b *= T[2] / A[2]; }
-			else if (k) {
-				// (o claro e escuro do pixel, suavizado: as costuras e dobras escuras da calça azul-marinho viravam riscos numa calça clara)
-				const T = tgt[k], l = Math.max(0.35, Math.min(1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (lum[k] || 1) - 1) * 0.55));
+			if (w) {
+				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
 				r = T[0] * l; g = T[1] * l; b = T[2] * l;
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
@@ -201,5 +310,155 @@ const NpcGLB = {
 		const t = BABYLON.RawTexture.CreateRGBATexture(out, S, S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		t.name = 'npc_glb_tex';
 		return t;
+	},
+};
+
+// ============================================================================
+// NpcGLBWear — as PEÇAS DE MALHA por cima do modelo (a saia do vestido e os chapéus), com a pele no mesmo esqueleto do NPC: a saia
+// presa ao quadril e às coxas (anda com as pernas), o chapéu à cabeça. A forma é medida na malha do modelo (uma vez por modelo e peça):
+// a saia veste o contorno do quadril e das coxas (a maior distância do meio em cada direção, por altura), o chapéu, o alto da cabeça.
+// ============================================================================
+const NpcGLBWear = {
+	_geo: new Map(),      // "modelo|peça" → VertexData (no espaço do glTF do modelo)
+	_mats: new Map(),     // cor → material liso
+	fit(R, look) {
+		for (const m of R.extras || []) m.dispose();
+		R.extras = [];
+		const scene = R.mesh.getScene(), D = R.D, add = (kind, color) => {
+			const vd = this._shape(D, kind);
+			if (!vd) return;
+			const m = new BABYLON.Mesh('npc_glb_' + kind, scene);
+			vd.applyToMesh(m, false);
+			m.parent = R.conv; m.skeleton = R.skel; m.numBoneInfluencers = 4;
+			m.material = this._mat(scene, color);
+			m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
+			m.renderingGroupId = R.mesh.renderingGroupId;
+			R.extras.push(m);
+		};
+		if (look.legs === 'dress') add('saia', look.cloth);
+		if (look.hat) add(look.hat, look.hatC);
+	},
+	_mat(scene, c) {
+		const k = c.join('.');
+		let m = this._mats.get(k);
+		if (m && !m.isDisposed) return m;
+		m = new BABYLON.StandardMaterial('npc_glb_peca', scene);
+		m.diffuseColor = new BABYLON.Color3(c[0] / 255, c[1] / 255, c[2] / 255);
+		m.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05); m.backFaceCulling = false;
+		this._mats.set(k, m);
+		return m;
+	},
+	// As medidas do modelo (uma vez): a altura, os ossos, a cabeça e o contorno do corpo por altura.
+	_measure(D) {
+		if (D._wear) return D._wear;
+		const P = D.pos, n = P.length / 3, byName = new Map(D.joints.map((j, k) => [j.name, k]));
+		let top = 0;
+		for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
+		const arm = new Set(D.joints.map((j, k) => (/Clavicle|arm|Elbow|Hand|Pinky|Ring|Mid|Index|Thumb/.test(j.name) ? k : -1)).filter((k) => k >= 0));
+		const domJ = new Int32Array(n);
+		for (let v = 0; v < n; v++) { let b = 0; for (let q = 1; q < 4; q++) if (D.jw[v * 4 + q] > D.jw[v * 4 + b]) b = q; domJ[v] = D.ji[v * 4 + b]; }
+		const head = byName.get('Head'), hv = [];
+		for (let i = 0; i < n; i++) if (domJ[i] === head) hv.push(i);
+		// a cabeça: o alto e o contorno acima da testa
+		let hTop = 0, hMin = 1e9;
+		for (const i of hv) { hTop = Math.max(hTop, P[i * 3 + 1]); hMin = Math.min(hMin, P[i * 3 + 1]); }
+		const brow = hTop - (hTop - hMin) * 0.38;
+		let cx = 0, cn = 0, rx = 0, rz0 = 1e9, rz1 = -1e9;
+		for (const i of hv) if (P[i * 3 + 1] > brow) { cx += P[i * 3]; cn++; }
+		cx /= cn || 1;
+		for (const i of hv) if (P[i * 3 + 1] > brow) { rx = Math.max(rx, Math.abs(P[i * 3] - cx)); rz0 = Math.min(rz0, P[i * 3 + 2]); rz1 = Math.max(rz1, P[i * 3 + 2]); }
+		const W = (D._wear = { top, byName, head: { x: cx, z: (rz0 + rz1) / 2, top: hTop, brow, rx, rz: (rz1 - rz0) / 2 } });
+		const inBand = (i, y) => Math.abs(P[i * 3 + 1] - y) <= top * 0.012 && !arm.has(domJ[i]);
+		// o contorno do corpo (sem os braços) numa altura: a maior distância do meio em cada uma de N direções
+		W.ring = (y, N, cxz) => {
+			const R = new Float32Array(N);
+			for (let i = 0; i < n; i++) {
+				if (!inBand(i, y)) continue;
+				const dx = P[i * 3] - cxz[0], dz = P[i * 3 + 2] - cxz[1], a = Math.atan2(dz, dx), s = Math.round(((a / (2 * Math.PI)) * N + N) % N) % N, d = Math.hypot(dx, dz);
+				for (let q = -1; q <= 1; q++) { const j = (s + q + N) % N; if (d > R[j]) R[j] = d; }
+			}
+			return R;
+		};
+		W.center = (y) => {
+			let x = 0, z = 0, c = 0;
+			for (let i = 0; i < n; i++) if (inBand(i, y)) { x += P[i * 3]; z += P[i * 3 + 2]; c++; }
+			return [x / (c || 1), z / (c || 1)];
+		};
+		return W;
+	},
+	_shape(D, kind) {
+		const key = (D._model || '') + '|' + kind;
+		if (this._geo.has(key)) return this._geo.get(key);
+		const W = this._measure(D);
+		let vd = null;
+		try { vd = kind === 'saia' ? this._skirt(W) : this._hat(W, kind); } catch (e) { console.warn('[NpcGLB] peça', kind, e); }
+		this._geo.set(key, vd);
+		return vd;
+	},
+	// A SAIA: anéis da cintura (55% da altura) até o joelho (30%), cada um no contorno do corpo naquela altura (e nunca mais estreito que
+	// o de cima), um pouco folgado e abrindo para baixo. A pele: o alto no quadril; para baixo, cada lado vai passando para a coxa do lado
+	// (o glTF tem a direita em −X).
+	_skirt(W) {
+		const N = 28, RINGS = 9, y0 = W.top * 0.55, y1 = W.top * 0.3, c0 = W.center(y0);
+		const pos = [], idx = [], ji = [], jw = [], hip = W.byName.has('Pelvis') ? W.byName.get('Pelvis') : W.byName.get('Hip'), tR = W.byName.get('R_Thigh'), tL = W.byName.get('L_Thigh');
+		let prev = null;
+		for (let r = 0; r < RINGS; r++) {
+			const t = r / (RINGS - 1), y = y0 + (y1 - y0) * t, R = W.ring(y, N, c0);
+			for (let s = 0; s < N; s++) {
+				R[s] = Math.max(R[s], prev ? prev[s] : 0);                    // (o contorno cru: a folga não acumula de anel em anel)
+				const d = R[s] * (1.04 + 0.06 * t) + W.top * 0.004;
+				const a = (s / N) * 2 * Math.PI, side = Math.cos(a);
+				pos.push(c0[0] + side * d, y, c0[1] + Math.sin(a) * d);
+				const f = Math.min(1, t * 1.15) * 0.8, wR = f * Math.max(0, Math.min(1, 0.5 - side * 0.9)), wL = f * Math.max(0, Math.min(1, 0.5 + side * 0.9));
+				const s2 = wR + wL, kR = s2 > f ? (wR / s2) * f : wR, kL = s2 > f ? (wL / s2) * f : wL;
+				ji.push(hip, tR, tL, 0); jw.push(1 - kR - kL, kR, kL, 0);
+			}
+			prev = R;
+		}
+		for (let r = 0; r < RINGS - 1; r++) for (let s = 0; s < N; s++) {
+			const a = r * N + s, b = r * N + ((s + 1) % N), c = a + N, d = b + N;
+			idx.push(a, c, b, b, c, d);
+		}
+		return this._vd(pos, idx, ji, jw);
+	},
+	// CHAPÉUS (no espaço do glTF, presos 100% à cabeça): copa (meia esfera ou cilindro) e aba (anel); o boné tem a pala para a frente (+Z).
+	_hat(W, kind) {
+		const H = W.head, h = H.top - H.brow, rx = H.rx * 1.12, rz = H.rz * 1.12, pos = [], idx = [], NR = 24;
+		const ring = (y, ax, az) => { const b = pos.length / 3; for (let s = 0; s < NR; s++) { const a = (s / NR) * 2 * Math.PI; pos.push(H.x + Math.cos(a) * ax, y, H.z + Math.sin(a) * az); } return b; };
+		const strip = (a, b) => { for (let s = 0; s < NR; s++) { const s1 = (s + 1) % NR; idx.push(a + s, b + s, a + s1, a + s1, b + s, b + s1); } };
+		const cap = (a) => { const c = pos.length / 3; pos.push(H.x, pos[a * 3 + 1], H.z); for (let s = 0; s < NR; s++) idx.push(c, a + s, a + ((s + 1) % NR)); };
+		const dome = (yb, hh, sx, sz, steps = 5) => {
+			let prev = ring(yb, sx, sz);
+			for (let k = 1; k <= steps; k++) { const t = k / steps, e = Math.cos((t * Math.PI) / 2), cur = ring(yb + hh * Math.sin((t * Math.PI) / 2), sx * Math.max(0.05, e), sz * Math.max(0.05, e)); strip(prev, cur); prev = cur; }
+			cap(prev);
+		};
+		const y0 = H.brow + h * 0.12;
+		if (kind === 'cap') {
+			dome(y0, h * 1.0, rx, rz);
+			const b = pos.length / 3, N = 12;            // a pala: meia-lua para a frente
+			for (let s = 0; s <= N; s++) { const a = Math.PI * (s / N); pos.push(H.x + Math.cos(a) * rx * 0.95, y0, H.z + Math.sin(a) * rz * 0.9, H.x + Math.cos(a) * rx * 0.95, y0 - h * 0.05, H.z + Math.sin(a) * rz * 1.75); }
+			for (let s = 0; s < N; s++) { const a = b + s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+		} else if (kind === 'beanie') {
+			dome(y0 - h * 0.12, h * 1.08, rx * 1.02, rz * 1.02);
+		} else if (kind === 'bucket') {
+			const a = ring(y0, rx * 1.02, rz * 1.02), b = ring(y0 + h * 0.85, rx * 0.88, rz * 0.88);
+			strip(a, b); cap(b); strip(ring(y0 - h * 0.18, rx * 1.45, rz * 1.45), a);
+		} else if (kind === 'fedora') {
+			const a = ring(y0, rx, rz), b = ring(y0 + h * 1.0, rx * 0.86, rz * 0.82);
+			strip(a, b); cap(b); strip(ring(y0 - h * 0.02, rx * 1.6, rz * 1.6), a);
+		} else if (kind === 'sunhat') {
+			dome(y0, h * 0.85, rx, rz, 4);
+			strip(ring(y0 - h * 0.18, rx * 2.1, rz * 2.1), ring(y0, rx, rz));
+		} else return null;
+		const hd = W.byName.get('Head'), n = pos.length / 3, ji = [], jw = [];
+		for (let i = 0; i < n; i++) { ji.push(hd, 0, 0, 0); jw.push(1, 0, 0, 0); }
+		return this._vd(pos, idx, ji, jw);
+	},
+	_vd(pos, idx, ji, jw) {
+		const vd = new BABYLON.VertexData(), nrm = [];
+		vd.positions = pos; vd.indices = idx;
+		BABYLON.VertexData.ComputeNormals(pos, idx, nrm);
+		vd.normals = nrm; vd.matricesIndices = ji; vd.matricesWeights = jw;
+		return vd;
 	},
 };

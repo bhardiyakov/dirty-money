@@ -675,6 +675,9 @@ class NPC {
 		const r = (T.r * 7919.37) % 1;                                          // (outro sorteio fixo da mesma pessoa)
 		const G = T.old ? 'walk_old' : r < 0.14 ? 'walk_phone' : T.sex === 'm' && r < 0.38 ? 'walk_swag' : 'walk';
 		this._gaitKey = T.key; this._gaitC = G; this._gaitMul = NPC.GAIT_SPEED[G] || 1;
+		// (o gordo do modelo GLB anda um pouco mais devagar — o sorteio é o mesmo do modelo, ligado ou não: NpcGLB.pick)
+		const I = typeof NpcGLB !== 'undefined' && NpcGLB.identOf(this.actor), P = I && NpcGLB.pick(I.type, I.v);
+		if (P && P.model === 'homem_gordo') this._gaitMul *= 0.88;
 		if (this._baseSpeed) this.setSpeed(this._baseSpeed);
 		return G;
 	}

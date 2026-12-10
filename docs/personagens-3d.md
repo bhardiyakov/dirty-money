@@ -351,25 +351,43 @@ detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
 Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
 arquivo ficou de fora (marcava as facetas).
 
-## NPCs mulheres em GLB (dezembro/2026)
+## NPCs em GLB (dezembro/2026)
 
-O modelo feminino (`assets/personagens/mulher_base.glb`) entra no lugar do boneco do gerador para as NPCs mulheres. O código fica em `src/art/NpcGLB.js`.
+Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O código fica em `src/art/NpcGLB.js`; as peças de malha (saia e chapéus) ficam em `NpcGLBWear`, no mesmo arquivo.
 
-- **Esqueleto:** o modelo original não tinha ossos. `tools/glb_rig/rig.cjs` aplica nele o esqueleto do herói (`heroi.glb`), em três passos:
+**Modelos** (em `assets/personagens/`):
+
+| Modelo | Arquivo | Quem usa |
+| --- | --- | --- |
+| Mulher | `mulher_base.glb` | todas as mulheres, menos a vovó |
+| Mulher idosa | `mulher_idosa.glb` | vovó |
+| Homem magro | `homem_magro.glb` | a maioria dos homens (estudante, skatista, banhista, traficantes, atendentes…) |
+| Homem gordo | `homem_gordo.glb` | torcedor, e parte dos trabalhadores, ambulantes, turistas, executivos e clientes |
+| Homem idoso | `homem_idoso.glb` | senhor, senhor de cabelo repartido, cliente idoso |
+
+- **Esqueleto:** os arquivos originais não tinham ossos. `tools/glb_rig/rig.cjs` aplica neles o esqueleto do herói (`heroi.glb`), em três passos:
   1. ajusta o esqueleto à malha pela distância entre as duas superfícies (tronco por caixas; braços e pernas por segmentos, espelhados);
   2. copia os pesos do herói pelo ponto mais próximo com a normal parecida, solda as costuras e suaviza;
   3. dá o cabelo, achado pela textura, à cabeça e ao pescoço.
 
-  Uso: `node tools/glb_rig/rig.cjs entrada.glb saida.glb [--ref heroi.glb]`. Leva cerca de 4 min. Serve para qualquer modelo humano novo em pé de braços abertos.
-- **Animação:** o mesmo retarget do jogador (`HeroGLBRig`). A geometria é uma só, compartilhada por clones, e cada NPC tem o seu esqueleto.
-- **Variações:** cada NPC repinta a textura com as cores da sua ficha (`NpcArt._rowSpec`): pele, cabelo, blusa, calça e tênis.
-  - A textura é separada em regiões uma vez: a parte do corpo vem da altura do triângulo, a classe vem da cor do pixel.
-  - Cada combinação de cores gera uma textura de 512 px e um material. São no máximo 40 em cache, e as menos usadas saem.
-  - O porte (magra, forte, gorda) alarga o modelo.
-  - A mesma NPC tem sempre as mesmas cores.
+  Uso: `node tools/glb_rig/rig.cjs entrada.glb saida.glb [--ref heroi.glb]`. Leva cerca de 4 min por modelo. Serve para qualquer modelo humano novo, em pé e de braços abertos.
+- **Escolha:** a tabela `NpcGLB.TYPES` diz, por tipo de NPC, o modelo e as opções de traje. A variante sorteia uma opção de cada lista, sempre a mesma (`NpcGLB.pick`).
+- **Cores:** cada NPC repinta a textura do modelo com as cores da sua ficha: pele, cabelo, blusa, calça, tênis e chapéu.
+  - A textura é separada em regiões uma vez por modelo. A classe (pele, cabelo, blusa, calça, tênis) vem da cor do pixel; a parte do corpo vem do osso que mais puxa cada triângulo (cabeça, tronco, quadril, braço, antebraço, mão, coxa, canela, pé).
+  - Cada pixel guarda o claro e escuro dele. Na pele, a conta é feita contra a média da mesma parte do corpo, para o tom sair igual no rosto e nos braços.
+  - Cada combinação de modelo, traje e cores gera uma textura de 512 px e um material. São no máximo 48 em cache, e as menos usadas saem.
+- **Trajes:**
+  - parte de cima: manga curta, manga comprida (casaco, moletom, terno, camisa social), regata, sem camisa, biquíni;
+  - parte de baixo: calça, bermuda, sunga, biquíni, vestido;
+  - chapéus: boné, pescador, chapéu de aba, chapéu de praia, gorro.
+
+  A roupa é pintada por cima do corpo. O vestido também ganha uma saia de malha, presa ao quadril e às coxas, que anda com as pernas. Os chapéus são malhas presas ao osso da cabeça. As formas são medidas na malha de cada modelo.
+- **Jeito de andar:** a animação é a do gerador (`HeroGLBRig`).
+  - Idosos: o clipe `walk_old` dá o passo curto e lento. O modelo já vem curvado, e `HeroGLBRig._style('old')` curva um pouco mais o tronco e ergue a cabeça.
+  - Gordo: `_style('heavy')` abre as pernas e os braços e balança o tronco para o lado da perna de apoio. Ele também anda 12% mais devagar (`NPC._gait`).
 - **Ficam no gerador:**
-  - homens;
-  - fardadas, quem usa capacete, quepe, colete ou máscara;
+  - fardados (PM, BOPE, Exército, socorrista);
+  - o motoboy de capacete e o mascarado;
   - NPCs de longe (LOD 3).
-- **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`.
+- **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`. `?glbstyle=0` tira só o ajuste do andar.
 - **Teste:** `tests/97_npc_glb.test.cjs`.
