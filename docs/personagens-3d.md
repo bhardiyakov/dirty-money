@@ -351,20 +351,39 @@ detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
 Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
 arquivo ficou de fora (marcava as facetas).
 
-### O protagonista de cueca e a roupa trocável (dezembro/2026)
+### O protagonista: a cabeça dele no corpo vestido (dezembro/2026)
 
-O modelo do jogador agora é `assets/personagens/heroi_base.glb`, um corpo só de cueca. A roupa é pintada por cima da textura conforme a peça vestida no `Outfit`, como nos NPCs (`HeroGLB.lookOf` → `NpcGLB.material`, com a regra `NpcGLB._wearNude`).
+O protagonista é montado em duas partes (`HeroBust`, em `src/art/HeroGLB.js`):
 
-- **Peças e cores:** a forma vem da ficha do jogador (`PlayerLook.spec`) e a cor é a da peça ou a tingida.
-  - Parte de cima: regata (`tank`), camiseta, polo e camisa de time (`tee`), moletom e jaqueta (`long`).
-  - Parte de baixo: bermuda (`shorts`) ou calça (`pants`).
-  - Calçado: tênis, ou chinelo, que deixa o pé de pele e pinta só a sola.
-  - Cabeça: boné, touca e chapéu de pescador viram peças de malha (`NpcGLBWear`).
-- **Cortes:** são por altura (`NpcGLB.NUDE_Y`: pescoço, cintura, barra da bermuda, sola), não pelo osso, para a borda sair reta.
-- **Troca de roupa:** `Char3D._playerSpec` chama `HeroGLB.dress` e o modelo é repintado na hora.
+- **Corpo:** um dos homens já vestidos dos NPCs, escolhido pela parte de cima que o jogador veste (`Outfit`):
+
+  | Parte de cima | Corpo |
+  | --- | --- |
+  | regata | `homem_magro_regata` |
+  | camiseta, polo, camisa de time | `homem_magro_trabalho` |
+  | moletom, jaqueta, terno | `homem_magro_casaco` |
+  | sem camisa | `homem_magro_semcamisa` (ou `homem_magro_sunga`) |
+
+- **Cabeça:** vem de `assets/personagens/heroi_base.glb`, o protagonista de cueca. Como todos os GLB têm o mesmo esqueleto (`tools/glb_rig`), ela passa ao corpo osso a osso.
+  - Cada vértice da cabeça e do pescoço vai da pose de repouso do herói para a do corpo, pela média dos ossos que o puxam.
+  - A cabeça vira uma peça de malha presa ao esqueleto do corpo.
+  - A cabeça do corpo sai do índice da malha, inclusive nas cópias do raio-X. Os dois pescoços se sobrepõem, então não fica buraco.
+
+- **Cores:** o corpo é pintado como os NPCs vestidos: a pele do jogador e a cor da blusa e da calça dele.
+  - No protagonista, blusa e calça são separadas pela altura da cintura (`HeroBust.WAIST`), não pela cor da textura.
+  - Calça num corpo de bermuda: a perna de pele é pintada da cor da calça (`legPaint`).
+  - Boné, touca e chapéu de pescador são peças de malha.
+
+- **Troca de roupa:** quando a parte de cima muda, `HeroGLB.dress` → `HeroBust.dress` monta outro corpo. Quando só a cor muda, ele repinta.
 - **Roupa de sempre:** passou a ser regata, bermuda e chinelo (`Outfit.DEFAULT`, `LOOK_VERSION` 3). Camiseta branca, calça preta e tênis branco continuam no guarda-roupa. Saves que estavam com o visual padrão antigo, sem mudança, passam ao novo.
-- `?heroi=antigo` volta ao `heroi.glb`, que tem a roupa fixa e continua sendo a referência do esqueleto em `tools/glb_rig`.
-- **Limitações:** estampas (listras, floral, camisa de time) e detalhes (zíper, colete) ainda não são pintados, só a cor da peça. Cabelo, barba e acessórios vão chegar como modelos separados.
+- **Outros modos** (pela URL):
+  - `?heroi=pintado`: o corpo de cueca com a roupa pintada por cima (`NpcGLB._wearNude`).
+  - `?heroi=antigo`: o `heroi.glb` de roupa fixa, que continua sendo a referência do esqueleto.
+- **Limitações:**
+  - Estampas (listras, floral, camisa de time) ainda não são pintadas: a peça sai só na cor dela.
+  - Calça modelada num corpo de casaco continua calça, mesmo se o jogador escolher bermuda.
+  - O corpo é o do homem magro.
+  - Cabelo, barba e acessórios vão chegar como modelos separados, encaixados na cabeça do mesmo jeito.
 
 ## NPCs em GLB (dezembro/2026)
 

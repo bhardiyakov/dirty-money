@@ -523,7 +523,7 @@ const NpcGLB = {
 		}
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : look.cut && (k === 3 || k === 4) ? (B.hy[i] / 255 >= look.cut ? 3 : 4) : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
 				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
