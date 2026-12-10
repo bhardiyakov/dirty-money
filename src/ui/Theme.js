@@ -144,7 +144,7 @@ const Emoji = {
         watch: '⌚', coins: '🪙', phone_old: '📟', phone_new: '📱', jerry: '⛽', knife: '🔪', grenade: '💣', molotov: '🍾', bat: '🏏', backpack: '🎒', wind: '💨', bag_cross: '👜', bag_pack: '🎒', bag_tactical: '🎒', pockets: '👖', hack: '💾', carkey: '🔑',
         vest: '🦺', vest2: '🦺', fists: '✋', none: '✋', bag_brief: '💼', bag_duffel: '👝', bag_suit: '🧳', briefcase: '💼', duffel: '👝', suitcase: '🧳',
         // roupas e acessórios (Outfit / boutique)
-        of_chinelo: '🩴', of_tenis_corrida: '👟', of_tenis_basquete: '👟', of_coturno: '🥾', of_sapato_social: '👞', of_camiseta_branca: '👕', of_regata_academia: '🎽',
+        of_chinelo: '🩴', of_tenis_corrida: '👟', of_tenis_basquete: '👟', of_coturno: '🥾', of_sapato_social: '👞', of_camiseta_branca: '👕', of_regata: '🎽', of_regata_academia: '🎽',
         of_camisa_time: '⚽', of_moletom_capuz: '🧥', of_jaqueta_couro: '🧥', of_colete_carga: '🦺', of_terno: '👔', of_bermuda: '🩳', of_calca_moletom: '👖', of_calca_cargo: '👖',
         of_calca_social: '👖', of_oculos_escuros: '🕶️', of_relogio_ouro: '⌚', of_luvas: '🧤', of_corrente_ouro: '📿', of_tenis_branco: '👟', of_jaqueta_laranja: '🧥', of_calca_jeans: '👖', of_calca_preta: '👖',
         of_tenis_skate: '👟', of_camiseta_estampa: '👕', of_camiseta_listrada: '👕', of_camisa_florida: '🌺', of_camisa_polo: '👕', of_bermuda_jeans: '🩳',

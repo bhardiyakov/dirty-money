@@ -351,6 +351,40 @@ detalhe e instâncias seguem valendo para eles). Código: `src/art/HeroGLB.js`.
 Limitações: a roupa do jogador (lojas de roupa) e os ferimentos não mudam o GLB — ele tem a roupa da textura. O mapa de normais do
 arquivo ficou de fora (marcava as facetas).
 
+### O protagonista: a cabeça dele no corpo vestido (dezembro/2026)
+
+O protagonista é montado em duas partes (`HeroBust`, em `src/art/HeroGLB.js`):
+
+- **Corpo:** um dos homens já vestidos dos NPCs, escolhido pela parte de cima que o jogador veste (`Outfit`):
+
+  | Parte de cima | Corpo |
+  | --- | --- |
+  | regata | `homem_magro_regata` |
+  | camiseta, polo, camisa de time | `homem_magro_trabalho` |
+  | moletom, jaqueta, terno | `homem_magro_casaco` |
+  | sem camisa | `homem_magro_semcamisa` (ou `homem_magro_sunga`) |
+
+- **Cabeça:** vem de `assets/personagens/heroi_base.glb`, o protagonista de cueca. Como todos os GLB têm o mesmo esqueleto (`tools/glb_rig`), ela passa ao corpo osso a osso.
+  - Cada vértice da cabeça e do pescoço vai da pose de repouso do herói para a do corpo, pela média dos ossos que o puxam.
+  - A cabeça vira uma peça de malha presa ao esqueleto do corpo.
+  - A cabeça do corpo sai do índice da malha, inclusive nas cópias do raio-X. Os dois pescoços se sobrepõem, então não fica buraco.
+
+- **Cores:** o corpo é pintado como os NPCs vestidos: a pele do jogador e a cor da blusa e da calça dele.
+  - No protagonista, blusa e calça são separadas pela altura da cintura (`HeroBust.WAIST`), não pela cor da textura.
+  - Calça num corpo de bermuda: a perna de pele é pintada da cor da calça (`legPaint`).
+  - Boné, touca e chapéu de pescador são peças de malha.
+
+- **Troca de roupa:** quando a parte de cima muda, `HeroGLB.dress` → `HeroBust.dress` monta outro corpo. Quando só a cor muda, ele repinta.
+- **Roupa de sempre:** passou a ser regata, bermuda e chinelo (`Outfit.DEFAULT`, `LOOK_VERSION` 3). Camiseta branca, calça preta e tênis branco continuam no guarda-roupa. Saves que estavam com o visual padrão antigo, sem mudança, passam ao novo.
+- **Outros modos** (pela URL):
+  - `?heroi=pintado`: o corpo de cueca com a roupa pintada por cima (`NpcGLB._wearNude`).
+  - `?heroi=antigo`: o `heroi.glb` de roupa fixa, que continua sendo a referência do esqueleto.
+- **Limitações:**
+  - Estampas (listras, floral, camisa de time) ainda não são pintadas: a peça sai só na cor dela.
+  - Calça modelada num corpo de casaco continua calça, mesmo se o jogador escolher bermuda.
+  - O corpo é o do homem magro.
+  - Cabelo, barba e acessórios vão chegar como modelos separados, encaixados na cabeça do mesmo jeito.
+
 ## NPCs em GLB (dezembro/2026)
 
 Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O código fica em `src/art/NpcGLB.js`; as peças de malha (saia e chapéus) ficam em `NpcGLBWear`, no mesmo arquivo.
@@ -392,8 +426,12 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Soldado do Exército | `soldado_exercito.glb` | o tipo `exercito` (bloqueios e reforço do Exército) |
 | BOPE | `pm_bope.glb` | o tipo `bope_capacete` |
 | PM de balaclava | `pm_balaclava.glb` | o tipo `bope_touca` e, na operação na favela (`PoliceOperation`, `ator._op`), metade da tropa (`OP_BALACLAVA = 0.5`) |
-| PM mulher | `pm_mulher.glb` | o tipo `pm_policial_f`: patrulha a pé, viatura e combate. O PM homem continua no gerador |
+| PM mulher | `pm_mulher.glb` | o tipo `pm_policial_f`: patrulha a pé, viatura e combate |
+| PM homem | `pm_homem.glb` | o tipo `pm_policial`: a dupla da PM mulher na patrulha, na viatura e no combate |
 | Mototaxista | `mototaxi.glb` | quem pilota mototáxi: os que cortam os becos (`MotoTaxi`), os que esperam no ponto e o que leva o jogador (`MotoStands`). `Bikes.actor` marca `rider._mototaxi` |
+| Bandido do Flamengo | `bandido_flamengo.glb` | traficante dos bondes (`GangManager`, `ator._gang`), sempre dentro da favela. O pano na cabeça é pintado na cor da facção (`band`): verde no C.V, vermelho no C.P.C |
+| Bandido do Vasco | `bandido_vasco.glb` | idem (metade Flamengo, metade Vasco) |
+| Bandido playboy | `bandido_playboy.glb` | traficante armado da favela e da borda dela: metade dos bondes da entrada (fundura < 0,4) e 15% dos de dentro (`NpcGLB.GANG`) |
 
 **Na areia** (`Footprints.isSand`, ou quem nada ou toma sol), `SAND_SWIM`:
 - 90% dos homens vão de sunga ou sem camisa.

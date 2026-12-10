@@ -57,17 +57,33 @@ const NpcGLB = {
 		pm_balaclava: { url: './assets/personagens/pm_balaclava.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
 		pm_mulher: { url: './assets/personagens/pm_mulher.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
 		mototaxi: { url: './assets/personagens/mototaxi.glb', dressed: { top: 'tee', legs: 'pants' }, uniform: true },
+		// O PROTAGONISTA de cueca (nude: a roupa inteira é pintada por cima do corpo pela peça vestida — HeroGLB.lookOf, _wearNude)
+		heroi: { url: './assets/personagens/heroi_base.glb', nude: true },
+		pm_homem: { url: './assets/personagens/pm_homem.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
+		// OS BANDIDOS (band: o pano amarrado na cabeça ganha a cor da facção — verde o C.V, vermelho o C.P.C; ver GANG)
+		bandido_flamengo: { url: './assets/personagens/bandido_flamengo.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true },
+		bandido_vasco: { url: './assets/personagens/bandido_vasco.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true },
+		bandido_playboy: { url: './assets/personagens/bandido_playboy.glb', dressed: { top: 'tee', legs: 'pants' }, uniform: true },
 	},
 	// Quem usa farda: o tipo do gerador → o modelo. (PM homem fica no gerador; na OPERAÇÃO na favela — PoliceOperation, ator._op —
 	// metade da tropa vai de balaclava; quem pilota mototáxi — Bikes.actor, ator._mototaxi — veste o colete.)
-	FORCE: { exercito: 'soldado_exercito', bope_capacete: 'pm_bope', bope_touca: 'pm_balaclava', pm_policial_f: 'pm_mulher' },
+	FORCE: { exercito: 'soldado_exercito', bope_capacete: 'pm_bope', bope_touca: 'pm_balaclava', pm_policial: 'pm_homem', pm_policial_f: 'pm_mulher' },
 	OP_BALACLAVA: 0.5,
+	// Os traficantes armados dos bondes (GangManager, ator._gang = { f: facção, d: fundura no morro 0..1 }): na entrada e na borda da
+	// favela metade é playboy; mais para dentro, quase todos de camisa de time (Flamengo ou Vasco). O pano na cabeça é da facção.
+	GANG: { playboyEdge: 0.5, playboyIn: 0.15, edge: 0.4, color: { cv: [46, 160, 67] }, rival: [200, 36, 36] },
 	_forced(a, I) {
-		let id = this.FORCE[I.type] || null;
+		let id = this.FORCE[I.type] || null, band = null;
+		if (a._gang) {
+			if (a._glbSeed == null) a._glbSeed = Math.random();
+			const G = this.GANG, r = (this._hash('gang:' + I.type + '#' + I.v + ':' + a._glbSeed) % 1000) / 1000, pb = (a._gang.d || 0) < G.edge ? G.playboyEdge : G.playboyIn;
+			id = r < pb ? 'bandido_playboy' : (r - pb) / (1 - pb) < 0.5 ? 'bandido_flamengo' : 'bandido_vasco';
+			band = G.color[a._gang.f] || G.rival;
+		}
 		if (a._op) { if (a._glbSeed == null) a._glbSeed = Math.random(); if ((this._hash('op:' + I.type + '#' + I.v + ':' + a._glbSeed) % 1000) / 1000 < this.OP_BALACLAVA) id = 'pm_balaclava'; }
 		if (a._mototaxi) id = 'mototaxi';
 		const M = id && this.MODELS[id];
-		return M ? { model: id, top: M.dressed.top, legs: M.dressed.legs, hat: null, w: 1, uniform: true } : null;
+		return M ? { model: id, top: M.dressed.top, legs: M.dressed.legs, hat: null, w: 1, uniform: true, band: M.band ? band : null } : null;
 	},
 
 	// O TRAJE de cada tipo. model: o modelo (ou [modelo, chance de gordo] para os homens comuns); w: largura; top / legs / hat: opções
@@ -284,9 +300,10 @@ const NpcGLB = {
 		const dressed = !!(this.MODELS[P.model] || {}).dressed;
 		if (dressed && P.legs === 'dress') L.bottom = L.cloth;                       // (o vestido modelado: uma peça, uma cor)
 		L.print = !!P.print;
-		L.uniform = !!P.uniform;                                                    // (farda: só a pele pintada)                                                        // (a estampa original do pano: só pele e cabelo pintados)
+		L.uniform = !!P.uniform;                                                    // (farda: só a pele pintada)
+		L.band = P.band || null;                                                    // (bandido: o pano da cabeça na cor da facção)                                                        // (a estampa original do pano: só pele e cabelo pintados)
 		L.skirt = P.legs === 'dress' && !dressed;                                   // (a saia de malha: só no vestido pintado)
-		L.key = [P.model, P.top, P.legs, L.print ? 'estampa' : '', L.uniform ? 'farda' : '', ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
+		L.key = [P.model, P.top, P.legs, L.print ? 'estampa' : '', L.uniform ? 'farda' : '', L.band ? 'pano' + L.band.join('.') : '', ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
 		L.parts = [P.model, L.skirt ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');
 		return L;
 	},
@@ -360,7 +377,7 @@ const NpcGLB = {
 			rg.closePath(); rg.fill(); rg.lineWidth = 1.5; rg.strokeStyle = rg.fillStyle; rg.stroke();
 		}
 		const pp = rg.getImageData(0, 0, S, S).data, cls = new Uint8Array(S * S), part = new Uint8Array(S * S), hy = new Uint8Array(S * S);
-		const sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]);
+		const sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]), h7 = new Uint8Array(S * S);      // (h7: o pano na cabeça do modelo vestido)
 		for (let i = 0; i < S * S; i++) {
 			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, pt = Math.round(pp[i * 4] / 25), y = pp[i * 4 + 1] / 255;
 			part[i] = pt; hy[i] = pp[i * 4 + 1];
@@ -368,10 +385,10 @@ const NpcGLB = {
 			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
 			let k = 0;
 			if (M.dressed) {                                                                                                   // (já vestido: o que não é pele nem cabelo é roupa)
-				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12) k = 1;
-				else if (head && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;
+				if (r > gg && gg >= b * 0.85 && sat > 0.28 && mx > 0.18 && r - b > 0.12 && (!M.band || gg > r * 0.42)) k = 1;     // (bandido: o vermelho da camisa não é pele)
+				else if (head && !M.band && (y > 0.84 || lum < 0.2) && lum < 0.3 && sat < 0.5 && r + 0.02 >= b) k = 2;      // (bandido: o escuro da cabeça é o pano amarrado, não cabelo)
 				else if (head && M.hairLight && y > 0.8 && lum > 0.42 && sat < 0.2) k = 2;                                    // (cabelo: preto ou castanho — o capuz azul-escuro não)
-				else if (head) k = 7;                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
+				else if (head) { k = 7; h7[i] = y > 0.86 ? 1 : 0; }                                                          // (o pano: do queixo para cima)                                                                                          // (na cabeça: capuz / gola ou detalhe do rosto)
 				else if (pt === 9) k = 5;
 				else if (pt >= 2 && pt <= 8 && pt !== 6) k = 6;                                                                // (blusa ou calça: decidido abaixo pela cor)
 				cls[i] = k;
@@ -407,7 +424,7 @@ const NpcGLB = {
 		const ps = new Float64Array(10), pn = new Float64Array(10);
 		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
 		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
-		return { S, px, cls, part, hy, avg, lum, skinL, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
+		return { S, px, cls, part, hy, h7, avg, lum, skinL, nude: !!M.nude, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
 	},
 	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
 	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
@@ -449,6 +466,22 @@ const NpcGLB = {
 		}
 	},
 	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
+	// O corpo de cueca VESTIDO pela peça (nada de roupa na textura): o tronco é a blusa (sem camisa: pele), o braço só na manga, o
+	// quadril e a coxa a calça (bermuda ou calça), a canela só na calça comprida, o pé o tênis (chinelo: pele — a sola é fina); a cabeça
+	// e as mãos ficam como vieram (o cabelo, a pele).
+	// (Os cortes do tronco e das pernas são por ALTURA — fração da altura do modelo, NUDE_Y —, não pelo osso: a borda fica reta.)
+	NUDE_Y: { neck: 0.815, waist: 0.555, shorts: 0.37, sole: 0.035 },
+	_wearNude(k, part, y, look) {
+		if (k === 2) return 2;
+		const top = look.top, legs = look.legs, Y = this.NUDE_Y;
+		if (part === 4 || part === 5) return top === 'long' || (top === 'tee' && part === 4) ? 3 : 1;
+		if (part === 6) return k === 1 ? 1 : 0;
+		if (part === 1 || y >= Y.neck) return k === 1 ? 1 : 0;
+		if (y >= Y.waist) return top === 'bare' ? 1 : 3;                          // tronco: a blusa
+		if (part === 9 || y < Y.sole * 3) return look.flip ? (y < Y.sole ? 5 : 1) : 5; // pé: tênis (chinelo: só a sola)
+		if (legs === 'pants') return 4;
+		return y >= Y.shorts ? 4 : 1;                                             // bermuda até acima do joelho
+	},
 	_wear(k, part, y, look, B) {
 		if (k === 0) { if (part === 4 || part === 5) k = 1; else if (part === 7 || part === 8) k = 4; else return 0; }      // (o pixel sem região no braço é pele; na perna, calça)
 		if (k === 2 || k === 5) return k;
@@ -483,12 +516,17 @@ const NpcGLB = {
 	_paint(scene, B, look) {
 		if (!B) return null;
 		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
-		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
+		if (look.band && B.h7L === undefined) {                             // (a luz média do pano da cabeça: guarda o claro e escuro dele)
+			let t = 0, n = 0;
+			for (let i = 0; i < S * S; i++) if (B.h7[i] && cls[i] !== 1) { t += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; n++; }
+			B.h7L = n ? t / n : 0.5;
+		}
+		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = look.uniform ? (k === 1 ? 1 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : look.cut && (k === 3 || k === 4) ? (B.hy[i] / 255 >= look.cut ? 3 : 4) : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
-				const T = tgt[w], f = w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
+				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
 				r = T[0] * l; g = T[1] * l; b = T[2] * l;
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;

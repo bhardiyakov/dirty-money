@@ -101,6 +101,7 @@ class GangManager {
             const a = i / g.size * Math.PI * 2, p = nav.closestPoint(new BABYLON.Vector3(g.x + Math.cos(a) * 2, 0, g.z + Math.sin(a) * 2));
             const o = new PoliceOfficer(this.game.scene, nav, p, this._nextId++, this.game.sprites, this, true, this._kind(d));
             o.drawn = true; o.group = g; o.slot = i; o.faction = g.t.id;
+            if (o.actor) o.actor._gang = { f: g.t.id, d };                  // (3D: camisa de time ou playboy, o pano da cabeça na cor da facção — NpcGLB._forced)
             g.members.push(o); this.members.push(o);
         }
         g.active = true; g.wpT = 0;

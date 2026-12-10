@@ -34,6 +34,7 @@ const Outfit = {
         coturno:        { slot: 'shoes', name: 'Coturno tático', base: 650, col: { shoes: '#2a2820' }, look: { shoes: 'boots', shoe_color: 'couro_preto', sole_color: 'sola_escura' }, fx: { melee: 0.25, dmgTaken: 0.04, sprint: -0.03 }, desc: 'Chute e pancada 25% mais fortes, −4% de dano; mais pesado' },
         sapato_social:  { slot: 'shoes', name: 'Sapato social', base: 700, col: { shoes: '#1c1410' }, look: { shoes: 'dress', shoe_color: 'couro_preto', sole_color: 'sola_escura' }, fx: { price: 0.03, sprint: -0.04 }, desc: '−3% no comércio (combina com o terno); ruim para correr' },
         // ---- parte de cima
+        regata:          { slot: 'top', name: 'Regata', base: 0, col: { shirt: '#eceae4', sleeve: 'skin', forearm: 'skin' }, look: { top: 'tank', top_color: 'branco' }, fx: {}, desc: 'A de sempre (dá para tingir de qualquer cor)' },
         camiseta_branca: { slot: 'top', name: 'Camiseta branca', base: 0, col: { shirt: '#eceae4', sleeve: '#eceae4', forearm: 'skin' }, look: { top: 'tshirt', top_color: 'branco' }, fx: {}, desc: 'A de sempre (dá para tingir de qualquer cor)' },
         jaqueta_laranja: { slot: 'top', name: 'Jaqueta laranja', base: 260, col: { shirt: '#e8742c', sleeve: '#e8742c', forearm: 'skin' }, look: { top: 'jacket', top_color: 'laranja' }, fx: {}, desc: 'Jaqueta de náilon com zíper' },
         camiseta_estampa: { slot: 'top', name: 'Camiseta estampada', base: 90, col: { shirt: '#1f1f24', sleeve: '#1f1f24', forearm: 'skin' }, look: { top: 'tshirt', top_color: 'roupa_preta', pattern: 'logo', accent: 'amarelo' }, fx: { favela: 0.02 }, desc: 'Estampa no peito: −2% nos preços da favela' },
@@ -73,10 +74,13 @@ const Outfit = {
     },
     // O visual de sempre (o mesmo da ficha do jogador no gerador — tools/asset_baker/generator/NpcGenTypes.js PLAYER_DEFAULT —, que
     // assa os atlas do protagonista: vestido assim, todas as animações vêm prontas, sem montar nada no guarda-roupa).
-    DEFAULT: { shoes: 'tenis_branco', top: 'camiseta_branca', legs: 'calca_preta' },
+    // (Desde o protagonista de cueca — HeroGLB, assets/personagens/heroi_base.glb — o de sempre é regata, bermuda e chinelo; camiseta
+    // branca, calça preta e tênis branco continuam no guarda-roupa.)
+    DEFAULT: { shoes: 'chinelo', top: 'regata', legs: 'bermuda' },
+    BASICS: ['tenis_branco', 'camiseta_branca', 'calca_preta'],
     // As poucas mudas no armário do barraco num jogo novo (o armário abre o Equipamento): chinelo, bermuda, uma camiseta e um boné.
     STARTER: ['chinelo', 'bermuda', 'camiseta_estampa', 'bone_tras'],
-    LOOK_VERSION: 2,             // 2 = camiseta branca, calça preta, pele parda, cabelo preto raspado (1: jaqueta laranja, jeans, pêssego, espetado)
+    LOOK_VERSION: 3,             // 3 = regata, bermuda e chinelo · 2 = camiseta branca, calça preta, pele parda, cabelo preto raspado (1: jaqueta laranja, jeans, pêssego, espetado)
 
     // ---- aparência (de graça) e tingimento das peças
     APPEARANCE: {
@@ -104,7 +108,7 @@ const Outfit = {
     },
     tintList(slot) { return slot === 'legs' ? this.TINTS.legs : slot === 'shoes' ? this.TINTS.shoes : slot === 'bag' ? this.TINTS.bag : this.TINTS.cloth; },
 
-    owned: new Set(['tenis_branco', 'camiseta_branca', 'calca_preta', 'chinelo', 'bermuda', 'camiseta_estampa', 'bone_tras']),
+    owned: new Set(['regata', 'tenis_branco', 'camiseta_branca', 'calca_preta', 'chinelo', 'bermuda', 'camiseta_estampa', 'bone_tras']),
     worn: { shoes: 'tenis_branco', top: 'camiseta_branca', legs: 'calca_preta' },
     appearance: {},
     tint: {},                    // encaixe → cor (nome da paleta) escolhida pelo jogador
@@ -221,7 +225,7 @@ const Outfit = {
 
     serialize() { return { v: this.LOOK_VERSION, owned: [...this.owned], worn: Object.assign({}, this.worn), appearance: Object.assign({}, this.appearance), tint: Object.assign({}, this.tint) }; },
     load(s) {
-        this.owned = new Set(Object.values(this.DEFAULT).concat(s ? [] : this.STARTER));
+        this.owned = new Set(Object.values(this.DEFAULT).concat(this.BASICS, s ? [] : this.STARTER));
         this.worn = Object.assign({}, this.DEFAULT);
         this.appearance = {};
         this.tint = {};
@@ -231,11 +235,18 @@ const Outfit = {
             for (const [k, v] of Object.entries(s.appearance || {})) if (this.APPEARANCE[k] && this.APPEARANCE[k].some(([o]) => o === v)) this.appearance[k] = v;
             for (const [k, v] of Object.entries(s.tint || {})) if (this.TINT_FIELD[k] && typeof v === 'string') this.tint[k] = v;
             if ((s.v || 1) < 2) this._fromLook1(s);
+            if ((s.v || 1) < 3) this._fromLook2(s);
         }
         this.apply();
     },
     // Save do visual antigo: a jaqueta laranja e o jeans eram as peças de sempre (vêm no guarda-roupa, agora à venda). Quem nunca mexeu
     // no visual (as duas vestidas, sem tingir) passa ao visual de sempre de agora; quem escolheu a aparência continua com a dele.
+    // Save de antes da regata: quem estava com o visual de sempre de então (camiseta branca, calça preta, tênis branco, sem tingir)
+    // passa ao de sempre de agora; quem trocou alguma peça continua como estava.
+    _fromLook2(s) {
+        const w = s.worn || {}, old = { shoes: 'tenis_branco', top: 'camiseta_branca', legs: 'calca_preta' };
+        if (Object.keys(old).every((k) => (w[k] || old[k]) === old[k]) && !this.tint.top && !this.tint.legs && !this.tint.shoes) Object.assign(this.worn, this.DEFAULT);
+    },
     _fromLook1(s) {
         this.owned.add('jaqueta_laranja'); this.owned.add('calca_jeans');
         const worn = s.worn || {}, untouched = (worn.top || 'jaqueta_laranja') === 'jaqueta_laranja' && (worn.legs || 'calca_jeans') === 'calca_jeans' && !this.tint.top && !this.tint.legs;

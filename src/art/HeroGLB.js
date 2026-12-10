@@ -23,7 +23,11 @@
 // ============================================================================
 
 const HeroGLB = {
-	url: './assets/personagens/heroi.glb',
+	// O protagonista DE CUECA (heroi_base.glb): a roupa é pintada por cima, pela peça que ele veste (Outfit → lookOf → NpcGLB.material,
+	// _wearNude). ?heroi=antigo volta ao modelo de roupa fixa (heroi.glb — que segue sendo a referência do esqueleto: tools/glb_rig).
+	url: './assets/personagens/heroi_base.glb',
+	OLD: './assets/personagens/heroi.glb',
+	get urlNow() { return this.mode === 'antigo' ? this.OLD : this.url; },
 	get on() {
 		const q = typeof location !== 'undefined' ? location.search : '';
 		if (/[?&]heroi=gerador\b/.test(q)) return false;
@@ -125,12 +129,180 @@ const HeroGLB = {
 		};
 	},
 	// Liga o GLB ao boneco 3D do jogador (Char3DActor): o modelo chega e passa a valer no próximo quadro.
+	// MODO do protagonista: 'busto' (o padrão: a cabeça do heroi_base.glb no corpo já vestido — HeroBust), 'pintado' (?heroi=pintado: o
+	// corpo de cueca com a roupa pintada por cima) ou 'antigo' (?heroi=antigo: heroi.glb, a roupa fixa da textura).
+	get mode() {
+		const q = typeof location !== 'undefined' ? location.search : '';
+		if (/[?&]heroi=antigo\b/.test(q) || typeof NpcGLB === 'undefined') return 'antigo';
+		return /[?&]heroi=pintado\b/.test(q) ? 'pintado' : 'busto';
+	},
 	attach(C3) {
 		if (!this.on || typeof AssetIO === 'undefined' || !AssetIO.available) return;
-		this.load().then((D) => {
+		const mode = this.mode;
+		if (mode === 'busto') return HeroBust.attach(C3, this.specNow());
+		this.load(this.urlNow).then((D) => {
 			if (!D || C3.root.isDisposed()) return;
-			try { C3.glb = new HeroGLBRig(C3.scene, C3, D); } catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
+			try {
+				const nude = mode === 'pintado';
+				if (nude) D._model = 'heroi';
+				const look = nude ? this.lookOf() : null;
+				C3.glb = new HeroGLBRig(C3.scene, C3, D, look ? { material: NpcGLB.material(C3.scene, D, look) } : {});
+				if (look) { C3.glb.dressed = true; NpcGLB._dress(C3.glb, look); }
+			} catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
 		});
+	},
+	specNow() { return typeof PlayerLook !== 'undefined' && PlayerLook.spec ? PlayerLook.spec() : {}; },
+	// A ROUPA DO JOGADOR no modelo de cueca: a ficha dele (PlayerLook.spec — a peça vestida, a cor tingida, a pele e o cabelo) vira o traje
+	// da pintura dos NPCs (top: regata · camiseta · manga comprida; legs: bermuda · calça; o chinelo deixa o pé de pele; boné, touca e
+	// chapéu de pescador são peças de malha).
+	TOP: { tank: 'tank', tshirt: 'tee', polo: 'tee', jersey: 'tee', hoodie: 'long', jacket: 'long', none: 'bare' },
+	HAT: { cap: 'cap', cap_back: 'cap', beanie: 'beanie', bucket: 'bucket' },
+	lookOf(spec) {
+		if (!spec) spec = typeof PlayerLook !== 'undefined' && PlayerLook.spec ? PlayerLook.spec() : {};
+		const P = { model: 'heroi', top: this.TOP[spec.top] || (spec.top ? 'tee' : 'bare'), legs: /shorts/.test(spec.bottom || '') ? 'shorts' : 'pants', hat: this.HAT[spec.head] || null, w: 1 };
+		const L = NpcGLB.lookOf(spec, P);
+		L.flip = spec.shoes === 'flipflop';
+		L.key += L.flip ? '|chinelo' : '';
+		return L;
+	},
+	// Trocou de roupa (Char3D._playerSpec): repinta o modelo.
+	dress(C3, spec) {
+		if (this.mode === 'busto') return HeroBust.dress(C3, spec);
+		const R = C3 && C3.glb;
+		if (!R || !R.dressed) return;
+		try { NpcGLB._dress(R, this.lookOf(spec)); } catch (e) { console.warn('[HeroGLB] roupa:', e); }
+	},
+};
+
+// ============================================================================
+// HeroBust — o PROTAGONISTA = a CABEÇA dele (heroi_base.glb) no CORPO JÁ VESTIDO de um dos homens dos NPCs (homem_magro_trabalho:
+// camiseta e bermuda · _regata · _casaco · _semcamisa · _sunga), escolhido pela parte de cima e de baixo que ele veste (Outfit). Como
+// todos os GLB têm o mesmo esqueleto (tools/glb_rig), a cabeça passa de um modelo ao outro osso a osso: cada vértice dela vai da pose
+// de repouso do herói à do corpo pela média dos ossos que o puxam (v' = Σ w·(v · W_herói⁻¹ · W_corpo)), e vira uma peça de malha presa
+// ao esqueleto do corpo. A cabeça do corpo some (os triângulos dela saem do índice); o pescoço dos dois se sobrepõe (sem buraco).
+// Cores: o corpo é pintado como os NPCs vestidos (a pele do jogador, a cor da blusa e da calça dele); a cabeça, com a pele e o cabelo.
+// Trocar de roupa troca o corpo (outro GLB) ou só repinta.
+// ============================================================================
+const HeroBust = {
+	HEAD: /^(Head|FacialBone|[RL]_Eye)$/,
+	NECK: /^NeckTwist0[12]$/,
+	// parte de cima (forma do gerador) → o corpo vestido; a parte de baixo vem do modelo (bermuda, calça, sunga) e é pintada da cor da peça
+	BODY: { tank: 'homem_magro_regata', tee: 'homem_magro_trabalho', long: 'homem_magro_casaco', bare: 'homem_magro_semcamisa' },
+	WAIST: { homem_magro_regata: 0.505, homem_magro_trabalho: 0.505, homem_magro_casaco: 0.445, homem_magro_semcamisa: 0, homem_magro_sunga: 0 },
+	bodyOf(spec) {
+		const top = HeroGLB.TOP[spec.top] || (spec.top ? 'tee' : 'bare');
+		let id = this.BODY[top] || 'homem_magro_trabalho';
+		if (top === 'bare' && /swim|sunga/.test(spec.bottom || '')) id = 'homem_magro_sunga';
+		return id;
+	},
+	lookOf(spec, id) {
+		const M = NpcGLB.MODELS[id], P = { model: id, top: M.dressed.top, legs: M.dressed.legs, hat: HeroGLB.HAT[spec.head] || null, w: 1 };
+		const L = NpcGLB.lookOf(spec, P);
+		// calça escolhida num corpo de bermuda: a perna de pele vira calça (e o contrário não dá: a calça modelada fica)
+		L.legPaint = /shorts/.test(M.dressed.legs) && !/shorts|swim/.test(spec.bottom || '') ? 1 : 0;
+		if (L.legPaint) L.key += '|calca';
+		L.cut = this.WAIST[id] || 0; L.key += '|cinta' + L.cut;                     // (blusa e calça separadas pela altura da cintura, não pela cor)
+		return L;
+	},
+	headLook(spec) { const L = NpcGLB.lookOf(spec, { model: 'heroi', top: 'bare', legs: 'shorts', hat: null, w: 1 }); L.key = 'busto|' + L.key; return L; },
+	attach(C3, spec) {
+		const id = this.bodyOf(spec), job = (C3._bustJob = (C3._bustJob || 0) + 1);
+		Promise.all([HeroGLB.load(HeroGLB.url), HeroGLB.load(NpcGLB.MODELS[id].url)]).then(([H, B]) => {
+			if (!H || !B || C3.root.isDisposed() || job !== C3._bustJob) return;
+			try {
+				H._model = 'heroi'; B._model = id;
+				const look = this.lookOf(spec, id), old = C3.glb;
+				const R = new HeroGLBRig(C3.scene, C3, B, { name: 'heroi_busto', material: NpcGLB.material(C3.scene, B, look) });
+				R.dressed = true; R.bust = true; R.modelId = id;
+				this._trim(R);
+				NpcGLB._dress(R, look);
+				R.head = this._head(R, H, B, this.headLook(spec));
+				if (old) { if (old._on) R._show(true); old.dispose(); }
+				C3.glb = R;
+			} catch (e) { console.warn('[HeroBust] não montou o protagonista:', e); }
+		});
+	},
+	// Trocou de roupa: outro corpo (outro GLB) ou só as cores.
+	dress(C3, spec) {
+		const R = C3 && C3.glb;
+		if (!R || !R.bust) return;
+		const id = this.bodyOf(spec);
+		if (id !== R.modelId) return this.attach(C3, spec);
+		try {
+			NpcGLB._dress(R, this.lookOf(spec, id));
+			if (R.head) R.head.material = NpcGLB.material(R.mesh.getScene(), R.head._D, this.headLook(spec));
+		} catch (e) { console.warn('[HeroBust] roupa:', e); }
+	},
+	// a pose de repouso de cada osso no espaço do modelo (a cadeia das transformações locais)
+	_world(D) {
+		if (D._W) return D._W;
+		const W = [], V = BABYLON.Vector3;
+		for (const k of D.order) {
+			const j = D.joints[k], L = BABYLON.Matrix.Compose(new V(j.s[0], j.s[1], j.s[2]), new BABYLON.Quaternion(j.q[0], j.q[1], j.q[2], j.q[3]), new V(j.t[0], j.t[1], j.t[2]));
+			W[k] = j.parent >= 0 ? L.multiply(W[j.parent]) : L;
+		}
+		return (D._W = W);
+	},
+	_dom(D, v) { let b = 0, bw = -1; for (let i = 0; i < 4; i++) { const w = D.jw[v * 4 + i]; if (w > bw) { bw = w; b = D.ji[v * 4 + i]; } } return b; },
+	// a cabeça do corpo sai (o triângulo com 2 ou 3 vértices presos à cabeça, ao rosto ou aos olhos)
+	_trim(R) {
+		const D = R.D, isH = D.joints.map((j) => this.HEAD.test(j.name)), I = D.idx, out = [];
+		for (let t = 0; t < I.length; t += 3) { let h = 0; for (let c = 0; c < 3; c++) if (isH[this._dom(D, I[t + c])]) h++; if (h < 2) out.push(I[t], I[t + 1], I[t + 2]); }
+		R.mesh.makeGeometryUnique();
+		R.mesh.setIndices(out);
+		for (const m of R.xr || []) { m.makeGeometryUnique(); m.setIndices(out); }        // (o raio-X também sem a cabeça do corpo)
+	},
+	// a cabeça e o pescoço do herói, levados à pose do corpo e presos ao esqueleto dele (uma vez por par de modelos)
+	_geo(H, B) {
+		const key = B._model;
+		if (!H._bust) H._bust = new Map();
+		if (H._bust.has(key)) return H._bust.get(key);
+		const WH = this._world(H), WB = this._world(B), byName = new Map(B.joints.map((j, k) => [j.name, k]));
+		const jm = H.joints.map((j) => (byName.has(j.name) ? byName.get(j.name) : 0));
+		const T = H.joints.map((j, k) => WH[k].clone().invert().multiply(WB[jm[k]]));
+		const keep = H.joints.map((j) => this.HEAD.test(j.name) || this.NECK.test(j.name));
+		const I = H.idx, map = new Map(), pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [], V = BABYLON.Vector3, p = new V(), n = new V(), tp = new V(), tn = new V();
+		for (let t = 0; t < I.length; t += 3) {
+			let h = 0;
+			for (let c = 0; c < 3; c++) if (keep[this._dom(H, I[t + c])]) h++;
+			if (h < 2) continue;
+			for (let c = 0; c < 3; c++) {
+				const v = I[t + c];
+				let o = map.get(v);
+				if (o === undefined) {
+					o = pos.length / 3; map.set(v, o);
+					p.set(H.pos[v * 3], H.pos[v * 3 + 1], H.pos[v * 3 + 2]); n.set(H.nrm[v * 3], H.nrm[v * 3 + 1], H.nrm[v * 3 + 2]);
+					let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
+					for (let i = 0; i < 4; i++) {
+						const w = H.jw[v * 4 + i];
+						if (!w) continue;
+						const M = T[H.ji[v * 4 + i]];
+						V.TransformCoordinatesToRef(p, M, tp); V.TransformNormalToRef(n, M, tn);
+						x += tp.x * w; y += tp.y * w; z += tp.z * w; nx += tn.x * w; ny += tn.y * w; nz += tn.z * w;
+					}
+					const nl = Math.hypot(nx, ny, nz) || 1;
+					pos.push(x, y, z); nrm.push(nx / nl, ny / nl, nz / nl);
+					if (H.uv) uv.push(H.uv[v * 2], H.uv[v * 2 + 1]);
+					for (let i = 0; i < 4; i++) { ji.push(jm[H.ji[v * 4 + i]]); jw.push(H.jw[v * 4 + i]); }
+				}
+				idx.push(o);
+			}
+		}
+		const vd = new BABYLON.VertexData();
+		vd.positions = pos; vd.normals = nrm; if (uv.length) vd.uvs = uv; vd.indices = idx;
+		vd.matricesIndices = ji; vd.matricesWeights = jw;
+		H._bust.set(key, vd);
+		return vd;
+	},
+	_head(R, H, B, look) {
+		const scene = R.mesh.getScene(), m = new BABYLON.Mesh('heroi_cabeca', scene);
+		this._geo(H, B).applyToMesh(m, false);
+		m.parent = R.conv; m.skeleton = R.skel; m.numBoneInfluencers = 4;
+		m.material = NpcGLB.material(scene, H, look); m._D = H;
+		m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
+		m.renderingGroupId = R.mesh.renderingGroupId;
+		if (typeof XRaySilhouette !== 'undefined' && R.xr && R.xr.length) XRaySilhouette.stencil(m, BABYLON.Constants.ALWAYS, 2, BABYLON.Constants.REPLACE);      // (a cabeça conta como o corpo para o raio-X)
+		return m;
 	},
 };
 
@@ -460,6 +632,7 @@ class HeroGLBRig {
 	}
 	dispose() {
 		for (const m of this.extras || []) m.dispose();
+		if (this.head) this.head.dispose();
 		for (const m of this.xr) { m.material.dispose(); m.dispose(); }
 		this._show(false);
 		this.mesh.dispose(); this.skel.dispose(); if (this.ownMat) this.material.dispose(); this.conv.dispose();
