@@ -12,8 +12,9 @@ export function lamps(ctx, cfg) {
   const notGlass = (m) => m !== 'vidro' && m !== 'borracha';
   const sh = (poly, axis, sign, mat, o = {}) => {
     for (const p of o.single ? [poly] : both(poly)) {
-      if (o.bezel) stampShape(mb, rc, { axis, sign, poly: p, mat: o.bezel, lift: o.bezelLift ?? 0.003, rings: 2, filter: notGlass, rim: o.bezel, ...(o.bezelOpts || {}) });
-      stampShape(mb, rc, { axis, sign, poly: o.bezel ? shrink(p, o.bezelW ?? 0.012) : p, mat, lift: o.lift ?? 0.005, rings: o.rings ?? 3, filter: notGlass, rim: o.rim ?? mat });
+      // (minFacing baixo: nos carros arredondados o farol e a lanterna dobram a quina — a lâmpada continua na parte de lado)
+      if (o.bezel) stampShape(mb, rc, { axis, sign, poly: p, mat: o.bezel, lift: o.bezelLift ?? 0.003, rings: 2, filter: notGlass, rim: o.bezel, minFacing: 0.1, ...(o.bezelOpts || {}) });
+      stampShape(mb, rc, { axis, sign, poly: o.bezel ? shrink(p, o.bezelW ?? 0.012) : p, mat, lift: o.lift ?? 0.005, rings: o.rings ?? 3, filter: notGlass, rim: o.rim ?? mat, minFacing: 0.1 });
     }
   };
   if (cfg.head) sh(smoothPoly(cfg.head, 5), 'x', 1, cfg.headMat ?? 'farol', { bezel: cfg.headBezel ?? 'preto', lift: 0.006 });

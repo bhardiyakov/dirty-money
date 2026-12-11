@@ -12,7 +12,9 @@ export function commonDetails(ctx, o = {}) {
   if (o.mirror !== false) {
     const xm = X(o.mirrorU ?? C.spec.bot.xf) - (o.mirrorBack ?? 0.1);
     const ym = (o.mirrorY ?? C.belt(xm)) + 0.03;
-    const z0 = B.halfW(xm) - (o.mirrorIn ?? 0.07);
+    // (a lateral de verdade naquela altura: com a lateral recolhida em cima — carros arredondados — a largura da planta fica longe dela)
+    const hit = rc.cast([xm, ym, 3], [0, 0, -1]);
+    const z0 = Math.min(B.halfW(xm), hit ? hit.p[2] : 1e9) - (o.mirrorIn ?? 0.07);
     for (const s of [1, -1]) mirror(mb, { x: xm, y: ym, z0, side: s, mat: o.mirrorMat ?? 'pintura', size: o.mirrorSize ?? 0.75, arm: o.mirrorArm ?? 0.04 });
   }
   for (const h of o.handles ?? []) for (const s of [1, -1]) handle(mb, rc, { x: X(h[0]), y: h[1], side: s, mat: o.handleMat ?? 'pintura', w: o.handleW ?? 0.17 });

@@ -370,19 +370,45 @@ export function insides(mesh, seg, matIndex, used) {
     quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, -1], m);
     quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, 1], m);
   };
+  // a LARGURA DE DENTRO de verdade: a casca (lataria e vidros) medida em faixas de altura e comprimento — o maior |x| de cada faixa.
+  // O interior cabe nela (nos carros arredondados o ombro e a cabine ficam bem mais estreitos que a largura da planta, G.hw).
+  const BY = 0.05, BZ = 0.1, wid = new Map();
+  for (let t = 0; t < nt; t++) {
+    const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2], nm = used[M[a]] && used[M[a]].n;
+    if (!nm || !/^(pintura|teto|pintura2|faixa|vidro|vidro_escuro|preto|borracha)$/.test(nm)) continue;
+    // (pontos espalhados no triângulo: os vidros e o teto têm triângulos grandes, com poucos vértices)
+    const A = pos(a), Bp = pos(b), Cp = pos(c), n = Math.min(12, Math.ceil(Math.max(Math.hypot(...sub(Bp, A)), Math.hypot(...sub(Cp, A))) / 0.04));
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const u = i / Math.max(1, n), w = j / Math.max(1, n), q = [0, 1, 2].map((k) => A[k] + (Bp[k] - A[k]) * u + (Cp[k] - A[k]) * w);
+      const key = Math.floor(q[1] / BY) + ',' + Math.floor(q[2] / BZ);
+      wid.set(key, Math.max(wid.get(key) || 0, Math.abs(q[0])));
+    }
+  }
+  const skin = (y, z0, z1, dflt) => {
+    let m = 1e9;
+    for (let z = Math.floor(z0 / BZ); z <= Math.floor(z1 / BZ); z++) { const w = wid.get(Math.floor(y / BY) + ',' + z); if (w) m = Math.min(m, w); }
+    return m < 1e9 ? m : dflt;
+  };
   const fr = parts[9] || parts[10], rr = parts[11] || parts[12];
   if (fr) {
     const z1 = flags.hasHood ? Math.min(fr.c[2] + fr.h[2], flags.zH) : fr.c[2] + fr.h[2], z0 = rr ? rr.c[2] - rr.h[2] : fr.c[2] - fr.h[2] - 0.5;
-    const yF = G.ySill + 0.08, hw = Math.max(0.3, G.hw((z0 + z1) / 2) - 0.08), yb = G.yBelt;
+    const yF = G.ySill + 0.08, yb = G.yBelt;
+    const hw = Math.max(0.3, Math.min(G.hw((z0 + z1) / 2) - 0.08, skin(yb - 0.05, z0, z1, 9) - 0.05));
     tub(-hw, yF, z0, hw, yb - 0.05, z1, trim);                              // o assoalho e as laterais por dentro
-    block(-hw, yb - 0.25, z1 - 0.35, hw, yb - 0.02, z1, dark);              // o painel
+    const hd = Math.max(0.3, Math.min(hw, skin(yb - 0.03, z1 - 0.35, z1, 9) - 0.04));
+    block(-hd, yb - 0.25, z1 - 0.35, hd, yb - 0.02, z1, dark);              // o painel
     const zs = fr.c[2] - fr.h[2] * 0.15;                                     // os bancos da frente (assento e encosto)
+    const hs = Math.min(hw * 0.85, skin(yb + 0.3, zs - 0.33, zs - 0.2, 9) - 0.06);
     for (const s of [-1, 1]) {
       const xa = Math.min(s * hw * 0.85, s * hw * 0.12), xb = Math.max(s * hw * 0.85, s * hw * 0.12);
       block(xa, yF + 0.22, zs - 0.25, xb, yF + 0.36, zs + 0.25, seat);
-      block(xa, yF + 0.36, zs - 0.33, xb, yb + 0.3, zs - 0.2, seat);
+      const ya = Math.min(s * hs, s * hw * 0.12), yb2 = Math.max(s * hs, s * hw * 0.12);
+      block(ya, yF + 0.36, zs - 0.33, yb2, yb + 0.3, zs - 0.2, seat);
     }
-    if (rr || z1 - z0 > 2) { const zb = rr ? rr.c[2] : z0 + 0.6; block(-hw * 0.9, yF + 0.2, zb - 0.3, hw * 0.9, yF + 0.34, zb + 0.25, seat); block(-hw * 0.9, yF + 0.34, zb - 0.4, hw * 0.9, yb + 0.25, zb - 0.28, seat); }
+    if (rr || z1 - z0 > 2) {
+      const zb = rr ? rr.c[2] : z0 + 0.6, hr = Math.min(hw * 0.9, skin(yb + 0.25, zb - 0.4, zb - 0.28, 9) - 0.06);
+      block(-hw * 0.9, yF + 0.2, zb - 0.3, hw * 0.9, yF + 0.34, zb + 0.25, seat); block(-hr, yF + 0.34, zb - 0.4, hr, yb + 0.25, zb - 0.28, seat);
+    }
   }
   const hood = parts[7];
   if (hood) {                                                                // o cofre do motor e o motor

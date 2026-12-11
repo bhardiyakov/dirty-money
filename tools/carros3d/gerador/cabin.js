@@ -13,7 +13,21 @@ export function makeCabin(spec, B) {
   const roofR = spec.roofR ?? 0.07;
   const crown = spec.crown ?? 0.025;
   const base = spec.base ?? 0.08;
-  const b0 = spec.bot, t0 = spec.top;
+  let b0 = spec.bot, t0 = spec.top;
+  // ENCAIXE na lataria (carros arredondados — car.js, softenCabin): a base da cabine (a moldura escura embaixo dos vidros) não pode
+  // passar da parte de cima da lataria — com o ombro redondo e a lateral recolhida o topo fica mais estreito. A cabine inteira
+  // estreita o que faltar (a base e o teto juntos), medido ao longo do meio da cabine.
+  if (spec.fitBody && B.topAt) {
+    const x0 = X(b0.xr) + (b0.rr ?? 0.3), x1 = X(b0.xf) - (b0.rf ?? 0.3);
+    let hwMax = b0.hw;
+    for (let k = 0; k <= 6; k++) {
+      const x = lerp(x0, x1, k / 6), yMin = belt(x) - base * spec.fitBody;
+      let z = 0;
+      for (let q = 0; q <= 200; q++) { const zz = (q / 200) * b0.hw * 1.2, y = B.topAt(x, zz); if (y === null || y < yMin) break; z = zz; }
+      hwMax = Math.min(hwMax, z);
+    }
+    if (hwMax < b0.hw) { const d = b0.hw - hwMax; b0 = { ...b0, hw: hwMax }; t0 = { ...t0, hw: t0.hw - d * 0.5 }; }
+  }
   const pws = spec.pws ?? 1.35, prw = spec.prw ?? 1.15, ptw = spec.ptw ?? 1.0;
   const bulge = spec.bulge ?? 0, bulgeX = spec.bulgeX ?? 0;
   const plan = (f) => {

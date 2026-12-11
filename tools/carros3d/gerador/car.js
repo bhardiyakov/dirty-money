@@ -14,22 +14,22 @@ const PI = Math.PI;
 // recolhe mais em cima e embaixo (tumblehome e tuck), cantos da frente e de trás mais redondos na planta, capô e teto mais abaulados,
 // borda do teto mais redonda. Quem é quadrado de propósito (os antigos, os utilitários, os blindados) fica como está: soft 0.
 // Um modelo pode pedir outro tanto com `soft` na especificação (0 = como desenhado, 1 = o padrão).
-const SOFT = typeof process !== 'undefined' && process.env && process.env.CAR_SOFT ? +process.env.CAR_SOFT : 1;
+const SOFT = typeof process !== 'undefined' && process.env && process.env.CAR_SOFT ? +process.env.CAR_SOFT : 2;
 const BOXY = new Set(['quadradinho', 'suv_quadrado', 'hatch_80', 'sedan_70', 'brasilia', 'perua_antiga', 'kombi', 'van_furgao', 'swat_van', 'militar', 'caveirao', 'onibus', 'ambulancia', 'jipe_offroad', 'besouro', 'seda_classico', 'picape_grande']);
 function softenBody(b, s) {
   const addR = (v, d) => (Array.isArray(v) ? v.map(([u, r]) => [u, r + d]) : (v ?? 0.12) + d);
   const plan = (p, def) => { const q = p || def; return { ...q, rx: q.rx * (1 + 0.22 * s), p: Math.max(2.0, q.p - 0.55 * s) }; };
   return {
     ...b,
-    rt: addR(b.rt, 0.075 * s), crown: typeof b.crown === 'object' ? b.crown.map(([u, c]) => [u, c + 0.018 * s]) : (b.crown ?? 0.03) + 0.018 * s,
-    tumble: (b.tumble ?? 0.03) + 0.035 * s, tuck: (b.tuck ?? 0.025) + 0.018 * s,
+    rt: addR(b.rt, 0.06 * s), crown: typeof b.crown === 'object' ? b.crown.map(([u, c]) => [u, c + 0.018 * s]) : (b.crown ?? 0.03) + 0.018 * s,
+    tumble: (b.tumble ?? 0.03) + 0.026 * s, tuck: (b.tuck ?? 0.025) + 0.018 * s,
     plan: { front: plan(b.plan?.front, { rx: 0.35, p: 3.2 }), rear: plan(b.plan?.rear, { rx: 0.3, p: 3.2 }) },
     nTopArc: Math.max(b.nTopArc ?? 5, Math.round(5 + 2 * s)),
   };
 }
 function softenCabin(c, s) {
   if (!c || typeof c !== 'object') return c;
-  return { ...c, roofR: (c.roofR ?? 0.07) + 0.035 * s, crown: (c.crown ?? 0.025) + 0.012 * s };
+  return { ...c, roofR: (c.roofR ?? 0.07) + 0.035 * s, crown: (c.crown ?? 0.025) + 0.012 * s, fitBody: 0.8 };
 }
 
 // Converte especificação "amigável" (u = 0 traseira .. 1 frente) em contexto de construção
