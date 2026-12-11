@@ -79,7 +79,8 @@ const CarArt3D = {
 		const veh = typeof VEH3D !== 'undefined' && VEH3D.z;
 		this.ready = Promise.all([inflate(CAR3D), veh ? inflate(VEH3D) : null])
 			.then(([buf, bufV]) => { this._bin = buf; this._binV = bufV; this._ms = performance.now() - t0; })
-			.catch((e) => console.warn('[CARROS 3D] descompressão assíncrona falhou, vai na hora', e));
+			.catch((e) => console.warn('[CARROS 3D] descompressão assíncrona falhou, vai na hora', e))
+			.then(() => (typeof CarGLB !== 'undefined' ? CarGLB.load() : null));          // (os carros em GLB entram no lugar dos do gerador antes do trânsito)
 		return this.ready;
 	},
 
@@ -118,6 +119,7 @@ const CarArt3D = {
 	loadHD(id) {
 		const k = id + '@hd';
 		if (!this.available()) return Promise.resolve(null);
+		if (this._defs[id] && this._defs[id].glb) return Promise.resolve(id);       // (carro em GLB: o modelo já é o de perto)
 		if (this._defs[k]) return Promise.resolve(k);
 		const L = this._hdLoads || (this._hdLoads = {});
 		if (L[id]) return L[id];
@@ -150,6 +152,7 @@ const CarArt3D = {
 	// ---------------------------------------------------------------- malhas
 	// Lê uma seção do binário: posições (Int16 × q), normais (Int8), material (Uint8) e índices.
 	_read(sec, q, pack = 'car') {
+		if (sec.glb) return { ...sec.glb, q };                                       // (carro em GLB — CarGLB: as listas já prontas, em metros)
 		const buf = pack === 'veh' ? this._binV : pack.startsWith('hd:') ? this._hdBins[pack.slice(3)] : this._bin, nv = sec.nv, al = (n) => (n + 3) & ~3;
 		let o = sec.at;
 		const P = new Int16Array(buf, o, nv * 3); o += al(nv * 6);
@@ -186,6 +189,7 @@ const CarArt3D = {
 				pbr[v * 4] = mt.r; pbr[v * 4 + 1] = mt.m; pbr[v * 4 + 2] = mt.cc; pbr[v * 4 + 3] = mt.s || 0;
 				if (c) { wc[v * 4] = c[0]; wc[v * 4 + 1] = c[1]; wc[v * 4 + 2] = c[2]; wc[v * 4 + 3] = part; }
 				else if (src.T) wc[v * 4 + 3] = src.T[i];                     // (peça da carroceria: 7 capô … 16 porta traseira dir.; o pivô vem do modelo)
+				if (!c && src.UV) { wc[v * 4] = src.UV[i * 2]; wc[v * 4 + 1] = src.UV[i * 2 + 1]; }      // (carro em GLB: o UV da textura no xy da carroceria, que não o usa)
 			}
 			for (let i = 0; i < src.ni; i++) idx[t++] = base + src.I[i];
 		};
@@ -222,6 +226,7 @@ const CarArt3D = {
 			col[v * 4] = mt.c[0]; col[v * 4 + 1] = mt.c[1]; col[v * 4 + 2] = mt.c[2]; col[v * 4 + 3] = mt.k;
 			pbr[v * 4] = mt.r; pbr[v * 4 + 1] = mt.m; pbr[v * 4 + 2] = mt.cc; pbr[v * 4 + 3] = mt.s || 0;
 			wc[v * 4 + 3] = code;
+			if (body.UV) { wc[v * 4] = body.UV[i * 2]; wc[v * 4 + 1] = body.UV[i * 2 + 1]; }
 		}
 		return (this._models[key] = this._mesh(key, D, D.wheels || [], pos, nor, col, pbr, wc, nv > 65535 ? new Uint32Array(tri) : new Uint16Array(tri)));
 	},
@@ -238,6 +243,7 @@ const CarArt3D = {
 		m.dims = [Math.max(D.max[2], -D.min[2]), D.h, D.wid / 2, D.kind === 'boat' ? -1 : D.R || 0.3];
 		// medidas e DOBRADIÇAS do modelo: uniformes da malha (o material é um só — postos a cada desenho, no onBind)
 		mesh._car = this._uniforms(D, m.dims, m);
+		if (D.glb && D.tex) mesh._car.glb = this._glbTex(D);
 		m.parts = D.parts || null;
 		const air = D.kind === 'heli';
 		mesh.material = air ? this.materialAir : this.material;
@@ -248,6 +254,16 @@ const CarArt3D = {
 		mesh.doNotSyncBoundingInfo = true;
 		this._grow(m, 8);
 		return m;
+	},
+
+	// A TEXTURA do carro em GLB (CarGLB) e as medidas com que o shader decide cada pixel dela (lataria / vidro / o resto)
+	_glbTex(D) {
+		if (!D._texB) {
+			const url = URL.createObjectURL(new Blob([D.tex.bytes], { type: D.tex.mime }));
+			D._texB = new BABYLON.Texture(url, this._scene, false, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+			D._texB.wrapU = D._texB.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+		}
+		return { t: D._texB, u: new BABYLON.Vector4(...D.glbU), v: new BABYLON.Vector4(...D.glbV), w: new BABYLON.Vector4(...D.glbW) };
 	},
 
 	// As peças do modelo nos uniformes: partP[k] = (pivô, ângulo máximo ou comprimento), partA[k] = (eixo, tipo), k = peça − 7.
@@ -269,7 +285,7 @@ const CarArt3D = {
 	// (de cima, peça na cor do carro some sobre a lataria: bordas pretas/carbono e o que passa um pouco do corpo desenham o contorno)
 	_extra(id, key, build) {
 		const D = this._defs[id], body = this._read(D.body, D.q, D.pack), pos = [], nor = [], col = [], pbr = [], wc = [], idx = [];
-		const pm = D.mats.find((t) => t.k === 1) || { c: [0.5, 0.5, 0.5], r: 0.35, m: 0.2, cc: 0.8 };
+		const pm = D.mats.find((t) => t.k === 1) || (D.glb && { c: [0.5, 0.5, 0.5], r: 0.38, m: 0.25, cc: 0.75 }) || { c: [0.5, 0.5, 0.5], r: 0.35, m: 0.2, cc: 0.8 };
 		const mats = { paint: [pm.c, 1, pm.r, pm.m, pm.cc], carbon: [[0.05, 0.055, 0.06], 0, 0.28, 0.15, 0.9], black: [[0.04, 0.04, 0.045], 0, 0.6, 0.1, 0.2] };
 		// Polígono plano (3 ou 4 pontos) com a normal n, dos dois lados (a malha do carro tem a sua orientação; a peça vale dos dois).
 		const poly = (Q, n, mt) => {
@@ -440,6 +456,7 @@ const CarArt3D = {
 			varying vec4 vLt;         // faróis, lanternas, bits, -
 			varying vec4 vDm;         // medidas do modelo
 			varying float vBase;      // altura da base (barco: a linha d'água)
+			varying vec2 vUv;         // carro em GLB: o UV da textura (no xy do wc da carroceria)
 
 			float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 			float vnoise(vec3 p) {
@@ -471,7 +488,7 @@ const CarArt3D = {
 				float pk = part > 6.5 ? part - 7.0 : -1.0;
 				if ((dbr > -0.5 && abs(pk - dbr) > 0.5) || (pk > -0.5 && dbr < -0.5 && bit(gone, exp2(pk)) > 0.5)) {
 					gl_Position = vec4(0.0, 0.0, 2.0, 1.0);                       // (a peça que não está aqui: fora do recorte)
-					vNK = vec4(0.0); vWS = vec4(0.0); vCR = vec4(0.0); vPD = vec4(0.0); vLP = vec4(0.0); vLt = vec4(0.0); vDm = dmU; vBase = 0.0;
+					vNK = vec4(0.0); vWS = vec4(0.0); vCR = vec4(0.0); vPD = vec4(0.0); vLP = vec4(0.0); vLt = vec4(0.0); vDm = dmU; vBase = 0.0; vUv = vec2(0.0);
 					return;
 				}
 				if (part > 4.5 && part < 6.5) {
@@ -562,6 +579,7 @@ const CarArt3D = {
 				vLt = vec4(ic.y, ic.z, ic.w, 1.0 - fq / 255.0);
 				vDm = dmU;
 				vBase = finalWorld[3].y;
+				vUv = part < 0.5 || part > 6.5 ? wc.xy : vec2(0.0);
 			}`;
 		BABYLON.Effect.ShadersStore.car3dFragmentShader = `
 			precision highp float;
@@ -573,7 +591,12 @@ const CarArt3D = {
 			varying vec4 vLt;
 			varying vec4 vDm;
 			varying float vBase;
+			varying vec2 vUv;
 			uniform sampler2D paints;
+			uniform sampler2D glbTex;  // carro em GLB (CarGLB): a textura do modelo
+			uniform vec4 glbU;         // ligado, tom de referência da lataria, cintura (y), meio comprimento
+			uniform vec4 glbV;         // farol: y de baixo, y de cima, |x| mínimo, z a partir do qual
+			uniform vec4 glbW;         // lanterna: z até o qual
 			uniform float paintRows;
 			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
@@ -621,9 +644,22 @@ const CarArt3D = {
 				vec3 c = vCR.rgb;
 				float rough = vPD.x, metal = vPD.y, coat = vPD.z, dent = vPD.w;
 				bool painted = is(kind, 1.0) || is(kind, 2.0);
+				float glass = is(kind, 3.0) ? 1.0 : 0.0;
 				if (is(kind, 1.0)) c = texture2D(paints, vec2(0.125, row)).rgb;
 				else if (is(kind, 2.0)) c = texture2D(paints, vec2(0.375, row)).rgb;
-				float glass = is(kind, 3.0) ? 1.0 : 0.0;
+				else if (is(kind, 13.0)) {
+					// CARRO EM GLB (CarGLB._texel faz o MESMO teste na carga): cada pixel da textura é lataria (claro, pouco saturado → a
+					// pintura da tabela × o claro/escuro dele: frisos e frestas continuam), vidro (escuro, acima da cintura) ou o resto (a cor dele)
+					vec3 t = texture2D(glbTex, vUv).rgb;
+					float tl = dot(t, vec3(0.3, 0.59, 0.11)), tx = max(t.r, max(t.g, t.b)), ts = (tx - min(t.r, min(t.g, t.b))) / max(tx, 0.02);
+					float pnt = (1.0 - smoothstep(0.18, 0.3, ts)) * smoothstep(glbU.y * 0.4, glbU.y * 0.62, tl);
+					vec3 Lp = vLP.xyz;
+					bool head = Lp.z > glbV.w && Lp.y > glbV.x && Lp.y < glbV.y && abs(Lp.x) > glbV.z && pnt < 0.5 && tl < glbU.y * 0.8;
+					c = mix(t, texture2D(paints, vec2(0.125, row)).rgb * min(1.25, tl / glbU.y), pnt);
+					painted = pnt > 0.5;
+					if (!head && pnt < 0.5 && tl < glbU.y * 0.5 && Lp.y > glbU.z) { glass = 1.0; c = t * 0.6; }
+					else if (!painted) { rough = 0.6; metal = 0.0; coat = 0.1; }
+				}
 				vec3 L = vLP.xyz;
 				// ---- VIDRO ESTILHAÇADO POR TIRO, um por um (Vehicle.breakGlass → bits 512.. de ic.w): 0 para-brisa, 1 traseiro, 2/3 janela
 				// da frente esq./dir., 4/5 de trás esq./dir. Qual vidro é este pixel: o lateral fica perto da lateral, o resto, na frente
@@ -741,8 +777,8 @@ const CarArt3D = {
 	_material() {
 		const m = new BABYLON.ShaderMaterial('car3d', this._scene, { vertex: 'car3d', fragment: 'car3d' }, {
 			attributes: ['position', 'normal', 'color', 'pbr', 'wc', 'ia', 'ib', 'ic', 'pa', 'pb', 'pc'],
-			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA'],
-			samplers: ['paints'],
+			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'glbU', 'glbV', 'glbW'],
+			samplers: ['paints', 'glbTex'],
 		});
 		m.setTexture('paints', this._paints);
 		m.setFloat('paintRows', this._paints._rows);
@@ -755,6 +791,8 @@ const CarArt3D = {
 		m.setColor3('fogC', new BABYLON.Color3(0, 0, 0));
 		m.setColor3('skyZ', new BABYLON.Color3(0.4, 0.54, 0.74));
 		m.setVector4('skyH', new BABYLON.Vector4(0.8, 0.86, 0.92, 0));
+		this._v0 = this._v0 || new BABYLON.Vector4(0, 0, 0, 0);
+		m.setTexture('glbTex', this._paints);
 		m.backFaceCulling = true;
 		m.checkReadyOnlyOnce = true;               // (sem refazer a lista de defines a cada malha a cada quadro)
 		// (as medidas e as dobradiças de CADA modelo: uniformes postos a cada desenho — o material é um só para todos)
@@ -762,6 +800,8 @@ const CarArt3D = {
 			const e = m.getEffect(), c = mesh && mesh._car;
 			if (!e || !c) return;
 			e.setVector4('dmU', c.dims); e.setVector4('axU', c.ax); e.setArray4('partP', c.pp); e.setArray4('partA', c.pa);
+			const g = c.glb;
+			e.setTexture('glbTex', g ? g.t : this._paints); e.setVector4('glbU', g ? g.u : this._v0); e.setVector4('glbV', g ? g.v : this._v0); e.setVector4('glbW', g ? g.w : this._v0);
 		});
 		return m;
 	},
@@ -956,6 +996,7 @@ class Car3DActor {
 		// where the model's lamps are (CarLights puts its glows there): height above the road, half spacing, front / rear offsets
 		this.lampGeom = this.kind === 'moto' ? { y: D.h * this.k * 0.72, roof: D.h * this.k, x: 0.04 * this.k, zF: this.hl * 0.88, zR: -this.hl * 0.92 }
 			: this.kind === 'boat' ? { y: D.h * this.k * 0.6, roof: D.h * this.k, x: this.hw * 0.5, zF: this.hl * 0.9, zR: -this.hl * 0.95 }
+			: D.lampG ? { y: D.lampG.y * this.k, roof: D.h * this.k, x: D.lampG.x * this.k, zF: D.lampG.zF * this.k, zR: D.lampG.zR * this.k }      // (GLB: o meio das lentes — CarGLB)
 			: { y: D.h * this.k * 0.42, roof: D.h * this.k, x: this.hw * 0.68, zF: this.hl * 0.96, zR: -this.hl * 0.96 };
 		// the tailpipe's mouth (CarLights puts the exhaust smoke there; m from the centre: x = right, y = above the road, z = forward):
 		// a car's under the rear bumper on the left; a motorbike's beside the rear wheel on the right, a little higher
