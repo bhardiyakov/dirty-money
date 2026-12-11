@@ -8,15 +8,16 @@
 class LensGrid {
     static template(scene) {
         if (LensGrid._vd) return LensGrid._vd;
-        // meia esfera virada para +Z (a frente), raio 1 e profundidade 0,55: a cúpula da lente
-        const tmp = BABYLON.MeshBuilder.CreateSphere('lensTmp', { diameter: 2, segments: 6, slice: 0.5 }, scene);
-        tmp.bakeTransformIntoVertices(BABYLON.Matrix.Scaling(1, 0.55, 1).multiply(BABYLON.Matrix.RotationX(Math.PI / 2)));
-        const vd = BABYLON.VertexData.ExtractFromMesh(tmp), N = vd.normals, C = new Float32Array((N.length / 3) * 4);
-        // volume: o miolo (virado para a frente) na cor cheia, a borda mais escura — a cor da instância é multiplicada por esta
-        for (let i = 0, j = 0; i < N.length; i += 3, j += 4) { const k = 0.45 + 0.55 * Math.pow(Math.max(0, N[i + 2]), 1.5); C[j] = C[j + 1] = C[j + 2] = k; C[j + 3] = 1; }
-        vd.colors = C;
+        // cúpula LEVE virada para +Z (a frente), raio 1 e profundidade 0,55: 12 lados, um anel no meio e a ponta — 36 triângulos (as
+        // ~1.200 lentes à vista no centro: uma esfera da Babylon, ~85 triângulos, somava 100 mil triângulos no quadro)
+        const S = 12, P = [], Nn = [], I = [], C = [], ring = [[1, 0], [0.72, 0.38]];
+        const put = (x, y, z, nx, ny, nz) => { P.push(x, y, z); const l = Math.hypot(nx, ny, nz) || 1; Nn.push(nx / l, ny / l, nz / l); const k = 0.45 + 0.55 * Math.pow(Math.max(0, nz / l), 1.5); C.push(k, k, k, 1); };
+        for (const [r, z] of ring) for (let i = 0; i < S; i++) { const a = (i / S) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); put(c * r, s * r, z * 0.55, c * (1 - z), s * (1 - z), z + 0.2); }
+        put(0, 0, 0.55, 0, 0, 1);
+        for (let i = 0; i < S; i++) { const j = (i + 1) % S; I.push(i, j, S + i, j, S + j, S + i, S + i, S + j, 2 * S); }
+        const vd = new BABYLON.VertexData();
+        vd.positions = P; vd.normals = Nn; vd.indices = I; vd.colors = C;
         LensGrid._vd = vd;
-        tmp.dispose();
         return LensGrid._vd;
     }
 
@@ -29,6 +30,7 @@ class LensGrid {
         mat.emissiveColor = new BABYLON.Color3(1, 1, 1);
         mat.diffuseColor = new BABYLON.Color3(0, 0, 0);
         mat.specularColor = new BABYLON.Color3(0, 0, 0);
+        mat.backFaceCulling = false;                      // (a cúpula é aberta atrás — encostada na caixa)
         this.material = mat;
         const vd = LensGrid.template(scene);
         this.batches = [];

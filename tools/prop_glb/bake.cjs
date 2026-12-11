@@ -152,7 +152,7 @@ async function main() {
             // (o glTF gira no sentido anti-horário visto de fora: as faces acima estão nessa ordem)
             // PALAS (B.visor = comprimento): meia casca de cilindro em cima de cada lente, saindo da frente — a lente fica funda, em 3D
             if (B.visor) for (const ly of B.lenses || []) {
-                const rv = B.r + 0.035, S = 8, base = K.pos.length / 3;
+                const rv = B.r + 0.035, S = 5, base = K.pos.length / 3;
                 for (let i = 0; i <= S; i++) {
                     const a = Math.PI * i / S, x = Math.cos(a) * rv, y = ly + Math.sin(a) * rv;
                     K.pos.push(x, y, z1, x, y, z1 + B.visor); K.nrm.push(Math.cos(a), Math.sin(a), 0, Math.cos(a), Math.sin(a), 0);

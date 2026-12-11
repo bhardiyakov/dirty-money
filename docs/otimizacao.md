@@ -1158,9 +1158,24 @@ com a mesma textura dos dois lados (de trás se viam as lentes): o `spec.box` tr
 apagadas), uma pala em cima de cada lente e as costas, as laterais e a tampa pretas; o `spec.backBlack` pinta de preto as costas da
 caixinha do pedestre.
 
-**A lente acesa é 3D** (`src/render/LensGrid.js`): uma cúpula na cor pura do sinal, saindo da face da caixa por baixo da pala, sem
+**A lente acesa é 3D** (`src/render/LensGrid.js`): uma cúpula leve (12 lados, 36 triângulos) na cor pura do sinal, saindo da face da caixa por baixo da pala, sem
 luz da cena (brilha igual de dia e de noite), com o miolo mais claro e a borda mais escura. Uma malha por região de 128 m com
 instâncias (matriz e cor). Antes era um quadrado de brilho em pé: de lado virava um risco.
 
 Os modelos carregam na abertura ("Montando as ruas…"); sem o arquivo (rede ou `?props=0`) fica o desenho de antes.
 Teste: `tests/101_postes_semaforos_glb.test.cjs`.
+
+**Medição contra o main de antes** (mesmos 3 cruzamentos — centro, avenida e zona —, dia e noite, 40 quadros cada, Chromium por software):
+
+| | main antes | agora | diferença |
+|---|---|---|---|
+| triângulos na câmera | 271 a 378 mil | 278 a 384 mil | −5% a +7% (igual na prática) |
+| chamadas de desenho | 119 a 158 | 123 a 160 | igual |
+| triângulos na sombra | 3,11 a 3,26 milhões | 2,88 a 3,03 milhões | −7% (~230 mil a menos) |
+| materiais | 775 a 909 | 664 a 804 | −12 a −14% |
+| abertura | 33,4 s | 33,6 s | igual |
+| download | — | +165 KB (os dois GLB) | |
+
+A primeira versão das lentes 3D usava a esfera da Babylon (~85 triângulos por lente): com ~1.200 lentes à vista no centro, somava
+100 mil triângulos no quadro (+37%); a cúpula própria leva isso a ~15 mil.
+
