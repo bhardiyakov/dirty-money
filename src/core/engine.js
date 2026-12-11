@@ -177,6 +177,22 @@ class GameEngine {
 		this._setupShadowMap();
 	}
 
+	// LIGA/DESLIGA A SOMBRA DO SOL NOS MATERIAIS (DayNight: noite, céu fechado, Ajustes › sombras desligadas, aparelho fraco). Congelar o
+	// mapa (refreshRate 0) só poupa a passada do mapa: cada pixel aceso continuava lendo o mapa de sombra (o PCF) — medido no benchmark
+	// (tests/bench.cjs, por software): 30 a 46% do quadro sem sombra nenhuma na tela. Com o sol sem sombra os materiais trocam para o
+	// shader sem a leitura e o mapa nem é desenhado. Os dois shaders de cada material são montados na abertura (Game._preload:
+	// prewarmShadowSampling), então a troca ao anoitecer não trava. Os materiais do mundo ficam congelados depois da carga: descongela
+	// (Smooth._thaw) para eles refazerem os defines.
+	setShadowSampling(on) {
+		on = !!on;
+		if (!this.sun || this._shadowSampling === on) return false;
+		this._shadowSampling = on;
+		this.sun.shadowEnabled = on;
+		if (typeof Smooth !== 'undefined' && Smooth._thaw) Smooth._thaw(this.scene);
+		return true;
+	}
+	get shadowSampling() { return this._shadowSampling !== false; }
+
 	// Chamado todo frame: anima o mundo e centra o frustum da sombra no foco. ground = half extents of the visible ground
 	// (CompassCamera.groundHalf): the shadow window covers it.
 	update(dt, focus, ground, shadowFocus = focus) {
