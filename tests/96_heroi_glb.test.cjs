@@ -69,6 +69,21 @@ module.exports = {
         c.ok(gun.curl > 0.8, `a mão da arma fechada (${gun.curl})`);
         await force(null);
         await page.evaluate(() => { game.player.weapon = 'none'; });
+        // ESTAMPAS e ESTILOS da blusa (NpcGLBPrint): cada camiseta estampada pinta a estampa (parte do pano na cor de destaque, não tudo)
+        const prints = await page.evaluate(async () => {
+            const out = {};
+            for (const id of ['camiseta_listrada', 'camiseta_riscada', 'camisa_xadrez', 'camisa_florida', 'camiseta_camuflada', 'camiseta_tiedye', 'camisa_time', 'regata_basquete', 'camiseta_raglan', 'camiseta_gola', 'camisa_polo', 'camiseta_estampa']) {
+                Outfit.owned.add(id); Outfit.wear(id);
+                const spec = Outfit.lookSpec(), mid = HeroBust.bodyOf(spec), L = HeroBust.lookOf(spec, mid), D = await HeroGLB.load(NpcGLB.MODELS[mid].url);
+                for (let t = 0; t < 100 && !D._npcBase; t++) { NpcGLB._base(game.scene, D); await new Promise((r) => setTimeout(r, 50)); }
+                const B = D._npcBase, Q = L.pattern && NpcGLBPrint.prep(B, L);
+                let n = 0, m = 0;
+                if (Q) for (let i = 0; i < B.S * B.S; i++) { if (B.cls[i] !== 3) continue; n++; const c = NpcGLBPrint.at(Q, i, B.part[i]); if (Math.abs(c[0] - Q.C[0]) + Math.abs(c[1] - Q.C[1]) + Math.abs(c[2] - Q.C[2]) > 0.05) m++; }
+                out[id] = { p: L.pattern || null, f: n ? +(m / n).toFixed(3) : 0, key: L.key.includes(L.pattern) };
+            }
+            return out;
+        });
+        for (const [id, r] of Object.entries(prints)) c.ok(r.p && r.key && r.f > 0.004 && r.f < 0.97, `estampa ${id}: ${r.p}, ${(r.f * 100).toFixed(1)}% do pano na cor de destaque`);
         c.noErrors(errors, 'heroi_glb');
         await close();
 

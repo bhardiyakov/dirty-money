@@ -269,6 +269,13 @@ const HeroBust = {
 		// calça escolhida num corpo de bermuda: a perna de pele vira calça (e o contrário não dá: a calça modelada fica)
 		L.legPaint = /shorts/.test(M.dressed.legs) && !/shorts|swim/.test(spec.bottom || '') ? 1 : 0;
 		if (L.legPaint) L.key += '|calca';
+		// a ESTAMPA e o ESTILO da blusa (NpcGLBPrint): a da ficha, e a polo pela forma (gola e carcela)
+		const pat = spec.pattern || (spec.top === 'polo' ? 'polo' : null);
+		if (pat && M.dressed.top !== 'bare' && NpcGLBPrint.PATTERNS.includes(pat)) {
+			const PAL = NpcData.PAL, hex = NpcData.hexrgb, pick = (n, fb) => hex((PAL[n] || PAL[fb] || PAL.branco)[3]);
+			L.pattern = pat; L.acc = pick(spec.accent, 'branco'); L.acc2 = pick(spec.accent2 || spec.accent, 'branco');
+			L.key += '|' + pat + ':' + L.acc.join('.') + ':' + L.acc2.join('.');
+		}
 		L.seam = [0.72, 0.8]; L.key += '|junta';                                    // (o tom da pele medido logo abaixo do corte do pescoço)
 		return L;
 	},

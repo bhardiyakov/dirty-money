@@ -147,7 +147,7 @@ const Emoji = {
         of_chinelo: '🩴', of_tenis_corrida: '👟', of_tenis_basquete: '👟', of_coturno: '🥾', of_sapato_social: '👞', of_camiseta_branca: '👕', of_regata: '🎽', of_regata_academia: '🎽',
         of_camisa_time: '⚽', of_moletom_capuz: '🧥', of_jaqueta_couro: '🧥', of_colete_carga: '🦺', of_terno: '👔', of_bermuda: '🩳', of_calca_moletom: '👖', of_calca_cargo: '👖',
         of_calca_social: '👖', of_oculos_escuros: '🕶️', of_relogio_ouro: '⌚', of_luvas: '🧤', of_corrente_ouro: '📿', of_tenis_branco: '👟', of_jaqueta_laranja: '🧥', of_calca_jeans: '👖', of_calca_preta: '👖',
-        of_tenis_skate: '👟', of_camiseta_estampa: '👕', of_camiseta_listrada: '👕', of_camisa_florida: '🌺', of_camisa_polo: '👕', of_bermuda_jeans: '🩳',
+        of_tenis_skate: '👟', of_camiseta_estampa: '👕', of_camiseta_listrada: '👕', of_camisa_florida: '🌺', of_camisa_polo: '👕', of_camiseta_raglan: '👕', of_camiseta_gola: '👕', of_camiseta_riscada: '👕', of_camisa_xadrez: '👔', of_camiseta_camuflada: '👕', of_camiseta_tiedye: '🌈', of_regata_basquete: '🏀', of_bermuda_jeans: '🩳',
         of_balaclava: '🥷', of_bandana: '😷', of_bone: '🧢', of_bone_tras: '🧢', of_touca: '🧶', of_chapeu_pescador: '👒', of_viseira: '🧢', of_capacete: '⛑️',
         // comidas e bebidas das lojas (Economy.ITEMS)
         burger: '🍔', bacon: '🍔', fries: '🍟', soda: '🥤', shake: '🥤', slice: '🍕', pizza: '🍕', salad: '🥗', juice: '🧃', bowl: '🍧', pasta: '🍝', risotto: '🍚',
