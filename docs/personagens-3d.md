@@ -479,8 +479,12 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
   - Gordo: `_style('heavy')` abre as pernas e os braços e balança o tronco para o lado da perna de apoio. Ele também anda 12% mais devagar (`NPC._gait`).
 - **Ficam no gerador:**
   - fardados (PM, BOPE, Exército, socorrista);
-  - o motoboy de capacete e o mascarado;
-  - NPCs de longe (LOD 3).
+  - o motoboy de capacete e o mascarado.
+- **Sempre em GLB, de perto e de longe** (sem trocar pelo boneco do gerador no caminho):
+  - `NpcGLB.preload` carrega todos os modelos logo no começo, um a cada 0,15 s, e já monta as versões reduzidas. Assim, ninguém espera o arquivo quando chega perto.
+  - `HeroGLB.reduced` reduz a malha por agrupamento de vértices numa grade. A grade respeita as ilhas de UV e as regiões da roupa (pele, camisa, calça, calçado), para a pintura não borrar. O tamanho da célula é ajustado por busca binária até o número de triângulos pedido.
+  - Níveis (`NpcGLB.LOD_TRIS`): LOD 0 e 1 usam o modelo inteiro, LOD 2 usa ~2.000 triângulos e LOD 3 usa ~900. A troca é só de malha, no mesmo esqueleto, com o mesmo material e a mesma pose, por isso não "pipoca".
+  - Enquanto a textura pintada não fica pronta (até 4 s), o NPC não aparece (`HeroGLBRig.hold`/`gate`), em vez de mostrar o boneco do gerador e depois trocar.
 - **Desempenho:**
   - Esqueleto enxuto (`HeroGLB.lite`): os 28 ossos que nunca saem do repouso em relação ao pai (torções, joelho, cotovelo, clavícula, rosto, olhos, ponta do pé, raiz) são juntados ao ancestral que se mexe. São 50 ossos em vez de 78, e a deformação é idêntica (o teste confere).
   - Dedos abertos não são recompostos a cada quadro.

@@ -92,7 +92,7 @@ module.exports = {
                 const F = new HeroGLBRig(C.scene, C, R.D._full, { name: 'cmp', xray: false, material: R.material });
                 F.style = R.style; F._rest(C.model);
                 for (const cv of [0, 0, 0.6, 0.6, 0, 0]) for (const X of [R, F]) { X.curl = { R: cv, L: 0.3 - cv / 2 }; X._apply(C._B); X.skel.prepare(); }
-                const a = R.mesh.getPositionData(true), b = F.mesh.getPositionData(true);
+                const a = (R.mesh0 ? R.mesh0() : R.mesh).getPositionData(true), b = F.mesh.getPositionData(true);      // (a malha inteira: de longe o NPC mostra a reduzida)
                 let mx = 0;
                 for (let i = 0; i < a.length; i++) mx = Math.max(mx, Math.abs(a[i] - b[i]));
                 const r = { bones: R.skel.bones.length, full: F.skel.bones.length, cm: mx * 100 };

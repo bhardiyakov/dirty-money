@@ -88,7 +88,7 @@ com o horizonte, de 0,6× a 1,5× do começo do nível.
 | fine | `R.fine` | acabamento, meio-fio, calçada da favela, vitrines, fios, postes, placas, pontos de ônibus, brilhos |
 | mid | `R.mid` | vegetação da cidade e do terreno, pátios, degradês, pedras |
 | big | `R.big` | paredes, telhados, ruas, calçadas, o chão do terreno, as copas de longe (manto); telhados e paredes 3D (`Roofs3D`, `Walls3D`) cortam aqui também |
-| (longe) | horizonte | o **mapa de longe**: relevo grosso, quadras e cada prédio numa caixa (77 mil triângulos o mapa inteiro, montado em ~0,1 s) |
+| (longe) | horizonte | o **mapa de longe**: relevo grosso, quadras e cada prédio numa caixa (83 mil triângulos o mapa inteiro) |
 | far | horizonte | os marcos que são o horizonte: o Cristo e o morro dele, o Pão de Açúcar, o autódromo |
 
 Cada faixa usa a distância do **olho** até a caixa da malha. A malha escondida ganha `layerMask = 0` e sai até da avaliação de
@@ -100,6 +100,18 @@ muda.
 - **o retângulo da vida**: as candidatas do Babylon vêm das células de 64 m em volta do foco, como antes;
 - **o anel do horizonte**: além do retângulo, até a faixa das grandes, entram só as malhas com faixa (`_lodBand`). Os marcos entram
   sempre. Pessoas, carros e objetos soltos ficam só no retângulo.
+
+**O mapa de longe nunca passa por cima do chão de verdade.** Ele fica ligado também perto do jogador, escondido só por estar
+afundado (`FarProxy.SINK`, 2,6 m). Antes, cada vértice da grade grossa (16 m) e cada canto da laje de uma quadra ficavam no relevo do
+próprio ponto. Numa encosta, o plano entre eles furava o morro e engolia o pé de quem andava ali. Agora `FarProxy.lowGrid` põe cada
+vértice no **mínimo** do relevo das células vizinhas, amostrado a cada ~4 m. As lajes de quadra em terreno inclinado são subdivididas em
+células de 8 m com essa mesma regra; as planas continuam num quadrilátero só. Medido na favela, o mapa de longe ficava até 1,5 m acima
+do chão e agora fica sempre pelo menos 2,3 m abaixo. Custa 83 mil triângulos no mapa inteiro, contra 77 mil antes.
+
+**O chão de perto segue a encosta** (`MeshBatch._tessellate`). A aresta com menos de 4,2 m (`Config.relief.tess`) nunca era partida.
+Na serra, o chão desenhado chegava a 1 m acima ou abaixo de `Relief.at`, a altura em que as pessoas pisam. Agora a aresta com mais de
+1,4 m também é partida quando o relevo foge dela mais de 0,2 m. O desvio caiu para ±0,2 m. Na serra, o chão ganhou ~30% de
+triângulos; na cidade plana, não mudou.
 
 `?lod=0` desliga o LOD do chão (tudo no detalhe cheio até o horizonte, para comparar).
 

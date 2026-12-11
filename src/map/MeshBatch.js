@@ -227,9 +227,12 @@ class MeshBatch {
             if (r !== undefined) return r;
             const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2];
             r = false;
-            if (Math.hypot(bx - ax, bz - az) > max) {
+            // (na encosta íngreme — serra, morro da favela — a aresta curta ainda cortava o relevo em até ~1 m: o chão desenhado ficava
+            // acima dos pés de quem anda nele, e as pessoas pareciam afundadas. Aresta de até max/3 também parte se ela foge mais de 0,2 m.)
+            const len = Math.hypot(bx - ax, bz - az), tol = len > max ? 0.05 : len > max / 3 ? 0.2 : Infinity;
+            if (tol < Infinity) {
                 const ha = R.at(ax, az), hb = R.at(bx, bz);
-                for (const t of [0.25, 0.5, 0.75]) if (Math.abs(R.at(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > 0.05) { r = true; break; }
+                for (const t of [0.25, 0.5, 0.75]) if (Math.abs(R.at(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > tol) { r = true; break; }
             }
             ecache.set(key, r);
             return r;

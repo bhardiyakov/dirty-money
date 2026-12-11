@@ -143,9 +143,9 @@ class FarProxy {
 			const ci = Math.max(0, Math.min(M.nx - 1, Math.floor((x - W.minX) / W.cell))), cj = Math.max(0, Math.min(M.nz - 1, Math.floor((z - W.minZ) / W.cell)));
 			return M.biome[cj * M.nx + ci];
 		};
-		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0);
+		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), low = FarProxy.lowGrid(x0, z0, x1, z1, S);
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
-			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), h = R(x, z);
+			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), h = low[b * (nx + 1) + a];
 			const hx = R(x + 4, z) - R(x - 4, z), hz = R(x, z + 4) - R(x, z - 4), nl = Math.hypot(hx, 8, hz);
 			const c = T[bio(x, z)] || T[B.GRASS];
 			g.P.push(x, h - sink, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1);
@@ -162,7 +162,16 @@ class FarProxy {
 	// Uma quadra: o chão dela (calçada, parque, praia) um pouco acima do chão grosso e cada prédio como caixa.
 	_block(g, blk) {
 		const s = blk.slab, R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), sink = FarProxy.SINK - 0.35, gc = FarProxy.groundColor(blk);
-		this._quad(g, [[s[0], R(s[0], s[1]) - sink, s[1]], [s[2], R(s[2], s[1]) - sink, s[1]], [s[2], R(s[2], s[3]) - sink, s[3]], [s[0], R(s[0], s[3]) - sink, s[3]]], [0, 1, 0], gc);
+		// (a laje segue o relevo em células de até STEP/2 m, cada canto no MÍNIMO do relevo das células vizinhas: numa encosta ela nunca
+		// fica acima do chão de verdade — antes, um quadrilátero só, ligando os quatro cantos, furava o morro e engolia quem andava ali)
+		// (quadra plana — quase todas na cidade — fica num quadrilátero só: o relevo nos cantos e no meio quase igual)
+		const hs = [R(s[0], s[1]), R(s[2], s[1]), R(s[2], s[3]), R(s[0], s[3]), R((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)], flat = Math.max(...hs) - Math.min(...hs) < 0.3;
+		const S = FarProxy.STEP / 2, nx = flat ? 1 : Math.max(1, Math.ceil((s[2] - s[0]) / S)), nz = flat ? 1 : Math.max(1, Math.ceil((s[3] - s[1]) / S));
+		const low = FarProxy.lowGrid(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz), row = nx + 1, base = g.P.length / 3;
+		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
+			g.P.push(s[0] + (s[2] - s[0]) * a / nx, low[b * row + a] - sink, s[1] + (s[3] - s[1]) * b / nz); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1);
+		}
+		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const v = base + b * row + a; g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1); }
 		if (blk.open) return;
 		for (const lot of blk.lots || []) {
 			if (lot.safehouse || !lot.height) continue;
@@ -181,6 +190,27 @@ class FarProxy {
 	}
 
 	// Quadro com 4 cantos (sentido anti-horário visto de fora), a normal e a cor.
+	// Alturas dos vértices de uma grade (passo sx × sz, de x0,z0 a x1,z1) no MÍNIMO do relevo das células que tocam o vértice (amostrado a
+	// cada ~4 m). Um plano entre vértices assim fica sempre abaixo do relevo da célula: o chão grosso nunca aparece por cima do de verdade.
+	static lowGrid(x0, z0, x1, z1, sx, sz = sx) {
+		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0);
+		const nx = Math.max(1, Math.ceil((x1 - x0) / sx - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / sz - 1e-6)), row = nx + 1;
+		const kx = Math.max(1, Math.ceil(sx / 4)), kz = Math.max(1, Math.ceil(sz / 4)), cell = new Float32Array(nx * nz);
+		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
+			const cx0 = x0 + a * sx, cz0 = z0 + b * sz, cx1 = Math.min(x1, cx0 + sx), cz1 = Math.min(z1, cz0 + sz);
+			let m = Infinity;
+			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) m = Math.min(m, R(cx0 + (cx1 - cx0) * i / kx, cz0 + (cz1 - cz0) * j / kz));
+			cell[b * nx + a] = m;
+		}
+		const out = new Float32Array(row * (nz + 1));
+		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
+			let m = Infinity;
+			for (let j = b - 1; j <= b; j++) for (let i = a - 1; i <= a; i++) if (i >= 0 && j >= 0 && i < nx && j < nz) m = Math.min(m, cell[j * nx + i]);
+			out[b * row + a] = m;
+		}
+		return out;
+	}
+
 	_quad(g, Q, n, c) {
 		const b = g.P.length / 3;
 		for (const q of Q) { g.P.push(q[0], q[1], q[2]); g.N.push(n[0], n[1], n[2]); g.C.push(c[0], c[1], c[2], 1); }
