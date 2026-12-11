@@ -389,6 +389,15 @@ class Game {
 				if (guard % 3 === 0) { say('Montando os personagens…', 0.62 + 0.1 * Math.min(1, (performance.now() - s0) / 6000), 600); await frame(); }
 			}
 
+			// postes e semáforos da cidade em GLB (art/PropGLB.js — baixando desde a abertura da página): trocados antes do 1º quadro
+			if (typeof PropGLB !== 'undefined' && PropGLB.on) {
+				say('Montando as ruas…', 0.72, 400);
+				await Promise.race([PropGLB.ready(), new Promise((r) => setTimeout(r, 12000))]);
+				const W = this.gameEngine.world;
+				if (W.street && W.street.glbReady) W.street.glbReady();
+				if (W.signalProps && !W.signalProps.build()) W.signalProps.fallback();
+			}
+
 			say('Preparando os materiais…', 0.76, 300);
 			await frame();
 			this._freezeStaticMaterials();

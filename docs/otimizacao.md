@@ -1118,3 +1118,64 @@ Carregado na cena (tudo, não só o que aparece): prédios 894 malhas / 2,3 milh
 acabamentos** (lote `trim`: antenas, ar-condicionados, calhas, grades, pontos de ônibus); árvores 1.202 malhas / 6,5 milhões de
 triângulos somando as cópias (o LOD deixa ~120 mil no quadro). O teste `tests/99_teste_esconder.test.cjs` confere que nada escondido
 é desenhado (câmera e sombra), que os números caem, que a escolha é guardada e que tudo volta.
+
+### O custo dos postes (dezembro/2026)
+
+4.763 postes no mapa, cada um com 134 triângulos (298 vértices), em 136 malhas (uma por pedaço de 128 m, com as cópias do mesmo
+poste-modelo). Medido no centro (−60, 0), High:
+
+| | Câmera | Mapa de sombra (antes) | Mapa de sombra (agora) |
+| --- | --- | --- | --- |
+| Malhas de poste | 2 a 6 | 9 | 9 |
+| Triângulos de poste | ~20 mil (6% do quadro) | ~88 mil | ~17 mil |
+
+Na tela os postes são baratos (a faixa do detalhe miúdo os corta cedo e cada pedaço é um desenho só). O caro era a **sombra**: o
+mapa de sombra desenha num raio bem maior que a tela e pegava o poste inteiro. Agora a sombra vem de um poste simplificado
+(`StreetFurniture.lampShadow`, 26 triângulos: coluna e braço de 4 lados e a caixa da luminária) numa malha fantasma fora da câmera
+(`lampsSh_*`) com as mesmas cópias — a sombra de uma coluna de 6 a 10 cm no mapa de sombra é uma linha, não muda. Na avenida:
+31 mil → 6 mil triângulos de poste na sombra. Em Configurações → Gráficos entrou **"Teste: esconder postes"** (postes e o brilho das
+lâmpadas) para medir no aparelho.
+
+## Postes e semáforos em GLB (dezembro/2026)
+
+Os modelos `poste.glb` e `semaforo.glb` substituem o poste de luz da cidade e o semáforo. O jogo não tem leitor de glTF: o
+`tools/prop_glb/bake.cjs` prepara cada modelo uma vez, e `src/art/PropGLB.js` lê o arquivo pronto.
+
+**O preparo** (`node tools/prop_glb/bake.cjs <entrada.glb> assets/props/<nome>.glb --height 6 [--yaw 90] --spec tools/prop_glb/spec/<nome>.json`):
+- junta as peças numa malha por grupo e todas as texturas num atlas só (um material, uma chamada de desenho por pedaço de 128 m);
+- põe o pé em y = 0, centrado na coluna, com a altura pedida;
+- o `spec` remove peças (`drop`), apaga as lentes pintadas acesas na textura (`unlit` — a luz de verdade é a do jogo, senão o
+  vermelho, o amarelo e o verde ficariam acesos juntos), encolhe peças (`scale`) e separa grupos (`groups`).
+
+| Modelo | Original | No jogo | Arquivo |
+|---|---|---|---|
+| poste | 6 peças | 1 malha, 126 triângulos, atlas 768×512 | ~64 KB |
+| semáforo | 16 peças | 4 malhas (poste 112, braço 36, caixa 12, pedestre 52), 212 triângulos, atlas 1024² | ~100 KB |
+
+O que mudou nos modelos: a placa da base do poste tinha 1,4 m (encolhida para ~0,6 m); o semáforo tinha três lentes soltas
+flutuando fora da caixa (removidas); as lentes pintadas acesas foram apagadas. A caixa das lentes do semáforo era uma placa fina
+com a mesma textura dos dois lados (de trás se viam as lentes): o `spec.box` troca por uma caixa de 0,5 m, justa nas lentes (4,44 a 5,87 m), com a frente desenhada (placa preta e as três lentes
+apagadas), uma pala em cima de cada lente e as costas, as laterais e a tampa pretas; o `spec.backBlack` pinta de preto as costas da
+caixinha do pedestre.
+
+**A lente acesa é 3D** (`src/render/LensGrid.js`): uma cúpula leve (12 lados, 36 triângulos) na cor pura do sinal, saindo da face da caixa por baixo da pala, sem
+luz da cena (brilha igual de dia e de noite), com o miolo mais claro e a borda mais escura. Uma malha por região de 128 m com
+instâncias (matriz e cor). Antes era um quadrado de brilho em pé: de lado virava um risco.
+
+Os modelos carregam na abertura ("Montando as ruas…"); sem o arquivo (rede ou `?props=0`) fica o desenho de antes.
+Teste: `tests/101_postes_semaforos_glb.test.cjs`.
+
+**Medição contra o main de antes** (mesmos 3 cruzamentos — centro, avenida e zona —, dia e noite, 40 quadros cada, Chromium por software):
+
+| | main antes | agora | diferença |
+|---|---|---|---|
+| triângulos na câmera | 271 a 378 mil | 278 a 384 mil | −5% a +7% (igual na prática) |
+| chamadas de desenho | 119 a 158 | 123 a 160 | igual |
+| triângulos na sombra | 3,11 a 3,26 milhões | 2,88 a 3,03 milhões | −7% (~230 mil a menos) |
+| materiais | 775 a 909 | 664 a 804 | −12 a −14% |
+| abertura | 33,4 s | 33,6 s | igual |
+| download | — | +165 KB (os dois GLB) | |
+
+A primeira versão das lentes 3D usava a esfera da Babylon (~85 triângulos por lente): com ~1.200 lentes à vista no centro, somava
+100 mil triângulos no quadro (+37%); a cúpula própria leva isso a ~15 mil.
+

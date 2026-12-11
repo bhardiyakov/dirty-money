@@ -119,6 +119,13 @@ vértice no **mínimo** do relevo das células vizinhas, amostrado a cada ~4 m. 
 células de 8 m com essa mesma regra; as planas continuam num quadrilátero só. Medido na favela, o mapa de longe ficava até 1,5 m acima
 do chão e agora fica sempre pelo menos 2,3 m abaixo. Custa 83 mil triângulos no mapa inteiro, contra 77 mil antes.
 
+**Sem buraco no voo** (dezembro/2026, `TerrainBuilder.covers`). O pedaço do mapa de longe (512 m) só some quando, além de estar
+inteiro perto (`R.big`), **todo o chão de verdade dentro dele já está montado** — cada pedaço de terreno de 128 m que tem chão fora
+da cidade e do mar. Antes ele sumia só pela distância: no voo o longe sumia até ~700 m, mas o terreno carrega num raio de 150 a
+230 m e chega atrasado no voo rápido, então o morro ficava com buracos (medido: 8 a 25 pedaços de 128 m faltando por vez) até o
+pedaço carregar. Agora o longe segura o lugar até o detalhe chegar. Descartar um pedaço de terreno pede a reavaliação na hora.
+`tests/100_voo_sem_buraco.test.cjs` voa baixo e alto sobre os morros e confere zero buracos.
+
 **O chão de perto segue a encosta** (`MeshBatch._tessellate`). A aresta com menos de 4,2 m (`Config.relief.tess`) nunca era partida.
 Na serra, o chão desenhado chegava a 1 m acima ou abaixo de `Relief.at`, a altura em que as pessoas pisam. Agora a aresta com mais de
 1,4 m também é partida quando o relevo foge dela mais de 0,2 m. O desvio caiu para ±0,2 m. Na serra, o chão ganhou ~30% de

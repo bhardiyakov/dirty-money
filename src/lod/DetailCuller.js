@@ -21,7 +21,7 @@ class DetailCuller {
 		['far', /^(cristoRedentor|corcovadoHill|paoDeAcucar|speedway_)/],
 		['big', /_manto$/],
 		['fine', /^world_(trim|xtrim|btrim|curb|xcurb|bcurb|shop3|shopglass|shoptext|shop|decal|signs|ao|zebra|hide_top|machtop|machside|fav_)/],
-		['fine', /^(pontoOnibus|wires|signalGlow|favGlow|lamps|signs|signf|shopGlow|world_fav|powerBoxes)/],
+		['fine', /^(pontoOnibus|wires|signalGlow|signalsG|favGlow|lamps|signs|signf|shopGlow|world_fav|powerBoxes)/],
 		['mid', /^(world_(veg_|open_|yard_|blend_|roca_)|lampGlow|bairroGlow)/],
 		['big', /^terr_-?\d+_-?\d+_ground/],
 		['mid', /^terr_/],

@@ -1,4 +1,4 @@
-// TESTE DE DESEMPENHO "esconder prédios / árvores" (render/TestHide.js; Configurações → Gráficos): ligado, nenhuma malha de prédio
+// TESTE DE DESEMPENHO "esconder prédios / árvores / postes" (render/TestHide.js; Configurações → Gráficos): ligado, nenhuma malha de prédio
 // (ou de árvore) é desenhada — nem na câmera nem no mapa de sombra —, os triângulos e desenhos do quadro caem; desligado, tudo volta.
 // Imprime quanto cada grupo pesa no quadro (a base para a conversa sobre o orçamento de triângulos dos modelos).
 const { boot, gameWait } = require('./lib.cjs');
@@ -32,6 +32,10 @@ module.exports = {
         await set('hideT', true); await gameWait(page, 1.5, 200000);
         const nt = await snap();
         c.ok(nt.t === 0 && nt.st === 0 && nt.b === 0, `prédios e árvores escondidos: ${nt.tris} triângulos, ${nt.act} malhas`);
+        await set('hideL', true); await gameWait(page, 1, 200000);
+        const nl = await page.evaluate(() => { const A = game.scene.getActiveMeshes(); let n = 0; for (let i = 0; i < A.length; i++) if (TestHide.cat(A.data[i]) === 4) n++; return n; });
+        c.ok(nl === 0, `postes escondidos: nenhum no quadro (${nl})`);
+        await set('hideL', false);
         const saved = await page.evaluate(() => ({ ...(game.menu.settings.gfx || {}) }));
         c.ok(saved.hideB === true && saved.hideT === true, 'a escolha fica guardada nas configurações');
         await set('hideB', false); await set('hideT', false); await gameWait(page, 1.5, 200000);
