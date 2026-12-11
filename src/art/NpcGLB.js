@@ -54,19 +54,22 @@ const NpcGLB = {
 		// O MANEQUIM (careca, de biquíni): a base para medir e encaixar cabelos novos; não sai nas ruas por enquanto
 		mulher_careca: { url: './assets/personagens/mulher_careca.glb', dressed: { top: 'bikini', legs: 'bikini' }, print: 0.4, mannequin: true },
 		// FARDAS e coletes (uniform: a textura fica como veio — só a pele é pintada no tom da pessoa; ver FORCE e _forced)
-		soldado_exercito: { url: './assets/personagens/soldado_exercito.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
-		pm_bope: { url: './assets/personagens/pm_bope.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
-		pm_balaclava: { url: './assets/personagens/pm_balaclava.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
-		pm_mulher: { url: './assets/personagens/pm_mulher.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
+		soldado_exercito: { url: './assets/personagens/soldado_exercito.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true, head: 1.26 },
+		pm_bope: { url: './assets/personagens/pm_bope.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true, head: 1.17 },
+		pm_balaclava: { url: './assets/personagens/pm_balaclava.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true, head: 1.22 },
+		pm_mulher: { url: './assets/personagens/pm_mulher.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true, head: 1.28 },
 		mototaxi: { url: './assets/personagens/mototaxi.glb', dressed: { top: 'tee', legs: 'pants' }, uniform: true },
 		// O PROTAGONISTA de cueca (nude: a roupa inteira é pintada por cima do corpo pela peça vestida — HeroGLB.lookOf, _wearNude)
 		heroi: { url: './assets/personagens/heroi_base.glb', nude: true },
-		pm_homem: { url: './assets/personagens/pm_homem.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true },
+		pm_homem: { url: './assets/personagens/pm_homem.glb', dressed: { top: 'long', legs: 'pants' }, uniform: true, head: 1.3 },
 		// OS BANDIDOS (band: o pano amarrado na cabeça ganha a cor da facção — verde o C.V, vermelho o C.P.C; ver GANG)
-		bandido_flamengo: { url: './assets/personagens/bandido_flamengo.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true },
-		bandido_vasco: { url: './assets/personagens/bandido_vasco.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true },
+		bandido_flamengo: { url: './assets/personagens/bandido_flamengo.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true, head: 1.16 },
+		bandido_vasco: { url: './assets/personagens/bandido_vasco.glb', dressed: { top: 'tee', legs: 'shorts' }, uniform: true, band: true, head: 1.17 },
 		bandido_playboy: { url: './assets/personagens/bandido_playboy.glb', dressed: { top: 'tee', legs: 'pants' }, uniform: true },
 	},
+	// (head: a cabeça em escala no osso — as fardas e os bandidos de camisa de time vieram com a cabeça menor que a dos civis; medido
+	//  pelo alto da cabeça acima do osso dela: civis ~0,154 da altura, PM ~0,118, soldado 0,122, BOPE/balaclava 0,13, bandidos 0,132.
+	//  O corpo encolhe o que a cabeça cresceu — fitH —, para a altura da pessoa não mudar. ?glbhead=0 desliga, para comparar.)
 	// Quem usa farda: o tipo do gerador → o modelo. (PM homem fica no gerador; na OPERAÇÃO na favela — PoliceOperation, ator._op —
 	// metade da tropa vai de balaclava; quem pilota mototáxi — Bikes.actor, ator._mototaxi — veste o colete.)
 	FORCE: { exercito: 'soldado_exercito', bope_capacete: 'pm_bope', bope_touca: 'pm_balaclava', pm_policial: 'pm_homem', pm_policial_f: 'pm_mulher' },
@@ -307,6 +310,7 @@ const NpcGLB = {
 				D._model = P.model;
 				const R = (C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, lods: this.LOD_TRIS, material: this.material(C3.scene, D, look) }));
 				R.modelId = P.model;
+				this._headFit(R, D, this.MODELS[P.model].head);
 				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
 				R.hold = true;                                                     // (até a textura pintada chegar: nada na tela — nem o boneco do gerador, nem o GLB cru)
 				const t0 = performance.now(); R.gate = (C) => !!(R.material && R.material.diffuseTexture) || !D.color || performance.now() - t0 > 4000;      // (sem textura no arquivo, ou ela não chega em 4 s: mostra assim mesmo)
@@ -315,8 +319,13 @@ const NpcGLB = {
 			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
 		});
 	},
+	_headFit(R, D, k) {
+		if (!k || k === 1 || R.headBone === undefined || /[?&]glbhead=0\b/.test(location.search)) { R.headK = 1; R.fitH = 1; return; }
+		let top = 0; for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
+		R.headK = k; R.fitH = top / (top + (k - 1) * Math.max(0, top - R.Pb[R.headBone][1]));
+	},
 	_dress(R, look) {
-		R.shape = { w: look.w, h: 1 };
+		R.shape = { w: look.w, h: R.fitH || 1 };
 		const m = this.material(R.mesh.getScene(), R.D, look);
 		if (R.material !== m || R.mesh.material !== m) { for (const x of R.lodMeshes || [R.mesh]) if (x) x.material = m; R.material = m; }
 		if (!R.look || R.look.parts !== look.parts) NpcGLBWear.fit(R, look);

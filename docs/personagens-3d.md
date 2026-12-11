@@ -514,3 +514,13 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
   - Orçamento para modelos novos: [orcamento-modelos-3d.md](orcamento-modelos-3d.md).
 - **Desligar:** `?npcglb=0` ou `Config.art.char3d.npcGlb = false`. `?glbstyle=0` tira só o ajuste do andar. `?glblite=0` usa o esqueleto inteiro; `?glbhalf=0` refaz a pose a todo quadro.
 - **Teste:** `tests/97_npc_glb.test.cjs`.
+
+## Cabeça na mesma proporção em todos os modelos (dezembro/2026)
+
+As fardas (PM homem e mulher, Exército, BOPE, balaclava) e os bandidos de camisa de time vieram do gerador com a cabeça menor que a
+dos civis. Medido pelo alto da cabeça acima do osso `Head`, em fração da altura: civis ~0,154; PM ~0,118; soldado 0,122; BOPE e
+balaclava ~0,13; Flamengo e Vasco ~0,132 (o playboy e o mototaxista já estavam iguais aos civis).
+
+`NpcGLB.MODELS[id].head` diz o quanto a cabeça cresce (1,16 a 1,30): o `HeroGLBRig` escala o osso da cabeça (`headK`) — o rosto, o
+capacete, o boné e os chapéus vestidos (`NpcGLBWear`) acompanham — e o corpo todo encolhe o que a cabeça somou (`fitH`), para a
+altura da pessoa não mudar. `?glbhead=0` desliga, para comparar.
