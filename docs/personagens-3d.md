@@ -379,13 +379,33 @@ O protagonista é montado em duas partes (`HeroBust`, em `src/art/HeroGLB.js`):
   - Calça num corpo de bermuda: a perna de pele é pintada da cor da calça (`legPaint`).
   - Boné, touca e chapéu de pescador são peças de malha.
 
+- **Estampas e estilos da blusa** (`NpcGLBPrint`, em `src/art/NpcGLB.js`): a ficha do jogador traz `pattern`, `accent` e `accent2` (a polo, pela forma).
+  - O desenho é feito no **espaço do corpo**, não no da textura. Cada pixel da textura sabe o ponto do corpo que pinta: a posição de repouso, rasterizada triângulo a triângulo com as coordenadas baricêntricas (`NpcGLBPrint._pos`). Assim, a listra atravessa a costura da textura sem quebrar.
+  - Coordenadas do modelo: altura de 0 (pé) a 1 (topo), +x o lado esquerdo do boneco, +z a frente.
+  - Medidas tiradas da blusa: o alto da gola (`collarY`, percentil 98,5) e a ponta da manga (`sleeveY`, percentil 2).
+  - A costura do ombro é geométrica: a manga comum começa em |x| > 0,108; a raglan desce em diagonal da gola até a axila.
+  - Na borda das ilhas da textura, o mapa de partes e o ponto do corpo podem discordar. Por isso, a manga só conta fora do tronco (|x| > 0,1).
+
+  | Estampa | Peça | Desenho |
+  | --- | --- | --- |
+  | `stripes_h` | Camiseta listrada | listras deitadas de ~4,5 cm |
+  | `stripes_v` | Camiseta de listras finas | listras em pé |
+  | `plaid` | Camisa xadrez | quadrados de duas cores e um fio fino |
+  | `floral` | Camisa havaiana | flores de 5 pétalas espalhadas em células 3D |
+  | `camo` | Camiseta camuflada | manchas de ruído 3D em quatro tons |
+  | `tiedye` | Camiseta tie-dye | espiral do peito, três cores misturadas |
+  | `jersey` | Camisa de time, regata de basquete | mangas e faixas do lado, gola e punho, escudo no peito, 10 nas costas |
+  | `raglan` | Camiseta raglan | manga e gola de outra cor |
+  | `ringer` | Camiseta de gola contrastante | gola e punho de outra cor |
+  | `polo` | Camisa polo | gola e carcela |
+  | `logo` | Camiseta estampada | logo oval no peito |
+
 - **Troca de roupa:** quando a parte de cima muda, `HeroGLB.dress` → `HeroBust.dress` monta outro corpo. Quando só a cor muda, ele repinta.
 - **Roupa de sempre:** passou a ser regata, bermuda e chinelo (`Outfit.DEFAULT`, `LOOK_VERSION` 3). Camiseta branca, calça preta e tênis branco continuam no guarda-roupa. Saves que estavam com o visual padrão antigo, sem mudança, passam ao novo.
 - **Outros modos** (pela URL):
   - `?heroi=pintado`: o corpo de cueca com a roupa pintada por cima (`NpcGLB._wearNude`).
   - `?heroi=antigo`: o `heroi.glb` de roupa fixa, que continua sendo a referência do esqueleto.
 - **Limitações:**
-  - Estampas (listras, floral, camisa de time) ainda não são pintadas: a peça sai só na cor dela.
   - Calça modelada num corpo de casaco continua calça, mesmo se o jogador escolher bermuda.
   - O corpo é o do homem magro.
   - Cabelo, barba e acessórios vão chegar como modelos separados, encaixados na cabeça do mesmo jeito.

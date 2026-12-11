@@ -424,7 +424,7 @@ const NpcGLB = {
 		const ps = new Float64Array(10), pn = new Float64Array(10);
 		for (let i = 0; i < S * S; i++) if (cls[i] === 1) { ps[part[i]] += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; pn[part[i]]++; }
 		const lum = avg.map((c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]), skinL = Array.from(ps, (v, p) => (pn[p] > 200 ? v / pn[p] : lum[1]));
-		return { S, px, cls, part, hy, h7, avg, lum, skinL, nude: !!M.nude, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed };
+		return { S, px, cls, part, hy, h7, avg, lum, skinL, nude: !!M.nude, chest: M.chest || [0.68, 0.76], dressed: !!M.dressed, D };
 	},
 	// A roupa do modelo já vestido (classe 6 provisória) vira blusa (3) ou calça (4): no tronco, conforme a cor se parece mais com a do pano
 	// dos braços e do tronco ou com a das coxas e canelas (a barra da camiseta, o cós da bermuda); braço é blusa, perna é calça. Sem camisa
@@ -563,12 +563,13 @@ const NpcGLB = {
 			}
 			seam = B._seam.get(kk);
 		}
+		const pat = look.pattern && B.dressed && !look.uniform ? NpcGLBPrint.prep(B, look) : null;      // (a estampa da blusa: NpcGLBPrint)
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
 			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
-				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? (seam || B.skinL[pt]) : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
+				const T = pat && w === 3 ? NpcGLBPrint.at(pat, i, pt) : tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? (seam || B.skinL[pt]) : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
 				r = T[0] * l; g = T[1] * l; b = T[2] * l;
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
@@ -576,6 +577,141 @@ const NpcGLB = {
 		const t = BABYLON.RawTexture.CreateRGBATexture(out, S, S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		t.name = 'npc_glb_tex';
 		return t;
+	},
+};
+
+// ============================================================================
+// NpcGLBPrint — as ESTAMPAS e os ESTILOS da blusa (listras, xadrez, floral, camuflado, tie-dye, camisa de time, raglan, gola contrastante,
+// polo, logo no peito). O desenho é feito no ESPAÇO DO CORPO, não no da textura: cada pixel da textura sabe o ponto do corpo que ele
+// pinta (a posição de repouso, rasterizada triângulo a triângulo com as coordenadas baricêntricas), e a estampa é uma função desse ponto.
+// Assim a listra atravessa a costura da textura sem quebrar, o número fica nas costas e a flor não se corta onde a textura muda de ilha.
+// Coordenadas do modelo: altura 0 (pé) a 1 (topo), +x o lado esquerdo do boneco, +z a frente.
+// ============================================================================
+const NpcGLBPrint = {
+	// a posição do corpo de cada pixel (uma vez por modelo), e as medidas da blusa: o alto da gola e a ponta da manga
+	_pos(B) {
+		if (B.p3) return B.p3;
+		const S = B.S, D = B.D, P = D.pos, U = D.uv, I = D.idx, p3 = new Float32Array(S * S * 3).fill(NaN);
+		for (let t = 0; t < I.length; t += 3) {
+			const a = I[t], b = I[t + 1], c = I[t + 2];
+			const ax = U[a * 2] * S - 0.5, ay = U[a * 2 + 1] * S - 0.5, bx = U[b * 2] * S - 0.5, by = U[b * 2 + 1] * S - 0.5, cx = U[c * 2] * S - 0.5, cy = U[c * 2 + 1] * S - 0.5;
+			const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+			if (Math.abs(den) < 1e-9) continue;
+			const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(S - 1, Math.ceil(Math.max(ax, bx, cx) + 1));
+			const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(S - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+			const e = Math.min(0.5, 1.5 / Math.sqrt(Math.abs(den)));                     // (folga de ~1 pixel: a borda da ilha também ganha ponto)
+			for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+				let l0 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den, l1 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den, l2 = 1 - l0 - l1;
+				if (l0 < -e || l1 < -e || l2 < -e) continue;
+				const i = (y * S + x) * 3, inside = l0 >= 0 && l1 >= 0 && l2 >= 0;
+				if (!inside) {
+					if (p3[i] === p3[i]) continue;                                          // (a folga não passa por cima de quem está dentro)
+					l0 = Math.max(0, l0); l1 = Math.max(0, l1); l2 = Math.max(0, l2);       // (na folga: o ponto da borda, sem extrapolar)
+					const sm = l0 + l1 + l2; l0 /= sm; l1 /= sm; l2 /= sm;
+				}
+				for (let k = 0; k < 3; k++) p3[i + k] = P[a * 3 + k] * l0 + P[b * 3 + k] * l1 + P[c * 3 + k] * l2;
+			}
+		}
+		// (a gola: o alto da blusa no tronco; a manga: a ponta mais baixa no braço — por percentil, um pixel solto não conta)
+		const ys = [], sl = [[], []];
+		for (let i = 0; i < S * S; i++) {
+			if (B.cls[i] !== 3 || p3[i * 3] !== p3[i * 3]) continue;
+			const y = p3[i * 3 + 1], pt = B.part[i];
+			if (pt === 2 && y > 0.6) ys.push(y);
+			if ((pt === 4 || pt === 5) && y > 0.45 && Math.abs(p3[i * 3]) > 0.1) sl[p3[i * 3] > 0 ? 0 : 1].push(y);      // (a borda da ilha pode cair noutra parte: só o que está na altura do braço)
+		}
+		const q = (a, f, d) => { if (a.length < 20) return d; a.sort((x, y) => x - y); return a[Math.floor(f * (a.length - 1))]; };
+		B.collarY = q(ys, 0.985, 0.8); B.sleeveY = [q(sl[0], 0.02, 1), q(sl[1], 0.02, 1)];
+		return (B.p3 = p3);
+	},
+	PATTERNS: ['stripes_h', 'stripes_v', 'plaid', 'floral', 'camo', 'tiedye', 'jersey', 'raglan', 'ringer', 'polo', 'logo'],
+	prep(B, look) {
+		if (!B.D || !B.D.uv) return null;
+		const c = (v) => v && [v[0] / 255, v[1] / 255, v[2] / 255];
+		return { B, p3: this._pos(B), kind: look.pattern, sleeves: look.top !== 'tank', C: c(look.cloth), A: c(look.acc || look.cloth), A2: c(look.acc2 || look.acc || look.cloth) };
+	},
+	_h(x, y, z) { let h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); },
+	_noise(x, y, z) {                                                                  // (ruído de valor 3D suave, 0..1)
+		const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), fx = x - X, fy = y - Y, fz = z - Z;
+		const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz), h = this._h.bind(this);
+		const L = (a, b, t) => a + (b - a) * t;
+		return L(L(L(h(X, Y, Z), h(X + 1, Y, Z), u), L(h(X, Y + 1, Z), h(X + 1, Y + 1, Z), u), v), L(L(h(X, Y, Z + 1), h(X + 1, Y, Z + 1), u), L(h(X, Y + 1, Z + 1), h(X + 1, Y + 1, Z + 1), u), v), w);
+	},
+	_mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; },
+	// o algarismo em 7 segmentos (para o número da camisa de time): u, v de 0 a 1 dentro da caixa do algarismo
+	SEG: { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' },
+	_digit(d, u, v, t) {
+		if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+		const on = this.SEG[d], H = (y) => Math.abs(v - y) < t && u > t * 0.5 && u < 1 - t * 0.5, V = (x, y0, y1) => Math.abs(u - x) < t * 0.9 && v > y0 && v < y1;
+		return (on.includes('a') && H(1 - t)) || (on.includes('g') && H(0.5)) || (on.includes('d') && H(t)) ||
+			(on.includes('f') && V(t * 0.9, 0.5, 1)) || (on.includes('b') && V(1 - t * 0.9, 0.5, 1)) || (on.includes('e') && V(t * 0.9, 0, 0.5)) || (on.includes('c') && V(1 - t * 0.9, 0, 0.5));
+	},
+	// a cor da blusa no pixel i (parte pt do corpo)
+	at(Q, i, pt) {
+		const p = Q.p3, x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], C = Q.C, A = Q.A, A2 = Q.A2, B = Q.B;
+		if (x !== x) return C;
+		const ax = Math.abs(x), r = Math.hypot(x, z + 0.03), sleeve = (pt === 4 || pt === 5) && ax > 0.1;      // (na borda da ilha, o mapa de partes e o ponto do corpo podem discordar: a manga é a que está fora do tronco)
+		const collar = !sleeve && y > B.collarY - 0.02 && r < 0.09;                 // (a gola: a beira de cima da blusa em volta do pescoço)
+		// (a costura da manga no ombro, pela geometria — o osso que puxa o triângulo deixa a borda em dentes): a manga comum começa no
+		// ombro; a raglan desce em diagonal da gola até a axila
+		const setIn = y > 0.69 ? ax > 0.108 : sleeve, rag = y > 0.69 ? ax > 0.05 + 0.6 * (B.collarY - y) : sleeve;
+		const cuff = sleeve && Q.sleeves && y < B.sleeveY[x > 0 ? 0 : 1] + 0.016;      // (o punho: a ponta da manga — a regata não tem)
+		switch (Q.kind) {
+			case 'stripes_h': return Math.floor(y / 0.026) % 2 ? A : C;
+			case 'stripes_v': return Math.floor((x + 1) / 0.022) % 2 ? A : C;
+			case 'plaid': {
+				const h = Math.floor(y / 0.034) % 2, v = Math.floor((x + 1) / 0.034) % 2, fine = Math.abs(((y + 0.017) % 0.034) - 0.017) < 0.002 || Math.abs(((x + 1.017) % 0.034) - 0.017) < 0.002;
+				if (fine) return A2;
+				return h && v ? this._mix(A, [0, 0, 0], 0.25) : h || v ? this._mix(C, A, 0.5) : C;
+			}
+			case 'floral': {
+				const c = 0.05, X = Math.floor(x / c), Y = Math.floor(y / c), Z = Math.floor(z / c);
+				for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+					const cx = X + dx, cy = Y + dy, cz = Z + dz, h = this._h(cx, cy, cz);
+					if (h < 0.22) continue;                                                  // (nem toda célula tem flor)
+					const fx = (cx + 0.2 + 0.6 * this._h(cx + 7, cy, cz)) * c, fy = (cy + 0.2 + 0.6 * this._h(cx, cy + 7, cz)) * c, fz = (cz + 0.2 + 0.6 * this._h(cx, cy, cz + 7)) * c;
+					const ddx = x - fx, ddy = y - fy, ddz = z - fz, d = Math.hypot(ddx, ddy, ddz);
+					if (d > 0.025) continue;
+					const th = Math.atan2(ddy, ax > 0.06 ? ddz * Math.sign(x) : ddx), R = 0.022 * (0.45 + 0.55 * Math.abs(Math.cos(2.5 * th + h * 6)));
+					if (d < 0.0045) return A2;
+					if (d < R) return h > 0.7 ? A : this._mix(A, A2, 0.55);
+				}
+				return C;
+			}
+			case 'camo': {
+				const n = this._noise(x * 16, y * 16, z * 16) * 0.65 + this._noise(x * 38 + 5, y * 38, z * 38) * 0.35;
+				return n < 0.36 ? this._mix(C, [0, 0, 0], 0.45) : n < 0.5 ? C : n < 0.63 ? A : A2;
+			}
+			case 'tiedye': {
+				const dy = y - 0.62, d = Math.hypot(x, dy, Math.min(0, z) * 0.6), t = d * 26 + Math.atan2(x, dy) * 1.6 + (z < 0 ? 1.5 : 0);
+				const k = ((t % 3) + 3) % 3, f = k - Math.floor(k), sm = f * f * (3 - 2 * f), cols = [C, A, A2];
+				return this._mix(cols[Math.floor(k)], cols[(Math.floor(k) + 1) % 3], sm);
+			}
+			case 'jersey': {
+				if (collar || cuff) return A2;
+				if ((Q.sleeves && setIn) || (!sleeve && ax > 0.088)) return A;                      // (as mangas e as faixas do lado)
+				if (z < -0.02 && !sleeve) {                                               // (o número nas costas: 10)
+					const v = (y - 0.58) / 0.085, w = 0.034, u0 = (-x - 0.004) / w, u1 = (-x + 0.004 + w) / w;
+					if (this._digit(1, u1, v, 0.15) || this._digit(0, u0, v, 0.15)) return A2;      // (visto de costas: o 1 à esquerda)
+				}
+				if (z > 0.02 && Math.hypot(x - 0.045, y - 0.715) < 0.013) return A2;     // (o escudo no peito)
+				return C;
+			}
+			case 'raglan': return rag || collar ? A : C;
+			case 'ringer': return collar || cuff ? A : C;
+			case 'polo': {
+				if (collar) return A;
+				if (z > 0.02 && ax < 0.007 && y > B.collarY - 0.07) return this._mix(C, [0, 0, 0], 0.2);     // (a carcela de botões)
+				return C;
+			}
+			case 'logo': {
+				if (z < 0.02 || sleeve) return C;
+				const e = (x * x) / (0.052 * 0.052) + ((y - 0.69) ** 2) / (0.03 * 0.03);
+				if (e < 1) return Math.abs(y - 0.69) < 0.006 && ax < 0.036 ? C : A;
+				return C;
+			}
+		}
+		return C;
 	},
 };
 
