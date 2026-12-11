@@ -188,7 +188,6 @@ const HeroBust = {
 	NECK: /^NeckTwist0[12]$/,
 	// parte de cima (forma do gerador) → o corpo vestido; a parte de baixo vem do modelo (bermuda, calça, sunga) e é pintada da cor da peça
 	BODY: { tank: 'homem_magro_regata', tee: 'homem_magro_trabalho', long: 'homem_magro_casaco', bare: 'homem_magro_semcamisa' },
-	WAIST: { homem_magro_regata: 0.505, homem_magro_trabalho: 0.505, homem_magro_casaco: 0.445, homem_magro_semcamisa: 0, homem_magro_sunga: 0 },
 	bodyOf(spec) {
 		const top = HeroGLB.TOP[spec.top] || (spec.top ? 'tee' : 'bare');
 		let id = this.BODY[top] || 'homem_magro_trabalho';
@@ -201,10 +200,10 @@ const HeroBust = {
 		// calça escolhida num corpo de bermuda: a perna de pele vira calça (e o contrário não dá: a calça modelada fica)
 		L.legPaint = /shorts/.test(M.dressed.legs) && !/shorts|swim/.test(spec.bottom || '') ? 1 : 0;
 		if (L.legPaint) L.key += '|calca';
-		L.cut = this.WAIST[id] || 0; L.key += '|cinta' + L.cut;                     // (blusa e calça separadas pela altura da cintura, não pela cor)
+		L.seam = [0.72, 0.8]; L.key += '|junta';                                    // (o tom da pele medido logo abaixo do corte do pescoço)
 		return L;
 	},
-	headLook(spec) { const L = NpcGLB.lookOf(spec, { model: 'heroi', top: 'bare', legs: 'shorts', hat: null, w: 1 }); L.key = 'busto|' + L.key; return L; },
+	headLook(spec) { const L = NpcGLB.lookOf(spec, { model: 'heroi', top: 'bare', legs: 'shorts', hat: null, w: 1 }); L.key = 'busto|' + L.key; L.seam = [0.79, 0.84]; return L; },      // (o tom: logo acima do corte)
 	attach(C3, spec) {
 		const id = this.bodyOf(spec), job = (C3._bustJob = (C3._bustJob || 0) + 1);
 		Promise.all([HeroGLB.load(HeroGLB.url), HeroGLB.load(NpcGLB.MODELS[id].url)]).then(([H, B]) => {
@@ -215,6 +214,8 @@ const HeroBust = {
 				const R = new HeroGLBRig(C3.scene, C3, B, { name: 'heroi_busto', material: NpcGLB.material(C3.scene, B, look) });
 				R.dressed = true; R.bust = true; R.modelId = id;
 				this._trim(R);
+				const go = () => { if (R.mesh.isDisposed()) return; if (B._npcBase) this._trim(R, B._npcBase); else setTimeout(go, 120); };      // (a textura chega depois: aí corta pelo plano, guardando o pano)
+				go();
 				NpcGLB._dress(R, look);
 				R.head = this._head(R, H, B, this.headLook(spec));
 				if (old) { if (old._on) R._show(true); old.dispose(); }
@@ -244,15 +245,64 @@ const HeroBust = {
 		return (D._W = W);
 	},
 	_dom(D, v) { let b = 0, bw = -1; for (let i = 0; i < 4; i++) { const w = D.jw[v * 4 + i]; if (w > bw) { bw = w; b = D.ji[v * 4 + i]; } } return b; },
-	// a cabeça do corpo sai (o triângulo com 2 ou 3 vértices presos à cabeça, ao rosto ou aos olhos)
-	_trim(R) {
-		const D = R.D, isH = D.joints.map((j) => this.HEAD.test(j.name)), I = D.idx, out = [];
-		for (let t = 0; t < I.length; t += 3) { let h = 0; for (let c = 0; c < 3; c++) if (isH[this._dom(D, I[t + c])]) h++; if (h < 2) out.push(I[t], I[t + 1], I[t + 2]); }
-		R.mesh.makeGeometryUnique();
-		R.mesh.setIndices(out);
-		for (const m of R.xr || []) { m.makeGeometryUnique(); m.setIndices(out); }        // (o raio-X também sem a cabeça do corpo)
+	// O CORTE DO PESCOÇO: um plano reto (altura da base do pescoço do corpo, na pose de repouso, em fração da altura do modelo). A cabeça do
+	// herói é recortada EXATAMENTE nele (o triângulo que cruza o plano é cortado, não sai inteiro: a borda fica reta, não em dentes) e vai
+	// um tico para fora (INFLA, ao longo da normal), por cima do pescoço do corpo; o corpo perde a pele e o cabelo acima do plano (a borda
+	// serrilhada dele fica por baixo da do herói); no casaco, o PANO acima do corte fica (o capuz).
+	NECK_CUT: 0.004, OVER: 0.005, INFLA: 0.0016,
+	_cutY(B) {
+		const W = this._world(B), k = B.joints.findIndex((j) => j.name === 'NeckTwist01');
+		return (k >= 0 ? W[k].getTranslation().y : 0.785) + this.NECK_CUT;
 	},
-	// a cabeça e o pescoço do herói, levados à pose do corpo e presos ao esqueleto dele (uma vez por par de modelos)
+	// a cabeça do corpo sai: antes de a textura chegar, o triângulo preso à cabeça (2 ou 3 vértices); depois (base: as regiões da textura),
+	// o que está acima do corte e não é pano
+	_trim(R, base) {
+		const D = R.D, isH = D.joints.map((j) => this.HEAD.test(j.name)), I = D.idx, out = [], P = D.pos, U = D.uv, cy = this._cutY(D) + this.OVER;
+		if (!base) {
+			for (let t = 0; t < I.length; t += 3) { let h = 0; for (let e = 0; e < 3; e++) if (isH[this._dom(D, I[t + e])]) h++; if (h < 2) out.push(I[t], I[t + 1], I[t + 2]); }
+			R.mesh.makeGeometryUnique();
+			R.mesh.setIndices(out);
+			for (const m of R.xr || []) { m.makeGeometryUnique(); m.setIndices(out); }        // (o raio-X também sem a cabeça do corpo)
+			return;
+		}
+		const hood = !!(NpcGLB.MODELS[R.modelId] || {}).longTop;                        // (o casaco tem capuz: o pano acima do corte fica)
+		const clsAt = (u, v) => { const S = base.S, x = Math.min(S - 1, Math.max(0, Math.floor(u * S))), y = Math.min(S - 1, Math.max(0, Math.floor(v * S))); return base.cls[y * S + x]; };
+		const pos = Array.from(P), nrm = Array.from(D.nrm), uv = U ? Array.from(U) : null, ji = Array.from(D.ji), jw = Array.from(D.jw);
+		const edge = new Map(), cut = (a, b) => {                                       // (o vértice novo na borda do corte, um por aresta)
+			const key = a < b ? a + ',' + b : b + ',' + a;
+			if (edge.has(key)) return edge.get(key);
+			const f = (P[a * 3 + 1] - cy) / (P[a * 3 + 1] - P[b * 3 + 1]), o = pos.length / 3, w = new Map();
+			for (let i = 0; i < 3; i++) pos.push(P[a * 3 + i] + (P[b * 3 + i] - P[a * 3 + i]) * f);
+			const n = [0, 1, 2].map((i) => D.nrm[a * 3 + i] + (D.nrm[b * 3 + i] - D.nrm[a * 3 + i]) * f), nl = Math.hypot(...n) || 1;
+			nrm.push(n[0] / nl, n[1] / nl, n[2] / nl);
+			if (uv) uv.push(U[a * 2] + (U[b * 2] - U[a * 2]) * f, U[a * 2 + 1] + (U[b * 2 + 1] - U[a * 2 + 1]) * f);
+			for (let i = 0; i < 4; i++) { w.set(D.ji[a * 4 + i], (w.get(D.ji[a * 4 + i]) || 0) + D.jw[a * 4 + i] * (1 - f)); w.set(D.ji[b * 4 + i], (w.get(D.ji[b * 4 + i]) || 0) + D.jw[b * 4 + i] * f); }
+			const top = [...w].sort((x, y) => y[1] - x[1]).slice(0, 4), sw = top.reduce((s2, e) => s2 + e[1], 0) || 1;
+			for (let i = 0; i < 4; i++) { ji.push(top[i] ? top[i][0] : 0); jw.push(top[i] ? top[i][1] / sw : 0); }
+			edge.set(key, o);
+			return o;
+		};
+		for (let t = 0; t < I.length; t += 3) {
+			const v = [I[t], I[t + 1], I[t + 2]], a = v[0], b = v[1], c = v[2];
+			let cloth = 0;
+			if (U) for (const [u, w] of [[(U[a * 2] + U[b * 2] + U[c * 2]) / 3, (U[a * 2 + 1] + U[b * 2 + 1] + U[c * 2 + 1]) / 3], [U[a * 2], U[a * 2 + 1]], [U[b * 2], U[b * 2 + 1]], [U[c * 2], U[c * 2 + 1]]]) { const k = clsAt(u, w); if (k === 3 || k === 4) cloth++; }
+			const d = v.map((i) => cy - P[i * 3 + 1]);                                    // (≥ 0: abaixo do corte, fica)
+			if ((hood && cloth >= 3) || (d[0] >= 0 && d[1] >= 0 && d[2] >= 0)) { out.push(a, b, c); continue; }
+			if (d[0] < 0 && d[1] < 0 && d[2] < 0) continue;
+			const poly = [];
+			for (let e = 0; e < 3; e++) {
+				const e1 = (e + 1) % 3;
+				if (d[e] >= 0) poly.push(v[e]);
+				if ((d[e] >= 0) !== (d[e1] >= 0)) poly.push(cut(v[e], v[e1]));
+			}
+			for (let e = 1; e + 1 < poly.length; e++) out.push(poly[0], poly[e], poly[e + 1]);
+		}
+		const vd = new BABYLON.VertexData();
+		vd.positions = pos; vd.normals = nrm; if (uv) vd.uvs = uv; vd.indices = out;
+		vd.matricesIndices = ji; vd.matricesWeights = jw;
+		for (const m of [R.mesh, ...(R.xr || [])]) { m.makeGeometryUnique(); vd.applyToMesh(m, false); m.numBoneInfluencers = 4; }
+	},
+	// a cabeça e o pescoço do herói, levados à pose do corpo e presos ao esqueleto dele, recortados no plano do pescoço (uma vez por par)
 	_geo(H, B) {
 		const key = B._model;
 		if (!H._bust) H._bust = new Map();
@@ -260,36 +310,56 @@ const HeroBust = {
 		const WH = this._world(H), WB = this._world(B), byName = new Map(B.joints.map((j, k) => [j.name, k]));
 		const jm = H.joints.map((j) => (byName.has(j.name) ? byName.get(j.name) : 0));
 		const T = H.joints.map((j, k) => WH[k].clone().invert().multiply(WB[jm[k]]));
-		const keep = H.joints.map((j) => this.HEAD.test(j.name) || this.NECK.test(j.name));
-		const I = H.idx, map = new Map(), pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [], V = BABYLON.Vector3, p = new V(), n = new V(), tp = new V(), tn = new V();
-		for (let t = 0; t < I.length; t += 3) {
-			let h = 0;
-			for (let c = 0; c < 3; c++) if (keep[this._dom(H, I[t + c])]) h++;
-			if (h < 2) continue;
-			for (let c = 0; c < 3; c++) {
-				const v = I[t + c];
-				let o = map.get(v);
-				if (o === undefined) {
-					o = pos.length / 3; map.set(v, o);
-					p.set(H.pos[v * 3], H.pos[v * 3 + 1], H.pos[v * 3 + 2]); n.set(H.nrm[v * 3], H.nrm[v * 3 + 1], H.nrm[v * 3 + 2]);
-					let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
-					for (let i = 0; i < 4; i++) {
-						const w = H.jw[v * 4 + i];
-						if (!w) continue;
-						const M = T[H.ji[v * 4 + i]];
-						V.TransformCoordinatesToRef(p, M, tp); V.TransformNormalToRef(n, M, tn);
-						x += tp.x * w; y += tp.y * w; z += tp.z * w; nx += tn.x * w; ny += tn.y * w; nz += tn.z * w;
-					}
-					const nl = Math.hypot(nx, ny, nz) || 1;
-					pos.push(x, y, z); nrm.push(nx / nl, ny / nl, nz / nl);
-					if (H.uv) uv.push(H.uv[v * 2], H.uv[v * 2 + 1]);
-					for (let i = 0; i < 4; i++) { ji.push(jm[H.ji[v * 4 + i]]); jw.push(H.jw[v * 4 + i]); }
-				}
-				idx.push(o);
+		const cy = this._cutY(B), V = BABYLON.Vector3, p = new V(), n = new V(), tp = new V(), tn = new V(), cache = new Map();
+		const vert = (v) => {                                                          // o vértice do herói na pose do corpo
+			let o = cache.get(v);
+			if (o) return o;
+			p.set(H.pos[v * 3], H.pos[v * 3 + 1], H.pos[v * 3 + 2]); n.set(H.nrm[v * 3], H.nrm[v * 3 + 1], H.nrm[v * 3 + 2]);
+			let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
+			const w = new Map();
+			for (let i = 0; i < 4; i++) {
+				const k = H.jw[v * 4 + i];
+				if (!k) continue;
+				V.TransformCoordinatesToRef(p, T[H.ji[v * 4 + i]], tp); V.TransformNormalToRef(n, T[H.ji[v * 4 + i]], tn);
+				x += tp.x * k; y += tp.y * k; z += tp.z * k; nx += tn.x * k; ny += tn.y * k; nz += tn.z * k;
+				const j = jm[H.ji[v * 4 + i]]; w.set(j, (w.get(j) || 0) + k);
 			}
+			const nl = Math.hypot(nx, ny, nz) || 1;
+			o = { p: [x, y, z], n: [nx / nl, ny / nl, nz / nl], uv: H.uv ? [H.uv[v * 2], H.uv[v * 2 + 1]] : [0, 0], w, id: -1 };
+			cache.set(v, o);
+			return o;
+		};
+		const mix = (A, B2, f) => {                                                    // o ponto na borda do corte (entre A e B, na fração f)
+			const L = (a, b) => a.map((x, i) => x + (b[i] - x) * f), w = new Map();
+			for (const [j, k] of A.w) w.set(j, k * (1 - f));
+			for (const [j, k] of B2.w) w.set(j, (w.get(j) || 0) + k * f);
+			const nn = L(A.n, B2.n), nl = Math.hypot(...nn) || 1;
+			return { p: L(A.p, B2.p), n: nn.map((x) => x / nl), uv: L(A.uv, B2.uv), w, id: -1 };
+		};
+		const pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [], I = H.idx;
+		const emit = (o) => {
+			if (o.id >= 0) return o.id;
+			o.id = pos.length / 3;
+			const f = this.INFLA;
+			pos.push(o.p[0] + o.n[0] * f, o.p[1] + o.n[1] * f, o.p[2] + o.n[2] * f); nrm.push(...o.n); uv.push(...o.uv);
+			const top = [...o.w].sort((a, b) => b[1] - a[1]).slice(0, 4), sw = top.reduce((s, e) => s + e[1], 0) || 1;
+			for (let i = 0; i < 4; i++) { ji.push(top[i] ? top[i][0] : 0); jw.push(top[i] ? top[i][1] / sw : 0); }
+			return o.id;
+		};
+		for (let t = 0; t < I.length; t += 3) {
+			const A = [vert(I[t]), vert(I[t + 1]), vert(I[t + 2])], d = A.map((o) => o.p[1] - cy);
+			if (d[0] < 0 && d[1] < 0 && d[2] < 0) continue;
+			if (d[0] >= 0 && d[1] >= 0 && d[2] >= 0) { idx.push(emit(A[0]), emit(A[1]), emit(A[2])); continue; }
+			const poly = [];                                                           // (Sutherland–Hodgman: o triângulo cortado no plano)
+			for (let e = 0; e < 3; e++) {
+				const P0 = A[e], P1 = A[(e + 1) % 3], d0 = d[e], d1 = d[(e + 1) % 3];
+				if (d0 >= 0) poly.push(P0);
+				if ((d0 >= 0) !== (d1 >= 0)) poly.push(mix(P0, P1, d0 / (d0 - d1)));
+			}
+			for (let e = 1; e + 1 < poly.length; e++) idx.push(emit(poly[0]), emit(poly[e]), emit(poly[e + 1]));
 		}
 		const vd = new BABYLON.VertexData();
-		vd.positions = pos; vd.normals = nrm; if (uv.length) vd.uvs = uv; vd.indices = idx;
+		vd.positions = pos; vd.normals = nrm; if (H.uv) vd.uvs = uv; vd.indices = idx;
 		vd.matricesIndices = ji; vd.matricesWeights = jw;
 		H._bust.set(key, vd);
 		return vd;

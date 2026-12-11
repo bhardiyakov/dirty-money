@@ -403,7 +403,7 @@ const NpcGLB = {
 			if (k) { const s = sum[k]; s[0] += r; s[1] += gg; s[2] += b; s[3]++; }
 		}
 		if (M.dressed && M.print) this._printIslands(cls, S);
-		if (M.dressed) this._splitCloth(px, cls, part, sum, M.longTop);
+		if (M.dressed) this._splitCloth(px, cls, part, sum, M.longTop, hy);
 		// (as bordas das regiões — o pixel misturado na costura — ficavam sem região: o pixel cercado por uma região entra nela; duas passadas)
 		for (let it = 0; it < 2; it++) {
 			const nc = cls.slice();
@@ -447,23 +447,52 @@ const NpcGLB = {
 		}
 		for (const i of out) cls[i] = 6;
 	},
-	_splitCloth(px, cls, part, sum, longTop) {
-		const n = cls.length, mT = [0, 0, 0, 0], mL = [0, 0, 0, 0];
+	_splitCloth(px, cls, part, sum, longTop, hy) {
+		const n = cls.length;
+		// As AMOSTRAS de cada peça: blusa = o pano dos braços e do peito (alto do tronco); calça = o pano das coxas e canelas. Cada peça vira
+		// uma gaussiana de cor (média e covariância): a sombra do pano branco (cinza, sem matiz) continua blusa e o azul-marinho da bermuda
+		// continua calça, mesmo quando os dois têm o mesmo claro — a borda segue a costura pintada na textura, pixel a pixel.
+		const G = () => ({ n: 0, s: [0, 0, 0], q: [0, 0, 0, 0, 0, 0] }), gT = G(), gL = G();
+		const add = (g, i) => { const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2]; g.n++; g.s[0] += r; g.s[1] += gg; g.s[2] += b; g.q[0] += r * r; g.q[1] += r * gg; g.q[2] += r * b; g.q[3] += gg * gg; g.q[4] += gg * b; g.q[5] += b * b; };
 		for (let i = 0; i < n; i++) {
 			if (cls[i] !== 6) continue;
-			const p = part[i], m = p === 2 || p === 4 || p === 5 ? mT : p === 7 || p === 8 ? mL : null;
-			if (m) { m[0] += px[i * 4]; m[1] += px[i * 4 + 1]; m[2] += px[i * 4 + 2]; m[3]++; }
+			const p = part[i];
+			if (p === 4 || p === 5 || (p === 2 && hy[i] > 0.64 * 255)) add(gT, i);
+			else if (p === 7 || p === 8) add(gL, i);
 		}
-		const top = mT[3] > 0.08 * (mT[3] + mL[3]) && mT[3] > 400, mean = (m) => [m[0] / (m[3] || 1), m[1] / (m[3] || 1), m[2] / (m[3] || 1)], cT = mean(mT), cL = mean(mL);
-		const d2 = (i, c) => (px[i * 4] - c[0]) ** 2 + (px[i * 4 + 1] - c[1]) ** 2 + (px[i * 4 + 2] - c[2]) ** 2;
-		for (let k = 0; k < 6; k++) sum[k].fill(0);
+		const top = gT.n > 0.08 * (gT.n + gL.n) && gT.n > 400;
+		const fit = (g) => {                                                       // (média e a inversa da covariância, com um piso de ruído)
+			const N = g.n || 1, m = g.s.map((v) => v / N), q = g.q.map((v) => v / N);
+			const c = [q[0] - m[0] * m[0] + 60, q[1] - m[0] * m[1], q[2] - m[0] * m[2], q[3] - m[1] * m[1] + 60, q[4] - m[1] * m[2], q[5] - m[2] * m[2] + 60];
+			const [a, b, d, e, f, k] = c, A = e * k - f * f, B = -(b * k - d * f), C = b * f - d * e, det = a * A + b * B + d * C || 1;
+			const inv = [A / det, B / det, C / det, (a * k - d * d) / det, -(a * f - b * d) / det, (a * e - b * b) / det];
+			return { m, inv, ld: Math.log(Math.abs(det)) };
+		};
+		const fT = fit(gT), fL = fit(gL);
+		const nll = (F, i) => {
+			const x = px[i * 4] - F.m[0], y = px[i * 4 + 1] - F.m[1], z = px[i * 4 + 2] - F.m[2], v = F.inv;
+			return x * (v[0] * x + v[1] * y + v[2] * z) + y * (v[1] * x + v[3] * y + v[4] * z) + z * (v[2] * x + v[4] * y + v[5] * z) + F.ld;
+		};
 		for (let i = 0; i < n; i++) {
-			// (no tronco, só vira calça o que é BEM mais parecido com ela: a dobra escura do casaco escuro continua casaco)
-			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 7 || p === 8 ? 4 : p === 4 || p === 5 || (longTop && p === 2) ? 3 : d2(i, cL) < 0.45 * d2(i, cT) ? 4 : 3; }
-			else if (cls[i] === 7) cls[i] = top && d2(i, cT) < 3 * 55 * 55 ? 3 : 0;
-			const k = cls[i];
-			if (k) { const s = sum[k]; s[0] += px[i * 4] / 255; s[1] += px[i * 4 + 1] / 255; s[2] += px[i * 4 + 2] / 255; s[3]++; }
+			if (cls[i] === 6) { const p = part[i]; cls[i] = !top || p === 8 ? 4 : p === 4 || p === 5 || (longTop && (p === 2 || p === 3 || p === 7) && hy[i] > 0.455 * 255) ? 3 : nll(fL, i) < nll(fT, i) ? 4 : 3; }      // (a barra da blusa puxa o osso da coxa: lá também vale a cor)
+			else if (cls[i] === 7) cls[i] = top && (px[i * 4] - fT.m[0]) ** 2 + (px[i * 4 + 1] - fT.m[1]) ** 2 + (px[i * 4 + 2] - fT.m[2]) ** 2 < 3 * 55 * 55 ? 3 : 0;      // (na cabeça: o capuz ou a gola, perto da cor da blusa)
 		}
+		// (o pixel solto ou a manchinha — sombra, dobra ou risco no meio da peça — fica com a maioria em volta: janela 7×7, duas passadas,
+		// só entre blusa e calça; a borda de verdade, que separa duas áreas grandes, não se mexe)
+		const S = Math.round(Math.sqrt(n)), R = 3;
+		for (let it = 0; it < 2; it++) {
+			const nc = cls.slice();
+			for (let y = R; y < S - R; y++) for (let x = R; x < S - R; x++) {
+				const i = y * S + x, k = cls[i];
+				if (k !== 3 && k !== 4) continue;
+				let c3 = 0, c4 = 0;
+				for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const c = cls[i + dy * S + dx]; if (c === 3) c3++; else if (c === 4) c4++; }
+				if (k === 3 && c4 > 2.2 * c3) nc[i] = 4; else if (k === 4 && c3 > 2.2 * c4) nc[i] = 3;
+			}
+			cls.set(nc);
+		}
+		for (let k = 0; k < 6; k++) sum[k].fill(0);
+		for (let i = 0; i < n; i++) { const k = cls[i]; if (k) { const s = sum[k]; s[0] += px[i * 4] / 255; s[1] += px[i * 4 + 1] / 255; s[2] += px[i * 4 + 2] / 255; s[3]++; } }
 	},
 	// O que cada pixel VESTE no traje (0 como veio · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis). k: a região do pixel na textura.
 	// O corpo de cueca VESTIDO pela peça (nada de roupa na textura): o tronco é a blusa (sem camisa: pele), o braço só na manga, o
@@ -521,12 +550,25 @@ const NpcGLB = {
 			for (let i = 0; i < S * S; i++) if (B.h7[i] && cls[i] !== 1) { t += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; n++; }
 			B.h7L = n ? t / n : 0.5;
 		}
+		// (look.seam [de, até]: a pele é medida só nessa faixa de altura — a junção do pescoço do protagonista: a cabeça e o corpo vêm de
+		// texturas diferentes; medidos na mesma linha, o tom dos dois bate ali)
+		let seam = 0;
+		if (look.seam) {
+			const kk = look.seam.join(',');
+			if (!B._seam) B._seam = new Map();
+			if (!B._seam.has(kk)) {
+				let t = 0, n = 0;
+				for (let i = 0; i < S * S; i++) { const y = B.hy[i] / 255; if (cls[i] === 1 && y >= look.seam[0] && y <= look.seam[1]) { t += 0.3 * px[i * 4] / 255 + 0.59 * px[i * 4 + 1] / 255 + 0.11 * px[i * 4 + 2] / 255; n++; } }
+				B._seam.set(kk, n > 50 ? t / n : 0);
+			}
+			seam = B._seam.get(kk);
+		}
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		for (let i = 0; i < S * S; i++) {
-			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : look.cut && (k === 3 || k === 4) ? (B.hy[i] / 255 >= look.cut ? 3 : 4) : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
+			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
 			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
 			if (w) {
-				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? B.skinL[pt] : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
+				const T = tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? (seam || B.skinL[pt]) : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
 				r = T[0] * l; g = T[1] * l; b = T[2] * l;
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;

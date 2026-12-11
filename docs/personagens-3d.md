@@ -367,10 +367,15 @@ O protagonista é montado em duas partes (`HeroBust`, em `src/art/HeroGLB.js`):
 - **Cabeça:** vem de `assets/personagens/heroi_base.glb`, o protagonista de cueca. Como todos os GLB têm o mesmo esqueleto (`tools/glb_rig`), ela passa ao corpo osso a osso.
   - Cada vértice da cabeça e do pescoço vai da pose de repouso do herói para a do corpo, pela média dos ossos que o puxam.
   - A cabeça vira uma peça de malha presa ao esqueleto do corpo.
-  - A cabeça do corpo sai do índice da malha, inclusive nas cópias do raio-X. Os dois pescoços se sobrepõem, então não fica buraco.
+  - **Corte do pescoço:** um plano reto na base do pescoço do corpo (`HeroBust._cutY`: o osso `NeckTwist01` + `NECK_CUT`).
+    - A cabeça do herói é recortada exatamente nesse plano: o triângulo que cruza o plano é cortado, não sai inteiro. A borda fica reta, sem dentes.
+    - Ela vai 1,6 mm para fora ao longo da normal (`INFLA`), por cima do pescoço do corpo.
+    - O corpo é recortado no mesmo plano, um pouco acima (`OVER`), e perde a pele e o cabelo acima do corte. Isso vale também nas cópias do raio-X.
+    - No casaco, o pano acima do corte fica, para o capuz continuar inteiro.
+    - O corte do corpo usa as regiões da textura, que chegam depois. Até lá, a cabeça do corpo sai pelo osso que puxa cada triângulo.
 
 - **Cores:** o corpo é pintado como os NPCs vestidos: a pele do jogador e a cor da blusa e da calça dele.
-  - No protagonista, blusa e calça são separadas pela altura da cintura (`HeroBust.WAIST`), não pela cor da textura.
+  - O tom da pele é medido numa faixa logo abaixo do corte, no corpo, e logo acima, na cabeça (`look.seam`). Assim, os dois tons batem na junção.
   - Calça num corpo de bermuda: a perna de pele é pintada da cor da calça (`legPaint`).
   - Boné, touca e chapéu de pescador são peças de malha.
 
@@ -441,7 +446,12 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 
 - **Escolha:** `NpcGLB.dressFor` sorteia pelos pesos de `outfitWeights` (homens) e `outfitWeightsF` (mulheres), pelo tipo e pelo contexto. O contexto (`ctxOf`) é o papel do NPC (corre, toma sol, nada), o bloco da cidade (praia, centro, favela…), a hora e a chuva no momento em que ele aparece.
   - O sorteio fica guardado no ator (`a._glbOut`, um por desenho: quem veste outro por um tempo e volta, volta com a mesma roupa). A pessoa não troca de roupa no meio da cena; só sorteia de novo quando reaparece em outro lugar (`NPC.relocate`).
-- **Cores:** fora a pele e o cabelo, o pano de cada modelo é separado em parte de cima e parte de baixo pela cor média do tronco e das pernas (`_splitCloth`). Na cabeça, o que tem a cor da blusa é o capuz ou a gola. O resto (corrente, luva, sandália) fica como veio.
+- **Cores:** fora a pele e o cabelo, o pano de cada modelo é separado em parte de cima e parte de baixo pixel a pixel (`_splitCloth`), seguindo a costura pintada na textura:
+  - Cada peça vira uma gaussiana de cor (média e covariância). A blusa é medida nas mangas e no alto do tronco; a calça, nas coxas e canelas.
+  - O pixel fica com a peça mais provável. A sombra cinza da camiseta branca continua blusa, e o azul-marinho da bermuda continua calça.
+  - Isso vale também na barra da blusa que puxa o osso da coxa.
+  - Manchinhas soltas ficam com a maioria em volta (janela 7×7, duas passadas).
+  - No casaco, o que está acima de 45,5% da altura (tronco, quadril e o alto da coxa) é sempre blusa: o pano do casaco e o da calça têm cores parecidas. Na cabeça, o que tem a cor da blusa é o capuz ou a gola. O resto (corrente, luva, sandália) fica como veio.
   - Estampa (`print`): as manchinhas "cor de pele" no meio do pano (as flores laranja do biquíni) continuam pano (`_printIslands`).
   - Casaco (`longTop`): o tronco todo é blusa (casaco e calça vêm escuros na textura, a cor não separa). Cabelo grisalho na textura (`hairLight`) também é repintado com a cor da ficha.
 - **Peso:** cada um tem cerca de 2.500 triângulos (o de bermuda e camiseta, 968), contra 9.141 do magro base e 8.889 da mulher base.
