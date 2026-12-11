@@ -563,6 +563,7 @@ class HeroGLBRig {
 		this.Pc = J.map(() => [0, 0, 0]);
 		this.hip = byName.get('Hip');
 		if (this.hip === undefined) throw new Error('GLB sem o osso Hip');
+		this.headBone = byName.get('Head'); this.headK = 1;          // (headK: a cabeça em escala — NpcGLB.MODELS[].head, para todos terem a mesma proporção)
 		let top = 0;
 		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
 		this.height = top;
@@ -786,7 +787,8 @@ class HeroGLBRig {
 			}
 			const Pc = this.Pc[k];
 			if (p >= 0) { const a = W[p], pp = this.Pc[p]; Pc[0] = pp[0] + a[0] * t[0] + a[1] * t[1] + a[2] * t[2]; Pc[1] = pp[1] + a[3] * t[0] + a[4] * t[1] + a[5] * t[2]; Pc[2] = pp[2] + a[6] * t[0] + a[7] * t[1] + a[8] * t[2]; } else { Pc[0] = t[0]; Pc[1] = t[1]; Pc[2] = t[2]; }
-			this._v.set(t[0], t[1], t[2]); this._s.set(j.s[0], j.s[1], j.s[2]);
+			const hk = k === this.headBone ? this.headK : 1;
+			this._v.set(t[0], t[1], t[2]); this._s.set(j.s[0] * hk, j.s[1] * hk, j.s[2] * hk);
 			BABYLON.Matrix.ComposeToRef(this._s, Q, this._v, Mx);
 			const bone = this.bones[k];
 			bone.getLocalMatrix().copyFrom(Mx);
