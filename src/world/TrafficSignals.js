@@ -39,7 +39,7 @@ class TrafficSignals {
                 this._slots.push(inter.poles.map((p) => {
                     const [v, pd] = fix(p, SF.heads(p, true)), s = { lens: this.glow.alloc(p.x, p.z), ped: this.glow.alloc(p.x, p.z), phase: p.phase, cw: p.cw, hv: v, c: null };
                     this._face(s.lens, v, SF.LENS_Y.red, TrafficSignals.LENS);
-                    this._face(s.ped, { x: pd.x + pd.fx * 0.11, z: pd.z + pd.fz * 0.11, fx: pd.fx, fz: pd.fz, dy: pd.dy }, 2.5, TrafficSignals.PED);
+                    this._face(s.ped, { x: pd.x + pd.fx * 0.11, z: pd.z + pd.fz * 0.11, fx: pd.fx, fz: pd.fz, dy: pd.dy }, SF.pedY('p'), TrafficSignals.PED);
                     return s;
                 }));
                 continue;
@@ -55,8 +55,8 @@ class TrafficSignals {
                 this._face(s.lensNS, s.hNS, SF.LENS_Y.red, TrafficSignals.LENS);
                 this._face(s.lensEW, s.hEW, SF.LENS_Y.red, TrafficSignals.LENS);
                 const pn = at('pNS'), pe = at('pEW');
-                this._face(s.pedNS, { x: pn.x + pn.fx * 0.11, z: pn.z + pn.fz * 0.11, fx: pn.fx, fz: pn.fz, dy: pn.dy }, 2.5, TrafficSignals.PED);
-                this._face(s.pedEW, { x: pe.x + pe.fx * 0.11, z: pe.z + pe.fz * 0.11, fx: pe.fx, fz: pe.fz, dy: pe.dy }, 2.25, TrafficSignals.PED);
+                this._face(s.pedNS, { x: pn.x + pn.fx * 0.11, z: pn.z + pn.fz * 0.11, fx: pn.fx, fz: pn.fz, dy: pn.dy }, SF.pedY('pNS'), TrafficSignals.PED);
+                this._face(s.pedEW, { x: pe.x + pe.fx * 0.11, z: pe.z + pe.fz * 0.11, fx: pe.fx, fz: pe.fz, dy: pe.dy }, SF.pedY('pEW'), TrafficSignals.PED);
                 return s;
             });
             this._slots.push(poles);

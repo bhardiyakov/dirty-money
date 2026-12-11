@@ -19,7 +19,7 @@ const TestHide = {
 	mask: 0,                                     // bits ligados = categorias escondidas (1 prédios · 2 árvores · 4 postes)
 	BUILD: /^(world_(walls_|roof_|shop|trim|xtrim|btrim|ao|mach|hide_top)|walls3d_|roof_3d_|shadow(@|$)|farProxy|skyline|cityLights)/,
 	TREE: /^world_veg_(hi|lo)/,
-	LAMP: /^(lamps_|lampsSh_|lampGlow|pole_fall)/,
+	LAMP: /^(lamps_|lampsG_|lampsSh_|lampGlow|pole_fall)/,
 	cat(m) {
 		if (m._phCat !== undefined) return m._phCat;
 		const n = m.name || '';

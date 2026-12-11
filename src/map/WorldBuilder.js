@@ -750,6 +750,13 @@ class WorldBuilder {
 
     // Postes de semáforo nos 4 cantos de cada cruzamento (as luzes são brilhos do TrafficSignals).
     _signalPoles() {
+        // (o semáforo em GLB: SignalProps monta quando o modelo chegar — game._preload; sem ele, o desenho de antes nas mesmas malhas)
+        if (typeof PropGLB !== 'undefined' && PropGLB.on && typeof SignalProps !== 'undefined') {
+            this.signalProps = new SignalProps(this);
+            for (const inter of CityGrid.intersections) for (const p of inter.poles) this.signalProps.add(p, inter.gen);
+            if (PropGLB.has('semaforo')) this.signalProps.build();
+            return;
+        }
         for (const inter of CityGrid.intersections) {
             const trim = this._batch('trim', inter.x, inter.z);
             for (const p of inter.poles) {                                                // (poste, braço projetado, caixas: art/StreetFurniture)
@@ -1356,7 +1363,16 @@ class WorldBuilder {
             }
         }
 
-        this.perches = lamps.map((l) => ({ x: l.hx, z: l.hz, y: 5.78 }));          // poleiros das aves (Birds): o topo da luminária (StreetFurniture.lamp)
+        // O POSTE EM GLB (art/PropGLB.js — assets/props/poste.glb) na cidade: o braço dele é mais comprido (a luminária a 2,1 m da coluna)
+        // e a luz sai da luminária do modelo. Na FAVELA fica o desenho de antes (o modelo de lá ainda não existe).
+        if (typeof PropGLB !== 'undefined' && PropGLB.on) for (const l of lamps) {
+            const bk = CityGrid._blockAtPoint(l.x, l.z) || CityGrid._blockAtPoint(l.hx, l.hz);
+            if (bk && bk.district === 'favela') continue;
+            const tx = (l.hx - l.x) / 1.8, tz = (l.hz - l.z) / 1.8, A = PropGLB.LAMP.arm;
+            l.glb = true; l.hx = l.x + tx * A; l.hz = l.z + tz * A;
+        }
+        const LY = (l) => (l.glb ? PropGLB.LAMP.lightY : StreetFurniture.LAMP_Y - 0.12);         // (a altura da luz: a luminária de cada modelo)
+        this.perches = lamps.map((l) => ({ x: l.hx, z: l.hz, y: l.glb ? PropGLB.LAMP.top : 5.78 }));          // poleiros das aves (Birds): o topo da luminária
         this.streetLamps = lamps;                                                     // (as fontes do campo de luz da noite: NightLights)
         // A COR DA LÂMPADA pelo bairro (como no Rio de verdade): vapor de sódio laranja na favela, na zona industrial, no porto e no
         // campo; LED branco (frio ou quente) no centro, no comércio, na orla e na Lagoa; nos bairros, uma mistura das duas (a troca
@@ -1375,8 +1391,8 @@ class WorldBuilder {
         this._lampIds = lamps.map((l) => {
             const a = this.lampGlow.alloc(l.hx, l.hz), b = this.lampGlow.alloc(l.hx, l.hz);
             // (relevo: o poste é rígido na altura do PÉ — StreetProps; o brilho soma o chão sob a luminária: corrige pela diferença)
-            const ax = l.hx + (l.hx - l.x) * 0.07, az = l.hz + (l.hz - l.z) * 0.07, dy = typeof Relief !== 'undefined' && Relief.on ? Relief.at(l.x, l.z) - Relief.at(ax, az) : 0;
-            this.lampGlow.place(a, ax, StreetFurniture.LAMP_Y - 0.12 + dy, az, 2.4);      // (no difusor da luminária)
+            const ax = l.glb ? l.hx : l.hx + (l.hx - l.x) * 0.07, az = l.glb ? l.hz : l.hz + (l.hz - l.z) * 0.07, dy = typeof Relief !== 'undefined' && Relief.on ? Relief.at(l.x, l.z) - Relief.at(ax, az) : 0;
+            this.lampGlow.place(a, ax, LY(l) + dy, az, 2.4);      // (no difusor da luminária)
             this.lampGlow.place(b, l.hx, WorldBuilder.POOL_Y, l.hz, 14);
             const t = l.tint || [1.0, 0.8, 0.5];
             this.lampGlow.color(a, 0.35 + t[0] * 0.65, 0.35 + t[1] * 0.65, 0.35 + t[2] * 0.65, 0.9);      // (o difusor: a cor da lâmpada, quase branco no miolo)

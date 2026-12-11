@@ -15,7 +15,14 @@ const StreetFurniture = {
 	LAMP_Y: 5.62,                                   // altura da luminária (o brilho fica logo abaixo, no difusor)
 	POLE: [0.36, 0.38, 0.39], BASE: [0.5, 0.49, 0.46], HOUSING: [0.24, 0.25, 0.27], DIFFUSER: [1.0, 0.96, 0.84],
 	SIG_POLE: [0.2, 0.21, 0.23], SIG_BOX: [0.07, 0.075, 0.08], SIG_PLATE: [0.86, 0.72, 0.12],
-	LENS_Y: { red: 5.5, yellow: 5.22, green: 4.94 },
+	LENS_Y0: { red: 5.5, yellow: 5.22, green: 4.94 },
+	// O SEMÁFORO EM GLB (art/PropGLB.js, world/SignalProps.js): as lentes na caixa do modelo e a caixinha do pedestre maior e mais
+	// afastada do poste — as luzes (TrafficSignals) saem daqui, valendo para o desenho que estiver na rua.
+	get glbSig() { return typeof PropGLB !== 'undefined' && PropGLB.on; },
+	get LENS_Y() { return this.glbSig ? PropGLB.SIG.lens : this.LENS_Y0; },
+	pedY(key) { if (this.glbSig) return PropGLB.SIG.ped.y - (key === 'pEW' ? this.PED_DROP : 0); return key === 'pEW' ? 2.25 : 2.5; },
+	PED_DROP: 0.8,                                  // (GLB: a 2ª caixinha da grade, mais baixa — as duas não se encostam)
+	PED_OUT: 0.2,                                   // (GLB: o meio da caixinha do pedestre, ao lado do eixo do poste)
 
 	lamp(b, x, z, hx, hz) {
 		let ux = hx - x, uz = hz - z; const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L;
@@ -54,7 +61,7 @@ const StreetFurniture = {
 			const ix = p.fz, iz = -p.fx, L = this._arm(p.hw || 4);                          // (para dentro da pista: o lado oposto ao da calçada)
 			out.push({ key: 'V', x: p.x + ix * L + p.fx * 0.17, z: p.z + iz * L + p.fz * 0.17, fx: p.fx, fz: p.fz, bx: p.x + ix * L, bz: p.z + iz * L, ax: ix, az: iz, L });
 			out.push({ key: 'p', x: p.x + p.fz * 0.24, z: p.z - p.fx * 0.24, fx: p.fz, fz: -p.fx });
-			return out;
+			return this._glbPed(p, out);
 		}
 		const Ln = this._arm(p.hwNS || 5), Le = this._arm(p.hwEW || 5);
 		// braço sobre a rua N-S (para dentro em x), caixa virada para quem chega pela perna do poste (+sz)
@@ -62,6 +69,16 @@ const StreetFurniture = {
 		out.push({ key: 'EW', x: p.x + p.sx * 0.17, z: p.z - p.sz * Le, fx: p.sx, fz: 0, bx: p.x, bz: p.z - p.sz * Le, ax: 0, az: -p.sz, L: Le });
 		out.push({ key: 'pNS', x: p.x - p.sx * 0.24, z: p.z, fx: -p.sx, fz: 0 });
 		out.push({ key: 'pEW', x: p.x, z: p.z - p.sz * 0.24, fx: 0, fz: -p.sz });
+		return this._glbPed(p, out);
+	},
+	// (GLB: a lâmpada do pedestre na frente da caixinha do modelo — o meio dela ao lado do poste, a PED_OUT, a lente +0,28 m à frente)
+	_glbPed(p, out) {
+		if (!this.glbSig) return out;
+		const d = PropGLB.SIG.ped.front + 0.02 - 0.11, o = this.PED_OUT;          // (TrafficSignals soma 0,11 na direção da frente)
+		for (const h of out) if (h.key[0] === 'p') {
+			const fl = Math.hypot(h.fx, h.fz) || 1, fx = h.fx / fl, fz = h.fz / fl;
+			h.x = p.x + fz * o + fx * d; h.z = p.z - fx * o + fz * d;         // (a caixinha AO LADO do poste — ver SignalProps.items —, a lente para a faixa)
+		}
 		return out;
 	},
 	_arm(hw) { return Math.min(hw * 0.55, 3.4) + 0.55; },

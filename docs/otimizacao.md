@@ -1135,3 +1135,35 @@ mapa de sombra desenha num raio bem maior que a tela e pegava o poste inteiro. A
 (`lampsSh_*`) com as mesmas cópias — a sombra de uma coluna de 6 a 10 cm no mapa de sombra é uma linha, não muda. Na avenida:
 31 mil → 6 mil triângulos de poste na sombra. Em Configurações → Gráficos entrou **"Teste: esconder postes"** (postes e o brilho das
 lâmpadas) para medir no aparelho.
+
+## Postes e semáforos em GLB (dezembro/2026)
+
+Os modelos `poste.glb` e `semaforo.glb` substituem o poste de luz da cidade e o semáforo. O jogo não tem leitor de glTF: o
+`tools/prop_glb/bake.cjs` prepara cada modelo uma vez, e `src/art/PropGLB.js` lê o arquivo pronto.
+
+**O preparo** (`node tools/prop_glb/bake.cjs <entrada.glb> assets/props/<nome>.glb --height 6 [--yaw 90] --spec tools/prop_glb/spec/<nome>.json`):
+- junta as peças numa malha por grupo e todas as texturas num atlas só (um material, uma chamada de desenho por pedaço de 128 m);
+- põe o pé em y = 0, centrado na coluna, com a altura pedida;
+- o `spec` remove peças (`drop`), apaga as lentes pintadas acesas na textura (`unlit` — a luz de verdade é a do jogo, senão o
+  vermelho, o amarelo e o verde ficariam acesos juntos), encolhe peças (`scale`) e separa grupos (`groups`).
+
+| Modelo | Original | No jogo | Arquivo |
+|---|---|---|---|
+| poste | 6 peças | 1 malha, 126 triângulos, atlas 768×512 | ~64 KB |
+| semáforo | 16 peças | 4 malhas (poste 112, braço 36, caixa 8, pedestre 52), 208 triângulos, atlas 1024² | ~103 KB |
+
+O que mudou nos modelos: a placa da base do poste tinha 1,4 m (encolhida para ~0,6 m); o semáforo tinha três lentes soltas
+flutuando fora da caixa (removidas); as lentes pintadas acesas foram apagadas.
+
+**Poste de luz** (`StreetProps._lampGLB`): uma malha `lampsG_<pedaço>` com instâncias, a sombra pelo poste simplificado
+(`lampsSh_g<pedaço>`, o mesmo de antes com o braço de 2,1 m). A luz da noite (`lampGlow`) e o poleiro das aves saem da luminária
+do modelo (`PropGLB.LAMP`). Poste derrubado tomba o modelo. **Na favela fica o poste de antes** (o modelo de lá ainda não existe):
+`WorldBuilder._streetLamps` marca `glb` só fora dos quarteirões `favela`.
+
+**Semáforo** (`src/world/SignalProps.js`): cada cruzamento monta coluna, um braço por cabeçote de carro (esticado até o
+comprimento do braço daquele lado), a caixa na ponta e a caixinha do pedestre ao lado da coluna — tudo juntado numa malha por
+pedaço (`signalsG_<pedaço>`). As lâmpadas acesas (`TrafficSignals`) ficam nas lentes da caixa do modelo (`PropGLB.SIG.lens`:
+vermelho 5,6 m, amarelo 5,13 m, verde 4,71 m) e da caixinha do pedestre (`StreetFurniture.pedY`).
+
+Os modelos carregam na abertura ("Montando as ruas…"); sem o arquivo (rede ou `?props=0`) fica o desenho de antes.
+Teste: `tests/101_postes_semaforos_glb.test.cjs`.

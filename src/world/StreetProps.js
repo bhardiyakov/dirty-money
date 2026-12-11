@@ -52,13 +52,19 @@ class StreetProps {
         if (c.mesh) { if (this.w.shadow) this.w.shadow.removeShadowCaster(c.mesh); c.mesh.dispose(); c.mesh = null; }
         if (c.sh) { if (this.w.shadow) this.w.shadow.removeShadowCaster(c.sh); c.sh.dispose(); c.sh = null; }
         if (c.face) { c.face.dispose(); c.face = null; }
+        if (c.gm) { c.gm.dispose(); c.gm = null; }
+        if (c.gsh) { if (this.w.shadow) this.w.shadow.removeShadowCaster(c.gsh); c.gsh.dispose(); c.gsh = null; }
         const list = this._list(k);
-        if (k === 'l' && this._lampInst(c, key, list)) return;
+        // (os postes da cidade em GLB — art/PropGLB.js — vão numa malha à parte; o resto do pedaço, o desenho de antes)
+        const glb = k === 'l' && this.glbOn;
+        if (glb) this._lampGLB(c, key, list);
+        const skip = (it) => glb && it.glb;
+        if (k === 'l' && this._lampInst(c, key, list, skip)) return;
         const b = new MeshBatch(), f = k === 's' ? new MeshBatch() : null;
         let n = 0;
         for (const i of c.ids) {
             const it = list[i];
-            if (!it.alive) continue;
+            if (!it.alive || skip(it)) continue;
             MeshBatch.anchor = typeof Relief !== 'undefined' && Relief.on ? { h: Relief.at(it.x, it.z) } : null;      // (relevo: o poste em pé na altura do pé dele)
             if (k === 's') RoadArt.sign(b, f, it.x, it.z, it.fx, it.fz, it.kind); else this._lampGeo(b, it);
             n++;
@@ -78,9 +84,9 @@ class StreetProps {
     // Os POSTES do pedaço como INSTÂNCIAS de um poste-modelo (386 vértices montados uma vez; 64 bytes por poste): antes, cada poste
     // ia inteiro para a placa — ~90 MB de geometria só de postes no mapa todo. Todos com o mesmo braço (o comprimento): senão, o lote
     // de sempre. Poste quebrado (alive = false) sai da lista na reconstrução do pedaço.
-    _lampInst(c, key, list) {
+    _lampInst(c, key, list, skip = () => false) {
         const L = [];
-        for (const i of c.ids) { const it = list[i]; if (it.alive) L.push(it); }
+        for (const i of c.ids) { const it = list[i]; if (it.alive && !skip(it)) L.push(it); }
         if (!L.length) return true;
         const arm = (it) => Math.hypot(it.hx - it.x, it.hz - it.z) || 1, a0 = arm(L[0]);
         if (L.some((it) => Math.abs(arm(it) - a0) > 0.05)) return false;
@@ -119,6 +125,52 @@ class StreetProps {
         return true;
     }
 
+    // O POSTE EM GLB (assets/props/poste.glb, 126 triângulos, uma textura): as cópias do pedaço numa malha só, por instância (o +X do
+    // modelo vai na direção do braço); a sombra continua no poste simplificado (StreetFurniture.lampShadow) com o braço do modelo.
+    get glbOn() { return typeof PropGLB !== 'undefined' && PropGLB.on && PropGLB.has('poste'); }
+    _lampMatrix(L) {
+        const M = new Float32Array(L.length * 16), rel = typeof Relief !== 'undefined' && Relief.on;
+        L.forEach((it, j) => {
+            const a = Math.hypot(it.hx - it.x, it.hz - it.z) || 1, ux = (it.hx - it.x) / a, uz = (it.hz - it.z) / a, o = j * 16;
+            M[o] = ux; M[o + 2] = uz; M[o + 5] = 1; M[o + 8] = -uz; M[o + 10] = ux;
+            M[o + 12] = it.x; M[o + 13] = rel ? Relief.at(it.x, it.z) : 0; M[o + 14] = it.z; M[o + 15] = 1;
+        });
+        return M;
+    }
+    _lampGLB(c, key, list) {
+        const L = [];
+        for (const i of c.ids) { const it = list[i]; if (it.alive && it.glb) L.push(it); }
+        if (!L.length) return;
+        const M = this._lampMatrix(L), mesh = PropGLB.mesh(this.scene, 'poste', Object.keys(PropGLB.data.poste.groups)[0], 'lampsG_' + key);
+        mesh.thinInstanceSetBuffer('matrix', M, 16, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+        mesh.receiveShadows = true; mesh.alwaysSelectAsActiveMesh = false;
+        mesh.freezeWorldMatrix();
+        c.gm = mesh;
+        if (Config.perf.minimal && typeof Trees3D !== 'undefined') Trees3D.cullAdd(mesh);
+        if (this.w.shadow) {
+            const sb = new MeshBatch();
+            StreetFurniture.lampShadow(sb, 0, 0, PropGLB.LAMP.arm, 0);
+            const sh = sb.build('lampsSh_g' + key, this.scene, this.w.mats.bsolid, { vertexColors: false, receiveShadows: false, alwaysActive: false, relief: false, uvs: false });
+            if (sh) {
+                sh.material = typeof Vehicle !== 'undefined' ? Vehicle._ghostMaterial(this.scene) : mesh.material;
+                sh.layerMask = 0x10000000; sh.isPickable = false;
+                sh.thinInstanceSetBuffer('matrix', M, 16, true);
+                sh.thinInstanceRefreshBoundingInfo(false);
+                sh.unfreezeWorldMatrix(); sh.freezeWorldMatrix();
+                c.gsh = sh;
+                this.w.shadow.addShadowCaster(sh);
+            }
+        }
+    }
+    // O GLB chegou (game._preload): os pedaços com poste da cidade são remontados com ele.
+    glbReady() {
+        if (!this.glbOn) return;
+        let n = 0;
+        for (const [key, c] of this.chunks.l) if (c.ids.some((i) => this.lamps[i].glb)) { this._rebuild('l', key); n++; }
+        console.log(`[RUA] postes da cidade em GLB: ${this.lamps.filter((l) => l.glb).length} (${n} pedaços)`);
+    }
+
     build() {
         for (const key of this.chunks.l.keys()) this._rebuild('l', key);
         for (const key of this.chunks.s.keys()) this._rebuild('s', key);
@@ -145,10 +197,18 @@ class StreetProps {
         const node = new BABYLON.TransformNode('pole_fall', this.scene);
         node.position.set(l.x, 0, l.z);
         // (o mesmo desenho do poste em pé — StreetFurniture.lamp —, em coordenadas locais, filho do nó do pé)
-        const fb = new MeshBatch();
-        StreetFurniture.lamp(fb, 0, 0, l.hx - l.x, l.hz - l.z);
-        const pm = fb.build('pole_fall_mesh', this.scene, this.w.mats.bsolid, { vertexColors: true, receiveShadows: false, alwaysActive: true });
-        pm.unfreezeWorldMatrix(); pm.parent = node;
+        let pm;
+        if (l.glb && this.glbOn) {                                                  // (o modelo GLB, virado para o braço dele)
+            const yaw = new BABYLON.TransformNode('pole_fall_yaw', this.scene);
+            yaw.parent = node; yaw.rotation.y = Math.atan2(-(l.hz - l.z), l.hx - l.x);
+            pm = PropGLB.mesh(this.scene, 'poste', Object.keys(PropGLB.data.poste.groups)[0], 'pole_fall_mesh');
+            pm.alwaysSelectAsActiveMesh = true; pm.parent = yaw;
+        } else {
+            const fb = new MeshBatch();
+            StreetFurniture.lamp(fb, 0, 0, l.hx - l.x, l.hz - l.z);
+            pm = fb.build('pole_fall_mesh', this.scene, this.w.mats.bsolid, { vertexColors: true, receiveShadows: false, alwaysActive: true });
+            pm.unfreezeWorldMatrix(); pm.parent = node;
+        }
         const parts = [pm];
         if (this.w.shadow) for (const p of parts) this.w.shadow.addShadowCaster(p);
         this.falling.push({ node, parts, t: 0, ux, uz, ang: 0, w: 0.4, done: false, x: l.x, z: l.z });

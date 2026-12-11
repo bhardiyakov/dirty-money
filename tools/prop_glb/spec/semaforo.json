@@ -1,0 +1,47 @@
+{
+ "_doc": "semáforo (semaforo.glb do Tripo). As 3 peças soltas acima do braço (lentes vermelha, amarela e verde flutuando: defeito do modelo) saem. O objeto vai em partes, montadas pelo cruzamento (StreetFurniture/PropGLB): poste (com a base e os anéis), braço (com as escoras; girado para apontar para +X), caixa das 3 lentes (no meio, de frente para +Z) e a caixinha do pedestre (no meio; a lente para +Z do glTF e a presilha para +X, o lado do poste).",
+ "drop": [
+  "tripo_part_3",
+  "tripo_part_4",
+  "tripo_part_5"
+ ],
+ "groups": {
+  "poste": {
+   "parts": [
+    "tripo_part_0",
+    "tripo_part_16",
+    "tripo_part_7",
+    "tripo_part_17",
+    "tripo_part_10",
+    "tripo_part_9",
+    "tripo_part_13"
+   ]
+  },
+  "braco": {
+   "parts": [
+    "tripo_part_6",
+    "tripo_part_14",
+    "tripo_part_20"
+   ],
+   "rot": 65.3
+  },
+  "caixa": {
+   "parts": [
+    "tripo_part_18"
+   ],
+   "recenter": true,
+   "rot": 90
+  },
+  "pedestre": {
+   "parts": [
+    "tripo_part_2",
+    "tripo_part_11"
+   ],
+   "recenter": true
+  }
+ },
+ "unlit": [
+  "tripo_part_18",
+  "tripo_part_2"
+ ]
+}
