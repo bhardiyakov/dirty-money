@@ -1150,10 +1150,17 @@ Os modelos `poste.glb` e `semaforo.glb` substituem o poste de luz da cidade e o 
 | Modelo | Original | No jogo | Arquivo |
 |---|---|---|---|
 | poste | 6 peças | 1 malha, 126 triângulos, atlas 768×512 | ~64 KB |
-| semáforo | 16 peças | 4 malhas (poste 112, braço 36, caixa 8, pedestre 52), 208 triângulos, atlas 1024² | ~103 KB |
+| semáforo | 16 peças | 4 malhas (poste 112, braço 36, caixa 12, pedestre 52), 212 triângulos, atlas 1024² | ~100 KB |
 
 O que mudou nos modelos: a placa da base do poste tinha 1,4 m (encolhida para ~0,6 m); o semáforo tinha três lentes soltas
-flutuando fora da caixa (removidas); as lentes pintadas acesas foram apagadas.
+flutuando fora da caixa (removidas); as lentes pintadas acesas foram apagadas. A caixa das lentes do semáforo era uma placa fina
+com a mesma textura dos dois lados (de trás se viam as lentes): o `spec.box` troca por uma caixa de 0,5 m com a frente desenhada
+(placa preta e as três lentes apagadas) e as costas, as laterais e a tampa pretas; o `spec.backBlack` pinta de preto as costas da
+caixinha do pedestre.
+
+**As luzes do semáforo sobressaem até de dia** (`TrafficSignals`): o brilho tem 1,5 m (lente do carro) e 0,6 m (pedestre), com a cor
+2,6× acima de 1 (o brilho é aditivo: o miolo estoura para a cor pura e o halo passa da borda da caixa). O brilho só aparece pela
+frente da caixa (`backFaceCulling` no material): de trás ou de lado ele não vaza em volta da caixa preta.
 
 **Poste de luz** (`StreetProps._lampGLB`): uma malha `lampsG_<pedaço>` com instâncias, a sombra pelo poste simplificado
 (`lampsSh_g<pedaço>`, o mesmo de antes com o braço de 2,1 m). A luz da noite (`lampGlow`) e o poleiro das aves saem da luminária

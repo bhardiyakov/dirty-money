@@ -12,7 +12,7 @@
 //
 //   node tools/prop_glb/bake.cjs <entrada.glb> <saída.glb> --height 6.0 [--yaw 90] [--cell 256] [--spec spec.json] [--preview prévia.png]
 //
-// --spec (opcional): { "drop": [peças a jogar fora], "unlit": [peças com lâmpada pintada acesa: apagada], "scale": { "peça": [sx, sz] }, "groups": { "nome": { "parts": [peças], "rot": graus, "recenter": true } } } — a
+// --spec (opcional): { "drop": [peças a jogar fora], "backBlack": [peças com as costas pintadas de preto], "box": { troca uma peça por uma caixa — ver main }, "unlit": [peças com lâmpada pintada acesa: apagada], "scale": { "peça": [sx, sz] }, "groups": { "nome": { "parts": [peças], "rot": graus, "recenter": true } } } — a
 // saída ganha UMA MALHA POR GRUPO (o mesmo atlas e material), cada uma girada em Y (rot, depois da normalização) e, com recenter, com o
 // meio dela em x = z = 0. Serve para montar o objeto no jogo por partes (o semáforo: poste, braço, caixa e caixinha do pedestre, cada
 // uma posta e virada pelo cruzamento). Peça fora de todos os grupos vai para o grupo "resto".
@@ -118,19 +118,71 @@ async function main() {
             }
         }
     }
+    // spec.backBlack: as faces de TRÁS (normal para −Z do glTF; a frente é +Z) dessas peças viram preto liso (célula 'K' do atlas)
+    for (const name of (spec && spec.backBlack) || []) {
+        const p = parts.find((q) => q.name === name); if (!p) continue;
+        const back = { ...p, name: p.name + '_costas', img: 'K', pos: [], nrm: [], uv: null, idx: [] }, keep = [];
+        for (let t = 0; t < p.idx.length; t += 3) {
+            const ii = p.idx.slice(t, t + 3), nz = ii.reduce((a, i) => a + (p.nrm[i * 3 + 2] || 0), 0) / 3;
+            if (nz < -0.5) for (const i of ii) { back.idx.push(back.pos.length / 3); back.pos.push(p.pos[i * 3], p.pos[i * 3 + 1], p.pos[i * 3 + 2]); back.nrm.push(p.nrm[i * 3], p.nrm[i * 3 + 1], p.nrm[i * 3 + 2]); }
+            else keep.push(...ii);
+        }
+        p.idx = keep; if (back.idx.length) parts.push(back);
+    }
+    // spec.box: troca uma peça por uma CAIXA de verdade (a caixa das lentes do semáforo do Tripo é uma placa fina com a mesma textura
+    // dos dois lados: de trás se viam as lentes). A frente (+Z) ganha as lentes desenhadas (célula 'F'); as outras 5 faces, preto ('K').
+    // { "replace": peça, "w": largura, "z0": trás, "z1": frente, "lenses": [alturas], "r": raio da lente }
+    let boxFace = null;
+    if (spec && spec.box) {
+        const B = spec.box, k = parts.findIndex((q) => q.name === B.replace);
+        if (k >= 0) {
+            const old = parts[k]; let y0 = 1e9, y1 = -1e9;
+            for (let i = 1; i < old.pos.length; i += 3) { y0 = Math.min(y0, old.pos[i]); y1 = Math.max(y1, old.pos[i]); }
+            parts.splice(k, 1);
+            const w = B.w / 2, z0 = B.z0, z1 = B.z1, F = { name: B.replace + '_frente', group: old.group, img: 'F', pos: [], nrm: [], uv: [], idx: [] }, K = { name: B.replace + '_caixa', group: old.group, img: 'K', pos: [], nrm: [], uv: null, idx: [] };
+            const quad = (P, c, n, uv) => { const b = P.pos.length / 3; for (const v of c) P.pos.push(...v); for (let i = 0; i < 4; i++) P.nrm.push(...n); if (uv) P.uv.push(...uv); P.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+            quad(F, [[-w, y0, z1], [w, y0, z1], [w, y1, z1], [-w, y1, z1]], [0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0]);
+            quad(K, [[w, y0, z0], [-w, y0, z0], [-w, y1, z0], [w, y1, z0]], [0, 0, -1]);
+            quad(K, [[w, y0, z1], [w, y0, z0], [w, y1, z0], [w, y1, z1]], [1, 0, 0]);
+            quad(K, [[-w, y0, z0], [-w, y0, z1], [-w, y1, z1], [-w, y1, z0]], [-1, 0, 0]);
+            quad(K, [[-w, y1, z1], [w, y1, z1], [w, y1, z0], [-w, y1, z0]], [0, 1, 0]);
+            quad(K, [[-w, y0, z0], [w, y0, z0], [w, y0, z1], [-w, y0, z1]], [0, -1, 0]);
+            // (o glTF gira no sentido anti-horário visto de fora: as faces acima estão nessa ordem)
+            parts.push(F, K);
+            boxFace = { lenses: (B.lenses || []).map((y) => (y1 - y) / (y1 - y0)), r: B.r / (y1 - y0), aspect: B.w / (y1 - y0) };
+        }
+    }
     // atlas: uma célula por imagem usada (grade quase quadrada), margem de 8 px (os mipmaps não puxam a vizinha)
-    const imgs = [...new Set(parts.map((p) => p.img).filter((i) => i >= 0))], n = imgs.length, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), PAD = 8;
+    const imgs = [...new Set(parts.map((p) => p.img).filter((i) => i === 'F' || i === 'K' || i >= 0))], n = imgs.length, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), PAD = 8;
     const W = cols * CELL, Hh = rows * CELL, cellOf = new Map(imgs.map((im, k) => [im, { x: (k % cols) * CELL, y: Math.floor(k / cols) * CELL }]));
-    const srcs = imgs.map((im) => { const I = G.J.images[im]; return 'data:' + (I.mimeType || 'image/jpeg') + ';base64,' + G.view(I.bufferView).toString('base64'); });
+    const srcs = imgs.map((im) => { if (typeof im === 'string') return im; const I = G.J.images[im]; return 'data:' + (I.mimeType || 'image/jpeg') + ';base64,' + G.view(I.bufferView).toString('base64'); });
     const { chromium } = require('playwright');
     const br = await chromium.launch(), pg = await br.newPage();
     // spec.unlit: peças cujas LÂMPADAS PINTADAS acesas na textura são apagadas (pixel saturado e claro → escuro): quem acende é o jogo
     const unlitImg = new Set(parts.filter((p) => spec && (spec.unlit || []).includes(p.name)).map((p) => p.img));
-    const jpeg = await pg.evaluate(async ({ srcs, cells, W, H, CELL, PAD, unlit }) => {
+    const jpeg = await pg.evaluate(async ({ srcs, cells, W, H, CELL, PAD, unlit, face }) => {
         const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
         for (let k = 0; k < srcs.length; k++) {
-            const im = new Image(); im.src = srcs[k]; await im.decode();
             const { x: cx, y: cy } = cells[k], inner = CELL - PAD * 2;
+            if (srcs[k] === 'K') { x.fillStyle = '#0c0c0d'; x.fillRect(cx, cy, CELL, CELL); continue; }      // preto liso (costas)
+            if (srcs[k] === 'F') {                                                    // a frente da caixa: placa preta e as lentes apagadas
+                x.fillStyle = '#121213'; x.fillRect(cx, cy, CELL, CELL);
+                const ix = cx + PAD, iy = cy + PAD;
+                const cols = [[60, 14, 12], [62, 46, 10], [12, 44, 22]];
+                // (a célula é quadrada e a face é alta: a textura é esticada em X por 1/aspect — os círculos são desenhados achatados)
+                face.lenses.forEach((v, i) => {
+                    const yy = iy + v * inner, rx = face.r * inner / face.aspect, ry = face.r * inner, X = ix + inner / 2;
+                    x.save(); x.translate(X, yy); x.scale(rx / ry, 1);
+                    x.fillStyle = '#050505'; x.beginPath(); x.arc(0, 0, ry * 1.18, 0, Math.PI * 2); x.fill();
+                    const [r, g, b] = cols[i] || cols[0], gr = x.createRadialGradient(-ry * 0.3, -ry * 0.3, ry * 0.1, 0, 0, ry);
+                    gr.addColorStop(0, `rgb(${r * 1.4},${g * 1.4},${b * 1.4})`); gr.addColorStop(1, `rgb(${r * 0.5},${g * 0.5},${b * 0.5})`);
+                    x.fillStyle = gr; x.beginPath(); x.arc(0, 0, ry, 0, Math.PI * 2); x.fill();
+                    x.restore();
+                });
+                x.strokeStyle = '#2a2a2c'; x.lineWidth = 3; x.strokeRect(ix + 2, iy + 2, inner - 4, inner - 4);
+                continue;
+            }
+            const im = new Image(); im.src = srcs[k]; await im.decode();
             x.drawImage(im, cx, cy, CELL, CELL);                                   // (a margem: a própria imagem esticada por baixo)
             x.drawImage(im, cx + PAD, cy + PAD, inner, inner);
             if (unlit[k]) {
@@ -143,7 +195,7 @@ async function main() {
             }
         }
         return c.toDataURL('image/jpeg', 0.88).split(',')[1];
-    }, { srcs, cells: imgs.map((im) => cellOf.get(im)), W, H: Hh, CELL, PAD, unlit: imgs.map((im) => unlitImg.has(im)) });
+    }, { srcs, cells: imgs.map((im) => cellOf.get(im)), W, H: Hh, CELL, PAD, unlit: imgs.map((im) => unlitImg.has(im)), face: boxFace });
     await br.close();
     // geometria única com os UVs na célula de cada peça
     const groups = new Map(), info = [];

@@ -1,6 +1,6 @@
 {
  "source": "ddbbee81-semaforo.glb",
- "tris": 208,
+ "tris": 212,
  "atlas": [
   1024,
   1024
@@ -48,16 +48,16 @@
   },
   "caixa": {
    "min": [
-    -0.282,
+    -0.25,
     4.309,
-    -0.106
+    -0.15
    ],
    "max": [
-    0.282,
+    0.25,
     6,
-    0.106
+    0.11
    ],
-   "tris": 8
+   "tris": 12
   }
  },
  "parts": [
@@ -174,22 +174,6 @@
    "img": 6
   },
   {
-   "name": "tripo_part_18",
-   "group": "caixa",
-   "min": [
-    -0.282,
-    4.309,
-    -0.106
-   ],
-   "max": [
-    0.282,
-    6,
-    0.106
-   ],
-   "tris": 8,
-   "img": 7
-  },
-  {
    "name": "tripo_part_2",
    "group": "pedestre",
    "min": [
@@ -202,7 +186,7 @@
     2.759,
     0.311
    ],
-   "tris": 32,
+   "tris": 26,
    "img": 8
   },
   {
@@ -268,6 +252,54 @@
    ],
    "tris": 20,
    "img": 15
+  },
+  {
+   "name": "tripo_part_2_costas",
+   "group": "pedestre",
+   "min": [
+    -0.329,
+    2.102,
+    -0.311
+   ],
+   "max": [
+    0.176,
+    2.759,
+    -0.006
+   ],
+   "tris": 6,
+   "img": "K"
+  },
+  {
+   "name": "tripo_part_18_frente",
+   "group": "caixa",
+   "min": [
+    -0.25,
+    4.309,
+    0.11
+   ],
+   "max": [
+    0.25,
+    6,
+    0.11
+   ],
+   "tris": 2,
+   "img": "F"
+  },
+  {
+   "name": "tripo_part_18_caixa",
+   "group": "caixa",
+   "min": [
+    -0.25,
+    4.309,
+    -0.15
+   ],
+   "max": [
+    0.25,
+    6,
+    0.11
+   ],
+   "tris": 10,
+   "img": "K"
   }
  ]
 }

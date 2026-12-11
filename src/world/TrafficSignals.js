@@ -29,6 +29,8 @@ class TrafficSignals {
         const xzs = [];
         for (const inter of inters) for (const p of inter.poles) for (let k = 0; k < (inter.gen ? 2 : 4); k++) xzs.push([p.x, p.z]);
         this.glow = new GlowGrid(scene, 'signalGlow', xzs);                   // por região: só os da vizinhança vão para a GPU
+        // (só de FRENTE: o brilho é largo — passa da borda da caixa — e de trás ou de lado ele aparecia em riscos em volta da caixa preta)
+        for (const b of this.glow.batches) b.material.backFaceCulling = true;
         this._slots = [];      // por cruzamento: [{ lensNS, lensEW, pedNS, pedEW } x4 postes] | nó com diagonal: [{ lens, ped, phase, cw }]
         // (as posições das lentes saem do desenho do poste — StreetFurniture.heads: a caixa no fim do braço projetado e as de pedestre)
         const SF = StreetFurniture;
@@ -123,7 +125,7 @@ class TrafficSignals {
     _lens(s, key, slot, h, color) {
         const c = TrafficSignals._lensColor(color);
         if (s[key] !== color) { s[key] = color; this._face(slot, h, StreetFurniture.LENS_Y[color] || StreetFurniture.LENS_Y.red, TrafficSignals.LENS); }
-        this.glow.color(slot, c[0], c[1], c[2], 0.95);
+        this.glow.color(slot, c[0], c[1], c[2], 1);
     }
     // O brilho da lente EM PÉ, virado para quem chega (h.fx, h.fz) e inclinado ~35° para cima (a câmera vê de cima e de trás), um
     // pouco À FRENTE da face da caixa. (Antes: um quadrado deitado no meio da face — metade dentro da caixa, metade fora: com a
@@ -150,7 +152,7 @@ class TrafficSignals {
                 for (const s of this._slots[k]) {
                     this._lens(s, 'c', s.lens, s.hv, this.vehicle(inter, s.phase).color);
                     const st = s.cw ? this.ped(s.cw).state : 'wait', pc = st === 'walk' ? TrafficSignals.C_WALK : (st === 'flash' ? (blink ? TrafficSignals.C_FLASH : TrafficSignals.C_OFF) : TrafficSignals.C_WAIT);
-                    g.color(s.ped, pc[0], pc[1], pc[2], pc[0] + pc[1] + pc[2] > 0 ? 0.9 : 0);
+                    g.color(s.ped, pc[0], pc[1], pc[2], pc[0] + pc[1] + pc[2] > 0 ? 1 : 0);
                 }
                 continue;
             }
@@ -164,13 +166,17 @@ class TrafficSignals {
             for (const s of this._slots[k]) {
                 this._lens(s, 'cNS', s.lensNS, s.hNS, ns);
                 this._lens(s, 'cEW', s.lensEW, s.hEW, ew);
-                g.color(s.pedNS, cNs[0], cNs[1], cNs[2], cNs[0] + cNs[1] + cNs[2] > 0 ? 0.9 : 0);
-                g.color(s.pedEW, cEw[0], cEw[1], cEw[2], cEw[0] + cEw[1] + cEw[2] > 0 ? 0.9 : 0);
+                g.color(s.pedNS, cNs[0], cNs[1], cNs[2], cNs[0] + cNs[1] + cNs[2] > 0 ? 1 : 0);
+                g.color(s.pedEW, cEw[0], cEw[1], cEw[2], cEw[0] + cEw[1] + cEw[2] > 0 ? 1 : 0);
             }
         }
         g.flush();
     }
 }
-TrafficSignals.LENS = 0.6; TrafficSignals.PED = 0.36;      // (tamanho do brilho: lente do carro e lâmpada do pedestre)
-TrafficSignals.C_GREEN = [0.1, 1.0, 0.35]; TrafficSignals.C_YELLOW = [1.0, 0.82, 0.1]; TrafficSignals.C_RED = [1.0, 0.14, 0.1];
-TrafficSignals.C_WALK = [0.3, 1.0, 0.55]; TrafficSignals.C_FLASH = [1.0, 0.75, 0.15]; TrafficSignals.C_OFF = [0, 0, 0]; TrafficSignals.C_WAIT = [1.0, 0.15, 0.1];
+// Tamanho do brilho (lente do carro e lâmpada do pedestre) e a cor — FORTE (acima de 1: o brilho é aditivo e o miolo estoura para a
+// cor pura): a luz sobressai até de dia, na frente preta da caixa (assets/props/semaforo.glb) e contra o céu claro.
+TrafficSignals.LENS = 1.5; TrafficSignals.PED = 0.6;
+TrafficSignals.GAIN = 2.6;
+TrafficSignals.C_GREEN = [0.04, 1.0, 0.3]; TrafficSignals.C_YELLOW = [1.0, 0.62, 0.02]; TrafficSignals.C_RED = [1.0, 0.05, 0.03];
+TrafficSignals.C_WALK = [0.15, 1.0, 0.45]; TrafficSignals.C_FLASH = [1.0, 0.6, 0.05]; TrafficSignals.C_OFF = [0, 0, 0]; TrafficSignals.C_WAIT = [1.0, 0.06, 0.03];
+for (const k of ['C_GREEN', 'C_YELLOW', 'C_RED', 'C_WALK', 'C_FLASH', 'C_WAIT']) TrafficSignals[k] = TrafficSignals[k].map((v) => v * TrafficSignals.GAIN);
