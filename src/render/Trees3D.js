@@ -231,7 +231,9 @@ const Trees3D = {
     // ------------------------------------------------------------------ NÍVEL DE DETALHE pela distância à câmera (como nos motores atuais)
     // A planta de LONGE: o modelo da espécie no detalhe −1 (PARTS.far: menos cachos, troncos com menos lados, a icosfera mais simples),
     // com as mesmas instâncias. Só quando ele é bem mais leve (até 75% dos índices).
-    LOD: { far: 70, cover: 45, manto: 140 },
+    // (far 55: medido na mata — a 70 m, 1138k triângulos no quadro; a 55, 1035k, sem diferença que se veja da câmera do jogo.
+    //  Por planta (perPlant): cada árvore troca sozinha pela distância dela, não a célula inteira de 128 m.)
+    LOD: { far: 55, cover: 45, manto: 140 },
     get lodOn() { return this._lodSet !== undefined ? this._lodSet : !(typeof location !== 'undefined' && /[?&]plantalod=0\b/.test(location.search)); },      // (?plantalod=0: tudo no detalhe cheio — comparar)
     set lodOn(v) { this._lodSet = !!v; if (this._lod && this._lodScene) this._lodTick(this._lodScene); },      // (desliga/liga na hora: as gêmeas ficam, só escondidas)
     // Aparelho fraco (Low; o celular): o manto de copas entra bem mais perto (na névoa curta dele o manto de 140 m nunca aparecia) — na
@@ -290,18 +292,32 @@ const Trees3D = {
             // o laço custava ~15 ms de uma vez, a cada 200 ms: um engasgo no aparelho fraco)
             if (e.cx === undefined) { const S = m.getBoundingInfo().boundingSphere, c = S.centerWorld; e.cx = c.x; e.cy = c.y; e.cz = c.z; e.r = S.radiusWorld; }
             const dx = e.cx - px, dy = e.cy - py, dz = e.cz - pz, d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - e.r);
-            if (e.cover) { const v = covOn && d < COV; if (m.isVisible !== v) m.isVisible = v; continue; }
+            // RASTEIRA (cascalho, samambaia, capim…): POR PLANTA — só as a menos de COV vão para a placa. (Antes a malha do pedaço de 128 u
+            // inteira acendia quando a beirada dele chegava a COV: na mata, ~460 montes de cascalho e ~370 samambaias de uma vez.)
+            if (e.cover) {
+                const v = covOn && d < COV; if (m.isVisible !== v) { m.isVisible = v; e.sx = undefined; }
+                if (v && this.perPlant) this._fillAt(e, m, null, px, pz, Math.min(COV, CULL ? R : Infinity), Infinity);
+                continue;
+            }
             if (!e.far && !e.manto) { if (CULL) this._cullInst(m, d, px, pz, R); continue; }
             // (manto assado: a decisão do manto é pela CÉLULA inteira — a caixa da malha assada, que contém todas as espécies dela —, para
             // todas trocarem juntas: uma espécie espalhada lá longe não acende as bolhas de quem está perto)
             const dm = e.manto && e.manto._bakeProxy ? e.manto.dist(px, py, pz) : d;
-            const st = e.manto && dm > (e.st === 2 ? MANTO * 0.9 : MANTO) ? 2 : e.far && d > (e.st >= 1 ? FAR * 0.9 : FAR) ? 1 : 0;
-            if (st !== e.st || m.isVisible !== (st === 0)) {
-                e.st = st; e.isFar = st >= 1;
-                m.isVisible = st === 0; if (e.far) e.far.isVisible = st === 1;
+            // PERTO E LONGE POR PLANTA (perPlant): o pedaço que fica dos dois lados de FAR desenha as plantas a menos de FAR no modelo
+            // cheio e as outras no de longe (st 3). Antes a troca era pelo pedaço inteiro: bastava a beirada dele chegar a FAR para as
+            // ~380 árvores dele irem no modelo cheio, até as a 150 u.
+            const dFar = d + 2 * e.r;
+            const st = e.manto && dm > (e.st === 2 ? MANTO * 0.9 : MANTO) ? 2
+                : e.far && d > (e.st === 1 ? FAR * 0.9 : FAR) ? 1
+                : e.far && this.perPlant && dFar > FAR ? 3 : 0;
+            if (st !== e.st || m.isVisible !== (st === 0 || st === 3)) {
+                e.st = st; e.isFar = st === 1 || st === 2; e.sx = undefined;
+                m.isVisible = st === 0 || st === 3; if (e.far) e.far.isVisible = st === 1 || st === 3;
                 if (e.manto) e.manto.isVisible = st === 2;
             }
-            if (CULL) this._cullInst(st === 0 ? m : st === 1 ? e.far : e.manto, d, px, pz, R);
+            if (st === 3) this._fillAt(e, m, e.far, px, pz, FAR, CULL ? R : Infinity);
+            else if (CULL) this._cullInst(st === 0 ? m : st === 1 ? e.far : e.manto, d, px, pz, R);
+            else if (st < 2) this._unfill(st === 0 ? m : e.far);      // (saiu do misto: a lista cheia de volta, sem cópia filtrada à toa)
         }
         if (dead > 200 / slices) { this._lod = this._lod.filter((e) => !e.m.isDisposed()); this._lodI = 0; }
         // (outras malhas de instâncias no mesmo filtro — os postes de cada pedaço do mapa: cullAdd)
@@ -309,7 +325,7 @@ const Trees3D = {
             const X = this._extra, per2 = Math.ceil(X.length / slices);
             let j0 = this._extraI || 0; if (j0 >= X.length) j0 = 0;
             const j1 = Math.min(X.length, j0 + per2); this._extraI = j1;
-            for (let j = j0; j < j1; j++) {
+            for (let j = j0; j < Math.min(j1, X.length); j++) {      // (X encolhe ao tirar as descartadas)
                 const m = X[j];
                 if (m.isDisposed()) { X[j] = X[X.length - 1]; X.pop(); j--; continue; }
                 if (m._tcx === undefined) { const S = m.getBoundingInfo().boundingSphere, c = S.centerWorld; m._tcx = c.x; m._tcy = c.y; m._tcz = c.z; m._tcr = S.radiusWorld; }
@@ -317,6 +333,39 @@ const Trees3D = {
                 this._cullInst(m, Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - m._tcr), px, pz, R);
             }
         }
+    },
+    // (Ajustes de teste: `?plantaporplanta=0` volta à troca pelo pedaço inteiro, para comparar)
+    get perPlant() { if (this._pp === undefined) this._pp = !(typeof location !== 'undefined' && /[?&]plantaporplanta=0/.test(location.search)); return this._pp; },
+    // Filtro por planta de uma entrada do LOD: `a` recebe as instâncias a menos de r (até rMax), `b` (se houver) as entre r e rMax.
+    // Refeito quando a câmera anda 12 u ou o estado muda (e.sx zerado).
+    _fillAt(e, a, b, px, pz, r, rMax) {
+        if (e.sx !== undefined && Math.abs(px - e.sx) < 12 && Math.abs(pz - e.sz) < 12) return;
+        e.sx = px; e.sz = pz;
+        this._fill(a, px, pz, 0, r);
+        if (b) this._fill(b, px, pz, r, rMax);
+    },
+    // As instâncias de m com a distância (horizontal) entre r0 e r1 vão para a placa (a lista completa fica guardada em m._tiSrc).
+    _fill(m, px, pz, r0, r1) {
+        if (!m || !m._thinInstanceDataStorage || !m._thinInstanceDataStorage.matrixData) return;
+        const src = m._tiSrc || (m._tiSrc = m._thinInstanceDataStorage.matrixData), n = src.length >> 4;
+        const dst = m._tiDst || (m._tiDst = new Float32Array(src.length)), A = r0 * r0, B = r1 * r1;
+        let k = 0;
+        for (let i = 0; i < n; i++) {
+            const o = i << 4, dx = src[o + 12] - px, dz = src[o + 14] - pz, q = dx * dx + dz * dz;
+            if (q < A || q >= B) continue;
+            dst.set(src.subarray(o, o + 16), k << 4); k++;
+        }
+        if (!m._tiOn) { m._tiOn = true; m.thinInstanceSetBuffer('matrix', dst, 16, false); }
+        else if (k) m.thinInstancePartialBufferUpdate('matrix', dst.subarray(0, k << 4), 0);
+        m.thinInstanceCount = k; m._tiX = undefined; m._tiFull = false;
+        this.culled = (this.culled || 0) + (n - k);
+    },
+    // Devolve a lista cheia a uma malha que foi filtrada (as que nunca foram seguem no buffer original, sem cópia)
+    _unfill(m) {
+        if (!m || !m._tiOn || !m._tiSrc || m._tiFull) return;
+        const src = m._tiSrc;
+        m._tiDst.set(src); m.thinInstancePartialBufferUpdate('matrix', m._tiDst, 0);
+        m.thinInstanceCount = src.length >> 4; m._tiFull = true; m._tiX = undefined;
     },
     cullAdd(mesh) { if (mesh) (this._extra || (this._extra = [])).push(mesh); },
     // As instâncias de uma malha de plantas a até R da câmera (as outras ficam fora do buffer da placa): refeito quando a câmera anda
@@ -589,7 +638,13 @@ const Trees3D = {
                 break;
             }
             case 'eucalyptus': {                                                           // eucalipto de plantação: tronco branco altíssimo, copa estreita no alto
-                const H = 30;
+                const H = 30, FR = this.PARTS.far;                                          // (de LONGE: metade do tronco e dos tufos)
+                if (FR) {
+                    B.cyl(g, [0, 0, 0], [0, H * 0.84, 0], 0.34, 0.13, 5, [0.8, 0.77, 0.7], [0.74, 0.68, 0.58]);
+                    for (let k = 0; k < 3; k++) { const y = H * 0.66 + k * H * 0.11, a = k * 2.4 + R(), d = 0.4 + R() * 0.5; B.blob(g, [Math.cos(a) * d * 1.5, y + 0.4, Math.sin(a) * d * 1.5], [1.3, 2.4, 1.3], [0.36, 0.47, 0.37], R, 0.25, 1); }
+                    B.blob(g, [0, H + 0.6, 0], [0.9, 1.6, 0.9], [0.36, 0.47, 0.37], R, 0.25, 1);
+                    break;
+                }
                 for (let s = 0; s < 6; s++) B.cyl(g, [0, s * H * 0.14, 0], [0.04 * Math.sin(s), (s + 1) * H * 0.14, 0.03 * Math.cos(s)], 0.34 - s * 0.035, 0.34 - (s + 1) * 0.035, 6, s % 2 ? [0.86, 0.84, 0.78] : [0.74, 0.68, 0.58], [0.8, 0.77, 0.7]);
                 const cc = [0.36, 0.47, 0.37];
                 for (let k = 0; k < 6; k++) {
@@ -722,7 +777,16 @@ const Trees3D = {
             }
             case 'araucaria': {                                                            // pinheiro-do-paraná: o candelabro — galhos em taça com tufos nas pontas
                 B.cyl(g, [0, 0, 0], [0, 8.4, 0], 0.3, 0.14, 6, [0.42, 0.32, 0.24], dark);
-                const cc = [0.17, 0.33, 0.16];
+                const cc = [0.17, 0.33, 0.16], FR = this.PARTS.far;                         // (de LONGE: um andar de galhos, cada um numa peça só)
+                if (FR) {
+                    for (let k = 0; k < 7; k++) {
+                        const a = k / 7 * Math.PI * 2, tip = [Math.cos(a) * 2.6, 7.1, Math.sin(a) * 2.6];
+                        B.cyl(g, [0, 6.6, 0], tip, 0.08, 0.05, 3, [0.4, 0.3, 0.22], dark);
+                        B.blob(g, tip, [1.0, 0.4, 1.0], cc, R, 0.22, 1);
+                    }
+                    B.blob(g, [0, 8.6, 0], [1.1, 0.5, 1.1], cc, R, 0.2, 1);
+                    break;
+                }
                 for (let t = 0; t < 2; t++) for (let k = 0; k < 7; k++) {
                     const a = k / 7 * Math.PI * 2 + t * 0.45, y0 = 6.2 + t * 1.2, r = 2.8 - t * 0.9, tip = [Math.cos(a) * r, y0 + 1.0 - t * 0.2, Math.sin(a) * r];
                     B.cyl(g, [0, y0, 0], [Math.cos(a) * r * 0.6, y0 - 0.1, Math.sin(a) * r * 0.6], 0.08, 0.06, 4, [0.4, 0.3, 0.22], dark);

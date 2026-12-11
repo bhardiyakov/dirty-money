@@ -1179,3 +1179,45 @@ Teste: `tests/101_postes_semaforos_glb.test.cjs`.
 A primeira versão das lentes 3D usava a esfera da Babylon (~85 triângulos por lente): com ~1.200 lentes à vista no centro, somava
 100 mil triângulos no quadro (+37%); a cúpula própria leva isso a ~15 mil.
 
+
+## Sombra só quando há sol e a mata por planta (dezembro/2026)
+
+### Sem sol, os materiais param de ler o mapa de sombra (`GameEngine.setShadowSampling`)
+
+À noite, com tempo fechado, com sombras desligadas em Ajustes, no preset Low ou quando a qualidade automática corta, o mapa de sombra
+já não era redesenhado — mas todos os materiais continuavam lendo o mapa (o define `SHADOW0` no shader) em cada pixel. Agora o
+`DayNight` chama `setShadowSampling(false)`: `sun.shadowEnabled = false` tira o define e a passada de sombra; os materiais
+congelados são descongelados (`Smooth._thaw`) para recompilar. As duas versões dos shaders (com e sem sombra) são compiladas na
+abertura (`Game._prewarmShadowSampling`), para a troca do dia para a noite não travar.
+
+Teste: `tests/102_sombra_sem_sol.test.cjs` (13h com sombra nos materiais, 22h sem nenhum, de volta às 12h com sombra, e desligada em Ajustes).
+
+**Medição honesta:** no Chromium por software (sem placa de vídeo) a diferença ficou dentro do ruído (±10–15% entre rodadas;
+noite em High 1655 → 1435 ms, outras cenas iguais). Uma estimativa anterior de 30–46% era efeito da ordem das rodadas, não da
+sombra. Numa placa de vídeo de verdade o ganho deve ser pequeno, mas real em celular (uma leitura de textura a menos por pixel).
+Medir com `?bench` no aparelho.
+
+### A mata por planta (`Trees3D`)
+
+Antes, a troca de detalhe (perto / longe / manto) era por célula de 128 m: a célula inteira ficava no modelo cheio enquanto o
+centro dela estivesse a menos de 70 m. Agora (`perPlant`, desligável com `?plantaporplanta=0`):
+
+- cada planta escolhe o modelo pela distância dela: as instâncias da célula são repartidas entre o modelo de perto e o de longe
+  (`_fillAt`/`_fill`, refeito quando a câmera anda 12 m);
+- a vegetação rasteira (`cover`) só desenha as instâncias a menos de 45 m, não a célula toda;
+- araucária e eucalipto ganharam um modelo de longe de verdade (antes o "longe" deles tinha ≥75% dos triângulos e era ignorado):
+  o eucalipto vira 1 tronco + 4 copas; a araucária, 1 andar de 7 galhos;
+- a distância do modelo de longe passou de 70 para 55 m (sem diferença visível da câmera do jogo).
+
+| triângulos (High) | antes | por planta | + modelos de longe e 55 m |
+|---|---|---|---|
+| mata — vegetação | 970 mil | 698 mil | 569 mil (−41%) |
+| mata — quadro | 1,49 milhão | 1,19 milhão | 1,03 milhão (−31%) |
+| favela — vegetação | 266 mil | 142 mil | 133 mil (−50%) |
+| favela — quadro | 1,31 milhão | 1,18 milhão | 1,17 milhão (−10%) |
+
+A araucária sozinha caiu de ~126 mil para ~50 mil triângulos na mata.
+
+O filtro dos postes por distância (`Trees3D.cullAdd`, nível Mínimo) podia ler além da lista ao tirar uma malha descartada e
+derrubar a pré-carga: corrigido. Pendente: `tests/73_celular` acusa 231 MB de geometria para um teto de 230 — já no main de
+antes desta rodada.

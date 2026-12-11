@@ -125,6 +125,8 @@ class DayNight {
 		const every = Config.perf.shadowEvery || 1, rate = wantShadows ? (gloom > 0.4 ? every + 1 : every) : 0;      // (Medium: a cada 2 quadros)
 		if (this._shadowRate !== rate) { this._shadowRate = rate; sm.refreshRate = rate; }
 		this._shadowsOn = wantShadows;
+		// (sem sombra visível — a escuridão já foi a 1 —, os materiais param de ler o mapa: GameEngine.setShadowSampling)
+		if (ge.setShadowSampling) ge.setShadowSampling(wantShadows);
 		// Chuva: sombras mais fracas. Ao anoitecer (e quando o céu fecha) elas desvanecem (darkness -> 1 = invisivel) ANTES de congelar
 		// o mapa; senao o mapa congelado ficava pintado no chao como uma 'marca d'agua' de sombras velhas (e nao acompanhava mais sol nem camera).
 		const base = P.shadowBase != null ? P.shadowBase : 0.4;

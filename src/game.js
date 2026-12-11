@@ -409,10 +409,11 @@ class Game {
 			if (typeof Walls3D !== 'undefined' && Walls3D.on) await Walls3D.precompile(this.scene);      // (as fachadas: os shaders de todos os estilos, não só os da vista)
 			this.scene.render();                                     // aquece o pipeline (sombras, sprites, brilhos) fora da vista
 			this.scene.render();
+			await this._prewarmShadowSampling();                      // (o shader SEM a leitura da sombra também: a troca ao anoitecer não trava)
 			this._releaseStatic();                                   // o mundo parado já está na placa: a cópia dos vértices na RAM sai
 			say('Pronto', 1, 300);
 		} catch (err) {
-			console.error('[BOOT] falha na pré-carga:', err);
+			console.error('[BOOT] falha na pré-carga:', err, err && err.stack);
 			this._preFailed = true;
 		}
 		this._preDone = true;
@@ -510,6 +511,21 @@ class Game {
 		if (/[?&]soltar=0\b/.test(location.search)) return;          // (`?soltar=0`: mantém a cópia — testes que lançam raios nas malhas)
 		const bytes = MeshBatch.releaseStatic(this.scene);
 		console.log(`[CARGA] ${(bytes / 1048576).toFixed(0)} MB de vértices do mundo soltos da RAM (já estão na placa)`);
+	}
+
+	// Monta também a OUTRA versão dos shaders (com e sem a leitura da sombra do sol — GameEngine.setShadowSampling): a troca no
+	// anoitecer, no céu fechado ou nos Ajustes reaproveita o shader pronto em vez de compilar dezenas na hora. Volta ao estado em que estava.
+	async _prewarmShadowSampling() {
+		const ge = this.gameEngine;
+		if (!ge.setShadowSampling) return;
+		const was = ge.shadowSampling, t0 = performance.now();
+		ge.setShadowSampling(!was);
+		await this.scene.whenReadyAsync();
+		this.scene.render();
+		ge.setShadowSampling(was);
+		await this.scene.whenReadyAsync();
+		this.scene.render();
+		console.log(`[CARGA] shaders com e sem sombra prontos (${Math.round(performance.now() - t0)} ms)`);
 	}
 
 	_freezeStaticMaterials() {
