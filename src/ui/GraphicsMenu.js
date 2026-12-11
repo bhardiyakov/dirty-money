@@ -60,6 +60,11 @@ const GraphicsMenu = {
 			{ k: 'fps', own: 'fps', icon: '🎞️', label: 'Taxa de quadros', hint: '30 = estável e mais frio · 60 = mais fluido, esquenta mais', C: () => Graphics.FPS_CHOICES, name: (v) => (v === 30 ? '30 FPS' : v === 60 ? '60 FPS' : `Automático (${Config.perf.fpsCap})`), live: true },
 			{ k: 'showFps', icon: '📊', label: 'Mostrar FPS na tela', hint: 'o contador no canto: quadros por segundo e o tempo de cada quadro', C: () => [false, true], name: onoff, live: true,
 				apply: (v) => FpsMeter.setEnabled(v) },
+			// TESTE DE DESEMPENHO (render/TestHide.js): some com os prédios / as árvores para ver quanto eles pesam — compare o FPS
+			{ k: 'hideB', icon: '🏢', label: 'Teste: esconder prédios', hint: 'só para medir: paredes, telhados, lojas, acabamentos e os prédios de longe somem — compare o FPS com e sem',
+				C: () => [false, true], name: (v) => (v ? 'Escondidos' : 'Normal'), live: true, apply: (v, g) => TestHide.set('buildings', v, g) },
+			{ k: 'hideT', icon: '🌳', label: 'Teste: esconder árvores', hint: 'só para medir: árvores, palmeiras, arbustos e o mato somem — compare o FPS com e sem',
+				C: () => [false, true], name: (v) => (v ? 'Escondidas' : 'Normal'), live: true, apply: (v, g) => TestHide.set('trees', v, g) },
 			{ k: 'autoQ', icon: '⚙️', label: 'Qualidade automática', hint: 'baixa sombras, resolução e efeitos sozinha quando a máquina não dá conta', C: () => [true, false], name: onoff, live: true,
 				apply: (v, g) => { if (g.autoQuality) g.autoQuality.off = !v; } },
 		].filter((o) => o.k !== 'water' || !(typeof Sea !== 'undefined' && Sea.on));      // (mar 3D: sem o espelho — o reflexo é o céu e o sol do shader dele)
@@ -69,7 +74,7 @@ const GraphicsMenu = {
 	value(o, s) {
 		if (o.own) return o.own === 'graphics' ? s.graphics || 'auto' : o.own === 'life' ? s.life || 'auto' : s.fps || 'auto';
 		const v = (s.gfx || {})[o.k];
-		if (o.k === 'showFps') return !!v;
+		if (o.k === 'showFps' || o.k === 'hideB' || o.k === 'hideT') return !!v;
 		if (o.k === 'autoQ') return v !== false;
 		return v === undefined || v === null ? 'auto' : v;
 	},
@@ -82,6 +87,7 @@ const GraphicsMenu = {
 		const G = (s && s.gfx) || {};
 		FpsMeter.setEnabled(!!G.showFps);
 		if (G.autoQ === false && g && g.autoQuality) g.autoQuality.off = true;
+		if (typeof TestHide !== 'undefined') { TestHide.set('buildings', !!G.hideB, g); TestHide.set('trees', !!G.hideT, g); }      // (o teste fica como estava)
 	},
 	_shadowSize(g) { const sg = g.gameEngine.shadowGenerator; return sg ? (sg.getShadowMap().getSize().width >= 2048 ? 'high' : 'low') : 'off'; },
 	_aa(n, g) {
@@ -128,7 +134,7 @@ const GraphicsMenu = {
 		} else {
 			const G = s.gfx || (s.gfx = {});
 			if (v === 'auto') delete G[k]; else G[k] = v;
-			if (k === 'showFps' && !v) delete G[k];
+			if ((k === 'showFps' || k === 'hideB' || k === 'hideT') && !v) delete G[k];
 			if (k === 'autoQ' && v) delete G[k];
 		}
 		const r = this.resolved(o, v), live = typeof o.live === 'function' ? o.live(r, g) : o.live;

@@ -255,26 +255,36 @@ const NpcGLB = {
 	// A cada quadro, para cada NPC 3D (Char3DActor com paleta), antes do lugar dela: liga, troca ou solta o GLB.
 	// PRÉ-CARGA (na 1ª vez que um NPC pede GLB): todos os modelos, um a cada 0,15 s — o arquivo, as regiões da textura (a pintura fica
 	// pronta antes de alguém precisar) e as malhas reduzidas. Quem aparece depois já monta no mesmo quadro, sem esperar.
+	// PRÉ-CARGA SEM TRAVAR: cada modelo custa ~150–250 ms de processador (as regiões da textura, a separação das roupas e as duas
+	// malhas reduzidas) — antes eram todos em ~3 s, logo ao sair na rua (o jogo engasgava). Agora começa PRE_DELAY s depois e faz uma
+	// etapa por vez, num momento ocioso do navegador (requestIdleCallback), PRE_GAP s entre um modelo e outro. Quem aparece na tela
+	// antes disso carrega na hora (ensure), como sempre.
+	PRE_DELAY: 6, PRE_GAP: 1.2,
+	_idle(fn) { if (typeof requestIdleCallback === 'function') requestIdleCallback(() => fn(), { timeout: 3000 }); else setTimeout(fn, 120); },
 	preload(scene) {
 		if (this._pre) return;
 		this._pre = true;
 		const ids = Object.keys(this.MODELS).filter((id) => id !== 'heroi');
+		const next = (i) => setTimeout(() => step(i + 1), this.PRE_GAP * 1000);
 		const step = (i) => {
-			if (i >= ids.length) return;
+			if (i >= ids.length || scene.isDisposed) return;
 			const id = ids[i];
-			HeroGLB.load(this.MODELS[id].url).then((D0) => {
+			HeroGLB.load(this.MODELS[id].url).then((D0) => this._idle(() => {
 				try {
 					const D = D0 && HeroGLB.lite(D0);
-					if (D && !scene.isDisposed) {
-						D._model = id; this._base(scene, D);
-						let n = 0; const red = () => { if (D._npcBase || ++n > 40) { for (const t of this.LOD_TRIS) HeroGLB.reduced(scene, D, t); } else setTimeout(red, 100); };      // (depois das regiões: separa as peças)
-						red();
-					}
-				} catch (e) { console.warn('[NpcGLB] pré-carga:', id, e); }
-				setTimeout(() => step(i + 1), 150);
-			}, () => setTimeout(() => step(i + 1), 150));
+					if (!D || scene.isDisposed) { next(i); return; }
+					D._model = id;
+					const red = (k, n = 0) => {                                        // (as reduzidas depois das regiões: separa as peças)
+						if (k >= this.LOD_TRIS.length) { next(i); return; }
+						if (k === 0 && !D._npcBase && D.color && n < 40) { setTimeout(() => red(k, n + 1), 150); return; }
+						this._idle(() => { try { HeroGLB.reduced(scene, D, this.LOD_TRIS[k]); } catch (e) { /* (fica para a hora do uso) */ } red(k + 1); });
+					};
+					this._base(scene, D, true);
+					red(0);
+				} catch (e) { console.warn('[NpcGLB] pré-carga:', id, e); next(i); }
+			}), () => next(i));
 		};
-		step(0);
+		setTimeout(() => step(0), this.PRE_DELAY * 1000);
 	},
 	ensure(C3) {
 		if (!this._pre && this.on) this.preload(C3.scene);
@@ -357,12 +367,21 @@ const NpcGLB = {
 	},
 	// A textura do modelo em pixels + o MAPA DE REGIÕES (uma vez por modelo). A imagem chega depois: até lá o NPC usa a textura como veio
 	// (sem pintura); quem pintou cedo é refeito quando ela chega.
-	_base(scene, D) {
+	// Fila das contas pesadas (regiões + roupas, ~60–120 ms cada): várias imagens chegando juntas não somam num quadro só.
+	_q: [],
+	_queue(fn) {
+		this._q.push(fn);
+		if (this._q.length > 1) return;
+		const pump = () => { const f = this._q[0]; try { f(); } finally { this._q.shift(); if (this._q.length) setTimeout(pump, 60); } };
+		setTimeout(pump, 0);
+	},
+	_base(scene, D, lazy = false) {
 		if (D._npcBase !== undefined) return D._npcBase;
 		D._npcBase = null;
 		if (!D.color || typeof document === 'undefined') return null;
 		const img = new Image(), url = URL.createObjectURL(new Blob([D.color.bytes], { type: D.color.mime }));
-		img.onload = () => {
+		img.onload = () => (lazy ? this._idle(work) : this._queue(work));    // (pré-carga: num momento ocioso · na tela: uma por quadro, em fila)
+		const work = () => {
 			URL.revokeObjectURL(url);
 			try {
 				D._npcBase = this._regions(D, img);

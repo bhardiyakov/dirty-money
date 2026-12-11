@@ -256,10 +256,11 @@ class RenderCuller {
 		// aparecer entra em até 2 quadros (66 ms, e os bonecos já ligam com folga fora da tela); quem saiu do retângulo fica até 2 quadros
 		// a mais (o frustum do Babylon descarta).
 		this._tick = (this._tick + 1) | 0;
+		const H = typeof TestHide !== 'undefined' ? TestHide.mask : 0;       // (teste de desempenho: prédios/árvores escondidos — render/TestHide.js)
 		if (this.filter >= 2 && this._tick % 3 !== 0 && range === this._range && this._full) {
 			const out = this.cand.data;
 			let k = 0;
-			for (let i = 0; i < this.cand.length; i++) { const m = out[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled()) out[k++] = m; }
+			for (let i = 0; i < this.cand.length; i++) { const m = out[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out[k++] = m; }
 			out.length = k; this.cand.length = k;
 			return this.cand;
 		}
@@ -287,11 +288,11 @@ class RenderCuller {
 		const out = this.cand.data;
 		out.length = 0;
 		const F = this.filter;
-		if (F >= 2) for (let i = 0; i < area.length; i++) { const m = area[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled()) out.push(m); }
-		else for (let i = 0; i < area.length; i++) out.push(area[i]);
+		if (F >= 2) for (let i = 0; i < area.length; i++) { const m = area[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out.push(m); }
+		else for (let i = 0; i < area.length; i++) if (!(area[i]._phCat & H)) out.push(area[i]);
 		const pad = 8, X0 = px, Z0 = pz;
 		for (const m of this.dynamic) {
-			if (F >= 1 && (!m.isVisible || m.layerMask === 0 || !(m.visibility > 0) || !m.isEnabled())) continue;      // (isEnabled: com os pais — guardado em cache pelo Babylon)
+			if ((m._phCat & H) || (F >= 1 && (!m.isVisible || m.layerMask === 0 || !(m.visibility > 0) || !m.isEnabled()))) continue;      // (isEnabled: com os pais — guardado em cache pelo Babylon)
 			if (m.alwaysSelectAsActiveMesh || m._cullAlways) { out.push(m); continue; }
 			let r = m._cullR;
 			if (r === undefined) {

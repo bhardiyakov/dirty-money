@@ -143,7 +143,7 @@ const Config = {
 			// NÃO ATRAVESSA PAREDE (CompassCamera._collide): o segmento da cabeça de quem ela segue até ela é testado contra os sólidos do mapa
 			// (prédios, muros, contêineres — CityGrid, mais altos que minH m) e, nos interiores 3D, contra as paredes da sala. Bateu: ela vem
 			// para a frente do sólido (pad m antes dele) na hora; liberou, volta devagar (ease 1/s). Perto dele o plano de corte encolhe.
-			collide: { on: true, pad: 0.4, minH: 1.4, ease: 3.5, head: 1.5 },
+			collide: { on: true, pad: 0.4, minH: 1.4, ease: 2.2, head: 1.5, radius: 0.35, hold: 0.6 },      // (radius: a largura da câmera — 3 raios; hold: s livre antes de voltar)
 		},
 		// footExitNorth: ao descer de um veículo, a câmera a pé ZERA (volta para o norte em cima, suave) em vez de ficar na direção em
 		// que o veículo estava — o giro do veículo não se soma ao andar a pé.

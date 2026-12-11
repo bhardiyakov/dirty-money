@@ -33,7 +33,7 @@ const Q = process.env.Q || 'gfx=low&celular', RATE = +(process.env.RATE || 1), N
   // NOGPU=1: placa de vídeo "infinitamente rápida" — as chamadas de desenho continuam (validação do WebGL, fila de comandos, tudo o que
   // a CPU paga), mas com 0 primitivas: a placa emulada (SwiftShader, que processa vértices na mesma CPU) não limita mais o ritmo, e o
   // jogo roda no ritmo da CPU — o que vale para um aparelho com placa de verdade, inclusive para o que é medido pelo relógio.
-  if (process.env.NOGPU) await page.evaluate(() => { if (typeof SafeMode !== 'undefined') { SafeMode._blank = () => false; SafeMode.watch = () => {}; }      // (a vigia da tela veria só o céu e ligaria o modo seguro: menos trabalho, medição errada)
+  if (process.env.NOGPU) await page.evaluate(() => { if (typeof SafeMode !== 'undefined') { SafeMode._blank = SafeMode._blankAsync = () => false; SafeMode.watch = () => {}; }      // (a vigia da tela veria só o céu e ligaria o modo seguro: menos trabalho, medição errada)
     const gl = game.gameEngine.engine._gl; for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[f] && gl[f].bind(gl); if (!o) continue; gl[f] = f.startsWith('drawElements') ? (m, c, t, off, n) => o(m, 0, t, off, n) : (m, first, c, n) => o(m, first, 0, n); } });
   await page.evaluate(() => {
     Tutorial.skip(); Interiors.autoEnter = () => {}; game.player.invulnerable = true; CrimeExposure._witnessSees = () => false; Config.time.cycleSeconds = 1e12; if (game.autoQuality) { if (window.__AQ) game.autoQuality.gpuSteps = true; else game.autoQuality.off = true; }
