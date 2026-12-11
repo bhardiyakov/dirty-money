@@ -51,6 +51,75 @@ const HeroGLB = {
 		m.setEnabled(false); m.isPickable = false;
 		return m;
 	},
+	// A MALHA DE RESOLUÇÃO REDUZIDA (os NPCs de longe — o nível de detalhe L2 e L3 do Char3D): por AGRUPAMENTO DE VÉRTICES numa grade 3D.
+	// Os vértices de uma célula viram um só (a posição média da célula); a ilha da textura é respeitada (o vértice da costura de cada ilha
+	// fica com o UV dela — a textura não escorre de uma ilha à outra), e o vértice que sobra herda os pesos dos ossos do vértice mais perto
+	// da média. O triângulo que vira linha ou ponto sai. O tamanho da célula é procurado até chegar perto de `tris` triângulos.
+	// Uma vez por modelo e alvo (D._dec).
+	reduced(scene, D, tris) {
+		if (!D._dec) D._dec = new Map();
+		const key = tris + (D._npcBase ? 'r' : '');
+		if (D._dec.has(key)) { const m = D._dec.get(key); if (m && !m.isDisposed()) return m; }
+		const I = D.idx, P = D.pos, nv = P.length / 3, nt = I.length / 3;
+		if (nt <= tris * 1.2) { D._dec.set(key, null); return null; }                       // (já é leve: usa a de perto)
+		// as ilhas (vértices ligados por triângulo: o glTF duplica o vértice na costura da textura)
+		const up = new Int32Array(nv).map((_, i) => i), find0 = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+		// (com as regiões da textura prontas — NpcGLB._regions —, a peça também separa: pele, cabelo, blusa e calça não se juntam numa célula)
+		const B = D._npcBase, U = D.uv, regOf = (i) => { if (!B || !U) return 0; const S = B.S, x = Math.min(S - 1, Math.max(0, Math.floor(U[i * 2] * S))), y = Math.min(S - 1, Math.max(0, Math.floor(U[i * 2 + 1] * S))); return B.cls[y * S + x]; };
+		const reg = new Uint8Array(nv).map((_, i) => regOf(i)), find = (a) => find0(a) * 8 + reg[a];
+		for (let t = 0; t < I.length; t += 3) { const a = find0(I[t]), b = find0(I[t + 1]); up[b] = a; up[find0(I[t + 2])] = a; }
+		let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+		for (let i = 0; i < nv; i++) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[i * 3 + c]); mx[c] = Math.max(mx[c], P[i * 3 + c]); }
+		const build = (cell) => {
+			const cellOf = new Int32Array(nv), cid = new Map(), sum = [];
+			for (let i = 0; i < nv; i++) {
+				const k = Math.floor((P[i * 3] - mn[0]) / cell) + 1024 * (Math.floor((P[i * 3 + 1] - mn[1]) / cell) + 1024 * Math.floor((P[i * 3 + 2] - mn[2]) / cell));
+				let c = cid.get(k);
+				if (c === undefined) { c = sum.length; cid.set(k, c); sum.push([0, 0, 0, 0]); }
+				cellOf[i] = c; const S = sum[c]; S[0] += P[i * 3]; S[1] += P[i * 3 + 1]; S[2] += P[i * 3 + 2]; S[3]++;
+			}
+			const rep = new Map(), best = new Map(), out = [];                          // (célula + ilha → o vértice que fica)
+			for (let i = 0; i < nv; i++) {
+				const c = cellOf[i], S = sum[c], k = c * nv * 8 + find(i), d = (P[i * 3] - S[0] / S[3]) ** 2 + (P[i * 3 + 1] - S[1] / S[3]) ** 2 + (P[i * 3 + 2] - S[2] / S[3]) ** 2;
+				const b = best.get(k);
+				if (b === undefined || d < b) { best.set(k, d); rep.set(k, i); }
+			}
+			const vOf = (i) => rep.get(cellOf[i] * nv * 8 + find(i));
+			for (let t = 0; t < I.length; t += 3) {
+				const a = vOf(I[t]), b = vOf(I[t + 1]), c = vOf(I[t + 2]);
+				if (a === b || b === c || a === c) continue;
+				out.push(a, b, c);
+			}
+			return { out, cellOf, sum, vOf };
+		};
+		let lo = 0.002, hi = 0.12, R = null;
+		for (let it = 0; it < 14; it++) {                                                // (a célula que dá ~tris triângulos)
+			const mid = Math.sqrt(lo * hi), r = build(mid);
+			if (r.out.length / 3 > tris) lo = mid; else { hi = mid; R = r; }
+		}
+		if (!R) R = build(hi);
+		// a malha nova: só os vértices que ficaram, na posição média da célula
+		const used = new Map(), pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [];
+		for (const v of R.out) {
+			let o = used.get(v);
+			if (o === undefined) {
+				o = pos.length / 3; used.set(v, o);
+				const S = R.sum[R.cellOf[v]];
+				pos.push(S[0] / S[3], S[1] / S[3], S[2] / S[3]); nrm.push(D.nrm[v * 3], D.nrm[v * 3 + 1], D.nrm[v * 3 + 2]);
+				if (D.uv) uv.push(D.uv[v * 2], D.uv[v * 2 + 1]);
+				for (let q = 0; q < 4; q++) { ji.push(D.ji[v * 4 + q]); jw.push(D.jw[v * 4 + q]); }
+			}
+			idx.push(o);
+		}
+		const m = new BABYLON.Mesh('glb_fonte_' + tris, scene), vd = new BABYLON.VertexData();
+		vd.positions = pos; vd.normals = nrm; if (uv.length) vd.uvs = uv; vd.indices = idx;
+		vd.matricesIndices = Float32Array.from(ji); vd.matricesWeights = jw;
+		vd.applyToMesh(m, false);
+		m.numBoneInfluencers = 4; m.setEnabled(false); m.isPickable = false;
+		m._tris = idx.length / 3;
+		D._dec.set(key, m);
+		return m;
+	},
 	// O ESQUELETO ENXUTO (para os NPCs): os ossos que nunca saem da pose de repouso em relação ao pai — as torções do braço, antebraço,
 	// coxa e canela, os ossos de joelho e cotovelo, a clavícula, o rosto, os olhos, a ponta do pé e a raiz — são juntados ao primeiro
 	// ancestral que se mexe: o vértice preso a um deles anda exatamente como se estivesse preso ao ancestral (a cadeia de repouso entre
@@ -510,6 +579,9 @@ class HeroGLBRig {
 		mesh.numBoneInfluencers = 4;
 		this.ownMat = !opts.material;
 		mesh.material = this.material = opts.material || HeroGLBRig.material(scene, D);
+		// os níveis de RESOLUÇÃO (os NPCs: opts.lods = [triângulos no L2, no L3]); as malhas reduzidas entram na primeira vez que o nível
+		// aparece, no mesmo esqueleto e material (HeroGLB.reduced)
+		this.lodTris = opts.lods || null; this.lodMeshes = [mesh]; this.lodNow = 0;
 		this.wantXray = opts.xray !== undefined ? opts.xray : C3.wantXray;
 		this._xrayBuild(C3);
 		this.W = J.map(() => new Float32Array(9));
@@ -558,14 +630,24 @@ class HeroGLBRig {
 		for (const m of [C.body, C.polyMesh]) if (m && m.isEnabled() === on) m.setEnabled(!on);
 		if (this._on !== on) { this._on = on; this.conv.setEnabled(on); }
 	}
+	_hideAll() {
+		const C = this.C3;
+		for (const m of [C.body, C.polyMesh]) if (m && m.isEnabled()) m.setEnabled(false);
+		if (this._on) { this._on = false; this.conv.setEnabled(false); }
+	}
 	// A cada quadro, depois do Char3DActor calcular a pose (_B: 16 ossos, 3 linhas de 4 cada) e lugar.
 	sync() {
 		const C = this.C3, M = C.model;
-		if (!M || !C.shown || (this.gate && !this.gate(C)) || !this._rest(M)) { this._show(false); return; }
+		if (!M || !C.shown || (this.gate && !this.gate(C)) || !this._rest(M)) {
+			if (this.hold && C.shown) { this._hideAll(); return; }                  // (NPC: esperando a textura — nada na tela, nem o gerador)
+			this._show(false); return;
+		}
 		// (meia taxa: o NPC a média distância — nível de detalhe 1 ou mais — refaz a pose um quadro sim, outro não, alternando entre eles;
 		// o lugar e o giro do corpo seguem o nó do boneco a cada quadro)
-		const half = this.half && (M._lod | 0) >= 1 && this._on && ((C.scene.getEngine().frameId + this._ph) & 1);
-		if (!half) { this._fist(C); this._apply(C._B); }
+		// (de longe — L2 e L3 — o Char3DActor já refaz a pose a cada 2 ou 3 quadros, LOD_EVERY: o GLB acompanha só nos quadros em que
+		// ela mudou; em L1, a meia taxa)
+		const half = this.half && (M._lod | 0) === 1 && this._on && ((C.scene.getEngine().frameId + this._ph) & 1);
+		if (!half && (C._posed || !this._on || !this._pol)) { this._fist(C); this._apply(C._B); this._pol = true; }
 		const s = this.scale * (C._sc || 1);
 		if (C._posed) { C._posed = false; this._props(C, s, M); }
 		const sh = this.shape, h = sh ? sh.h : 1, w = sh ? sh.w : 1;          // (porte do NPC: altura e largura)
@@ -573,10 +655,29 @@ class HeroGLBRig {
 		const al = C._alpha === undefined ? 1 : C._alpha;                   // (NPC nascendo / sumindo: esmaece)
 		if (this.mesh.visibility !== al) { this.mesh.visibility = al; for (const m of this.extras || []) m.visibility = al; }
 		this.conv.position.y = -(M.lift || 0);
+		if (this.lodTris) this._lod(M);
 		const g = C.actor.mesh.renderingGroupId;
 		if (this.mesh.renderingGroupId !== g) for (const m of [this.mesh, ...this.xr, ...(this.extras || [])]) m.renderingGroupId = g;
 		this._show(true);
 	}
+	// O nível de RESOLUÇÃO pelo nível de detalhe do Char3D (o tamanho na tela, com a folga dele: ninguém fica trocando): L0 e L1 a malha
+	// cheia; L2 e L3 as reduzidas. Só uma está ligada; a troca é na mesma pose e no mesmo material.
+	_lod(M) {
+		const l = M._lod | 0, want = l <= 1 ? 0 : l === 2 ? 1 : 2;
+		if (want === this.lodNow) { const m = this.lodMeshes[want]; if (m && m.material !== this.mesh0().material) m.material = this.mesh0().material; return; }
+		let m = this.lodMeshes[want];
+		if (m === undefined) {
+			const src = HeroGLB.reduced(this.mesh0().getScene(), this.D, this.lodTris[want - 1]);
+			m = this.lodMeshes[want] = src ? src.clone(this.conv.name + '_lod' + want, this.conv) : null;
+			if (m) { m.setEnabled(false); m.skeleton = this.skel; m.numBoneInfluencers = 4; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true; }
+		}
+		if (!m) m = this.mesh0();                                                  // (o modelo já é leve: a cheia)
+		const old = this.mesh;
+		m.material = this.mesh0().material; m.visibility = old.visibility; m.renderingGroupId = old.renderingGroupId;
+		if (old !== m) { old.setEnabled(false); m.setEnabled(true); this.mesh = m; }
+		this.lodNow = want;
+	}
+	mesh0() { return this.lodMeshes ? this.lodMeshes[0] : this.mesh; }
 	// A pélvis do gerador em pé (o 1º quadro da parada) e a escala: o quadril do GLB na altura do quadril do gerador.
 	_rest(M) {
 		if (this._restOf === M) return true;
@@ -705,7 +806,8 @@ class HeroGLBRig {
 		if (this.head) this.head.dispose();
 		for (const m of this.xr) { m.material.dispose(); m.dispose(); }
 		this._show(false);
-		this.mesh.dispose(); this.skel.dispose(); if (this.ownMat) this.material.dispose(); this.conv.dispose();
+		for (const m of this.lodMeshes || [this.mesh]) if (m && !m.isDisposed()) m.dispose();
+		this.skel.dispose(); if (this.ownMat) this.material.dispose(); this.conv.dispose();
 	}
 }
 HeroGLBRig._SG = [-1, 1, 1];          // M: (x, y, z) → (−x, z, y)

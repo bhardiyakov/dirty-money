@@ -1350,6 +1350,7 @@ class Char3DActor {
 		if (!this.shown) { this.shown = true; this.root.setEnabled(true); }
 		if (this.pal && typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);       // (NPC mulher: o modelo GLB — art/NpcGLB.js)
 		if (this.glb) this.glb.sync();                                   // (jogador em GLB: a pose do gerador vai para o esqueleto dele)
+		else if (this._glbHold) for (const m of [this.body, this.polyMesh]) if (m && m.isEnabled()) m.setEnabled(false);      // (o GLB do NPC montando: o boneco do gerador não pisca antes)
 		this._show2d(false);
 	}
 	// Quadro do clipe na mesma FASE do SpriteActor (o número de quadros é o mesmo do atlas; misturando os dois vizinhos: suave).

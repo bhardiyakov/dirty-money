@@ -27,7 +27,9 @@ const NpcGLB = {
 		const C = (typeof Config !== 'undefined' && Config.art && Config.art.char3d) || {};
 		return C.npcGlb !== false && typeof HeroGLB !== 'undefined' && typeof NpcData !== 'undefined' && NpcData.ok && typeof AssetIO !== 'undefined' && AssetIO.available;
 	},
-	MAX_LOD: 2,           // até o nível L2 (L3, o menor na tela, fica no gerador)
+	// Os NPCs em GLB a QUALQUER distância (o boneco do gerador não volta: era ele que "pipocava" na troca de longe para perto). De longe,
+	// a malha de resolução reduzida (HeroGLB.reduced): LOD_TRIS = os triângulos no nível L2 e no L3 do Char3D.
+	LOD_TRIS: [2000, 900],
 
 	// Os modelos. hairLight: cabelo grisalho (claro) na textura; style: o ajuste do andar (HeroGLBRig._style); chest: a altura do peito
 	// (fração da altura — a faixa do biquíni).
@@ -251,11 +253,36 @@ const NpcGLB = {
 	specOf(a) { const I = this.identOf(a); return I && I.spec; },
 
 	// A cada quadro, para cada NPC 3D (Char3DActor com paleta), antes do lugar dela: liga, troca ou solta o GLB.
+	// PRÉ-CARGA (na 1ª vez que um NPC pede GLB): todos os modelos, um a cada 0,15 s — o arquivo, as regiões da textura (a pintura fica
+	// pronta antes de alguém precisar) e as malhas reduzidas. Quem aparece depois já monta no mesmo quadro, sem esperar.
+	preload(scene) {
+		if (this._pre) return;
+		this._pre = true;
+		const ids = Object.keys(this.MODELS).filter((id) => id !== 'heroi');
+		const step = (i) => {
+			if (i >= ids.length) return;
+			const id = ids[i];
+			HeroGLB.load(this.MODELS[id].url).then((D0) => {
+				try {
+					const D = D0 && HeroGLB.lite(D0);
+					if (D && !scene.isDisposed) {
+						D._model = id; this._base(scene, D);
+						let n = 0; const red = () => { if (D._npcBase || ++n > 40) { for (const t of this.LOD_TRIS) HeroGLB.reduced(scene, D, t); } else setTimeout(red, 100); };      // (depois das regiões: separa as peças)
+						red();
+					}
+				} catch (e) { console.warn('[NpcGLB] pré-carga:', id, e); }
+				setTimeout(() => step(i + 1), 150);
+			}, () => setTimeout(() => step(i + 1), 150));
+		};
+		step(0);
+	},
 	ensure(C3) {
+		if (!this._pre && this.on) this.preload(C3.scene);
 		const a = C3.actor, key = (a.npcType || '') + ':' + (a.npcRow | 0);
 		if (C3._glbKey === key) return;
 		C3._glbKey = key;
 		const I = this.identOf(a), F = I && I.spec && this._forced(a, I), P0 = F || (I && I.spec && this.pick(I.type, I.v)), P = F || (P0 && this.dressFor(P0, I, a));
+		C3._glbHold = !!(this.on && P);                                     // (vai ganhar um GLB: o boneco do gerador não aparece enquanto ele monta)
 		if (!this.on || !P) { if (C3.glb) { C3.glb.dispose(); C3.glb = null; } return; }
 		const look = this.lookOf(I.spec, P);
 		if (C3.glb && C3.glb.modelId === P.model) { this._dress(C3.glb, look); return; }
@@ -268,10 +295,11 @@ const NpcGLB = {
 			if (!D || C3.root.isDisposed() || C3.glb || C3._glbKey !== key) { if (C3._glbKey !== key) C3._glbKey = null; return; }
 			try {
 				D._model = P.model;
-				const R = (C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, material: this.material(C3.scene, D, look) }));
+				const R = (C3.glb = new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, lods: this.LOD_TRIS, material: this.material(C3.scene, D, look) }));
 				R.modelId = P.model;
 				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
-				R.gate = (C) => !(C.model && (C.model._lod | 0) > this.MAX_LOD);
+				R.hold = true;                                                     // (até a textura pintada chegar: nada na tela — nem o boneco do gerador, nem o GLB cru)
+				const t0 = performance.now(); R.gate = (C) => !!(R.material && R.material.diffuseTexture) || !D.color || performance.now() - t0 > 4000;      // (sem textura no arquivo, ou ela não chega em 4 s: mostra assim mesmo)
 				R.half = !/[?&]glbhalf=0\b/.test(location.search); R._ph = (Math.random() * 2) | 0;      // (pose a meia taxa de longe; ?glbhalf=0 desliga)
 				this._dress(R, look);
 			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
@@ -280,7 +308,7 @@ const NpcGLB = {
 	_dress(R, look) {
 		R.shape = { w: look.w, h: 1 };
 		const m = this.material(R.mesh.getScene(), R.D, look);
-		if (R.mesh.material !== m) { R.mesh.material = m; R.material = m; }
+		if (R.material !== m || R.mesh.material !== m) { for (const x of R.lodMeshes || [R.mesh]) if (x) x.material = m; R.material = m; }
 		if (!R.look || R.look.parts !== look.parts) NpcGLBWear.fit(R, look);
 		R.look = look;
 	},
