@@ -1118,3 +1118,20 @@ Carregado na cena (tudo, não só o que aparece): prédios 894 malhas / 2,3 milh
 acabamentos** (lote `trim`: antenas, ar-condicionados, calhas, grades, pontos de ônibus); árvores 1.202 malhas / 6,5 milhões de
 triângulos somando as cópias (o LOD deixa ~120 mil no quadro). O teste `tests/99_teste_esconder.test.cjs` confere que nada escondido
 é desenhado (câmera e sombra), que os números caem, que a escolha é guardada e que tudo volta.
+
+### O custo dos postes (dezembro/2026)
+
+4.763 postes no mapa, cada um com 134 triângulos (298 vértices), em 136 malhas (uma por pedaço de 128 m, com as cópias do mesmo
+poste-modelo). Medido no centro (−60, 0), High:
+
+| | Câmera | Mapa de sombra (antes) | Mapa de sombra (agora) |
+| --- | --- | --- | --- |
+| Malhas de poste | 2 a 6 | 9 | 9 |
+| Triângulos de poste | ~20 mil (6% do quadro) | ~88 mil | ~17 mil |
+
+Na tela os postes são baratos (a faixa do detalhe miúdo os corta cedo e cada pedaço é um desenho só). O caro era a **sombra**: o
+mapa de sombra desenha num raio bem maior que a tela e pegava o poste inteiro. Agora a sombra vem de um poste simplificado
+(`StreetFurniture.lampShadow`, 26 triângulos: coluna e braço de 4 lados e a caixa da luminária) numa malha fantasma fora da câmera
+(`lampsSh_*`) com as mesmas cópias — a sombra de uma coluna de 6 a 10 cm no mapa de sombra é uma linha, não muda. Na avenida:
+31 mil → 6 mil triângulos de poste na sombra. Em Configurações → Gráficos entrou **"Teste: esconder postes"** (postes e o brilho das
+lâmpadas) para medir no aparelho.

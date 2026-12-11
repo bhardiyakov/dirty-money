@@ -36,6 +36,17 @@ const StreetFurniture = {
 		b.obox(cx, cz, ux, uz, 0.36, 0.14, Y - 0.05, Y, this.DIFFUSER, 0.44, 0.19, true);
 	},
 
+	// O MESMO POSTE SÓ PARA A SOMBRA (~30 triângulos em vez de 134): coluna e braço de 4 lados e a caixa da luminária. A sombra de um
+	// poste de 6 a 10 cm de grossura no mapa de sombra (~8 cm por texel) é uma linha: o cilindro de 8 lados e a curva em 5 gomos não
+	// aparecem nela — mas o mapa de sombra desenha os postes num raio bem maior que a tela (medido: 4× os triângulos da câmera).
+	lampShadow(b, x, z, hx, hz) {
+		let ux = hx - x, uz = hz - z; const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L;
+		const Y = this.LAMP_Y, top = Y + 0.42, c = this.POLE;
+		b.tube([x, 0, z], [x, top, z], 0.1, 0.065, c, 4);
+		b.tube([x, top, z], [x + ux * (L - 0.15), Y + 0.14, z + uz * (L - 0.15)], 0.06, 0.05, c, 4);
+		b.obox(x + ux * (L + 0.12), z + uz * (L + 0.12), ux, uz, 0.48, 0.21, Y - 0.05, Y + 0.16, c, 0.4, 0.15);
+	},
+
 	// Lentes de um poste de semáforo: [{ key, x, z, fx, fz, y? }] — key 'NS' | 'EW' (grade) | 'V' (nó com diagonal) | 'pNS' | 'pEW' | 'p'
 	heads(p, gen) {
 		const out = [];

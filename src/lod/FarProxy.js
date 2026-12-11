@@ -53,11 +53,12 @@ class FarProxy {
 	}
 
 	// Liga os pedaços que têm alguma parte além de `R` do olho (lá o detalhe saiu); os que ficam inteiros dentro, desliga. Histerese de 8%.
-	show(eye, R) {
+	// covered(c) (opcional): o chão de verdade já está todo montado ali — sem isso o pedaço fica à mostra mesmo perto (sem buraco).
+	show(eye, R, covered = null) {
 		for (const c of this.chunks) {
 			const fx = Math.max(Math.abs(eye.x - c.x0), Math.abs(eye.x - c.x1)), fz = Math.max(Math.abs(eye.z - c.z0), Math.abs(eye.z - c.z1));
 			const far = Math.sqrt(fx * fx + fz * fz + eye.y * eye.y);                    // (o canto mais longe do pedaço)
-			const want = c.on ? far > R * 0.92 : far > R;
+			const want = (c.on ? far > R * 0.92 : far > R) || (covered !== null && !covered(c));
 			if (want !== c.on) { c.on = want; c.mesh.setEnabled(want); }
 		}
 	}

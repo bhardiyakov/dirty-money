@@ -50,6 +50,7 @@ class StreetProps {
         const c = this.chunks[k].get(key);
         if (!c) return;
         if (c.mesh) { if (this.w.shadow) this.w.shadow.removeShadowCaster(c.mesh); c.mesh.dispose(); c.mesh = null; }
+        if (c.sh) { if (this.w.shadow) this.w.shadow.removeShadowCaster(c.sh); c.sh.dispose(); c.sh = null; }
         if (c.face) { c.face.dispose(); c.face = null; }
         const list = this._list(k);
         if (k === 'l' && this._lampInst(c, key, list)) return;
@@ -98,7 +99,23 @@ class StreetProps {
         mesh.unfreezeWorldMatrix(); mesh.freezeWorldMatrix();
         c.mesh = mesh;
         if (Config.perf.minimal && typeof Trees3D !== 'undefined') Trees3D.cullAdd(mesh);      // (Mínimo: só os postes dentro da névoa vão para a placa)
-        if (this.w.shadow) this.w.shadow.addShadowCaster(mesh);
+        if (this.w.shadow) {
+            // A SOMBRA vem de um poste simplificado (StreetFurniture.lampShadow, ~30 triângulos): uma malha "fantasma" (sem cor nem
+            // profundidade, fora da câmera) com as mesmas instâncias — o mapa de sombra pegava os 134 triângulos de cada poste num raio
+            // bem maior que a tela (no centro: ~88 mil triângulos só de poste por passada da sombra, 4× o que a câmera desenhava).
+            const sb = new MeshBatch();
+            StreetFurniture.lampShadow(sb, 0, 0, a0, 0);
+            const sh = sb.build('lampsSh_' + key, this.scene, this.w.mats.bsolid, { vertexColors: false, receiveShadows: false, alwaysActive: false, relief: false, uvs: false });
+            if (sh) {
+                sh.material = typeof Vehicle !== 'undefined' ? Vehicle._ghostMaterial(this.scene) : mesh.material;
+                sh.layerMask = 0x10000000; sh.isPickable = false;                               // (só sombra: nenhuma câmera desenha)
+                sh.thinInstanceSetBuffer('matrix', M, 16, true);
+                sh.thinInstanceRefreshBoundingInfo(false);
+                sh.unfreezeWorldMatrix(); sh.freezeWorldMatrix();
+                c.sh = sh;
+                this.w.shadow.addShadowCaster(sh);
+            } else this.w.shadow.addShadowCaster(mesh);
+        }
         return true;
     }
 

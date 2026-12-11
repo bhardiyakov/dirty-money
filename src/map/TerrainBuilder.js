@@ -70,8 +70,29 @@ class TerrainBuilder {
         want.sort((a, b) => a.d - b.d);
         this.queue = want;
         for (const [k, c] of this.chunks) {                              // descarta o que ficou longe
-            if (this._rectDist(c.i, c.j, focus.x, focus.z) > R + W.unloadExtra) { this._dispose(c); this.chunks.delete(k); }
+            if (this._rectDist(c.i, c.j, focus.x, focus.z) > R + W.unloadExtra) { this._dispose(c); this.chunks.delete(k); if (typeof AirLod !== 'undefined') AirLod._evalT = 0; }      // (o mapa de longe confere a cobertura já)
         }
+    }
+
+    // COBERTURA (lod/FarProxy.js): o retângulo já tem o chão de verdade montado? Todo pedaço que ele toca e que tem algum chão (fora
+    // da cidade e do mar — esses são desenhados por outros) precisa estar pronto. Enquanto não estiver, o mapa de longe fica à mostra
+    // ali: antes ele sumia só pela distância e, no voo (o terreno carrega num raio de 150 a 230 m, o longe sumia até ~700 m), o morro
+    // ficava com buracos até o pedaço carregar.
+    covers(x0, z0, x1, z1) {
+        const W = this.W, ch = W.chunk;
+        const i0 = Math.max(0, Math.floor((x0 - W.minX) / ch)), i1 = Math.min(this.ncx - 1, Math.floor((x1 - 0.01 - W.minX) / ch));
+        const j0 = Math.max(0, Math.floor((z0 - W.minZ) / ch)), j1 = Math.min(this.ncz - 1, Math.floor((z1 - 0.01 - W.minZ) / ch));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * this.ncx + i; if (!this.chunks.has(k) && this._hasLand(i, j)) return false; }
+        return true;
+    }
+    _hasLand(i, j) {
+        const L = this._land || (this._land = new Int8Array(this.ncx * this.ncz).fill(-1)), k = j * this.ncx + i;
+        if (L[k] < 0) {
+            const M = WorldMap, B = M.B, cn = this.cn;
+            L[k] = 0;
+            for (let cj = j * cn; cj < Math.min(M.nz, (j + 1) * cn) && !L[k]; cj++) for (let ci = i * cn; ci < Math.min(M.nx, (i + 1) * cn); ci++) { const b = M.biome[cj * M.nx + ci]; if (b !== B.SEA && b !== B.CITY) { L[k] = 1; break; } }
+        }
+        return L[k] === 1;
     }
 
     // Todo frame: reavalia quando o foco anda, e constrói pedaços dentro do orçamento de tempo.
