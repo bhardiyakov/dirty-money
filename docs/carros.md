@@ -201,3 +201,31 @@ carros; sem argumento, os dois).
 - **Barcos** (`gerador/veiculos/barcos.js`, que já existiam no gerador): jet ski, lancha e barco de pesca. Origem na linha
   d'água: o que fica abaixo dela não é desenhado; sobem e descem com as ondas de verdade (`Waves`), empinam acelerando e
   inclinam na curva. O piloto senta no banco do modelo (`seat`).
+
+## Carros em GLB (dezembro/2026)
+
+Modelos feitos fora do jogo (Tripo, Blender…) entram no lugar de um modelo do gerador sem mudar mais nada: `src/art/CarGLB.js`
+converte o `.glb` na carga da página para o mesmo formato que o `CarArt3D` lê do binário (a malha por instâncias, o material
+único, a pintura da tabela, as rodas, a suspensão, os amassados, as peças e as luzes continuam iguais). Nome, preço, cores, som e
+trânsito são os do modelo que ele substitui; a escala vem do comprimento dele (a física e a colisão não mudam).
+
+- **Primeiro carro:** o HB20 sedã (`assets/cars/glb/hb20.glb`) no lugar do `sedan_popular`, com 65 peças, cerca de 5,4 mil triângulos
+  e uma textura de 512².
+- **Rodas:** são as 4 peças redondas nos cantos, embaixo. A da frente à direita vira a roda do modelo.
+- **Textura:** vai para o shader do carro (tipo de material 13; o UV vai no `xy` do atributo `wc` da carroceria). Cada pixel é
+  decidido lá:
+  - **lataria** (claro, pouco saturado): vira a pintura da tabela × o claro/escuro da textura;
+  - **vidro** (escuro, acima da cintura): reflete o céu e estilhaça;
+  - **o resto** (grade, plásticos, placa): fica com a cor da textura.
+- **Faróis e lanternas em 3D:** os triângulos que são farol ou lanterna na textura ganham uma lente saltada 2 cm, com borda. A
+  lente acende, freia e quebra como a dos outros carros, e o `CarLights` põe o brilho e o cone no meio das lentes (`D.lampG`).
+- **Peças:** são cortadas pela forma, cada triângulo pelo centro:
+  - o capô fica na frente do para-brisa;
+  - o porta-malas fica atrás do vidro traseiro;
+  - as 4 portas ficam entre as caixas de roda, divididas na coluna do meio;
+  - os para-choques ficam nas pontas.
+
+  Dentro há uma caixa escura, para a porta aberta não mostrar o outro lado.
+
+**Para pôr outro carro:** copie o arquivo para `assets/cars/glb/` e acrescente uma linha em `CarGLB.MODELS` (id do modelo do jogo
+→ arquivo). O GLB precisa ter as rodas como peças separadas e a frente em +Z. `?carglb=0` volta para o modelo do gerador.
