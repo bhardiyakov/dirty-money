@@ -1331,7 +1331,7 @@ class Char3DActor {
 		this._alpha = this.pal ? Char3D.alphaOf(a) : 1;
 		this.root._fade = this._alpha;
 		if (this._alpha <= 0.004) { this._hide3d(); this._show2d(false); return; }
-		const key = c.name + ':' + (c.weapon || 'none');
+		const key = a.clip3d || c.name + ':' + (c.weapon || 'none');          // (clip3d: um clipe só do 3D — a garupa do mototáxi, RiderActor.setPassenger)
 		let K = M.clip(key);
 		// (o gerador não tem esse clipe com essa arma: o mesmo sem arma; nem esse, parado — continua 3D em vez de voltar ao 2,5D)
 		if (K === 'fail' && c.weapon && c.weapon !== 'none') K = M.clip(c.name + ':none');
@@ -1389,6 +1389,7 @@ class Char3DActor {
 		}
 		for (const [name, P] of this.props) if (P && !on.has(name) && P.mesh.isEnabled()) P.mesh.setEnabled(false);
 		this._posed = true;                                              // (HeroGLB: os objetos da mão deste quadro ainda na mão do gerador)
+		this._poseN = (this._poseN | 0) + 1;                             // (HeroGLB: refaz o esqueleto quando este número muda)
 	}
 	// TRANSIÇÃO entre clipes: guarda a pose de agora (rotação de cada osso em quatérnio, posição e escala) e, por fadeS segundos
 	// (Config.art.char3d.fade, 0,2 s), mistura a pose do clipe novo com ela — sem o "pulo" de uma pose para a outra.

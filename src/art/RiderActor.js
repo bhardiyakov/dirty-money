@@ -76,8 +76,24 @@ class RiderActor {
         this._place();
     }
 
+    // GARUPA (o jogador no mototáxi): um segundo boneco no banco de trás, na pose ride_pillion (só existe no 3D: o desenho 2,5D fica com
+    // o ride_moto). variant null tira. PILLION: quanto o banco de trás fica atrás (z) e acima (y) do banco do piloto, em m.
+    static get PILLION() { return { z: -0.4, y: 0.07 }; }
+    setPassenger(variant, sheet = null) {
+        if (variant == null || !sheet) { if (this.pass) { this.pass.dispose(); this.pass = null; } return; }
+        if (!this.pass) {
+            const a = (this.pass = new SpriteActor(this.scene, sheet, variant, 'garupa'));
+            a.mesh.renderingGroupId = 1; a.mesh.alphaIndex = -2.4;
+            a.play('ride_moto', 'none', { restart: true });
+            a.clip3d = 'ride_pillion:none';
+        }
+        this.pass.setVisible(this.visible);
+        this._place();
+    }
+
     _place() {
         const r = this.rider;
+        if (this.pass) this._placeAt(this.pass, RiderActor.PILLION);
         if (!r || this.riderVariant == null) return;
         const h = this.heading, s = Math.sin(h), c = Math.cos(h), S = this.seat, B = this.body;
         // (a origem do clipe ride_* é o banco, na linha dos pés do sprite — mesh.y − 0,5; o veículo 3D tem o banco na altura dele;
@@ -100,6 +116,18 @@ class RiderActor {
         this._ground(r);
     }
 
+    // O garupa no banco de trás (a mesma conta do piloto, com o banco deslocado de o.z para trás e o.y para cima).
+    _placeAt(r, o) {
+        const h = this.heading, s = Math.sin(h), c = Math.cos(h), S0 = this.seat, B = this.body, base = this.y - 1.5;
+        const S = { x: S0.x || 0, y: (S0.y != null ? S0.y : 0) + o.y, z: S0.z + o.z };
+        const b = B.bank || 0, t = B.tilt || 0, cb = Math.cos(b), sb = Math.sin(b), ct = Math.cos(t), st = Math.sin(t);
+        const y1 = S.y * ct - S.z * st, z1 = S.y * st + S.z * ct, x2 = S.x * cb + y1 * sb, y2 = -S.x * sb + y1 * cb;
+        r.setPosition(this.x + x2 * c + z1 * s, this.z - x2 * s + z1 * c);
+        r.setHeading(h);
+        r.mesh.position.y = S0.y != null ? base + y2 + 0.5 : this.y + 0.08 + o.y;
+        this._ground(r);
+    }
+
     // O chão do piloto é o da MOTO (o relevo no centro do veículo, como o CarArt3D a apoia), não o do ponto do banco: na ladeira e no
     // chão irregular da favela os dois mudam diferente a cada passo e o piloto "pulava" em cima da moto (até ~20 cm).
     _ground(r) {
@@ -117,6 +145,7 @@ class RiderActor {
         this.visible = !!v;
         this.body.setVisible(v);
         if (this.rider) this.rider.setVisible(this.visible && this.riderVariant != null);
+        if (this.pass) this.pass.setVisible(this.visible);
     }
     setFrame(f) { if (this.rider && this.riderVariant != null) this.rider.setFrame(f); }
     // Inclinação pilotando: os quadros de ride_moto/ride_scooter/ride_jetski são degraus de inclinação (o 1º deitado para a direita — o
@@ -153,10 +182,12 @@ class RiderActor {
         this.body.update(dt);
         this._place();                                   // (o banco onde o veículo está AGORA: inclinação e arfagem deste quadro)
         if (this.rider && this.riderVariant != null && this.visible) this.rider.update(dt, rate);
+        if (this.pass && this.visible) this.pass.update(dt, 0);
     }
 
     dispose() {
         this.body.dispose();
         if (this.rider) { this.rider.dispose(); this.rider = null; }
+        if (this.pass) { this.pass.dispose(); this.pass = null; }
     }
 }

@@ -653,8 +653,11 @@ class HeroGLBRig {
 		// o lugar e o giro do corpo seguem o nó do boneco a cada quadro)
 		// (de longe — L2 e L3 — o Char3DActor já refaz a pose a cada 2 ou 3 quadros, LOD_EVERY: o GLB acompanha só nos quadros em que
 		// ela mudou; em L1, a meia taxa)
-		const half = this.half && (M._lod | 0) === 1 && this._on && ((C.scene.getEngine().frameId + this._ph) & 1);
-		if (!half && (C._posed || !this._on || !this._pol)) { this._fist(C); this._apply(C._B); this._pol = true; }
+		// (a pose do gerador mudou desde a última vez — o NÚMERO da pose, não uma marca que alguém apaga: com a marca, um NPC andando às
+		// vezes ficava com as pernas paradas, deslizando; o quadro pulado pela meia taxa fica para o próximo)
+		this._hc = (this._hc | 0) + 1;
+		const half = this.half && (M._lod | 0) === 1 && this._on && (this._hc & 1);
+		if (!half && (C._poseN !== this._pol || !this._on)) { this._fist(C); this._apply(C._B); this._pol = C._poseN; }
 		const s = this.scale * (C._sc || 1);
 		if (C._posed) { C._posed = false; this._props(C, s, M); }
 		const sh = this.shape, h = sh ? sh.h : 1, w = sh ? sh.w : 1;          // (porte do NPC: altura e largura)
