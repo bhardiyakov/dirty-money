@@ -16,9 +16,9 @@ const PropGLB = {
 	URLS: { poste: './assets/props/poste.glb', semaforo: './assets/props/semaforo.glb' },
 	// medidas tiradas do modelo preparado (assets/props/poste.json): a luminária a 2,10 m da coluna, embaixo a 5,74 m, em cima 5,97 m
 	LAMP: { arm: 2.1, lightY: 5.72, top: 5.97 },
-	// semáforo (assets/props/semaforo.json): braço de 3,13 m a 4,6 m de altura; caixa de 4,31 a 6,0 m com as 3 lentes (medidas na textura);
+	// semáforo (assets/props/semaforo.json): braço de 3,13 m a 4,6 m de altura; caixa de 4,44 a 5,87 m com as 3 lentes e as palas (tools/prop_glb/spec/semaforo.json: box);
 	// pedestre no meio a 2,48 m, a lente 0,28 m à frente do meio, a presilha para +X (o lado do poste)
-	SIG: { arm: 3.13, armY: 4.64, box: { y0: 4.31, y1: 6.0, half: 0.106 }, lens: { red: 5.6, yellow: 5.13, green: 4.71 }, ped: { y: 2.48, front: 0.28 } },
+	SIG: { arm: 3.13, armY: 4.64, box: { y0: 4.44, y1: 5.87, front: 0.11 }, lens: { red: 5.6, yellow: 5.13, green: 4.71 }, ped: { y: 2.48, front: 0.28 } },
 	data: {},             // id → { groups: { nome: { pos, nrm, uv, idx } }, img: Uint8Array } (quando pronto)
 	_p: {},
 	get on() {

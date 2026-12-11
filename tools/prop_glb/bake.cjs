@@ -138,6 +138,8 @@ async function main() {
         if (k >= 0) {
             const old = parts[k]; let y0 = 1e9, y1 = -1e9;
             for (let i = 1; i < old.pos.length; i += 3) { y0 = Math.min(y0, old.pos[i]); y1 = Math.max(y1, old.pos[i]); }
+            if (B.y0 !== undefined) y0 = B.y0;                                      // (a altura da caixa: justa nas lentes, sem sobra preta)
+            if (B.y1 !== undefined) y1 = B.y1;
             parts.splice(k, 1);
             const w = B.w / 2, z0 = B.z0, z1 = B.z1, F = { name: B.replace + '_frente', group: old.group, img: 'F', pos: [], nrm: [], uv: [], idx: [] }, K = { name: B.replace + '_caixa', group: old.group, img: 'K', pos: [], nrm: [], uv: null, idx: [] };
             const quad = (P, c, n, uv) => { const b = P.pos.length / 3; for (const v of c) P.pos.push(...v); for (let i = 0; i < 4; i++) P.nrm.push(...n); if (uv) P.uv.push(...uv); P.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
@@ -148,6 +150,15 @@ async function main() {
             quad(K, [[-w, y1, z1], [w, y1, z1], [w, y1, z0], [-w, y1, z0]], [0, 1, 0]);
             quad(K, [[-w, y0, z0], [w, y0, z0], [w, y0, z1], [-w, y0, z1]], [0, -1, 0]);
             // (o glTF gira no sentido anti-horário visto de fora: as faces acima estão nessa ordem)
+            // PALAS (B.visor = comprimento): meia casca de cilindro em cima de cada lente, saindo da frente — a lente fica funda, em 3D
+            if (B.visor) for (const ly of B.lenses || []) {
+                const rv = B.r + 0.035, S = 8, base = K.pos.length / 3;
+                for (let i = 0; i <= S; i++) {
+                    const a = Math.PI * i / S, x = Math.cos(a) * rv, y = ly + Math.sin(a) * rv;
+                    K.pos.push(x, y, z1, x, y, z1 + B.visor); K.nrm.push(Math.cos(a), Math.sin(a), 0, Math.cos(a), Math.sin(a), 0);
+                }
+                for (let i = 0; i < S; i++) { const q = base + i * 2; K.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+            }
             parts.push(F, K);
             boxFace = { lenses: (B.lenses || []).map((y) => (y1 - y) / (y1 - y0)), r: B.r / (y1 - y0), aspect: B.w / (y1 - y0) };
         }

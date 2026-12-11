@@ -74,7 +74,7 @@ const StreetFurniture = {
 	// (GLB: a lâmpada do pedestre na frente da caixinha do modelo — o meio dela ao lado do poste, a PED_OUT, a lente +0,28 m à frente)
 	_glbPed(p, out) {
 		if (!this.glbSig) return out;
-		const d = PropGLB.SIG.ped.front + 0.02 - 0.11, o = this.PED_OUT;          // (TrafficSignals soma 0,11 na direção da frente)
+		const d = PropGLB.SIG.ped.front + 0.01, o = this.PED_OUT;          // (a base da lente acesa 3D na face da caixinha)
 		for (const h of out) if (h.key[0] === 'p') {
 			const fl = Math.hypot(h.fx, h.fz) || 1, fx = h.fx / fl, fz = h.fz / fl;
 			h.x = p.x + fz * o + fx * d; h.z = p.z - fx * o + fz * d;         // (a caixinha AO LADO do poste — ver SignalProps.items —, a lente para a faixa)

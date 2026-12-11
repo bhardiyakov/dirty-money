@@ -1154,23 +1154,13 @@ Os modelos `poste.glb` e `semaforo.glb` substituem o poste de luz da cidade e o 
 
 O que mudou nos modelos: a placa da base do poste tinha 1,4 m (encolhida para ~0,6 m); o semáforo tinha três lentes soltas
 flutuando fora da caixa (removidas); as lentes pintadas acesas foram apagadas. A caixa das lentes do semáforo era uma placa fina
-com a mesma textura dos dois lados (de trás se viam as lentes): o `spec.box` troca por uma caixa de 0,5 m com a frente desenhada
-(placa preta e as três lentes apagadas) e as costas, as laterais e a tampa pretas; o `spec.backBlack` pinta de preto as costas da
+com a mesma textura dos dois lados (de trás se viam as lentes): o `spec.box` troca por uma caixa de 0,5 m, justa nas lentes (4,44 a 5,87 m), com a frente desenhada (placa preta e as três lentes
+apagadas), uma pala em cima de cada lente e as costas, as laterais e a tampa pretas; o `spec.backBlack` pinta de preto as costas da
 caixinha do pedestre.
 
-**As luzes do semáforo sobressaem até de dia** (`TrafficSignals`): o brilho tem 1,5 m (lente do carro) e 0,6 m (pedestre), com a cor
-2,6× acima de 1 (o brilho é aditivo: o miolo estoura para a cor pura e o halo passa da borda da caixa). O brilho só aparece pela
-frente da caixa (`backFaceCulling` no material): de trás ou de lado ele não vaza em volta da caixa preta.
-
-**Poste de luz** (`StreetProps._lampGLB`): uma malha `lampsG_<pedaço>` com instâncias, a sombra pelo poste simplificado
-(`lampsSh_g<pedaço>`, o mesmo de antes com o braço de 2,1 m). A luz da noite (`lampGlow`) e o poleiro das aves saem da luminária
-do modelo (`PropGLB.LAMP`). Poste derrubado tomba o modelo. **Na favela fica o poste de antes** (o modelo de lá ainda não existe):
-`WorldBuilder._streetLamps` marca `glb` só fora dos quarteirões `favela`.
-
-**Semáforo** (`src/world/SignalProps.js`): cada cruzamento monta coluna, um braço por cabeçote de carro (esticado até o
-comprimento do braço daquele lado), a caixa na ponta e a caixinha do pedestre ao lado da coluna — tudo juntado numa malha por
-pedaço (`signalsG_<pedaço>`). As lâmpadas acesas (`TrafficSignals`) ficam nas lentes da caixa do modelo (`PropGLB.SIG.lens`:
-vermelho 5,6 m, amarelo 5,13 m, verde 4,71 m) e da caixinha do pedestre (`StreetFurniture.pedY`).
+**A lente acesa é 3D** (`src/render/LensGrid.js`): uma cúpula na cor pura do sinal, saindo da face da caixa por baixo da pala, sem
+luz da cena (brilha igual de dia e de noite), com o miolo mais claro e a borda mais escura. Uma malha por região de 128 m com
+instâncias (matriz e cor). Antes era um quadrado de brilho em pé: de lado virava um risco.
 
 Os modelos carregam na abertura ("Montando as ruas…"); sem o arquivo (rede ou `?props=0`) fica o desenho de antes.
 Teste: `tests/101_postes_semaforos_glb.test.cjs`.
