@@ -456,3 +456,21 @@ ficam plantados com a passada do adulto — `STRIDE_K` em `NpcGenAnims.gait`). M
   (+ 82 mil quadros × 3 níveis). `--fast` (esforço 4, ~8% maior) e `--no-dmg` para testes.
 - Guarda-roupa (visual de uma roupa nova, principal + tático, ~16 mil quadros): ~1–2 min com 2–4 Workers; depois ~30–40 s por nível de dano.
 - Desempenho do jogo com 70 pedestres: igual ao dos bonecos antigos (o shader faz 4 leituras por pixel do sprite).
+
+## Mototáxi: a corrida na garupa (`npc/MotoStands.js`, `MotoRide`)
+
+No ponto de mototáxi (E), o jogador escolhe o destino e vai **na garupa**:
+
+- **Garupa:** `RiderActor.setPassenger` põe um segundo boneco no banco de trás, 0,4 m atrás e 7 cm acima do banco do piloto (`RiderActor.PILLION`). Ele é o protagonista (variante 0 da folha dos pilotos), com o mesmo GLB do jogador. A pose é `ride_pillion`, do gerador (`NpcGenAnims.ridePillion`): mais reto que o piloto, mãos na cintura dele e pés nas pedaleiras de trás. Ela só existe no 3D: o boneco pede o clipe por `actor.clip3d`, e o desenho 2,5D fica com o `ride_moto`.
+- **Rota pelas ruas:** `MotoStands.path` usa o GPS (`Gps.route`), inclusive as ruas do morro. A cada 3 m, o ponto vai para o eixo da rua mais perto, porque a entrada e a saída da pista em linha reta cortavam barracos nas ruas curvas. A corrida termina na rua mais perto do destino, e o jogador desce pela direita, na calçada. Antes, o último trecho, até a porta, ia em linha reta por cima das casas.
+- **Trânsito:**
+  - A moto anda na mão direita, a um quarto da largura da rua.
+  - Atrás de carro ou moto, freia e mantém distância.
+  - Se um carro fica parado mais de 2 s na frente, ela passa pelo lado livre, sem sair da pista.
+  - Com pedestre na frente, desvia dentro da pista; sem espaço, para.
+  - Uma trava final impede o passo que entraria em alguém.
+  - Presa há 15 s (um carro largado atravessado), ela segue mesmo assim.
+- **Os carros também a veem:** a moto da corrida e os mototáxis do morro entram na grade de obstáculos do trânsito (`TrafficManager._buildObstacles`) como carros curtos, e a IA freia atrás deles.
+- **Parada, a moto fica em pé:** a inclinação de curva cai com a velocidade, igual nos mototáxis do morro. Antes, travada no beco e dando meia-volta no lugar, a moto deitava até 29° parada, e o piloto parecia pular em cima dela.
+
+Teste: `tests/98_mototaxi.test.cjs`.

@@ -508,7 +508,7 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 - **Desempenho:**
   - Esqueleto enxuto (`HeroGLB.lite`): os 28 ossos que nunca saem do repouso em relação ao pai (torções, joelho, cotovelo, clavícula, rosto, olhos, ponta do pé, raiz) são juntados ao ancestral que se mexe. São 50 ossos em vez de 78, e a deformação é idêntica (o teste confere).
   - Dedos abertos não são recompostos a cada quadro.
-  - A pose dos NPCs a média distância (LOD 1 e 2) é refeita a meia taxa, alternando entre eles.
+  - A pose dos NPCs a média distância (LOD 1) é refeita a meia taxa, alternando entre eles. O GLB acompanha pelo **número** da pose do gerador (`Char3DActor._poseN`), não por uma marca que pode ser apagada: com a marca, às vezes um NPC andando ficava com as pernas paradas, deslizando.
   - Os modelos já vestidos (~2.500 triângulos) são a maioria; os modelos base (~9.000) ficam para o que eles não cobrem (terno, roupa social, turista).
   - Medido na multidão de 14 NPCs em GLB, as funções do esqueleto caíram de ~1,9 ms para ~0,7 ms por quadro.
   - Orçamento para modelos novos: [orcamento-modelos-3d.md](orcamento-modelos-3d.md).
