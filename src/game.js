@@ -413,7 +413,7 @@ class Game {
 			this._releaseStatic();                                   // o mundo parado já está na placa: a cópia dos vértices na RAM sai
 			say('Pronto', 1, 300);
 		} catch (err) {
-			console.error('[BOOT] falha na pré-carga:', err);
+			console.error('[BOOT] falha na pré-carga:', err, err && err.stack);
 			this._preFailed = true;
 		}
 		this._preDone = true;

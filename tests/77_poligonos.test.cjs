@@ -69,17 +69,19 @@ module.exports = {
         await gameWait(page, 5, 300000);
         const lod = await page.evaluate(() => {
             const L = (Trees3D._lod || []).filter((e) => !e.m.isDisposed()), F = L.filter((e) => e.far);
-            const nearOn = F.filter((e) => !e.isFar && e.m.isVisible && !e.far.isVisible).length, farOn = F.filter((e) => e.isFar && !e.m.isVisible && e.far.isVisible).length;
-            const both = F.filter((e) => e.m.isVisible && e.far.isVisible).length;
+            // (estado 3, misto por planta: a célula mostra as duas versões, mas cada planta numa só — as perto no cheio, as longe no leve)
+            const mix = F.filter((e) => e.st === 3), tot = (x) => (x._tiSrc || x._thinInstanceDataStorage.matrixData || []).length >> 4;
+            const nearOn = F.filter((e) => !e.isFar && e.m.isVisible && (!e.far.isVisible || e.st === 3)).length, farOn = F.filter((e) => e.far.isVisible && !(e.m.isVisible && e.st !== 3)).length;
+            const both = F.filter((e) => e.m.isVisible && e.far.isVisible && e.st !== 3).length + mix.filter((e) => e.m.thinInstanceCount + e.far.thinInstanceCount > tot(e.m)).length;
             const lighter = F.every((e) => e.far.getTotalIndices() < e.m.getTotalIndices());
             const C = L.filter((e) => e.cover), cHid = C.filter((e) => !e.m.isVisible).length;
             // o MANTO de copas (bem longe): a copa numa bolha só — nunca duas versões da mesma planta à mostra
             const Mn = F.filter((e) => e.manto), mOn = Mn.filter((e) => e.manto.isVisible).length;
-            const two = F.filter((e) => (e.m.isVisible ? 1 : 0) + (e.far.isVisible ? 1 : 0) + (e.manto && e.manto.isVisible ? 1 : 0) > 1).length;
+            const two = F.filter((e) => (e.m.isVisible || e.far.isVisible ? 1 : 0) + (e.m.isVisible && e.far.isVisible && e.st !== 3 ? 1 : 0) + (e.manto && e.manto.isVisible ? 1 : 0) > 1).length;
             const mLight = Mn.every((e) => e.manto.getTotalIndices() < e.far.getTotalIndices());
-            return { n: L.length, pairs: F.length, nearOn, farOn, both, lighter, cover: C.length, cHid, manto: Mn.length, mOn, two, mLight };
+            return { n: L.length, pairs: F.length, mix: mix.length, nearOn, farOn, both, lighter, cover: C.length, cHid, manto: Mn.length, mOn, two, mLight };
         });
-        c.ok(lod.pairs > 0 && lod.nearOn > 0 && lod.farOn > 0 && lod.both === 0 && lod.lighter, `plantas: ${lod.nearOn} perto no modelo cheio, ${lod.farOn} longe no leve (${lod.pairs} pares, nunca as duas)`);
+        c.ok(lod.pairs > 0 && lod.nearOn > 0 && lod.farOn > 0 && lod.both === 0 && lod.lighter, `plantas: ${lod.nearOn} perto no modelo cheio, ${lod.farOn} longe no leve, ${lod.mix} mistas por planta (${lod.pairs} pares, nunca as duas na mesma planta)`);
         c.ok(lod.cover > 0 && lod.cHid > 0 && lod.cHid < lod.cover, `rasteira longe some (${lod.cHid} de ${lod.cover} malhas escondidas)`);
         c.ok(lod.manto > 0 && lod.mLight && lod.two === 0, `manto de copas bem longe: ${lod.manto} malhas com o manto, ${lod.mOn} à mostra agora, mais leve que a de longe (${lod.two} com duas versões)`);
         c.noErrors(errors, 'polígonos');
