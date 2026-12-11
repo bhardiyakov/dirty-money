@@ -217,14 +217,8 @@ trânsito são os do modelo que ele substitui; a escala vem do comprimento dele 
   - **lataria** (claro, pouco saturado): vira a pintura da tabela × o claro/escuro da textura;
   - **vidro** (escuro, acima da cintura): reflete o céu e estilhaça;
   - **o resto** (grade, plásticos, placa): fica com a cor da textura.
-- **Faróis e lanternas em 3D:** o contorno de cada lâmpada foi medido nas fotos de referência (frente, trás e lado) e fica em
-  `CarGLB.MODELS[id].lamps`, em pixels das fotos. A lente é o pedaço da lataria que cai dentro dos dois contornos (frente ou trás,
-  e lado): os triângulos são recortados exatamente, então a forma não depende da malha nem da textura.
-  - A lente sai 2 cm da lataria, com uma moldura escura na borda.
-  - O farol tem a seta âmbar no canto de dentro; a lanterna tem a luz de ré branca em cima.
-  - A lente acende (farol, freio, seta, ré) e quebra como a dos outros carros.
-  - O `CarLights` põe o brilho e o cone no meio das lentes (`D.lampG`).
-  - Sem contorno, a lente sai da textura.
+- **Faróis e lanternas em 3D:** os triângulos que são farol ou lanterna na textura ganham uma lente saltada 2 cm, com borda. A
+  lente acende, freia e quebra como a dos outros carros, e o `CarLights` põe o brilho e o cone no meio das lentes (`D.lampG`).
 - **Peças:** são cortadas pela forma, cada triângulo pelo centro:
   - o capô fica na frente do para-brisa;
   - o porta-malas fica atrás do vidro traseiro;

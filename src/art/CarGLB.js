@@ -16,10 +16,10 @@
 //     PIXEL é decidido lá: lataria (claro, pouco saturado) vira a PINTURA DA TABELA × o claro/escuro da textura (os frisos, as frestas
 //     e o sombreado do modelo continuam em qualquer cor); escuro acima da cintura vira VIDRO (reflete o céu, estilhaça); o resto
 //     (plásticos, grade, placa, os detalhes) fica com a cor da textura. O mesmo teste roda aqui na carga (_texel) para achar as lentes.
-//   • FARÓIS e LANTERNAS EM 3D: o CONTORNO de cada lâmpada vem das fotos de referência (MODELS[id].lamps: frente/trás e lado, em
-//     pixels). A lataria é recortada pelos dois contornos (o pedaço exato dentro da lâmpada, com a curva da quina) e sai 2 cm como
-//     LENTE, com uma moldura escura na borda: farol (com a seta âmbar no canto) e lanterna (com a ré branca em cima) — acendem à noite,
-//     no freio, na seta e na ré, quebram na batida. Sem contorno, a lente sai da textura. As luzes do CarLights vão para o meio delas.
+//   • FARÓIS e LANTERNAS EM 3D: os triângulos que são mais farol (na frente, na altura e nos cantos dos faróis, escuros/cinza-azulados)
+//     ou lanterna (vermelhos, atrás) na textura ganham uma LENTE de verdade — a mesma forma, saltada 2 cm da lataria, com as bordas
+//     fechadas — de material farol/lanterna (acende à noite e no freio, quebra na batida). As luzes do CarLights (brilho e cone no
+//     chão) vão para o meio de cada lente.
 //   • PEÇAS: cortadas pela forma do carro (cada triângulo pelo centro): capô (na frente do para-brisa, em cima), porta-malas (atrás do
 //     vidro traseiro), portas (as laterais entre as caixas de roda, até o alto da janela; dianteira e traseira separadas na coluna do
 //     meio) e para-choques (as pontas, embaixo). Cada uma com a dobradiça, como as do gerador (tools/carros3d/parts.js).
@@ -31,29 +31,7 @@
 const CarGLB = {
 	MODELS: {
 		// HB20 sedã (o modelo do jogo dele: o "sedã compacto" — mesmas medidas, preço, cores e lugar no trânsito)
-		sedan_popular: {
-			url: './assets/cars/glb/hb20.glb', name: 'HB20 sedã',
-			// O CONTORNO dos faróis e das lanternas, medido nas fotos de referência (pixels; o farol e a lanterna de UM lado — o outro é o
-			// espelho). Cada vista diz onde ficam nela o meio e a meia largura do carro (frente/trás) ou a frente e a traseira (lado), o
-			// chão e o teto: assim os pontos viram metros no modelo, qualquer que seja o tamanho da foto. A lente é o pedaço da lataria
-			// que cai DENTRO do contorno de frente (ou de trás) E do de lado (o farol dobra a quina do para-lama). Os contornos passam
-			// da silhueta onde a lente dobra para a outra vista (o lado de fora na vista de frente, a ponta na vista de lado).
-			lamps: {
-				views: { front: { cx: 432, hw: 324, gy: 918, roof: 362 }, rear: { cx: 432, hw: 324, gy: 918, roof: 362 }, side: { f: 50, r: 815, gy: 780, roof: 497 } },
-				head: {
-					front: [[160, 567], [190, 590], [220, 612], [257, 640], [270, 655], [260, 675], [250, 685], [195, 672], [157, 664], [118, 662], [98, 630], [100, 575], [140, 558]],
-					side: [[35, 626], [60, 627], [90, 620], [127, 613], [165, 608], [188, 611], [152, 624], [115, 640], [100, 652], [80, 660], [35, 664]],
-					// a SETA (âmbar): o canto de dentro, embaixo (|x| < x e y < y, em pixels da vista de frente)
-					amber: { x: 228, y: 650 },
-				},
-				tail: {
-					rear: [[148, 532], [200, 542], [250, 553], [262, 562], [280, 582], [290, 601], [285, 607], [200, 606], [160, 611], [118, 612], [100, 575], [112, 534]],
-					side: [[722, 586], [740, 582], [790, 582], [835, 584], [835, 616], [780, 618], [760, 611], [738, 599], [724, 591]],
-					// a luz de RÉ (branca): a faixa de cima (y acima deste, em pixels da vista de trás) e de trás (z depois deste, na vista de lado)
-					white: { y: 566, z: 772 },
-				},
-			},
-		},
+		sedan_popular: { url: './assets/cars/glb/hb20.glb', name: 'HB20 sedã' },
 	},
 	LENS: 0.02,              // quanto a lente do farol/lanterna sai da lataria (m)
 	loaded: {},              // id → { tris, ms }
@@ -268,42 +246,28 @@ const CarGLB = {
 		for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k]; if (TT[v] === -1) TT[v] = triPart[t]; else if (TT[v] !== triPart[t]) I[t * 3 + k] = dup(v, triPart[t]); }
 		for (let i = 0; i < TT.length; i++) if (TT[i] < 0) TT[i] = 0;
 
-		// ---- o sentido da face da frente (para o que é montado aqui)
+		// ---- LENTES dos faróis e das lanternas (3D): os triângulos que são mais farol/lanterna na textura, saltados, com as bordas fechadas
+		const lampC = { 6: [], 7: [] }, lampT = [];
+		for (let t = 0; t < nt; t++) { const f = fr[t]; if (f[6] > 0.45) lampT.push([t, 6]); else if (f[7] > 0.45) lampT.push([t, 7]); }
+		this._lenses(P, N, U, KK, TT, I, lampT, lampC);
+		// ---- o sentido da face da frente (para o que é montado aqui) e o interior escuro (aberta a porta, não se vê através do carro)
 		let agree = 0;
 		for (let t = 0; t < Math.min(nt, 3000); t++) {
 			const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
 			agree += Math.sign((uy * vz - uz * vy) * N[a] + (uz * vx - ux * vz) * N[a + 1] + (ux * vy - uy * vx) * N[a + 2]);
 		}
-		const conv = agree >= 0 ? 1 : -1;
-		// ---- LENTES dos faróis e das lanternas (3D): pelo CONTORNO das fotos de referência (M.lamps) ou, sem ele, pela textura
-		const lampC = { 6: [], 7: [] };
-		let lens;
-		if (M.lamps) {
-			let roof = 0;
-			for (let i = 0; i < nv; i++) if (Math.abs(P[i * 3]) < 0.3 && P[i * 3 + 2] > -0.9 && P[i * 3 + 2] < 0.5) roof = Math.max(roof, P[i * 3 + 1]);
-			lens = this._outline(P, N, U, KK, TT, I, nt, M.lamps, { hw, hl, roof, conv }, lampC);
-		} else {
-			const lampT = [];
-			for (let t = 0; t < nt; t++) { const f = fr[t]; if (f[6] > 0.45) lampT.push([t, 6]); else if (f[7] > 0.45) lampT.push([t, 7]); }
-			this._lenses(P, N, U, KK, TT, I, lampT, lampC);
-			lens = { head: lampT.filter((x) => x[1] === 6).length, tail: lampT.filter((x) => x[1] === 7).length };
-		}
-		// ---- o interior escuro (aberta a porta, não se vê através do carro)
-		this._cabin(P, N, U, KK, TT, I, { conv, x: hw - 0.14, y0: R * 1.05, y1: g.waist, z0: zC + 0.05, z1: zA - 0.05 });
+		this._cabin(P, N, U, KK, TT, I, { conv: agree >= 0 ? 1 : -1, x: hw - 0.14, y0: R * 1.05, y1: g.waist, z0: zC + 0.05, z1: zA - 0.05 });
 
 		// ---- materiais: lataria (13: a textura decide no shader), lente do farol (6) e da lanterna (7), forro (0, sem textura)
 		const MT = {
 			13: { n: 'lataria', k: 13, s: 0, c: [0.5, 0.5, 0.5], r: 0.38, m: 0.25, cc: 0.75 },
-			6: { n: 'farol', k: 6, s: 1, c: [0.56, 0.58, 0.62], r: 0.1, m: 0.7, cc: 0.6 },
-			7: { n: 'lanterna', k: 7, s: 1, c: [0.62, 0.05, 0.07], r: 0.06, m: 0.1, cc: 0.7 },
-			8: { n: 'seta', k: 8, s: 1, c: [0.92, 0.5, 0.14], r: 0.08, m: 0.2, cc: 0.6 },
-			9: { n: 're', k: 9, s: 1, c: [0.86, 0.86, 0.88], r: 0.08, m: 0.4, cc: 0.6 },
-			20: { n: 'moldura', k: 0, s: 1, c: [0.07, 0.07, 0.08], r: 0.4, m: 0.2, cc: 0.3 },
+			6: { n: 'farol', k: 6, s: 1, c: [0.85, 0.87, 0.9], r: 0.05, m: 0, cc: 0 },
+			7: { n: 'lanterna', k: 7, s: 1, c: [0.75, 0.08, 0.1], r: 0.08, m: 0.1, cc: 0 },
 			0: { n: 'forro', k: 0, s: 0, c: [0.09, 0.09, 0.1], r: 0.85, m: 0, cc: 0 },
 			5: { n: 'pneu', k: 5, s: 0, c: [0.11, 0.11, 0.11], r: 0.9, m: 0, cc: 0 },
 			4: { n: 'aro', k: 4, s: 0, c: [0.7, 0.7, 0.72], r: 0.3, m: 0.85, cc: 0 },
 		};
-		const mats = [MT[13], MT[6], MT[7], MT[0], MT[5], MT[4], MT[8], MT[9], MT[20]], mi = { 13: 0, 6: 1, 7: 2, 0: 3, 5: 4, 4: 5, 8: 6, 9: 7, 20: 8 };
+		const mats = [MT[13], MT[6], MT[7], MT[0], MT[5], MT[4]], mi = { 13: 0, 6: 1, 7: 2, 0: 3, 5: 4, 4: 5 };
 		const nb = P.length / 3, Mi = new Uint8Array(nb);
 		for (let i = 0; i < nb; i++) Mi[i] = mi[KK[i]] !== undefined ? mi[KK[i]] : 0;
 		// a RODA: o pneu (a borda) e o aro (metal) — a cor, da textura
@@ -325,134 +289,8 @@ const CarGLB = {
 		// onde ficam as luzes (CarLights): o meio das lentes
 		const avg = (L, f) => L.reduce((a, v) => a + f(v), 0) / L.length;
 		if (lampC[6].length && lampC[7].length) D.lampG = { y: avg(lampC[6], (v) => v[1]), x: avg(lampC[6], (v) => Math.abs(v[0])), zF: Math.max(...lampC[6].map((v) => v[2])), zR: Math.min(...lampC[7].map((v) => v[2])) };
-		D._lens = lens;
+		D._lens = { head: lampT.filter((x) => x[1] === 6).length, tail: lampT.filter((x) => x[1] === 7).length };
 		return D;
-	},
-
-	// LENTES PELO CONTORNO: cada triângulo da lataria voltado para fora perto da lâmpada é RECORTADO (Sutherland–Hodgman, no plano
-	// de cada vista) pelo contorno de frente/trás e pelo de lado — os contornos não são convexos: cada um vira um leque de triângulos
-	// a partir do meio, e o recorte é feito contra cada triângulo do leque. O que sobra (o pedaço exato da lataria dentro da lâmpada,
-	// com a curva dela) sai LENS m pela normal: a lente; nas arestas do contorno, uma faixa escura (a moldura) fecha a borda até a
-	// lataria. Cada lado do carro é o espelho do outro (o contorno vale para |x|).
-	_outline(P, N, U, KK, TT, I, nt, L, m, lampC) {
-		const V = L.views, d = this.LENS;
-		const fx = (v, px) => (v.cx - px) / v.hw * m.hw, fy = (v, py) => (v.gy - py) / (v.gy - v.roof) * m.roof;
-		const sz = (v, px) => m.hl - (px - v.f) / (v.r - v.f) * m.hl * 2;
-		// o contorno em PEDAÇOS CONVEXOS (orelhas e depois Hertel–Mehlhorn: junta os vizinhos enquanto continuar convexo); cada pedaço é
-		// a lista das arestas [a, b, é do contorno] no sentido anti-horário — o recorte é feito contra cada pedaço
-		const fan = (pts0) => {
-			let ar = 0;
-			for (let i = 0; i < pts0.length; i++) { const a = pts0[i], b = pts0[(i + 1) % pts0.length]; ar += a[0] * b[1] - b[0] * a[1]; }
-			const pts = ar >= 0 ? pts0 : pts0.slice().reverse(), n = pts.length;
-			const cr = (a, b, c) => (pts[b][0] - pts[a][0]) * (pts[c][1] - pts[a][1]) - (pts[b][1] - pts[a][1]) * (pts[c][0] - pts[a][0]);
-			const inside = (a, b, c, q) => cr(a, b, q) > 0 && cr(b, c, q) > 0 && cr(c, a, q) > 0;
-			const left = [...Array(n).keys()], tris = [];
-			while (left.length > 3) {
-				let cut = false;
-				for (let i = 0; i < left.length && !cut; i++) {
-					const a = left[(i + left.length - 1) % left.length], b = left[i], c = left[(i + 1) % left.length];
-					if (cr(a, b, c) <= 1e-12 || left.some((q) => q !== a && q !== b && q !== c && inside(a, b, c, q))) continue;
-					tris.push([a, b, c]); left.splice(i, 1); cut = true;
-				}
-				if (!cut) { tris.push(left.slice(0, 3)); left.splice(1, 1); }
-			}
-			tris.push(left.slice());
-			const convex = (Q) => Q.every((_, i) => cr(Q[i], Q[(i + 1) % Q.length], Q[(i + 2) % Q.length]) >= -1e-12);
-			let parts = tris, merged = true;
-			while (merged) {
-				merged = false;
-				for (let i = 0; i < parts.length && !merged; i++) for (let j = i + 1; j < parts.length && !merged; j++) {
-					const A = parts[i], B = parts[j];
-					for (let k = 0; k < A.length && !merged; k++) {
-						const a = A[k], b = A[(k + 1) % A.length], kb = B.findIndex((v, q) => v === b && B[(q + 1) % B.length] === a);
-						if (kb < 0) continue;
-						const M = [];
-						for (let q = 0; q < A.length; q++) M.push(A[(k + 1 + q) % A.length]);              // b … a
-						for (let q = 2; q < B.length; q++) M.push(B[(kb + q) % B.length]);                // (o resto de B, depois de a até antes de b)
-						if (convex(M)) { parts = parts.filter((_, q) => q !== i && q !== j); parts.push(M); merged = true; }
-					}
-				}
-			}
-			const T = parts.map((Q) => Q.map((v, i) => { const w = Q[(i + 1) % Q.length]; return [pts[v], pts[w], w === (v + 1) % n]; }));
-			return { T, box: [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))] };
-		};
-		// um polígono (vértices { p, n, uv, e: a aresta que sai dele é borda }) recortado pelo semiplano à esquerda de a→b na projeção pr
-		const clip = (poly, a, b, edge, pr) => {
-			const out = [], side = (q) => { const u = pr(q.p); return (b[0] - a[0]) * (u[1] - a[1]) - (b[1] - a[1]) * (u[0] - a[0]); };
-			for (let i = 0; i < poly.length; i++) {
-				const S = poly[i], E = poly[(i + 1) % poly.length], s = side(S), e = side(E);
-				const mid = () => { const t = s / (s - e), l = (x, y) => x.map((v, k) => v + (y[k] - v) * t); return { p: l(S.p, E.p), n: l(S.n, E.n), uv: l(S.uv, E.uv) }; };
-				if (e >= 0) { if (s < 0) out.push({ ...mid(), e: S.e }); out.push({ ...E }); }
-				else if (s >= 0) out.push({ ...mid(), e: edge });
-			}
-			return out;
-		};
-		const lamps = [];
-		const H = L.head, T = L.tail;
-		// as DIVISÕES dentro da lâmpada (a seta âmbar no canto de dentro e embaixo do farol, a ré em cima na lanterna): cortes retos
-		// (semiplanos na vista de frente/trás) — cada parte é [tipo, semiplanos]; semiplano = [a, b] (fica o lado esquerdo de a→b)
-		const ux = (x, keepIn) => (keepIn ? [[x, 0], [x, 1]] : [[x, 1], [x, 0]]), vy = (y, keepAbove) => (keepAbove ? [[0, y], [1, y]] : [[1, y], [0, y]]);
-		if (H) {
-			const xa = fx(V.front, H.amber.x), ya = fy(V.front, H.amber.y);
-			lamps.push({ z: 1, a: fan(H.front.map(([x, y]) => [fx(V.front, x), fy(V.front, y)])), b: fan(H.side.map(([x, y]) => [sz(V.side, x), fy(V.side, y)])),
-				split: H.amber ? [[8, [ux(xa, true), vy(ya, false)]], [6, [ux(xa, false)]], [6, [ux(xa, true), vy(ya, true)]]] : [[6, []]] });
-		}
-		if (T) {
-			const yw = fy(V.rear, T.white.y), zw = sz(V.side, T.white.z);
-			// (o corte em z é na vista de lado: [a, b, 1])
-			lamps.push({ z: -1, a: fan(T.rear.map(([x, y]) => [fx(V.rear, x), fy(V.rear, y)])), b: fan(T.side.map(([x, y]) => [sz(V.side, x), fy(V.side, y)])),
-				split: T.white ? [[9, [vy(yw, true), [...ux(zw, false), 1]]], [7, [vy(yw, false)]], [7, [vy(yw, true), [...ux(zw, true), 1]]]] : [[7, []]] });
-		}
-		const prA = (q) => [Math.abs(q[0]), q[1]], prB = (q) => [q[2], q[1]], count = { head: 0, tail: 0 };
-		const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-		const emit = (poly, k, part) => {
-			// a lente: o pedaço saltado pela normal (o leque do polígono, na orientação da malha) + a moldura nas bordas
-			const c = poly.reduce((a, q) => a.map((v, k) => v + q.p[k] / poly.length), [0, 0, 0]);
-			const top = poly.map((q) => { const n = nrm(q.n), i = P.length / 3; P.push(q.p[0] + n[0] * d, q.p[1] + n[1] * d, q.p[2] + n[2] * d); N.push(...n); U.push(...q.uv); KK.push(k); TT.push(part); return i; });
-			const base = poly.map((q) => { const n = nrm(q.n), i = P.length / 3; P.push(...q.p); N.push(...n); U.push(-1, -1); KK.push(20); TT.push(part); return i; });
-			const tri = (a, b, c2, n) => {
-				const A = a * 3, B = b * 3, C = c2 * 3, u = [P[B] - P[A], P[B + 1] - P[A + 1], P[B + 2] - P[A + 2]], w = [P[C] - P[A], P[C + 1] - P[A + 1], P[C + 2] - P[A + 2]];
-				const g = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-				if ((g[0] * n[0] + g[1] * n[1] + g[2] * n[2]) * m.conv >= 0) I.push(a, b, c2); else I.push(a, c2, b);
-			};
-			for (let i = 1; i + 1 < poly.length; i++) tri(top[0], top[i], top[i + 1], nrm(poly[0].n));
-			for (let i = 0; i < poly.length; i++) {
-				if (!poly[i].e) continue;
-				const j = (i + 1) % poly.length, mid = poly[i].p.map((v, q) => (v + poly[j].p[q]) / 2), out = nrm(mid.map((v, q) => v - c[q]));
-				// (a moldura: a normal dela aponta para fora da lente; os vértices dela levam essa normal — a luz da borda)
-				const a0 = P.length / 3;
-				for (const v of [base[i], base[j], top[j], top[i]]) { P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(...out); U.push(-1, -1); KK.push(20); TT.push(part); }
-				tri(a0, a0 + 1, a0 + 2, out); tri(a0, a0 + 2, a0 + 3, out);
-			}
-			if (k === 6 || k === 7) lampC[k].push(poly.map((q) => q.p).reduce((a, p) => a.map((v, q) => v + p[q] / poly.length), [0, 0, 0]));
-		};
-		for (let t = 0; t < nt; t++) {
-			const vs = [0, 1, 2].map((k) => I[t * 3 + k]), p = vs.map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
-			const n = nrm(vs.reduce((a, v) => [a[0] + N[v * 3], a[1] + N[v * 3 + 1], a[2] + N[v * 3 + 2]], [0, 0, 0]));
-			for (const lamp of lamps) {
-				const cx = (p[0][0] + p[1][0] + p[2][0]) / 3;
-				if ((n[2] * lamp.z + Math.abs(n[0]) * 0.6 * Math.sign(cx * n[0])) < 0.15) continue;      // (só o que olha para fora)
-				const inBox = (bx, pr) => { const q = p.map(pr); return Math.max(...q.map((u) => u[0])) >= bx[0] && Math.min(...q.map((u) => u[0])) <= bx[1] && Math.max(...q.map((u) => u[1])) >= bx[2] && Math.min(...q.map((u) => u[1])) <= bx[3]; };
-				if (!inBox(lamp.a.box, prA) || !inBox(lamp.b.box, prB)) continue;
-				const poly0 = vs.map((v) => ({ p: [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], n: [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]], uv: [U[v * 2], U[v * 2 + 1]], e: false }));
-				for (const fa of lamp.a.T) {
-					let q = poly0;
-					for (const [a, b, e] of fa) { q = clip(q, a, b, e, prA); if (q.length < 3) break; }
-					if (q.length < 3) continue;
-					for (const fb of lamp.b.T) {
-						let r = q;
-						for (const [a, b, e] of fb) { r = clip(r, a, b, e, prB); if (r.length < 3) break; }
-						if (r.length < 3) continue;
-						for (const [k, cuts] of lamp.split) {
-							let s2 = r;
-							for (const [a, b, side] of cuts) { s2 = clip(s2, a, b, false, side ? prB : prA); if (s2.length < 3) break; }
-							if (s2.length >= 3) { emit(s2, k, TT[vs[0]]); count[lamp.z > 0 ? 'head' : 'tail']++; }
-						}
-					}
-				}
-			}
-		}
-		return count;
 	},
 
 	// A LENTE: cada triângulo de farol/lanterna ganha uma cópia saltada LENS m pela normal (a lente, de material da lâmpada, com o UV
