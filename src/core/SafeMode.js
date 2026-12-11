@@ -113,7 +113,8 @@ const SafeMode = {
 			if (now - last < 1000) return;
 			last = now;
 			const retrying = this.retry && !this.applied.size;
-			const blank = this._blank(scene, eng);
+			const blank = this._blankAsync(scene, eng);
+			if (blank === undefined) { last = now - 960; return; }                         // (a leitura da tela ainda está a caminho: olha de novo daqui a pouco)
 			const late = now - t0 > this.WATCH_MS, few = Math.min(3, this.GOOD_N);
 			if (blank === null) { if (retrying && ++unknown >= this.RETRY_UNKNOWN) back(); else if (late) { if (retrying && good < few) back(); else stop(); } return; }
 			if (blank) { bad++; good = 0; } else { good++; bad = 0; }
@@ -182,6 +183,50 @@ const SafeMode = {
 			}
 			return sky >= pts * 0.9;
 		} catch (e) { return null; }
+	},
+
+	// A MESMA CONFERÊNCIA SEM PARAR O JOGO (WebGL2): o _blank lia a tela inteira com readPixels — o processador espera a placa terminar o
+	// quadro e copia milhões de pixels; no celular, uma travada a cada segundo no começo do jogo. Aqui só as 9 linhas da grade vão para um
+	// buffer na placa (PIXEL_PACK_BUFFER) e são lidas num quadro seguinte, quando a cerca (fenceSync) diz que a cópia acabou.
+	// undefined = ainda não; null/true/false como o _blank. Sem WebGL2: o _blank de antes.
+	_blankAsync(scene, eng) {
+		const gl = eng._gl;
+		if (!gl || !(eng.webGLVersion >= 2) || typeof gl.fenceSync !== 'function') return this._blank(scene, eng);
+		try {
+			const R = this._rb;
+			if (R) {
+				const st = gl.clientWaitSync(R.sync, 0, 0);
+				if (st === gl.TIMEOUT_EXPIRED && performance.now() - R.t < 3000) return undefined;
+				gl.deleteSync(R.sync); this._rb = null;
+				if (st === gl.TIMEOUT_EXPIRED || st === gl.WAIT_FAILED) return this._blank(scene, eng);      // (placa lenta demais para a cerca: a leitura direta de antes)
+				const d = R.buf, W = R.W, cc = R.cc;
+				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, R.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+				let pts = 0, sky = 0;
+				for (let j = 1; j < 10; j++) for (let i = 1; i < 10; i++) {
+					if (i >= 4 && i <= 6 && j >= 4 && j <= 6) continue;
+					const k = ((j - 1) * W + Math.floor(W * i / 10)) * 4;
+					pts++;
+					if (Math.abs(d[k] - cc[0]) < 10 && Math.abs(d[k + 1] - cc[1]) < 10 && Math.abs(d[k + 2] - cc[2]) < 10) sky++;
+				}
+				return sky >= pts * 0.9;
+			}
+			const c = scene.clearColor, cc = [c.r * 255, c.g * 255, c.b * 255];
+			if (Math.max(cc[0], cc[1], cc[2]) < 40) return null;
+			const cam = scene.activeCamera, pp0 = cam && cam._postProcesses ? cam._postProcesses.find(Boolean) : null;
+			const rt = pp0 && pp0.inputTexture, fb = rt && rt._framebuffer;
+			let W, H;
+			if (fb) { W = rt.width; H = rt.height; eng._bindUnboundFramebuffer(fb); }
+			else { eng.restoreDefaultFramebuffer(); W = gl.drawingBufferWidth; H = gl.drawingBufferHeight; }
+			const n = W * 9 * 4;
+			if (!this._pbo || this._pboN !== n) { if (this._pbo) gl.deleteBuffer(this._pbo); this._pbo = gl.createBuffer(); this._pboN = n; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ); this._pbuf = new Uint8Array(n); }
+			else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._pbo);
+			for (let j = 1; j < 10; j++) gl.readPixels(0, Math.floor(H * j / 10), W, 1, gl.RGBA, gl.UNSIGNED_BYTE, (j - 1) * W * 4);
+			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+			if (fb) eng.restoreDefaultFramebuffer();
+			const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+			this._rb = { sync, pbo: this._pbo, buf: this._pbuf, W, cc, t: performance.now() };
+			return undefined;
+		} catch (e) { this._rb = null; return null; }
 	},
 
 	_giveUp(g) {

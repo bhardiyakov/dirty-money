@@ -1077,3 +1077,44 @@ valer), e a cena roda `AQWARM` segundos (padrão 45) já com a CPU desacelerada 
 FPS); centro com a escada inteira (6, antes dos dois novos) — média 26 ms, p90 36. **Atenção:** a velocidade da máquina dos testes
 variou muito no mesmo dia (o mesmo código antigo foi de 21 a 40 ms por quadro na favela), então só comparações intercaladas na mesma
 rodada valem; a prova dos 30 FPS é no aparelho de verdade, com `?gfx=min&devicetest`.
+
+## Abertura sem travadas, câmera do celular e o teste "esconder prédios/árvores" (dezembro/2026)
+
+### As travadas ao abrir
+
+Perfil de CPU dos primeiros 25 s na rua (`startprof`, Chromium por software): três quadros de 0,4 a 0,9 s logo no começo. Os
+culpados, por tempo próprio:
+
+| Onde | Antes | Depois |
+| --- | --- | --- |
+| `readPixels` do vigia da tela preta (`SafeMode._blank`, 1×/s por até 90 s) | 789 ms | 0 (leitura assíncrona) |
+| `getImageData` + `_regions` + `_splitCloth` (as texturas dos NPCs em GLB) | ~1.700 ms | ~620 ms, espalhados |
+| `HeroGLB.build`/`reduced` (malhas reduzidas dos NPCs) | ~460 ms | ~130 ms, espalhados |
+
+- **`SafeMode._blankAsync`**: no WebGL2, 9 linhas da tela vão para um buffer da placa (PBO) com uma cerca (`fenceSync`); a conta é
+  feita num quadro seguinte, quando a cerca abre — o processador não espera a placa terminar o quadro (o `readPixels` direto
+  esperava, ~50 a 200 ms no celular). No WebGL1 segue a leitura antiga. O `SceneProbe` (testes) continua com a síncrona.
+- **`NpcGLB.preload`**: começa `PRE_DELAY` = 6 s depois de pedir, um modelo por vez, `PRE_GAP` = 1,2 s entre eles, cada etapa
+  (regiões da textura, cada malha reduzida) num momento ocioso do navegador (`requestIdleCallback`). Os modelos que aparecem na
+  tela antes disso carregam na hora, mas as contas pesadas entram numa **fila de uma por vez** (`NpcGLB._queue`, 60 ms entre elas):
+  várias texturas chegando juntas não somam mais num quadro só.
+
+### O teste "esconder prédios / árvores" (`render/TestHide.js`)
+
+Em **Configurações → Gráficos**: "Teste: esconder prédios" e "Teste: esconder árvores". Cada malha ganha uma categoria ao nascer
+(`_phCat`: 1 prédio, 2 árvore) e o recorte da câmera (`RenderCuller._candidates`) e o mapa de sombra (`getCustomRenderList`) pulam
+as escondidas — nada é desligado nas malhas, então lojas, LOD das árvores e prédios de longe seguem funcionando. A escolha fica
+guardada; desligar volta tudo na hora. Uso: ligue o "Mostrar FPS na tela", anote, esconda um grupo, compare.
+
+Medido no centro (−60, 0), 13h, High (o que o quadro desenha):
+
+| | Triângulos no quadro | Malhas no quadro |
+| --- | --- | --- |
+| Normal | 344 mil | 131 |
+| Sem prédios | 213 mil (−131 mil, 38%) | 83 |
+| Sem prédios nem árvores | 94 mil (−119 mil das árvores, 35%) | 69 |
+
+Carregado na cena (tudo, não só o que aparece): prédios 894 malhas / 2,3 milhões de triângulos — **1,7 milhão deles são os
+acabamentos** (lote `trim`: antenas, ar-condicionados, calhas, grades, pontos de ônibus); árvores 1.202 malhas / 6,5 milhões de
+triângulos somando as cópias (o LOD deixa ~120 mil no quadro). O teste `tests/99_teste_esconder.test.cjs` confere que nada escondido
+é desenhado (câmera e sombra), que os números caem, que a escolha é guardada e que tudo volta.

@@ -123,6 +123,7 @@ const Trees3D = {
             // (Antes cada célula tinha a sua cópia: ~100 a 230 MB de vértices repetidos — na placa e na RAM —, o que derrubava celular de 4 GB.)
             const model = key.slice(0, key.indexOf('@')), n = g.length / 5;
             const mesh = new BABYLON.Mesh(`${name}_${model}${key.slice(key.indexOf('@'))}`, scene);
+            mesh._phCat = 2;                                                // (árvore: o teste de desempenho a esconde — render/TestHide.js)
             this._share(mesh, this._gpu(scene, model, lod));
             mesh.material = this.material(scene);
             mesh.useVertexColors = true;
@@ -217,6 +218,7 @@ const Trees3D = {
             }
         }
         const mesh = new BABYLON.Mesh(name, scene), vd = new BABYLON.VertexData();
+        mesh._phCat = 2;
         vd.positions = P; vd.normals = N; vd.colors = C; vd.indices = I;
         vd.applyToMesh(mesh, false);
         mesh.material = this.bakedMaterial(scene); mesh.useVertexColors = true;
@@ -243,6 +245,7 @@ const Trees3D = {
         if (F.nI > N.nI * 0.75) return null;
         const f = new BABYLON.Mesh(mesh.name + (level < -1 ? '_manto' : '_longe'), scene);
         this._share(f, F);
+        f._phCat = 2;
         f.material = mesh.material; f.useVertexColors = true;
         f.thinInstanceSetBuffer('matrix', mats, 16, false);
         f.thinInstanceRefreshBoundingInfo(false);

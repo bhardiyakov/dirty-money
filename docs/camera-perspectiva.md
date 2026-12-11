@@ -29,6 +29,17 @@ Lá longe é paisagem: o trânsito continua nascendo a ~100 m, como no GTA.
   grades de ponte, o que é mais baixo que 1,4 m e as peças finas. Batendo, a câmera **encosta na hora** (0,4 m antes da parede) e
   **volta devagar** quando o caminho abre. O recorte perto (`minZ`) encolhe junto, para a parede não cortar a imagem. No voo a
   colisão fica de fora.
+- **Sem tremer nem "piscar" no celular** (dezembro/2026). Girando com o dedo em beco apertado, a câmera dava pequenos zooms no
+  personagem e voltava (o raio único passava rente às quinas, batendo e soltando a cada quadro). Agora:
+  - **três raios** (o do meio e dois de lado, a `collide.radius` = 0,35 m): vale o menor, então a quina não "abre e fecha" no giro;
+  - **encosta suave** quando falta pouco (< 0,8 m: ~30/s, nunca mais de 0,35 m atrás de onde deveria) e na hora quando falta muito;
+  - **segura** `collide.hold` = 0,6 s depois de encostar antes de voltar, e volta a `ease` = 2,2/s (a 35% disso enquanto o dedo gira);
+  - **o chão sob a câmera** é o maior de três pontos (a câmera e 0,8 m para cada lado), num piso suavizado que sobe rápido (14/s) e
+    desce devagar (4/s) — antes cada degrau do relevo puxava a câmera para cima e para baixo;
+  - **pinça com folga**: os dois dedos só dão zoom depois de abrir/fechar 24 px (`TouchControls.PINCH_START`); o segundo dedo que
+    encosta sem querer ao girar não mexe mais no zoom.
+  Medido com `camjit` (giro de 60°/s, 8 s, no beco da favela em −470, 500): tremor da distância de 20 → 11, encostadas bruscas 6 → 3,
+  trocas do recorte perto 11 → 5; em −520, 470: 5,9 → 1,4 e 2 → 0.
 - **Girar a câmera no celular: um dedo no lado direito** (dezembro/2026). Como nos jogos 3D de celular, o dedo que encosta na tela
   à direita de 40% da largura (fora dos botões) arrasta a câmera: → ← gira (`lookTouch`, rad por px), ↑ ↓ sobe e desce o olhar
   (`lookTouchPitch`, graus por px). Vale a pé e dirigindo. O dedo que começa num botão é do botão; o lado esquerdo é do analógico;

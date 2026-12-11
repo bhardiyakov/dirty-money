@@ -57,12 +57,12 @@ module.exports = {
         const t0 = await page.evaluate(() => {
             SafeMode.applied = new Set();
             Store.setJSON('safeMode', { gpu: SafeMode._gpu(), steps: ['pp'], rev: 1, when: Date.now() - 864e5 });
-            window.__blank = SafeMode._blank; SafeMode._blank = () => true;       // (simula a tela só com a cor do céu)
+            window.__blank = SafeMode._blank; window.__blankA = SafeMode._blankAsync; SafeMode._blank = SafeMode._blankAsync = () => true;       // (simula a tela só com a cor do céu — a vigia lê pela assíncrona)
             SafeMode.init(game);
             return Date.now();
         });
         await page.waitForFunction(() => SafeMode.applied.has('pp'), null, { timeout: 600000 });
-        const b = await page.evaluate(() => { SafeMode._blank = window.__blank; return { REV: SafeMode.REV, s: Store.getJSON('safeMode'), retry: SafeMode.retry, detail: SafeMode.detail(), steps: [...SafeMode.applied], pp: game.camera.camera._postProcesses.filter(Boolean).length }; });
+        const b = await page.evaluate(() => { SafeMode._blank = window.__blank; SafeMode._blankAsync = window.__blankA; return { REV: SafeMode.REV, s: Store.getJSON('safeMode'), retry: SafeMode.retry, detail: SafeMode.detail(), steps: [...SafeMode.applied], pp: game.camera.camera._postProcesses.filter(Boolean).length }; });
         const S = b.s || {};
         c.ok(b.steps.join() === 'pp' && b.pp === 0 && !b.retry, `a imagem não chegou: desligou os efeitos de tela de novo (${b.steps.join(', ')})`);
         c.ok(S.rev === b.REV && S.when >= t0 && S.steps && S.steps.join() === 'pp' && /céu/.test(S.why || ''), `guardado com revisão ${S.rev}, data e motivo («${S.why}»)`);
@@ -73,14 +73,14 @@ module.exports = {
         const r0 = await page.evaluate(() => {
             SafeMode.applied = new Set();
             Store.setJSON('safeMode', { gpu: SafeMode._gpu(), steps: ['char3d'], rev: 1, when: 1 });
-            window.__blank = SafeMode._blank; SafeMode._blank = () => null;
+            window.__blank = SafeMode._blank; window.__blankA = SafeMode._blankAsync; SafeMode._blank = SafeMode._blankAsync = () => null;
             SafeMode.RETRY_UNKNOWN = 2;
             SafeMode.init(game);
             return !!SafeMode.retry && SafeMode.applied.size === 0;
         });
         await idle();
         const d = await page.evaluate((r0) => {
-            SafeMode._blank = window.__blank; SafeMode.RETRY_UNKNOWN = 8;
+            SafeMode._blank = window.__blank; SafeMode._blankAsync = window.__blankA; SafeMode.RETRY_UNKNOWN = 8;
             const s = Store.getJSON('safeMode');
             return { r0, steps: [...SafeMode.applied], c3d: Char3D.on, safe: Char3D.safe, kept: !!s && s.when === 1 && s.steps.join() === 'char3d', retry: SafeMode.retry };
         }, r0);
@@ -98,12 +98,12 @@ module.exports = {
         const f = await page.evaluate(() => {
             SceneProbe.kept = null; SceneProbe.noFog = false;
             SafeMode.applied = new Set(); SafeMode._probed = false; Store.remove('safeMode');
-            window.__blank = SafeMode._blank; SafeMode._blank = () => !SceneProbe.noFog;
+            window.__blank = SafeMode._blank; window.__blankA = SafeMode._blankAsync; SafeMode._blank = SafeMode._blankAsync = () => !SceneProbe.noFog;
             SafeMode.init(game);
         });
         await page.waitForFunction(() => SafeMode.applied.has('x:fog'), null, { timeout: 600000 });
         await idle();
-        const h = await page.evaluate(() => { SafeMode._blank = window.__blank; const st = Store.getJSON('safeMode'); return { steps: st && st.steps, fog: !SceneProbe.noFog, d: Diag.report(game), desc: SafeMode.describe() }; });
+        const h = await page.evaluate(() => { SafeMode._blank = window.__blank; SafeMode._blankAsync = window.__blankA; const st = Store.getJSON('safeMode'); return { steps: st && st.steps, fog: !SceneProbe.noFog, d: Diag.report(game), desc: SafeMode.describe() }; });
         c.ok(h.steps && h.steps.join() === 'x:fog' && !h.fog && /sem névoa/.test(h.desc), `a vigia rodou o teste da cena e guardou o que resolveu (${h.desc})`);
         c.ok(/teste da cena: o mundo voltou sem névoa/.test(h.d) && /erros de desenho \(1 quadro\): nenhum em \d+ desenhos/.test(h.d), 'o diagnóstico conta o teste da cena e os erros de desenho por malha');
 

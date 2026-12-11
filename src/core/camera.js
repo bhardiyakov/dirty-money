@@ -229,9 +229,16 @@ class CompassCamera {
 		if (k < 1) { const px = this._pivX, pz = this._pivZ, py = (this.lift || 0) + this._pivH; cx = px + (cx - px) * k; cy = py + (cy - py) * k; cz = pz + (cz - pz) * k; }
 		// A câmera NÃO ENTRA no terreno nem no morro do Cristo: subindo uma encosta, o chão atrás dele fica mais alto que ela — ela sobe por
 		// cima e mira para baixo, no mesmo ponto (o personagem não some atrás do morro).
+		// (SUAVE: o chão é o mais alto de 3 pontos — a câmera e 0,8 m para cada lado — e o piso sobe depressa mas sem degrau e desce devagar.
+		// Antes, girando na encosta, a altura do chão bem embaixo dela mudava a cada quadro e a câmera tremia, subindo e descendo.)
 		if (!this.flat && typeof Relief !== 'undefined' && Relief.on) {
-			const g = this._groundAt(cx, cz) + 1.2;
-			if (g > cy) { cy = g; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
+			const sx = Math.cos(yaw) * 0.8, sz = -Math.sin(yaw) * 0.8, dt = Math.min(0.1, this._dtCam || 0.016);
+			const g = Math.max(this._groundAt(cx, cz), this._groundAt(cx + sx, cz + sz), this._groundAt(cx - sx, cz - sz)) + 1.2;
+			const f = this._gFloor, near = f != null && Math.abs(g - f) < 6 && Math.hypot(cx - (this._gfx || cx), cz - (this._gfz || cz)) < 4;
+			const fl = this._gFloor = !near ? g : f + (g - f) * (1 - Math.exp(-(g > f ? 14 : 4) * dt));
+			this._gfx = cx; this._gfz = cz;
+			const fl2 = Math.max(fl, this._groundAt(cx, cz) + 0.35);                  // (nunca dentro do morro, nem no meio da subida suave)
+			if (fl2 > cy) { cy = fl2; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		}
 		cam.position.set(cx, cy, cz);
 		// O "para cima" da câmera, recalculado A CADA QUADRO pelo giro de agora. O Babylon (TargetCamera) só o refaz quando rotation.z — a
@@ -255,28 +262,40 @@ class CompassCamera {
 		const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		if (len < 0.5) return 1;
 		const inside = typeof Interiors !== 'undefined' && Interiors.active, R = typeof Relief !== 'undefined' && Relief.on && !inside;
-		const list = inside ? Interiors.obstacles || [] : CityGrid.obstaclesAround((px + cx) / 2, (pz + cz) / 2, len / 2 + 1);
-		let t = 1;
-		for (let i = 0; i < list.length; i++) {
-			const o = list[i];
-			if (o.cliff || o.bridgeRail || o.h < Q.minH || (o.x1 - o.x0 < 0.6 && o.z1 - o.z0 < 0.6)) continue;
-			if (px > o.x0 && px < o.x1 && pz > o.z0 && pz < o.z1) continue;            // (ele está dentro da caixa — em cima do telhado, num vão: não conta)
-			let top = o._camTop;
-			if (top === undefined) top = o._camTop = (R ? Relief.at((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) : 0) + o.h;
-			let t0 = 0, t1 = t;
-			if (Math.abs(dx) < 1e-9) { if (px <= o.x0 || px >= o.x1) continue; }
-			else { let a = (o.x0 - px) / dx, b = (o.x1 - px) / dx; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
-			if (Math.abs(dz) < 1e-9) { if (pz <= o.z0 || pz >= o.z1) continue; }
-			else { let a = (o.z0 - pz) / dz, b = (o.z1 - pz) / dz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
-			if (Math.abs(dy) < 1e-9) { if (py >= top) continue; }
-			else { const c = (top - py) / dy; if (dy > 0) { if (c < t1) t1 = c; } else if (c > t0) t0 = c; if (t0 >= t1) continue; }
-			if (t0 < t) t = t0;
-		}
+		const list = inside ? Interiors.obstacles || [] : CityGrid.obstaclesAround((px + cx) / 2, (pz + cz) / 2, len / 2 + 1.5);
+		const ray = (ox, oz) => {                                                     // (o raio da cabeça dele à câmera, deslocado de ox/oz)
+			const qx = px + ox, qz = pz + oz, ex = dx, ez = dz;
+			let t = 1;
+			for (let i = 0; i < list.length; i++) {
+				const o = list[i];
+				if (o.cliff || o.bridgeRail || o.h < Q.minH || (o.x1 - o.x0 < 0.6 && o.z1 - o.z0 < 0.6)) continue;
+				if (px > o.x0 && px < o.x1 && pz > o.z0 && pz < o.z1) continue;            // (ele está dentro da caixa — em cima do telhado, num vão: não conta)
+				let top = o._camTop;
+				if (top === undefined) top = o._camTop = (R ? Relief.at((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) : 0) + o.h;
+				let t0 = 0, t1 = t;
+				if (Math.abs(ex) < 1e-9) { if (qx <= o.x0 || qx >= o.x1) continue; }
+				else { let a = (o.x0 - qx) / ex, b = (o.x1 - qx) / ex; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+				if (Math.abs(ez) < 1e-9) { if (qz <= o.z0 || qz >= o.z1) continue; }
+				else { let a = (o.z0 - qz) / ez, b = (o.z1 - qz) / ez; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 >= t1) continue; }
+				if (Math.abs(dy) < 1e-9) { if (py >= top) continue; }
+				else { const c = (top - py) / dy; if (dy > 0) { if (c < t1) t1 = c; } else if (c > t0) t0 = c; if (t0 >= t1) continue; }
+				if (t0 < t) t = t0;
+			}
+			return t;
+		};
+		// TRÊS RAIOS (o do meio e dois a Q.radius m para os lados): a câmera tem largura. Com um raio só, girando rente a uma quina o raio
+		// entrava e saía da parede a cada quadro — a câmera vinha para perto do personagem e voltava (os "zooms" e o pisca-pisca no celular)
+		const hl = Math.hypot(dx, dz) || 1, rx = (dz / hl) * (Q.radius || 0), rz = (-dx / hl) * (Q.radius || 0);
+		const t = Q.radius ? Math.min(ray(0, 0), ray(rx, rz), ray(-rx, -rz)) : ray(0, 0);
 		// distância livre (m), com a folga antes da parede — nunca colada na cabeça dele
 		const want = t < 1 ? Math.max(0.9, Math.min(len, t * len - Q.pad)) : len, dt = Math.min(0.1, this._dtCam || 0.016);
 		let d = this._collD == null ? want : this._collD;
-		if (want < d) d = want;                                                       // (bateu: na hora)
-		else d += (want - d) * (1 - Math.exp(-Q.ease * dt));                          // (liberou: volta devagar)
+		// (bateu: na hora — nunca se vê através da parede; a diferença pequena, até 0,8 m — a folga `pad` cobre —, desliza rápido em vez de pular)
+		if (want < d - 0.02) { d = d - want < 0.8 ? Math.max(want, d + (want - d) * (1 - Math.exp(-30 * dt))) : want; if (d - want > 0.35) d = want + 0.35; this._collHold = Q.hold || 0; }
+		else if ((this._collHold = (this._collHold || 0) - dt) <= 0) {
+			const turning = this.lookHeld || (this._turnHold = (this._turnHold || 0) - dt) > 0;        // (girando: volta bem mais devagar)
+			d += (want - d) * (1 - Math.exp(-Q.ease * (turning ? 0.35 : 1) * dt));
+		}      // (liberou: espera um pouco e volta devagar — sem vai e vem)
 		if (len - d < 0.02) d = len;
 		this._collD = d >= len ? null : d;
 		this._coll = Math.min(1, d / len);
@@ -324,6 +343,7 @@ class CompassCamera {
 	// O jogador gira a câmera `d` rad (+ = para a direita: o que estava à direita vem para o meio). Ver o topo (GIRO 360°).
 	turn(d) {
 		if (!d || this.flat) return;
+		this._turnHold = 0.35;                                                      // (girando: a colisão não afasta a câmera — _collide)
 		const wrap = CompassCamera.wrap;
 		if (this._carVeh) {                                                         // dirigindo: o giro do jogador toma a câmera de onde ela está
 			if (!this.manual) { this.manual = true; this.manYaw = this.yaw; }

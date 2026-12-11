@@ -322,9 +322,10 @@ class TouchControls {
     //   não gira. O segundo dedo que encosta encerra o giro de um dedo (vira pinça).
     static get TWIST_START() { return 12 * Math.PI / 180; }
     static get LOOK_FROM() { return 0.4; }
+    static get PINCH_START() { return 24; }
     _bindPinch() {
         const cv = this.g.gameEngine && this.g.gameEngine.canvas; if (!cv) return;
-        const pts = new Map(); let d0 = 0, a0 = 0, tw = 0, turning = false, look = null;
+        const pts = new Map(); let d0 = 0, a0 = 0, tw = 0, turning = false, pinching = false, look = null;
         const two = () => [...pts.values()];
         const dist = () => { const [a, b] = two(); return hypot(a.x - b.x, a.y - b.y); };
         const ang = () => { const [a, b] = two(); return Math.atan2(b.y - a.y, b.x - a.x); };
@@ -333,7 +334,7 @@ class TouchControls {
             if (e.pointerType !== 'touch') return;
             pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (pts.size === 1 && e.clientX > innerWidth * TouchControls.LOOK_FROM) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
-            if (pts.size === 2) { look = null; d0 = dist(); a0 = ang(); tw = 0; turning = false; }
+            if (pts.size === 2) { look = null; d0 = dist(); a0 = ang(); tw = 0; turning = false; pinching = false; }
             held();
         });
         cv.addEventListener('pointermove', (e) => {
@@ -346,12 +347,16 @@ class TouchControls {
                 return;
             }
             if (pts.size !== 2 || !this.g.camera) return;
-            const d = dist(); this.g.camera.zoom(-(d - d0) * 0.04); d0 = d;
+            // PINÇA com zona morta (PINCH_START px): o segundo dedo que só encosta (ou a mão tremendo) não dá mais zoom — antes cada
+            // pixel de diferença entre os dedos já aproximava/afastava a câmera, os "zoomzinhos" no personagem
+            const d = dist();
+            if (!pinching && Math.abs(d - d0) >= TouchControls.PINCH_START) { pinching = true; d0 += Math.sign(d - d0) * TouchControls.PINCH_START; }
+            if (pinching) { this.g.camera.zoom(-(d - d0) * 0.04); d0 = d; }
             let da = ang() - a0; da = Math.atan2(Math.sin(da), Math.cos(da)); a0 += da;
             if (!turning) { tw += da; if (Math.abs(tw) < TouchControls.TWIST_START) return; turning = true; da = tw - Math.sign(tw) * TouchControls.TWIST_START; held(); }
             this.input.touchTwist(-da);                                     // (torcer no sentido do relógio gira o mundo no sentido do relógio)
         });
-        const end = (e) => { pts.delete(e.pointerId); if (look && look.id === e.pointerId) look = null; if (pts.size < 2) turning = false; held(); };
+        const end = (e) => { pts.delete(e.pointerId); if (look && look.id === e.pointerId) look = null; if (pts.size < 2) { turning = false; pinching = false; } held(); };
         cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     }
 
