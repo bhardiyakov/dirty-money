@@ -30,8 +30,9 @@ const GraphicsMenu = {
 				// (desligar vale na hora; ligar ou mudar o tamanho precisa do mapa de sombras montado na carga)
 				live: (v, g) => v === 'off' || (!!g.gameEngine.shadowGenerator && GraphicsMenu._shadowSize(g) === v),
 				apply: (v, g) => { const sg = g.gameEngine.shadowGenerator, dn = g.dayNight; if (v === 'off') { if (dn) dn.forceNoShadows = true; if (sg) sg.getShadowMap().refreshRate = 0; } else if (sg && dn) { dn.forceNoShadows = false; dn._shadowRate = null; } } },
-			{ k: 'aa', icon: '🎨', label: 'Antisserrilhado', hint: 'suaviza as bordas serrilhadas (MSAA) — 4× e 8× pesam na placa de vídeo',
-				C: () => ['auto', 0, 2, 4, 8], name: (v) => (v ? v + '×' : 'Desligado'), base: () => B().msaa || 0, live: true,
+			{ k: 'aa', icon: '🎨', label: 'Antisserrilhado', hint: 'suaviza as bordas serrilhadas. Até 8× é MSAA; 16×, 20× e 30× somam supersampling (muito pesado). Com o nível Automático, o antisserrilhado também define o detalhe: até 8× = Mínimo (padrão), 16× = Baixo, 20× = Médio, 30× = Alto',
+				C: () => ['auto', 0, 2, 4, 8, 16, 20, 30], name: (v) => (v ? v + '×' : 'Desligado'), base: () => B().msaa || 0,
+				live: (v) => Graphics.aaTier === null || (Graphics.AA_LEVEL[v] || 'min') === Graphics.AA_LEVEL[Graphics.aaTier],
 				apply: (v, g) => GraphicsMenu._aa(v, g) },
 			{ k: 'bloom', icon: '✨', label: 'Brilho das luzes', hint: 'o halo de faróis, postes e do sol (3 passadas a mais na tela)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().bloom, live: true,
@@ -95,13 +96,15 @@ const GraphicsMenu = {
 	_aa(n, g) {
 		const A = Config.art, cam = g.camera && g.camera.camera, eng = g.gameEngine.engine;
 		A.aaOff = !n;
-		if (n > 0) A.msaa = n;
+		A.aaTarget = n;
+		if (n > 0) A.msaa = Math.min(8, n);
 		if (!n && Graphics.base && Graphics.base.smooth === false && A.smooth !== false) { A.smooth = false; Smooth.apply(g); return; }      // (de volta ao Low: o visual de sempre dele)
 		if (n > 0 && A.smooth === false) { A.smooth = true; Smooth.apply(g); return; }      // (Low: liga o visual suave junto)
 		if (!Smooth.on || !cam) return;
 		if (!n) Smooth._antialias(cam, eng, false);
 		else if (!Smooth.pp) Smooth._antialias(cam, eng, true);
 		else if ('samples' in Smooth.pp) Smooth.pp.samples = Smooth.samples(eng);
+		const ge = g.gameEngine; if (ge.resize) { ge.resize(); if (g.camera) { g.camera.fitPixelScale(ge.viewHeight); g.camera.onResize(); } }      // (16×/20×/30×: supersampling na escala da tela)
 	},
 
 	// ------------------------------------------------------------------ trocar

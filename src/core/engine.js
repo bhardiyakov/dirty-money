@@ -229,6 +229,13 @@ class GameEngine {
 			// 1440p, que é onde o teto fica. Acima dele a tela é desenhada menor e ampliada pelo navegador. (HD: sem teto.)
 			const w = this.canvas.clientWidth || window.innerWidth, maxPx = Config.perf.maxPixels || 0;
 			if (maxPx && w * h * k * k > maxPx) k = Math.sqrt(maxPx / (w * h));
+			// Antisserrilhado 16×/20×/30× (Smooth.superK): desenha maior e reduz — com teto absoluto de pixels (placas fracas/4K).
+			const sk = typeof Smooth !== 'undefined' && Smooth.on ? Smooth.superK(this.engine) : 1;
+			if (sk > 1) {
+				const cap = Config.perf.ssaaMaxPx || 14e6, k2 = k * sk;
+				k = w * h * k2 * k2 > cap ? Math.max(k, Math.sqrt(cap / (w * h))) : k2;
+			}
+			Smooth.ssaaReal = sk > 1 ? k / (density * (Config.perf.renderScale || 1)) : 1;
 			level = 1 / (k * (Config.perf.autoScale || 1));              // (autoScale: os degraus de resolução do AutoQuality)
 		}
 		this.engine.setHardwareScalingLevel(level);

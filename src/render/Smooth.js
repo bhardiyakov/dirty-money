@@ -68,8 +68,18 @@ const Smooth = {
 	// Amostras do MSAA: as do preset (Config.art.msaa — 4; 8 no HD), até o que a placa aceita; 8× só com a tela de até 4 Mpx (num
 	// monitor 4K o alvo multiamostrado passaria de meio GB).
 	samples(eng) {
-		const want = Config.art.msaa || 4, px = eng.getRenderWidth() * eng.getRenderHeight();
-		return Math.max(2, Math.min(want > 4 && px > 4.2e6 ? 4 : want, eng.getCaps().maxMSAASamples));
+		const want = Config.art.msaa || 4, px = eng.getRenderWidth() * eng.getRenderHeight(), cap = eng.getCaps().maxMSAASamples;
+		if ((Config.art.aaTarget || 0) > 8) return Math.max(2, Math.min(px > 6e6 ? 4 : 8, cap));      // 16×/20×/30×: MSAA no máximo + supersampling (superK)
+		return Math.max(2, Math.min(want > 4 && px > 4.2e6 ? 4 : want, cap));
+	},
+
+	// Antisserrilhado acima de 8× (16×, 20×, 30×): as amostras do MSAA (≤ 8) × o supersampling — a tela é desenhada maior e reduzida.
+	// Devolve o fator de ESCALA LINEAR extra (amostras totais ≈ amostras do MSAA × k²).
+	superK(eng) {
+		const t = Config.art.aaTarget || 0;
+		if (t <= 8 || Config.art.aaOff || !this.wanted) return 1;
+		const hw = eng.webGLVersion >= 2 ? Math.max(2, Math.min(8, eng.getCaps().maxMSAASamples)) : 1;
+		return Math.sqrt(t / hw);
 	},
 
 	// Amostragem das texturas do mundo (as feitas por Pixel.toTexture com mipmaps e repetição: os ladrilhos do chão e dos telhados).
