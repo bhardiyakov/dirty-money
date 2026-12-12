@@ -264,6 +264,8 @@ const Graphics = {
 		// (SOMBRA no Medium — notebook de vídeo integrado: os acabamentos miúdos — antenas, ar-condicionado, caixas-d'água — saem do mapa
 		// de sombra, que só desenha prédios, carros, árvores e gente: o mapa era quase metade vértices de acabamento)
 		P.trimShadow = this.level !== 'medium';
+		// (PÓS no Medium e no Low: sem o desfoque leve da gradação — 8 leituras a mais por pixel da tela inteira, Lighting; o brilho das luzes fica)
+		P.gradeLite = this.level === 'medium' || this.level === 'low';
 		P.halfFarR = P.minimal ? 8 : P.halfFar ? 15 : 22;
 		if (P.minimal) { P.cover = false; P.waterMirror = false; if (Config.light) Config.light.contactAO = false; }
 		// (Baixo: sem a vegetação rasteira — tufos, cascalho, capim, entulho: ~130 mil triângulos perto da câmera na rua, que as faixas
