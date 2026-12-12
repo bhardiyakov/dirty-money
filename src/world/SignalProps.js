@@ -22,7 +22,8 @@ class SignalProps {
 
 	_chunks() {
 		const C = new Map();
-		for (const it of this.poles) { const k = StreetProps.keyOf(it.p.x, it.p.z); (C.get(k) || C.set(k, []).get(k)).push(it); }
+		const C2 = Config.world.detailChunk * 2;      // (instâncias: pedaços 2× maiores — 4 malhas por pedaço, uma por peça do semáforo)
+		for (const it of this.poles) { const k = Math.floor(it.p.x / C2) + ',' + Math.floor(it.p.z / C2); (C.get(k) || C.set(k, []).get(k)).push(it); }
 		return C;
 	}
 	_y(p) { return typeof Relief !== 'undefined' && Relief.on ? Relief.at(p.x, p.z) : 0; }
@@ -52,8 +53,9 @@ class SignalProps {
 		for (const [key, L] of this._chunks()) {
 			const list = [];
 			for (const it of L) for (const q of this.items(it.p, it.gen)) list.push(q);
-			const m = PropGLB.merge(this.scene, 'semaforo', list, 'signalsG_' + key);
-			if (m) this._finish(m), n++;
+			const by = {};
+			for (const q of list) (by[q.group] = by[q.group] || []).push(q);
+			for (const g in by) { const m = PropGLB.thin(this.scene, 'semaforo', g, by[g], 'signalsG_' + key + '_' + g); if (m) this._finish(m), n++; }
 		}
 		console.log(`[RUA] semáforos em GLB: ${this.poles.length} postes em ${n} pedaços`);
 		return true;
