@@ -423,7 +423,7 @@ class Player {
             if (now - (this._comboEnd || 0) > Player.COMBO_GAP) this._combo = 0;     // demorou: recomeça do 1º soco
             const ball = look === 'none' && typeof Pelada !== 'undefined' && Pelada.ballNear(this.position, this.root.rotation.y);      // (perto da bola da pelada: chuta a bola)
             const name = ball ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
-            ok = this.playAction(name, { lock: name === 'kick' ? 0.2 : 0.25, onDone: () => { this._comboEnd = performance.now() / 1000; } });
+            ok = this.playAction(name, { lock: name === 'kick' || name === 'roundhouse' ? 0.2 : 0.25, onDone: () => { this._comboEnd = performance.now() / 1000; } });
             if (ok && !ball) this._combo = (this._combo + 1) % Player.COMBO.length;
         } else if (w === 'bat') {
             ok = this.playAction('swing', { lock: 0.3, weapon: w });
@@ -1005,7 +1005,7 @@ class Player {
 
 // Combo de mãos (punhos e faca): cada clique/Espaço/RT solta o próximo golpe; parado mais que COMBO_GAP s depois de um golpe,
 // recomeça do 1º. O chute fecha o combo (derruba — ver Melee.kick).
-Player.COMBO = ['punchL', 'punch', 'kick'];
+Player.COMBO = ['punchL', 'punch', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse'];
 Player.COMBO_GAP = 0.6;
 // Puxão (yank) de uma ação: a FASE do clipe (0..1, vale para qualquer nº de quadros) em que o gesto acontece. Padrão 0,5 = o antigo
 // "quadro 3 de 6": carjack (as duas mãos agarraram o motorista, logo antes de jogar o corpo para trás), pickpocket (a mão no bolso:

@@ -47,6 +47,11 @@ const Weapons = {
 const Melee = {
     punch: { dmg: 9, t0: 0.09, t1: 0.25, reach: 1.15, w: 0.24, push: 0.35, fall: 0, shake: 0.12, car: 0.1, range: 1.9 },
     punchL: { dmg: 8, t0: 0.05, t1: 0.2, reach: 1.1, w: 0.24, push: 0.3, fall: 0, shake: 0.1, car: 0.1, range: 1.9 },
+    hook: { dmg: 11, t0: 0.12, t1: 0.24, reach: 1.1, w: 0.28, push: 0.45, fall: 0, shake: 0.18, car: 0.1, range: 1.9 },       // gancho: arco largo de lado
+    uppercut: { dmg: 13, t0: 0.13, t1: 0.26, reach: 1.0, w: 0.24, push: 0.3, fall: 3.2, shake: 0.25, car: 0.1, range: 1.8 },  // cruzado de baixo p/ cima: levanta o queixo
+    elbow: { dmg: 12, t0: 0.08, t1: 0.18, reach: 0.9, w: 0.26, push: 0.3, fall: 0, shake: 0.18, car: 0.1, range: 1.6 },       // cotovelada curta
+    knee: { dmg: 15, t0: 0.13, t1: 0.28, reach: 0.95, w: 0.3, push: 0.5, fall: 3.6, shake: 0.28, car: 0.3, range: 1.7 },      // joelhada no corpo
+    roundhouse: { dmg: 18, t0: 0.21, t1: 0.35, reach: 1.4, w: 0.3, push: 0.7, fall: 5.2, shake: 0.4, car: 0.5, range: 2.2 },  // chute giratório (fecha o combo)
     kick: { dmg: 14, t0: 0.12, t1: 0.33, reach: 1.3, w: 0.3, push: 0.6, fall: 4.4, shake: 0.3, car: 0.5, range: 2.1 },
     swing: { dmg: 34, t0: 0.17, t1: 0.38, reach: 1.7, w: 0.26, sweep: 1.15, push: 0.8, fall: 6.0, shake: 0.4, car: 1, multi: true, range: 2.4 },
     stab: { dmg: 24, t0: 0.12, t1: 0.32, reach: 1.3, w: 0.18, push: 0.25, fall: 0, shake: 0.2, car: 0.1, range: 1.9, cut: true },   // facada: corta (sangra)
@@ -327,9 +332,9 @@ class Combat {
 
     // MARCA DE BALA (world/BulletHoles.js) onde o tiro parou: a face da caixa do obstáculo por onde a bala entrou (a que ela cruzou
     // vindo de trás) — o ponto exato na face e a altura nela; sem obstáculo, no chão. Mais um punhado de pó/lasca cinza voando.
-    _mark(b, o, x, y, z, gr) {
+    _mark(b, o, x, y, z, gr, kind = 0, scale = 1) {
         if (typeof BulletHoles === 'undefined') return;
-        if (!o) { BulletHoles.ground(x, gr, z); return; }
+        if (!o) { BulletHoles.ground(x, gr, z, kind, scale); return; }
         const dx = b.dirx, dz = b.dirz;
         // a face de entrada: o plano (x = x0/x1 ou z = z0/z1) que o raio, voltando do ponto, cruza primeiro
         let best = Infinity, nx = 0, nz = 0;
@@ -339,8 +344,28 @@ class Combat {
         if (dz > 0) tryZ(o.z0, -1); else tryZ(o.z1, 1);
         if (!Number.isFinite(best)) return;
         const hx = x - dx * best, hz = z - dz * best, hy = gr + Math.max(0.15, Math.min(o.h - 0.1, y + (b.diry || 0) * best * -1));
-        BulletHoles.wall(hx, hy, hz, nx, nz);
+        BulletHoles.wall(hx, hy, hz, nx, nz, kind, scale);
+        if (kind) return;
         for (let i = 0; i < 4; i++) this.spark(hx + nx * 0.1, hy - gr + (Math.random() - 0.3) * 0.2, hz + nz * 0.1, [0.62, 0.6, 0.56]);
+    }
+
+    // SANGUE NO PONTO DO IMPACTO: o tiro que pega num corpo espirra sangue para trás (a bala segue no sentido do tiro): a primeira parede
+    // (ou o chão) até ~4,5 m atrás do alvo leva a mancha, com escorrido; e uma mancha menor no chão ali onde ele foi atingido.
+    _bloodBehind(b, hx, hy, hz) {
+        if (typeof BulletHoles === 'undefined') return;
+        const gr0 = Combat.ground(hx, hz), dx = b.dirx, dz = b.dirz, big = Math.min(1.6, 0.7 + b.dmg * 0.012);
+        BulletHoles.ground(hx + dx * 0.25, gr0, hz + dz * 0.25, 1, 0.6 * big);
+        for (let d = 0.5; d <= 4.5; d += 0.4) {
+            const x = hx + dx * d, z = hz + dz * d, gr = Combat.ground(x, z);
+            for (const o of CityGrid.obstaclesNear(x, z)) {
+                if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && gr + hy < gr + o.h) {
+                    const fake = { dirx: dx, dirz: dz, diry: 0 };
+                    this._mark(fake, o, x, Math.max(0.4, hy), z, gr, 1, big);
+                    return;
+                }
+            }
+        }
+        BulletHoles.ground(hx + dx * (1.2 + Math.random()), gr0, hz + dz * (1.2 + Math.random()), 1, 0.9 * big);       // (nada atrás: respingo no chão)
     }
 
     // Um quadro da janela do golpe: cápsula do peito até a ponta contra o corpo de cada alvo.
@@ -495,8 +520,11 @@ class Combat {
             driverSide = left && fr;
         }
         const glassHit = win >= 0;
+        if (typeof CarHoles !== 'undefined' && !(glassHit && (car.glass || 0) & (1 << win))) {        // furo na lataria (no vidro já quebrado não)
+            const gy = Math.max(0.35, Math.min(1.25, b.y - Combat.ground(wx, wz) - (car.elev || 0)));
+            CarHoles.add(car, face === 'u' ? (u > 0 ? hl : -hl) : u, face === 'v' ? (v > 0 ? hw : -hw) : v, glassHit ? Math.max(gy, 0.9) : gy, face);
+        }
         if (glassHit && car.breakGlass && car.breakGlass(win)) {             // espatifou: chuva de cacos e o som
-            for (let i = 0; i < 12; i++) this.spark(wx + (Math.random() - 0.5) * 0.8, 0.9 + Math.random() * 0.6, wz + (Math.random() - 0.5) * 0.8, [0.62, 0.85, 1]);
             if (typeof SparkFx !== 'undefined') SparkFx.impact(wx, wz, b.dirx, b.dirz, 1.2, 8);
             AudioFX.glass(wx, wz);
         }
@@ -641,6 +669,7 @@ class Combat {
                     }
                     this.spark(hx, hy, hz, [1, 0.35, 0.3]);
                     AudioFX.hit(hx, hz);
+                    if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper') this._bloodBehind(b, hx, hy, hz);      // sangue na parede/chão atrás de quem levou o tiro
                 }
                 b.on = false; g.off(base); g.off(base + 1); g.off(base + 2);
                 continue;

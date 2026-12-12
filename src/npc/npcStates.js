@@ -378,13 +378,17 @@ class FightState {
     // ANTECIPAÇÃO: o golpe começa SEGURADO (o braço/a perna/o taco puxado para trás, parado — FightState.anim rate 0) por windup s com um
     // brilho na mão: é a janela do jogador para esquivar ou acertá-lo antes (contra-ataque: cancela o golpe — onHurt). Depois solta (_release).
     static HOLD = 0.12;            // (fração do clipe em que ele fica parado: o recuo do golpe)
+    _pick() {                                                  // soco/chute de mão limpa: variado (jab, direto, gancho, cotovelo, joelho...)
+        const r = Math.random();
+        return r < 0.12 ? 'kick' : r < 0.2 ? 'roundhouse' : r < 0.3 ? 'knee' : r < 0.4 ? 'uppercut' : r < 0.5 ? 'elbow' : r < 0.62 ? 'hook' : (this._jab = !this._jab) ? 'punchL' : 'punch';
+    }
     _attack(g) {
         const npc = this.npc, w = this.weapon, cw = w === 'knife' || w === 'bat' ? w : 'none', W = Config.posture.windup;
-        const kind = cw !== 'none' ? Temper.BLOW[cw] : Math.random() < 0.25 ? 'kick' : (this._jab = !this._jab) ? 'punchL' : 'punch';
+        const kind = cw !== 'none' ? Temper.BLOW[cw] : this._pick();
         if (!npc.actor.play(kind, cw, { restart: true })) return;
         npc.actor.setPhase(FightState.HOLD);
         this.clip = kind; this.clipW = cw; this.pending = { kind, cw };
-        this.windup = (W[0] + Math.random() * (W[1] - W[0])) * (kind === 'kick' || kind === 'swing' ? 1.25 : 1);      // (golpe pesado: antecipação maior)
+        this.windup = (W[0] + Math.random() * (W[1] - W[0])) * (kind === 'kick' || kind === 'swing' || kind === 'roundhouse' ? 1.25 : 1);      // (golpe pesado: antecipação maior)
         const h = npc.heading, p = npc.position;
         g.combat.spark(p.x + Math.sin(h + 0.6 * this.side) * 0.35, 1.45, p.z + Math.cos(h + 0.6 * this.side) * 0.35, [1, 0.95, 0.75], Math.min(0.35, this.windup));      // (o brilho do aviso)
     }
@@ -392,7 +396,7 @@ class FightState {
         const npc = this.npc, P = this.pending;
         this.windup = 0; this.pending = null;
         if (!P || this.clip !== P.kind) return;
-        const kind = P.kind, cw = P.cw, dur = this._dur({ punch: 0.43, punchL: 0.36, kick: 0.58, stab: 0.45, swing: 0.6 }[kind]);
+        const kind = P.kind, cw = P.cw, dur = this._dur({ punch: 0.43, punchL: 0.36, hook: 0.5, uppercut: 0.5, elbow: 0.43, knee: 0.5, roundhouse: 0.67, kick: 0.58, stab: 0.45, swing: 0.6 }[kind]);
         this.attackT = dur * (1 - FightState.HOLD);                                         // (o golpe dura o resto do clipe)
         this.cd = this.attackT + 0.35 + Math.random() * 0.6;
         g.combat.strike({ position: npc.position, heading: () => npc.heading, ok: () => npc.alive && !npc.rag && npc.fsm.current === this && this.clip === kind },

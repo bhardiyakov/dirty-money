@@ -391,7 +391,30 @@ const Interiors = {
 		}
 		return this._el;
 	},
-	_fade(cb) { this.busy = true; this._f = { phase: 'out', t: 0, cb }; this._fadeEl().style.display = 'block'; },
+	_fade(cb, load) { this.busy = true; this._f = { phase: 'out', t: 0, cb, load: !!load, fr: 0 }; this._fadeEl().style.display = 'block'; },
+	// TELA DE CARREGAMENTO da 1ª saída para a rua (com a cidade ainda se montando): em vez de o jogador cair no morro e sentir 3–5 s de
+	// engasgo (shaders da rua compilando pela 1ª vez, corpos do Havok, pedaços do terreno, o mapa de longe), a tela fica coberta, com
+	// a dica, enquanto a cidade desenha alguns quadros por baixo — compila e sobe tudo — e só clareia quando está pronta (máx. LOAD_HOLD s).
+	LOAD_HOLD: 12, LOAD_MIN: 1.6, LOAD_FRAMES: 30,
+	_loadEl() {
+		if (!this._ld) {
+			const el = this._ld = document.createElement('div');
+			el.id = 'cityLoading';
+			el.style.cssText = 'position:fixed;inset:0;z-index:45;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 40%,#161a22 0%,#07090d 75%);color:#e9ecf2;font:600 15px Inter,system-ui,sans-serif;text-align:center;padding:24px;pointer-events:none';
+			el.innerHTML = '<div style="font:800 12px Inter,system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#f2c230">Saindo do esconderijo</div>'
+				+ '<div style="font:700 26px Inter,system-ui,sans-serif;max-width:560px;line-height:1.25">Respira fundo. Lá fora, ninguém te deve favor.</div>'
+				+ '<div id="cityLoadingTip" style="max-width:520px;opacity:.7;font-weight:500;line-height:1.4">Carregando o morro…</div>'
+				+ '<div style="width:260px;height:4px;border-radius:4px;background:#ffffff1f;overflow:hidden"><div id="cityLoadingBar" style="height:100%;width:0;background:#f2c230;transition:width .25s"></div></div>';
+			document.body.appendChild(el);
+		}
+		return this._ld;
+	},
+	// A vizinhança da porta está de pé? corpos do Havok, pedaços do terreno, o mapa de longe e os traficantes.
+	_cityState() {
+		const g = game, cs = g.colliderStream, T = g.gameEngine && g.gameEngine.world && g.gameEngine.world.terrain;
+		const parts = [!cs || !cs._catchUp, !T || !T.queue.length, typeof AirLod === 'undefined' || !AirLod.proxy || !!AirLod.proxy.ready];
+		return parts.filter(Boolean).length / parts.length;
+	},
 	// out (escurece) → troca de lugar → hold (preto até quem está na sala já estar desenhado, no máximo HOLD s) → in (clareia).
 	// Uma troca que falha não pode prender a tela no preto: volta para a rua e clareia.
 	HOLD: 2.5,
@@ -403,11 +426,19 @@ const Interiors = {
 			el.style.opacity = String(Math.min(1, f.t / D));
 			if (f.t >= D) {
 				f.phase = 'hold'; f.t = 0;
+				if (f.load) { this._loadEl().style.display = 'flex'; f.w0 = performance.now(); }
 				try { f.cb(); } catch (e) { console.error('[LOJAS] a troca de lugar falhou:', e); this._recover(); }
 			}
 		} else if (f.phase === 'hold') {
 			el.style.opacity = '1';
-			if (f.t >= this.HOLD || this._stageReady()) { f.phase = 'in'; f.t = 0; }
+			if (f.load) {                                                       // (tela de carregamento: espera a cidade em volta ficar pronta)
+				f.fr++;
+				const st = this._cityState(), prog = Math.min(1, 0.7 * st + 0.3 * Math.min(1, f.fr / this.LOAD_FRAMES));
+				const bar = document.getElementById('cityLoadingBar'); if (bar) bar.style.width = Math.round(prog * 100) + '%';
+				const done = st >= 1 && f.fr >= this.LOAD_FRAMES && f.t >= this.LOAD_MIN && this._stageReady();
+				if (done || f.t >= this.LOAD_HOLD || performance.now() - f.w0 > this.LOAD_HOLD * 1000) {      // (o teto vale também no relógio da parede: máquina lenta, quadros longos)
+				 f.phase = 'in'; f.t = 0; this._warm = true; if (this._ld) this._ld.style.display = 'none'; }
+			} else if (f.t >= this.HOLD || this._stageReady()) { f.phase = 'in'; f.t = 0; }
 		} else { el.style.opacity = String(Math.max(0, 1 - f.t / D)); if (f.t >= D) { el.style.display = 'none'; this._f = null; this.busy = false; } }
 	},
 	// Todos os bonecos da sala já desenhados (a página deles na GPU)? Fora (ou na casa, sem figurantes): pronto.
@@ -433,7 +464,7 @@ const Interiors = {
 		this._fade(() => this._doEnter(game, shop));
 	},
 	leave(game) {
-		this._fade(() => this._doLeave(game));
+		this._fade(() => this._doLeave(game), !this._warm && !!(this.active && this.active.shop.safehouse));      // (1ª saída do esconderijo: tela de carregamento)
 	},
 
 	_room(shop) {

@@ -389,6 +389,8 @@ class Game {
 				if (guard % 3 === 0) { say('Montando os personagens…', 0.62 + 0.1 * Math.min(1, (performance.now() - s0) / 6000), 600); await frame(); }
 			}
 
+			// as armas em GLB (art/WeaponGLB.js): carregadas antes dos personagens pegarem uma arma na mão
+			if (typeof WeaponGLB !== 'undefined' && WeaponGLB.on) await Promise.race([WeaponGLB.ready(), new Promise((r) => setTimeout(r, 8000))]);
 			// postes e semáforos da cidade em GLB (art/PropGLB.js — baixando desde a abertura da página): trocados antes do 1º quadro
 			if (typeof PropGLB !== 'undefined' && PropGLB.on) {
 				say('Montando as ruas…', 0.72, 400);
@@ -564,7 +566,7 @@ class Game {
 			this.autoQuality.tick((now - last) / 1000, this.menu.isOpen);
 			if (typeof Horizon !== 'undefined') Horizon.tick((now - last) / 1000, this.menu.isOpen);
 			// (Perf.fixedDt: medição — cada quadro anda um tempo de jogo fixo, como se o jogo rodasse a 1/fixedDt FPS; ver tests/perf.cjs)
-			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1), 0.05);
+			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1) * (typeof GunFeel !== 'undefined' ? GunFeel.scale() : 1), 0.05);
 			last = now;
 			Perf.frameStart();
 			// Um erro em QUALQUER sistema não pode congelar o jogo: sem o try, a exceção subia até o laço do Babylon, que parava de
@@ -780,6 +782,7 @@ class Game {
 		this.stashUI.update(dt);
 		if (this.sleeping) this._updateSleep(dt);
 		const axis = frozenUI ? { x: 0, z: 0 } : this.input.getMoveAxis();
+		if (typeof GunFeel !== 'undefined') GunFeel.update(dt);
 		if (this.aim) this.aim.update(dt);                   // mira (LT / botão direito): vira o corpo e mostra o círculo
 		if (!frozenUI) this._look(dt);                       // câmera 360° (analógico direito, mouse arrastando, dedo no lado direito)
 
@@ -970,6 +973,7 @@ class Game {
 		}
 		if (this.vehicleManager) {
 			// Faróis, lanternas, setas, giroflex e fumaça de todos os carros próximos.
+			if (typeof GlassFx !== 'undefined') GlassFx.update(dt);                                  // os cacos de vidro no ar e no chão
 			this.carLights.update(dt, this.dayNight.night, this.camera.target, this.carDamage.allCars());      // (lista reaproveitada: sem arrays novos por quadro)
 			SkidMarks.focus = this.camera.target; SkidMarks.update(dt);
 			TireTracks.focus = this.camera.target; TireTracks.update(dt);
@@ -1237,7 +1241,7 @@ class Game {
 		if (Interiors.active && W.throwable) return false;                   // (dentro da loja não se arremessa nada)
 		this.reloading = 0;                                                  // trocar de arma cancela a recarga
 		let ok = p.equip(kind);
-		if (!ok && p.weapon !== kind && !p.rag && !p.frozen && !p._seq && p.action && ['shoot', 'draw', 'punch', 'punchL', 'kick', 'swing', 'stab'].includes(p.action.name)) {
+		if (!ok && p.weapon !== kind && !p.rag && !p.frozen && !p._seq && p.action && ['shoot', 'draw', 'punch', 'punchL', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse', 'kick', 'swing', 'stab'].includes(p.action.name)) {
 			p.action = null;
 			ok = p.equip(kind);
 		}
@@ -1413,6 +1417,7 @@ class Game {
 			const aim3 = this.aim ? this.aim.shotPoint() : null;                    // (o ponto mirado em 3D: a bala sobe/desce até ele)
 			if (!(this.aim && this.aim.active)) p.root.rotation.y = angle;      // tiro do quadril travado: o corpo vira para o alvo (como no soco)
 			const crit = Math.random() < (SkillTree.m.crit || 0);
+			if (crit) this._lastCrit = performance.now();
 			this.combat.fire({ x: pos.x, z: pos.z, angle, owner: 'player', ref: p, aim3, spreadMul: this.aim ? this.aim.spreadMul() : 1 - (SkillTree.m.spread || 0), dmgMul: (1 + (SkillTree.m.gunDmg || 0)) * (crit ? 2 : 1) }, p.weapon);
 			if (this.aim) this.aim.onShot(p.weapon);                          // coice: desfirma a mira um pouco
 			const kick = Config.aim.kick[p.weapon];                             // o tranco da câmera (contra o tiro) e a vibração do controle
@@ -1454,7 +1459,7 @@ class Game {
 			const d = hypot(tgt.position.x - pos.x, tgt.position.z - pos.z), ideal = M.reach * 0.7 + 0.15;
 			p._lunge = d > ideal + 0.08 ? { t: tgt, ideal, left: d - ideal, v: (d - ideal) / Math.max(0.1, M.t0 + 0.04) } : null;
 		}
-		const finisher = kind === 'kick' || kind === 'swing';
+		const finisher = kind === 'kick' || kind === 'swing' || kind === 'roundhouse' || kind === 'knee' || kind === 'uppercut';
 		const knife = weaponKey === 'knife';                                   // faca: soco com lâmina
 		const counter = v2 && now < (this._counterUntil || 0);                 // logo depois da esquiva perfeita: contra-ataque (onPerfectDodge)
 		this.combat.strike({ position: p.position, heading: () => p.root.rotation.y, ok: () => p.alive && !p.rag && !!p.action && p.action.name === kind }, sk, {
@@ -1948,9 +1953,6 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const c = car.position, A = CarDoors.axes(car), D = DoorSheet.SPEC[car.spec.id];
 		const wx = c.x + A.fx * (D.h - D.len * 0.45) + A.rx * sign * car.halfW;
 		const wz = c.z + A.fz * (D.h - D.len * 0.45) + A.rz * sign * car.halfW;
-		for (let i = 0; i < 9; i++) {
-			this._delayed.push({ t: i * 0.015, fn: () => this.combat.spark(wx + (Math.random() - 0.5) * 0.9, 1.0 + Math.random() * 0.5, wz + (Math.random() - 0.5) * 0.9, [0.62, 0.85, 1]) });
-		}
 		AudioFX.glass(wx, wz);
 		car.windowBroken = true;
 		if (car.breakGlass) car.breakGlass(sign < 0 ? 2 : 3);                // (a janela da porta, estilhaçada no carro 3D)
@@ -3108,8 +3110,10 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		} else if (hypot(p.x - f.x, p.z - f.z) < 45) this.camera.shake(Math.min(0.7, dv * 0.045));
 
 		if (car === ac && this.mode === 'car') {
+			// Batida MUITO forte: o motorista (sem cinto) voa para fora pelo para-brisa, que estoura (ver _windshieldEject)
+			if (dv >= Config.crash.windshieldDv && this._windshieldEject(car, -dvx, -dvz, dv)) { /* já saiu do carro, com o dano dele */ }
 			// O motorista também sente a batida forte.
-			if (dv > 8) this.player.takeDamage((dv - 8) * 3);
+			else if (dv > 8) this.player.takeDamage((dv - 8) * 3);
 		} else if (src === 'player' && dv > 5 && this.wanted && !car.R) {      // (rival de corrida: pancada faz parte)
 			this.heat.commit('hit_and_run');
 		}
@@ -3175,6 +3179,30 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this._slowUntil = 0; this._physStep = 1 / 60;
 		if (!(this.wheel && this.wheel.open)) this.timeScale = 1;
 		if (this.physics && this.physics.plugin) this.physics.plugin.setTimeStep(1 / 60);
+	}
+
+	// Batida muito forte (dv ≥ Config.crash.windshieldDv): o jogador é ARREMESSADO para fora do carro, pelo para-brisa, no sentido em que o
+	// carro vinha (mx, mz = a direção do movimento antes da pancada): o vidro estoura (cacos jorrando — GlassFx), ele sai do banco, voa e
+	// cai como ragdoll (dano proporcional à batida), e o carro fica vazio. Blindado, avião, barco e helicóptero não. Devolve true se saiu.
+	_windshieldEject(car, mx, mz, dv) {
+		if (this.mode !== 'car' || this.activeCar !== car || car.isBike || car.isBoat || car.isChopper || car.spec.plane || (car.spec && car.spec.armored)) return false;
+		const f = car.body.getDirection(BABYLON.Axis.Z), fl = hypot(f.x, f.z) || 1;
+		let dx = mx, dz = mz; const ml = hypot(dx, dz);
+		if (ml < 0.3) { dx = f.x / fl; dz = f.z / fl; } else { dx /= ml; dz /= ml; }
+		const pl = this.player, hl = car.halfLen || 2;
+		if (car.breakGlass) car.breakGlass(0);                                              // (estoura o para-brisa: cacos + o buraco no desenho do carro)
+		AudioFX.glass(car.position.x, car.position.z);
+		car.setControlled(false);
+		const exit = new BABYLON.Vector3(car.position.x + dx * hl * 0.55, 0, car.position.z + dz * hl * 0.55);
+		pl.teleport(exit);
+		if (car._onDeck) { pl.onDeck = true; pl.deckH = car.elev; pl.actor.mesh.position.y = pl.baseY; }
+		pl.setVisible(true);
+		this.mode = 'player'; this.activeCar = null;
+		pl.ragdoll({ dx, dz, power: Math.min(16, 6 + dv * 0.55), kind: 'hit', lethal: false });
+		pl.takeDamage((dv - 8) * 3.4);
+		this._flash('💥 Você foi arremessado pelo para-brisa!');
+		if (this.camera && this.camera.shake) this.camera.shake(0.9, dx, dz);
+		return true;
 	}
 
 	// O carro do jogador explodiu: ele é jogado para fora, ao lado (o dano da explosão vem depois).

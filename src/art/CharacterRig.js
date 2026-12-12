@@ -538,11 +538,14 @@ const CharacterRig = {
     aim(kind, recoil = 0, flash = false) {
         const k = kind;
         if (k === 'pistol') {
+            // DUAS MÃOS (pegada clássica): a mão da frente envolve a da arma — as duas juntas, à altura do peito/olhos, braços quase
+            // esticados, ombros um pouco para frente e o tronco meio de lado. No tiro (recoil 0..~0.3) a arma EMPINA (o cano sobe), os
+            // braços recuam e sobem, os ombros e o tronco jogam para trás e a cabeça acompanha.
             return Object.assign({}, this.BASE, {
-                torsoYaw: -0.12, lean: 0.02 - recoil * 0.5, headYaw: 0.08,
-                handR: [0.3, 1.32, 0.8 - recoil], handL: [0.05, 1.28, 0.66 - recoil],
+                torsoYaw: -0.2, lean: 0.03 - recoil * 0.9, headYaw: 0.14, pitch: -recoil * 0.25,
+                handR: [0.17, 1.35 + recoil * 0.45, 0.76 - recoil * 1.5], handL: [0.1, 1.33 + recoil * 0.45, 0.72 - recoil * 1.5],
                 footR: [0.2, 0.1, 0.2], footL: [-0.2, 0.1, -0.2],
-                weapon: { kind: k, dir: [0, 0, 1], flash },
+                weapon: { kind: k, dir: [0, recoil * 1.8, 1], flash },
             });
         }
         // smg / shotgun: coronha no ombro, mão da frente no guarda-mão.
@@ -864,7 +867,7 @@ const CharacterRig = {
                     p.handL = [-0.06, 1.34, f === 2 ? 0.62 : 0.95];
                     return p;
                 }
-                const recoil = [0.2, 0.12, 0.05, 0][f] * (w === 'shotgun' ? 1.4 : 1);
+                const recoil = [0.3, 0.19, 0.08, 0][f] * (w === 'shotgun' ? 1.1 : 1);
                 return CharacterRig.aim(w, recoil, f === 0);
             },
         },

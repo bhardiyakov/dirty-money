@@ -177,7 +177,7 @@ const Config = {
 	needs: { on: typeof location !== 'undefined' && /[?&]necessidades=1\b/.test(location.search) },
 
 	time: {
-		cycleSeconds: 720,
+		cycleSeconds: 1800,      // (um dia do jogo = 30 min reais; já foi 12)
 		start: 16.8,
 	},
 
@@ -426,6 +426,9 @@ const Config = {
 	// MIRA com arma de fogo (combat/Aim.js): sempre manual — sem ímã nem trava. RETORNO: kick = o tranco da câmera a cada tiro (no sentido
 	// contrário ao tiro, por arma; o RPG já tem o dele); o controle vibra junto. Acerto: só o estalo (sem marcador na mira).
 	aim: {
+		// GunFeel (combat/GunFeel.js): aimFov = quanto o FOV fecha mirando; fovKick = soco de FOV por tiro (mola: spring/damping); hitstop = micro-pausa
+		// (s de tempo real) em abate/crítico; mark = s do marcador de acerto na mira.
+		feel: { aimFov: 0.045, fovKick: 0.02, spring: 150, damping: 15, hitstop: { kill: 0.06, crit: 0.05 }, mark: 0.22 },
 		kick: { pistol: 0.07, pistol_sil: 0.05, revolver: 0.12, smg: 0.035, rifle: 0.045, ak47: 0.05, shotgun: 0.2, minigun: 0.025 },
 	},
 	// POSTURA E INTERRUPÇÃO (combat/Posture.js, FightState): quem briga tem uma barra oculta de EQUILÍBRIO (max: civil / durão — assaltante,
@@ -437,7 +440,7 @@ const Config = {
 	// Ao levantar: iframes s sem levar golpe (nada de apanhar no chão sem fim). Caído: bala só pega de até proneShot m.
 	posture: {
 		max: { civil: 32, tough: 48 }, regenDelay: 1.3, regen: 16, counter: 1.7, stun: 1.4, stunDmg: 1.3, knock: 7.5,
-		cost: { punch: 9, punchL: 7, kick: 17, swing: 30, stab: 14, baton: 15, gun: 10 },
+		cost: { punch: 9, punchL: 7, hook: 11, uppercut: 12, elbow: 9, knee: 14, roundhouse: 19, kick: 17, swing: 30, stab: 14, baton: 15, gun: 10 },
 		windup: [0.26, 0.4], tokens: 2, splat: 5, splatDmg: 8, splatK: 3, splatRest: 1.2, iframes: 0.8, proneShot: 4,
 		flank: 1.5, circle: 2.6, moraleR: 15,
 	},
@@ -718,6 +721,7 @@ const Config = {
 
 	// Batidas, atropelamento e destruição dos carros.
 	crash: {
+		windshieldDv: 15,      // Queda de velocidade (m/s, ~54 km/h) a partir da qual o motorista voa pelo para-brisa (Game._windshieldEject).
 		minDv: 4.0,            // Queda brusca de velocidade (m/s) abaixo da qual não é batida (encostões e raspadas não contam).
 		// Dano = dmgK × (dv − minDv)^dmgExp — curva: batida leve quase nada, batida feia muito (com vehicle.hpMul, um popular aguenta
 		// ~12 batidas a 36 km/h, ~6 a 54 km/h e 2–3 a 90 km/h). Antes era linear (3,4 por m/s) e 3 batidas já explodiam o carro.

@@ -51,6 +51,27 @@ const Graphics = {
 	// Software rasterisers (the test browser, a PC with no driver): no quality step makes them playable, so the AutoQuality's GPU steps
 	// stay out of the way there (and the automated tests keep one, predictable configuration).
 	SOFT_GPU: /swiftshader|llvmpipe|software|basic render|\bwarp\b/i,
+	// ANTISSERRILHADO (AA) QUE DITA O NÍVEL DE DETALHE (nível gráfico em Automático): o jogo é desenhado com o detalhe barato do Mínimo
+	// — o visual que ficou perfeito com o antisserrilhado 8× — e o AA escolhido sobe o detalhe só quando a pessoa pede mais. Os valores
+	// acima de 8× não existem como MSAA na placa (o teto dela é 4× ou 8×): vêm do SUPERSAMPLING (desenha maior e reduz — Smooth.superK),
+	// com o MSAA da placa por cima, até o total de amostras por pixel que o número diz.
+	//   Desligado, 2×, 4×, 8×  → detalhe Mínimo (o padrão)     16× → Low     20× → Medium     30× → High
+	AA_TIERS: [0, 2, 4, 8, 16, 20, 30],
+	AA_LEVEL: { 0: 'min', 2: 'min', 4: 'min', 8: 'min', 16: 'low', 20: 'medium', 30: 'high' },
+	aaTier: null,          // o tier que dita o nível nesta sessão (null: o nível gráfico foi escolhido à mão, ou é desenho por software)
+	aaAutoTier: 8,         // o tier do "Automático" desta máquina
+	// O tier padrão da máquina: 8× onde cabe; o aparelho fraco e o celular modesto começam abaixo.
+	aaAuto(dev) {
+		if (this.phone) return dev === 'high' || dev === 'medium' ? 4 : 2;
+		return dev === 'min' ? 2 : dev === 'low' ? 4 : 8;
+	},
+	// O tier guardado (Ajustes › Gráficos avançados › Antisserrilhado), `?aa=N` (testes) ou null.
+	aaSaved() {
+		const q = typeof location !== 'undefined' ? location.search : '', m = /[?&]aa=(\d+)\b/.exec(q);
+		if (m && this.AA_TIERS.includes(+m[1])) return +m[1];
+		const v = this.custom().aa;
+		return v !== undefined && v !== null && v !== 'auto' && this.AA_TIERS.includes(+v) ? +v : null;
+	},
 	choice: 'auto',
 	level: 'high',
 
@@ -60,8 +81,17 @@ const Graphics = {
 		this.choice = this._saved();
 		const forced = /[?&]gfx=(min|low|medium|high|hd)\b/.exec(q);
 		let lv = forced ? forced[1] : q.includes('lite') ? 'medium' : q.includes('full') ? 'high' : this.choice === 'auto' ? this.detect() : this.choice;
+		// O AA DITA O NÍVEL: só com o nível em Automático (à mão ou `?gfx=` valem como sempre) e com placa de vídeo de verdade (o desenho por
+		// software e os testes seguem a escada antiga; `?aa=N` liga o modo ali para teste).
+		this.aaTier = null;
+		if (!forced && this.choice === 'auto' && !q.includes('lite') && !q.includes('full') && (!this.software || /[?&]aa=\d+\b/.test(q))) {
+			this.aaAutoTier = this.aaAuto(lv);
+			const saved = this.aaSaved();
+			this.aaTier = saved !== null ? saved : this.aaAutoTier;
+			lv = this.AA_LEVEL[this.aaTier];
+		}
 		// (automático no Low e a sessão anterior esgotou a escada de processador: abre já no Mínimo)
-		if (lv === 'low' && !forced && this.choice === 'auto' && typeof Store !== 'undefined' && Store.getJSON('gfxMinNext', null)) lv = 'min';
+		if (lv === 'low' && !forced && this.choice === 'auto' && this.aaTier === null && typeof Store !== 'undefined' && Store.getJSON('gfxMinNext', null)) lv = 'min';
 		this.minimal = lv === 'min';
 		this.level = this.minimal ? 'low' : lv;
 		// Desenho na CPU (SOFT_GPU) num navegador de gente (não o dos testes): o Low mesmo se outro foi escolhido à mão — High ali dá ~1 FPS.
@@ -72,8 +102,10 @@ const Graphics = {
 		this.phoneOn = this.phone && (this.level === 'low' || this.level === 'medium');
 		let p = this.phoneOn ? Object.assign({}, this.PRESETS[this.level], this.PHONE[this.level]) : this.PRESETS[this.level];
 		if (this.minimal) p = Object.assign({}, p, this.MIN);
+		if (this.aaTier !== null) p = Object.assign({}, p, { smooth: true, msaa: Math.min(8, this.aaTier) });      // (o visual suave e o MSAA do tier; acima de 8×, Smooth.superK soma o supersampling)
 		this.apply(p);
-		console.log(`[GRÁFICOS] ${this.minimal ? 'Mínimo' : this.LABEL[this.level]}${this.phoneOn ? ' · celular' : ''}${this.choice === 'auto' && !forced ? ' (automático)' : ''}`);
+		if (this.aaTier !== null && this.base) this.base.msaa = this.aaAutoTier;      // (o "Automático" da linha Antisserrilhado: o tier padrão da máquina)
+		console.log(`[GRÁFICOS] ${this.minimal ? 'Mínimo' : this.LABEL[this.level]}${this.aaTier !== null ? ' · AA ' + (this.aaTier ? this.aaTier + '×' : 'desligado') : ''}${this.phoneOn ? ' · celular' : ''}${this.choice === 'auto' && !forced ? ' (automático)' : ''}`);
 	},
 	// CELULAR MODESTO: tela de toque com até 4 GB de RAM (navigator.deviceMemory: Chrome/Android; o Safari não informa). Num aparelho assim
 	// o navegador mata a aba bem antes de 1,5 GB e a placa de vídeo divide a memória com o resto: o Medium (2,2 GB no navegador dos
@@ -274,7 +306,8 @@ const Graphics = {
 		if (has('dist')) P.horizonFixed = Math.max(60, +c.dist || 0);                // (o horizonte fixo: o regulador do lod/Horizon.js para)
 		if (has('shadows')) { P.shadows = c.shadows !== 'off'; if (c.shadows === 'low') P.shadowSize = 1024; else if (c.shadows === 'high') P.shadowSize = 2048; }
 		A.aaOff = false;
-		if (has('aa')) { const n = +c.aa || 0; A.aaOff = n === 0; if (n > 0) { A.msaa = n; A.smooth = true; } }      // (0 = sem antisserrilhado, o resto do visual suave fica)
+		if (has('aa')) { const n = +c.aa || 0; A.aaOff = n === 0; if (n > 0) { A.msaa = Math.min(8, n); A.smooth = true; } }      // (0 = sem antisserrilhado, o resto do visual suave fica; acima de 8×: o resto vem do supersampling)
+		A.aaTarget = A.aaOff ? 0 : (has('aa') ? +c.aa : this.aaTier !== null ? this.aaTier : (A.smooth ? A.msaa || 0 : 0));      // (as amostras por pixel que valem no total: Smooth.superK)
 		if (has('bloom')) P.bloom = !!c.bloom;
 		if (has('water')) P.waterMirror = !!c.water;
 		if (has('pom')) P.noPom = !c.pom;

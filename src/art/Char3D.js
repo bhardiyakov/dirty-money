@@ -1272,6 +1272,20 @@ class Char3DActor {
 		if (P !== undefined) return P;
 		const src = this.model.props.get(name);
 		if (!src) return null;
+		const tpl = typeof WeaponGLB !== 'undefined' && WeaponGLB.on && WeaponGLB.has(name) ? WeaponGLB.template(this.scene, name) : null;
+		if (tpl) {                    // a arma em GLB (art/WeaponGLB.js): a mesma matriz do gerador, em triângulos
+			const mesh = tpl.clone(this.name + '_' + name, this.root), B = new Float32Array(48 * 4), B3 = B.subarray(0, 12);
+			mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh._char3d = true; mesh.renderingGroupId = this.actor.mesh.renderingGroupId;
+			const mat = WeaponGLB.material(this.scene, name, (m) => {
+				const e = m.getEffect(); if (!e || !this.model) return;
+				e.setArray4('B', B3); e.setFloat('unit', this.model.unit * (this._sc || 1));
+				e.setFloat('shade', this.actor.shade || 1); e.setFloat('fade', this._alpha === undefined ? 1 : this._alpha);
+				e.setVector3('sunL', Char3D.sun); e.setColor3('tint', typeof SpriteMaterial !== 'undefined' ? SpriteMaterial.sharedTint() : BABYLON.Color3.White());
+			});
+			mesh.material = mat; mesh.setEnabled(false);
+			this.props.set(name, (P = { mesh, mat, B }));
+			return P;
+		}
 		const mesh = this._clone(src, this.name + '_' + name), mat = Char3DActor._ready(this._mat(mesh.name + '_mat')), B = new Float32Array(48 * 4);
 		mesh.material = mat;
 		mat.onBindObservable.add(() => this._bindCommon(mat, B));

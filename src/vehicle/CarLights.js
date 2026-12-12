@@ -16,6 +16,7 @@ class CarLights {
         this.glow = new GlowBatch(scene, maxCars * 10, 'carGlow', 'glow').under();
         this.cones = new GlowBatch(scene, maxCars * 2, 'carCone', 'cone').under();
         this.puffs = new PuffSystem(scene, 420);
+        this.beams = typeof HeadBeams !== 'undefined' ? new HeadBeams(scene, maxCars * 2) : null;      // o feixe 3D dos faróis (render/HeadBeams.js)
         this.slots = new Map();          // carro -> { hl:[2], tl:[2], sig:[2], siren:[2], pool, cone }
         this.time = 0;
         this.range = 62;                 // só processa carros até esta distância do foco
@@ -59,6 +60,7 @@ class CarLights {
         const blink = Math.floor(this.time * 2.6) % 2 === 0;
         const sirenPhase = Math.floor(this.time * 5) % 2 === 0;
         const range2 = this.range * this.range;
+        const HB = this.beams; if (HB) HB.begin();
         const LS = this.lightSrc || (this.lightSrc = []), NL = typeof NightLights !== 'undefined' && NightLights.on;
         LS.length = 0;                                                     // (faróis e lanternas acesos: as fontes do campo de luz da noite)
         // Lamps face the camera or not: the camera looks along its ground forward (CompassCamera.yaw), so a lamp pointing back at it
@@ -107,7 +109,12 @@ class CarLights {
             // frente do carro (o eixo do feixe é paralelo ao do carro, sem desviar para fora). Os dois se sobrepõem à frente.
             for (let k = 0; k < 2; k++) {
                 const side = k === 0 ? -1 : 1;
-                if (false && hI > 0.02) {                                    // feixe em cone DESLIGADO (so o brilho do farol e a poça de luz no chão)
+                if (HB && hI > 0.02 && hOK[k] && G3) {          // (feixe 3D: só nos veículos 3D; a ponta na lâmpada, descendo de leve)
+                    const len = (car.isBike ? 20 : 28) * (0.6 + 0.4 * Math.min(1, night + 0.3)), dy = -0.075, il = 1 / Math.hypot(1, dy);
+                    HB.add(p.x + fx * (L.zF + 0.15) + rx * L.x * side, hy, p.z + fz * (L.zF + 0.15) + rz * L.x * side, fx * il, dy * il, fz * il,
+                        len, car.isBike ? 2.6 : 4.2, 1.0, 0.9, 0.66, (hazard ? 0.6 : 0.62) * hI * (0.35 + 0.65 * Math.min(1, night)));
+                    c.off(s.cone[k]);
+                } else if (false && hI > 0.02) {                                    // feixe em cone DESLIGADO (so o brilho do farol e a poça de luz no chão)
                     const n0 = L.zF, n1 = L.zF + 10;
                     const o0 = L.x * side, o1 = L.x * side;                     // centro do feixe: o mesmo, perto e longe (reto)
                     const hw0 = 0.65, hw1 = 3.7;                                // meia largura: ponta na lâmpada / aberto no fim
@@ -118,7 +125,7 @@ class CarLights {
                 } else c.off(s.cone[k]);
             }
             // Poça de luz no chão à frente do carro (como a dos postes): grande, macia e quente.
-            if (hI > 0.02 && NL) LS.push({ kind: 'head', x: p.x + fx * (L.zF + 6.5), z: p.z + fz * (L.zF + 6.5), fx, fz, k: hI });
+            if (hI > 0.02 && NL) LS.push({ kind: 'head', x: p.x + fx * (L.zF + 12), z: p.z + fz * (L.zF + 12), fx, fz, k: hI });
             if (hI > 0.02 && !NL) { g.place(s.beam, p.x + fx * (L.zF - 0.8), 0.23, p.z + fz * (L.zF - 0.8), 21); g.color(s.beam, 1.0, 0.82, 0.5, 0.34 * hI); } else g.off(s.beam);   // poça morna e grande em volta do carro
 
             // ---- Lanternas: vermelho fraco com os faróis ligados; forte e maior ao frear.
@@ -227,6 +234,7 @@ class CarLights {
             }
         }
         this.puffs.update(dt);
+        if (HB) HB.end();
         g.flush();
         c.flush();
     }

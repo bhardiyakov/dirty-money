@@ -10,8 +10,29 @@ const Items3D = {
 	_src: {},
 	_mat: null,
 
+	// As armas com modelo GLB (art/WeaponGLB.js): pistola, silenciador e SMG de pé de lado (cano em x), a faca deitada. k = m por unidade do gerador.
+	GLB: { pistol: { n: 'pistol', k: 0.018 }, pistol_sil: { n: 'pistol_sil', k: 0.018 }, smg: { n: 'smg', k: 0.017 }, knife: { n: 'knife', k: 0.014, flat: true } },
+	_glb(scene, type, G) {
+		const D = WeaponGLB.data[G.n], P = D.pos, N = D.nrm, n = P.length / 3, pos = new Float32Array(P.length), nrm = new Float32Array(P.length);
+		let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+		for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { const v = P[i * 3 + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+		const cy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2, k = G.k;
+		for (let i = 0; i < n; i++) {
+			const x = P[i * 3], y = P[i * 3 + 1] - cy, z = P[i * 3 + 2] - cz, nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+			if (G.flat) { pos.set([y * k, x * k, z * k], i * 3); nrm.set([ny, nx, nz], i * 3); }          // (o fino para cima, a ponta em x)
+			else { pos.set([y * k, z * k, x * k], i * 3); nrm.set([ny, nz, nx], i * 3); }                   // (o cano em x, o alto em y)
+		}
+		const m = new BABYLON.Mesh('item3d_src_' + type, scene), vd = new BABYLON.VertexData();
+		vd.positions = pos; vd.normals = nrm; vd.uvs = D.uv; vd.indices = D.idx;
+		vd.applyToMesh(m, false);
+		const mat = new BABYLON.StandardMaterial('items3d_' + type, scene);
+		mat.diffuseTexture = WeaponGLB.texture(scene, G.n); mat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2); mat.specularPower = 32; mat.backFaceCulling = false;
+		m.material = mat; m.isPickable = false; m.setEnabled(false);
+		return m;
+	},
 	instance(scene, type) {
-		const src = this._src[type] || (this._src[type] = this._build(scene, type));
+		const G = this.GLB[type], useGlb = G && typeof WeaponGLB !== 'undefined' && WeaponGLB.on && WeaponGLB.has(G.n);
+		const src = this._src[type] && (!useGlb || this._src[type].name.indexOf('item3d_src_') === 0) ? this._src[type] : (this._src[type] = useGlb ? this._glb(scene, type, G) : this._build(scene, type));
 		const m = src.createInstance('item3d_' + type);
 		m.isPickable = false;
 		return m;

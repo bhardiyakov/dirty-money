@@ -703,15 +703,15 @@ function NpcGenAnims(G) {
 
     // ------------------------------------------------------------------ armas
     const WEAPON_HOLD = {
-        pistol: { grip: [8.0, 25.0, 9.5], chest_yaw: 12, head_yaw: -8, poleR: [1.0, -0.3, -1.0], poleL: [-1.0, -0.2, -0.9], one_hand: true },
+        pistol: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },
         smg: { grip: [7.0, 4.5, 6.6], chest_yaw: -24, head_yaw: 20, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         shotgun: { grip: [7.0, 3.5, 6.2], chest_yaw: -24, head_yaw: 20, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         rifle: { grip: [7.0, 3.0, 7.0], chest_yaw: -26, head_yaw: 22, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         rifle_ak: { grip: [7.0, 3.5, 6.8], chest_yaw: -26, head_yaw: 22, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         // armas novas do jogador: a pistola com silenciador como a pistola; RPG e lança-foguetes no ombro direito (o tubo passa ao
         // lado da cabeça); a minigun na altura do quadril, as duas mãos nela
-        pistol_sil: { grip: [8.0, 25.0, 9.5], chest_yaw: 12, head_yaw: -8, poleR: [1.0, -0.3, -1.0], poleL: [-1.0, -0.2, -0.9], one_hand: true },
-        revolver: { grip: [8.0, 25.0, 9.5], chest_yaw: 12, head_yaw: -8, poleR: [1.0, -0.3, -1.0], poleL: [-1.0, -0.2, -0.9], one_hand: true },      // (o revólver da folha: como a pistola)
+        pistol_sil: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },
+        revolver: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },      // (o revólver da folha: como a pistola)
         rpg: { grip: [12.0, 0.0, 16.0], chest_yaw: -26, head_yaw: 20, poleR: [1.0, -0.3, -1.0], poleL: [-0.4, -0.3, -1.0] },
         launcher: { grip: [12.0, 0.0, 15.0], chest_yaw: -26, head_yaw: 20, poleR: [1.0, -0.3, -1.0], poleL: [-0.4, -0.3, -1.0] },
         minigun: { grip: [9.5, 7.0, -3.0], chest_yaw: -12, head_yaw: 8, poleR: [1.0, -0.6, -0.5], poleL: [-0.7, -0.2, -0.8] },
@@ -794,7 +794,7 @@ function NpcGenAnims(G) {
             return p;
         });
     }
-    const pistolShoot = () => gunShoot('pistol', [{ recoil: 3, kick: 0.6, flash: [1.25, 0] }, { recoil: 18, kick: 2.4, casing: [2.5, -1, 2] }, { recoil: 7, kick: 1.0, casing: [5.5, -2.5, 0] }, { recoil: 1, kick: 0.2 }]);
+    const pistolShoot = () => gunShoot('pistol', [{ recoil: 4, kick: 0.9, flash: [1.25, 0] }, { recoil: 26, kick: 3.4, chest_extra: 4, casing: [2.5, -1, 2] }, { recoil: 12, kick: 1.8, chest_extra: 2, casing: [5.5, -2.5, 0] }, { recoil: 3, kick: 0.5, chest_extra: 0.5 }]);      // (duas mãos: o cano sobe, os braços e o tronco recuam)
     const smgShoot = (name = 'smg') => gunShoot(name, [{ recoil: 4, kick: 1.4, flash: [1.3, 0], casing: [3, 0, 2] }, { recoil: 1.5, kick: 0.4, casing: [6, -2, 0] }, { recoil: 5, kick: 1.6, flash: [1.1, 1], casing: [3, 0, 2] }, { recoil: 1.5, kick: 0.5, casing: [6, -2, 0] }]);
     const shotgunShoot = () => gunShoot('shotgun', [{ recoil: 6, kick: 1.5, flash: [1.8, 0], chest_extra: 2 }, { recoil: 17, kick: 3.6, chest_extra: 7 }, { recoil: 8, kick: 1.6, chest_extra: 3 },
         { recoil: 2, kick: 0.6, pump: 1.0 }, { recoil: 2, kick: 0.6, pump: 1.0, casing: [5, -2, 2] }, { recoil: 1, kick: 0.3, pump: 0.0 }, { recoil: 0.5, kick: 0.0 }]);
@@ -944,7 +944,7 @@ function NpcGenAnims(G) {
             const C = p.bones().chest;
             for (const sd of ['R', 'L']) {
                 const ro = mv3(C.R, rh[sd].q), off = keys(A[sd].map(([tt, v]) => [tt, v === REST ? ro : v]), t);
-                p.arm_ik(sd, V.add(C.t, off), nrm(V.lerp(mv3(C.R, rh[sd].pole), PO[sd], w)));
+                p.arm_ik(sd, V.add(C.t, off), A['pole' + sd] ? nrm(keys(A['pole' + sd], t)) : nrm(V.lerp(mv3(C.R, rh[sd].pole), PO[sd], w)));
             }
             out.push(p);
         }
@@ -983,6 +983,74 @@ function NpcGenAnims(G) {
             legR: (p, t) => {
                 const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
                 p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.2, 1.0, 0.6], air)), footRot(keys(fy, t), pitch));
+            },
+        });
+    }
+
+    // ---- MAIS GOLPES (combo: jab → direto → gancho → uppercut → cotovelada → joelhada → chute giratório). Mesmo método do direto/jab:
+    // chaves no tempo (s), a janela do acerto casada com o Melee (t0..t1) e o clipe começando/terminando no repouso.
+    // GANCHO de direita (0,5 s): o punho vem de fora, em arco, com o corpo girando forte; acerta em 0,12–0,22 s (Melee.hook 0,11–0,25).
+    const punchHook = (K = 10) => strike(K, 7 / 14, {
+        w: [[0, 0], [0.06, 1], [0.34, 1], [0.46, 0]],
+        cy: [[0, 0], [0.07, -16], [0.14, 36], [0.22, 32], [0.34, -4], [0.46, 0]], py: [[0, 0], [0.07, -7], [0.14, 18], [0.22, 15], [0.34, 0]],
+        lunge: [[0, 0], [0.07, -0.3], [0.14, 2.0], [0.22, 1.6], [0.34, 0.3], [0.46, 0]], drop: [[0, 0], [0.07, 0.8], [0.14, 1.8], [0.3, 1.0], [0.46, 0]],
+        lean: [[0, 0], [0.07, 3], [0.14, -3], [0.34, 0]],
+        R: [[0, REST], [0.07, [17.5, 4.0, 10.5]], [0.14, [8.5, 25.5, 11.5]], [0.22, [-1.0, 27.0, 11.5]], [0.34, G_R], [0.46, REST]],
+        L: [[0, REST], [0.1, [-5.0, 12.5, 12.0]], [0.34, [-5.0, 12.5, 12.0]], [0.46, REST]],
+        poleR: [[0, [1.0, -0.3, -0.9]], [0.07, [1.0, -0.6, -0.3]], [0.14, [0.9, -0.2, 0.5]], [0.3, [1.0, -0.3, -0.9]], [0.46, [1.0, -0.3, -0.9]]],
+    });
+    // UPPERCUT de esquerda (0,5 s): agacha, o punho sobe de baixo para o queixo enquanto o corpo estica; acerta em 0,14–0,24 s.
+    const uppercut = (K = 10) => strike(K, 7 / 14, {
+        w: [[0, 0], [0.06, 1], [0.34, 1], [0.46, 0]],
+        cy: [[0, 0], [0.07, 10], [0.15, -22], [0.24, -18], [0.34, 0], [0.46, 0]], py: [[0, 0], [0.07, 5], [0.15, -10], [0.24, -8], [0.34, 0]],
+        lunge: [[0, 0], [0.07, 0.2], [0.15, 1.8], [0.24, 1.4], [0.34, 0.3], [0.46, 0]], drop: [[0, 0], [0.07, 3.6], [0.15, -0.6], [0.24, 0.0], [0.34, 0.8], [0.46, 0]],
+        lean: [[0, 0], [0.07, -6], [0.15, 8], [0.24, 6], [0.34, 0]],
+        L: [[0, REST], [0.07, [-6.5, 7.0, 0.5]], [0.15, [-3.0, 24.0, 19.5]], [0.24, [-3.5, 22.0, 20.5]], [0.34, G_L], [0.46, REST]],
+        R: [[0, REST], [0.08, [7.0, 11.0, 11.0]], [0.34, [7.0, 11.0, 11.0]], [0.46, REST]],
+        poleL: [[0, [-1.0, -0.3, -0.9]], [0.07, [-1.0, 0.1, -0.9]], [0.15, [-1.0, -0.6, -0.2]], [0.34, [-1.0, -0.3, -0.9]], [0.46, [-1.0, -0.3, -0.9]]],
+    });
+    // COTOVELADA de direita (0,43 s): perto do alvo, o cotovelo corta de lado para a frente com o giro do tronco; acerta em 0,09–0,17 s.
+    const elbowStrike = (K = 9) => strike(K, 6 / 14, {
+        w: [[0, 0], [0.05, 1], [0.28, 1], [0.375, 0]],
+        cy: [[0, 0], [0.05, -14], [0.11, 40], [0.17, 36], [0.28, -4], [0.375, 0]], py: [[0, 0], [0.05, -6], [0.11, 16], [0.17, 14], [0.28, 0]],
+        lunge: [[0, 0], [0.05, -0.2], [0.11, 1.6], [0.17, 1.2], [0.375, 0]], drop: [[0, 0], [0.11, 1.4], [0.28, 0.8], [0.375, 0]],
+        R: [[0, REST], [0.05, [12.0, 7.0, 12.5]], [0.11, [5.5, 15.5, 13.0]], [0.17, [4.5, 16.0, 13.0]], [0.28, G_R], [0.375, REST]],
+        L: [[0, REST], [0.08, [-6.0, 14.0, 11.5]], [0.2, [-4.0, 17.0, 11.5]], [0.28, G_L], [0.375, REST]],
+        poleR: [[0, [1.0, -0.3, -0.9]], [0.05, [1.0, -0.5, 0.1]], [0.11, [0.35, 1.0, 0.25]], [0.17, [0.35, 1.0, 0.25]], [0.28, [1.0, -0.3, -0.9]], [0.375, [1.0, -0.3, -0.9]]],
+    });
+    // JOELHADA (0,5 s): as duas mãos puxam a cabeça do alvo para baixo e o joelho direito sobe forte; acerta em 0,14–0,26 s.
+    function kneeStrike(K = 10) {
+        const rest = idle(1)[0], f0 = rest.leg.R[1], z0 = f0[2] - ANKLE_H, s0 = [f0[0], f0[1], z0];
+        const ank = [[0, s0], [0.07, [7.0, 3.0, 12.0]], [0.15, [4.5, 12.0, 25.0]], [0.26, [4.5, 12.5, 25.5]], [0.34, [6.0, 5.0, 14.0]], [0.43, [f0[0] - 0.5, f0[1] + 1.0, z0 + 2.0]], [0.49, s0]];
+        const fp = [[0, 0], [0.07, -20], [0.15, -48], [0.26, -48], [0.34, -20], [0.49, 0]], fy = [[0, -12], [0.15, -6], [0.26, -6], [0.49, -12]];
+        return strike(K, 7 / 14, {
+            w: [[0, 0], [0.07, 1], [0.4, 1], [0.49, 0]],
+            cy: [[0, 0], [0.07, -6], [0.15, 8], [0.26, 8], [0.4, 0], [0.49, 0]], lean: [[0, 0], [0.07, 2], [0.15, 12], [0.26, 12], [0.34, 5], [0.49, 0]],
+            px: [[0, 0], [0.07, -1.5], [0.34, -1.5], [0.49, 0]], lunge: [[0, 0], [0.15, 1.6], [0.26, 1.4], [0.49, 0]], drop: [[0, 0], [0.07, -0.4], [0.26, -0.6], [0.4, 0.4], [0.49, 0]],
+            R: [[0, REST], [0.07, [3.5, 16.0, 13.0]], [0.15, [2.0, 18.0, 5.5]], [0.26, [2.0, 18.0, 5.0]], [0.4, G_R], [0.49, REST]],
+            L: [[0, REST], [0.07, [-3.5, 16.0, 13.0]], [0.15, [-2.0, 18.0, 5.5]], [0.26, [-2.0, 18.0, 5.0]], [0.4, G_L], [0.49, REST]],
+            legR: (p, t) => {
+                const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
+                p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.15, 0.9, 1.4], air)), footRot(keys(fy, t), pitch));
+            },
+        });
+    }
+    // CHUTE GIRATÓRIO (roundhouse, 0,67 s): gira sobre o pé de apoio e a perna varre em arco até a altura do tronco — o finalizador do
+    // combo; o pé acerta em 0,22–0,33 s (Melee.roundhouse 0,20–0,36), o corpo se inclina para trás de contrapeso.
+    function roundhouse(K = 11) {
+        const rest = idle(1)[0], f0 = rest.leg.R[1], z0 = f0[2] - ANKLE_H, s0 = [f0[0], f0[1], z0];
+        const ank = [[0, s0], [0.1, [13.0, -2.0, 12.0]], [0.2, [14.0, 10.0, 25.0]], [0.28, [8.5, 22.0, 31.0]], [0.36, [3.0, 24.0, 30.0]], [0.46, [5.0, 12.0, 17.0]], [0.56, [f0[0] - 0.5, f0[1] + 1.5, z0 + 2.5]], [0.64, s0]];
+        const fp = [[0, 0], [0.1, -10], [0.2, 15], [0.28, 30], [0.36, 30], [0.46, 0], [0.64, 0]], fy = [[0, -12], [0.1, -35], [0.28, 10], [0.36, 25], [0.46, -5], [0.64, -12]];
+        return strike(K, 8 / 12, {
+            w: [[0, 0], [0.1, 1], [0.54, 1], [0.66, 0]],
+            cy: [[0, 0], [0.1, -14], [0.28, 18], [0.36, 22], [0.5, 4], [0.66, 0]], py: [[0, 0], [0.1, -10], [0.2, 26], [0.36, 34], [0.5, 8], [0.66, 0]],
+            lean: [[0, 0], [0.1, 4], [0.28, 22], [0.36, 22], [0.5, 8], [0.66, 0]], pp: [[0, 0], [0.28, 6], [0.36, 6], [0.5, 0]],
+            px: [[0, 0], [0.1, -2.5], [0.36, -3.0], [0.54, -0.8], [0.66, 0]], drop: [[0, 0], [0.1, -0.4], [0.36, -0.8], [0.54, 0.6], [0.66, 0]],
+            R: [[0, REST], [0.1, [9.0, 6.0, 10.0]], [0.28, [14.0, 4.0, 14.0]], [0.36, [14.0, 4.0, 14.0]], [0.54, G_R], [0.66, REST]],
+            L: [[0, REST], [0.1, [-12.0, 10.0, 12.0]], [0.28, [-16.0, 6.0, 14.0]], [0.36, [-16.0, 6.0, 14.0]], [0.54, G_L], [0.66, REST]],
+            legR: (p, t) => {
+                const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
+                p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.7, 0.8, 0.9], air)), footRot(keys(fy, t), pitch));
             },
         });
     }
@@ -3043,6 +3111,31 @@ function NpcGenAnims(G) {
     }
     // Sentado à toa (esperando o pedido, conversando): respira, o tronco balança de leve e a cabeça olha em volta; as mãos no colo ou
     // (atTable) apoiadas na mesa.
+    // MENDIGO (morador de rua) sentado NO CHÃO, de joelhos erguidos, encostado: não é a pose de rendição (mãos na nuca). A mão direita
+    // descansa no joelho; a esquerda se estende, palma para cima, pedindo (de tempos em tempos), e volta ao joelho; a cabeça pende,
+    // olhando o chão e de vez em quando para quem passa; o tronco afunda e sobe devagar (cansaço, fome). A plaquinha ("tenho fome",
+    // "preciso de ajuda") e o entulho em volta são do mundo (npc/StreetIdle.js, BegProps), não do clipe.
+    function begSit(n = 16) {
+        const out = [], u = U();
+        for (let i = 0; i < n; i++) {
+            const t = i / n, b = sin(TAU * t), p = base();
+            p.absPelvis = true;
+            p.abs = { legR: true, legL: true, armR: true, armL: true };
+            p.pelvis_R = Rx(deg(14));                                                         // (encostado: a bacia pra trás, costas curvas)
+            const hip = [0, -0.05 * u, 0.13 * u];
+            p.pelvis_t = V.sub(V.sub(hip, mv3(p.pelvis_R, [0, 0, -3.0])), RIG.pelvis[1]);
+            p.chest_R = Rx(deg(-14 + 9 + 2 * b));                                             // (tronco curvado para frente, respirando)
+            p.head_R = mm3(Rz(deg(18 * sin(TAU * t * 0.5 + 0.8))), Rx(deg(HEAD_TILT + 16 + 2 * b)));      // (cabeça baixa; olha de lado de vez em quando)
+            for (const [sd, s] of [['R', 1], ['L', -1]]) p.leg_ik(sd, [s * 0.15 * u, 0.30 * u, ANKLE_H], [0.15 * s, 1.0, 0.9], footRot(-8 * s, 0));      // (joelhos erguidos)
+            p.shadowScale = 0.8;
+            const ask = Math.max(0, Math.min(1, 1.4 * sin(TAU * t) + 0.3)), e = ask * ask * (3 - 2 * ask);          // (a mão esquerda pede metade do tempo)
+            const kneeR = [0.17 * u, 0.27 * u, 0.50 * u], kneeL = [-0.17 * u, 0.27 * u, 0.50 * u], reach = [-0.10 * u, 0.62 * u, 0.58 * u + 0.02 * u * b];
+            handTo(p, 'R', kneeR);
+            handTo(p, 'L', [kneeL[0] + (reach[0] - kneeL[0]) * e, kneeL[1] + (reach[1] - kneeL[1]) * e, kneeL[2] + (reach[2] - kneeL[2]) * e]);
+            out.push(p);
+        }
+        return out;
+    }
     function sitIdle(n = 12, atTbl = false) {
         const out = [];
         for (let i = 0; i < n; i++) {
@@ -3298,6 +3391,11 @@ function NpcGenAnims(G) {
         punch: { fps: 14, loop: false, k: 6, n: 9, fn: seq(() => punchCross()) },
         punchL: { fps: 14, loop: false, k: 5, n: 8, fn: seq(() => punchJab()) },
         kick: { fps: 12, loop: false, k: 7, n: 10, fn: seq(() => kick()) },
+        hook: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => punchHook()) },                // gancho de direita
+        uppercut: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => uppercut()) },             // uppercut de esquerda
+        elbow: { fps: 14, loop: false, k: 6, n: 9, fn: seq(() => elbowStrike()) },              // cotovelada de direita
+        knee: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => kneeStrike()) },               // joelhada
+        roundhouse: { fps: 12, loop: false, k: 8, n: 11, fn: seq(() => roundhouse()) },         // chute giratório (finalizador)
         throw: { fps: 12, loop: false, k: 7, n: 7, fn: seq(() => throwAnim()) },
         gym_curl: { fps: 9, loop: true, k: 12, n: 14, fn: (w, o, n) => gymCurl(w, n) },               // academia: rosca direta (w1/w2/w3 = faixa de peso)
         gym_bench: { fps: 8, loop: true, k: 12, n: 14, fn: (w, o, n) => gymBench(w, n) },             // supino
@@ -3389,6 +3487,7 @@ function NpcGenAnims(G) {
         strafe: { fps: 10, loop: true, k: 8, n: 12, fn: (w, o, n) => strafeWalk(w === 'none' ? 'pistol' : w, n) },
         roll: { fps: 16, loop: false, k: 10, n: 14, fn: (w, o, n) => dodgeRoll(n) },
         // clientes e atendentes das lojas (só os tipos loja_* — world/ShopLife.js)
+        beg: { fps: 5, loop: true, k: 16, n: 16, fn: (w, o, n) => begSit(n) },                    // mendigo sentado no chão, joelhos erguidos, mão pedindo
         sit: { fps: 4, loop: true, k: 12, n: 12, fn: (w, o, n) => sitIdle(n, false) },              // sentado à toa (mãos no colo)
         sit_table: { fps: 4, loop: true, k: 12, n: 12, fn: (w, o, n) => sitIdle(n, true) },        // sentado à mesa, esperando (mãos no tampo)
         sit_eat: { fps: 6, loop: true, k: 14, n: 14, fn: (w, o, n) => sitEat(n) },                 // comendo (garfo do prato à boca)
