@@ -728,9 +728,9 @@ class HeroGLBRig {
 		if (F && F.isEnabled()) { F.position.x += d.R[0] * u; F.position.y += d.R[2] * u; F.position.z += d.R[1] * u; }
 	}
 	static GUNS = /^(pistol|pistol_sil|revolver|smg|rifle|rifle_ak|shotgun)$/;
-	static GRIP_GUN = { Index: 0.32, Mid: 1, Ring: 1.05, Pinky: 1.05, Thumb: 0.12 };
-	static GRIP_FIRE = { Index: 0.8, Mid: 1, Ring: 1.05, Pinky: 1.05, Thumb: 0.12 };
-	static GRIP_SUPPORT = { Index: 1, Mid: 1, Ring: 1, Pinky: 1, Thumb: 0.55 };
+	static GRIP_GUN = { Index: 0.25, Mid: 0.6, Ring: 0.65, Pinky: 0.65, Thumb: 0.15 };
+	static GRIP_FIRE = { Index: 0.7, Mid: 0.6, Ring: 0.65, Pinky: 0.65, Thumb: 0.15 };
+	static GRIP_SUPPORT = { Index: 0.55, Mid: 0.6, Ring: 0.65, Pinky: 0.65, Thumb: 0.3 };
 	// Mão fechada: segurando alguma coisa (o objeto perto daquela mão) ou brigando. Fecha e abre em ~0,15 s.
 	_fist(C) {
 		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|grab|choke|climb|ride_|drive)/.test(c.name));

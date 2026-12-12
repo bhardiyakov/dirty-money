@@ -658,6 +658,26 @@ function NpcGenAnims(G) {
         return out;
     }
 
+    // SPRINT (referência: running.glb — corrida de pique): tronco inclinado ~22° para a frente (a corrida comum, ~16°), passada longa com o
+    // joelho alto e o calcanhar chegando ao glúteo, pélvis que sobe e desce mais, cotovelos a ~95° e os braços bombeando bem mais
+    // (a mão vai de 0,3 H à frente a 0,2 H atrás). Pé plantado a Config.anim.sprint m/s com ritmo 1.
+    const SPRINT = { stride: 16.0, lift: 5.0, width: 7.0, stance: 0.32, heel: 6, toeoff: -42, kick: 3.4, retract: 0.75, peak: 0.5, fwd: -4.5 };
+    function sprint(n = 12) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const t = i / n, c = cos(TAU * t), ca = cos(TAU * (t - 0.03)), p = base();
+            p.pelvis_t = [0.5 * sin(TAU * (t - 0.1)), 3.2, (G.ADULT ? -3.0 : -4.2) - 1.5 * cos(2 * TAU * (t - 0.18))];
+            p.pelvis_R = mm3(Rz(deg(10 * c)), Rx(deg(-14)));
+            p.chest_R = mm3(Rz(deg(-18 * c)), Rx(deg(-9)));
+            p.head_R = mm3(Rz(deg(8 * c)), Rx(deg(HEAD_TILT + 18)));
+            gait(p, t, SPRINT);
+            p.arm_fk('R', { flex: -62 * ca + 12, abd: 10, elbow: 96 - 10 * ca });
+            p.arm_fk('L', { flex: 62 * ca + 12, abd: 10, elbow: 96 + 10 * ca });
+            out.push(p);
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ subida (morro, encosta)
     // Subindo (rampa 0,42): o chão à frente é mais alto (gait com slope), o corpo inclina para a frente (pélvis e peito), o joelho da
     // frente pousa dobrado, os braços trabalham mais. Pé plantado a 0,77 da velocidade do andar (SpriteActor.CLIMB.upStride).
@@ -703,15 +723,17 @@ function NpcGenAnims(G) {
 
     // ------------------------------------------------------------------ armas
     const WEAPON_HOLD = {
-        pistol: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },
+        // pistola de DUAS MÃOS (referência: bald_man_3d_model.glb — empunhadura isósceles): tronco de frente para o alvo, os dois braços
+        // quase retos à altura dos ombros, as mãos juntas no centro do peito e a arma ENTRE elas, cotovelos para baixo
+        pistol: { grip: [2.0, 29.0, 14.0], chest_yaw: 3, head_yaw: -2, poleR: [0.6, -0.2, -1.0], poleL: [-0.6, -0.2, -1.0] },
         smg: { grip: [7.0, 4.5, 6.6], chest_yaw: -24, head_yaw: 20, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         shotgun: { grip: [7.0, 3.5, 6.2], chest_yaw: -24, head_yaw: 20, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         rifle: { grip: [7.0, 3.0, 7.0], chest_yaw: -26, head_yaw: 22, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         rifle_ak: { grip: [7.0, 3.5, 6.8], chest_yaw: -26, head_yaw: 22, poleR: [1.0, -0.6, -0.7], poleL: [-0.5, -0.1, -1.0] },
         // armas novas do jogador: a pistola com silenciador como a pistola; RPG e lança-foguetes no ombro direito (o tubo passa ao
         // lado da cabeça); a minigun na altura do quadril, as duas mãos nela
-        pistol_sil: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },
-        revolver: { grip: [8.0, 25.0, 9.5], chest_yaw: 16, head_yaw: -10, poleR: [1.0, -0.3, -1.0], poleL: [-0.9, -0.5, -0.7] },      // (o revólver da folha: como a pistola)
+        pistol_sil: { grip: [2.0, 29.0, 14.0], chest_yaw: 3, head_yaw: -2, poleR: [0.6, -0.2, -1.0], poleL: [-0.6, -0.2, -1.0] },
+        revolver: { grip: [2.0, 29.0, 14.0], chest_yaw: 3, head_yaw: -2, poleR: [0.6, -0.2, -1.0], poleL: [-0.6, -0.2, -1.0] },      // (o revólver da folha: como a pistola)
         rpg: { grip: [12.0, 0.0, 16.0], chest_yaw: -26, head_yaw: 20, poleR: [1.0, -0.3, -1.0], poleL: [-0.4, -0.3, -1.0] },
         launcher: { grip: [12.0, 0.0, 15.0], chest_yaw: -26, head_yaw: 20, poleR: [1.0, -0.3, -1.0], poleL: [-0.4, -0.3, -1.0] },
         minigun: { grip: [9.5, 7.0, -3.0], chest_yaw: -12, head_yaw: 8, poleR: [1.0, -0.6, -0.5], poleL: [-0.7, -0.2, -0.8] },
@@ -3379,6 +3401,7 @@ function NpcGenAnims(G) {
     const CLIPS = {
         idle: { fps: 6, loop: true, k: { none: 6, knife: 6, '*': 4 }, n: { none: 8, knife: 8, '*': 6 }, fn: (w, o, n) => (w === 'none' ? idle(n) : w === 'bat' ? batIdle(n) : w === 'knife' ? knifeIdle(n) : gunIdle(w, n)) },
         walk: { fps: 10, loop: true, k: 8, n: 12, fn: (w, o, n) => (w === 'none' ? walk(n) : w === 'bat' ? batWalk(n) : w === 'knife' ? knifeWalk(n) : gunWalk(w, n)) },
+        sprint: { fps: 14, loop: true, k: 12, n: 12, fn: (w, o, n) => sprint(n) },
         run: { fps: 14, loop: true, k: 8, n: 12, fn: (w, o, n) => (w === 'none' ? run(n) : w === 'bat' ? batRun(n) : w === 'knife' ? knifeRun(n) : gunRun(w, n)) },
         stab: { fps: 16, loop: false, k: 7, n: 10, fn: seq(() => knifeStab()) },                 // facada (Melee.stab)
         walk_up: { fps: 10, loop: true, k: 8, n: 12, fn: (w, o, n) => walkUp(n) },
