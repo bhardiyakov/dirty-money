@@ -37,7 +37,7 @@ const Bags = {
 
     // Clipes do jogador assados em segundo plano (a folha base e a de cada bolsa).
     PLAYER_CLIPS: [
-        ['punch'], ['punchL'], ['kick'], ['carjack'], ['vault'], ['swim'], ['opendoor'], ['enter'], ['pick'], ['surrender'], ['kneel'], ['rummage'], ['pickpocket'],
+        ['punch'], ['punchL'], ['hook'], ['uppercut'], ['elbow'], ['knee'], ['roundhouse'], ['kick'], ['carjack'], ['vault'], ['swim'], ['opendoor'], ['enter'], ['pick'], ['surrender'], ['kneel'], ['rummage'], ['pickpocket'],
         ...['pistol', 'smg', 'shotgun', 'bat'].flatMap((w) => [['idle', w], ['walk', w], ['run', w]]),
         ...['pistol', 'smg', 'shotgun'].flatMap((w) => [['draw', w], ['aim', w], ['shoot', w]]),
         ['swing', 'bat'], ['hurt'], ['dead'], ['flail'], ['lie'], ['getup'], ['tumble'],

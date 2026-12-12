@@ -437,7 +437,7 @@ const Config = {
 	// Ao levantar: iframes s sem levar golpe (nada de apanhar no chão sem fim). Caído: bala só pega de até proneShot m.
 	posture: {
 		max: { civil: 32, tough: 48 }, regenDelay: 1.3, regen: 16, counter: 1.7, stun: 1.4, stunDmg: 1.3, knock: 7.5,
-		cost: { punch: 9, punchL: 7, kick: 17, swing: 30, stab: 14, baton: 15, gun: 10 },
+		cost: { punch: 9, punchL: 7, hook: 11, uppercut: 12, elbow: 9, knee: 14, roundhouse: 19, kick: 17, swing: 30, stab: 14, baton: 15, gun: 10 },
 		windup: [0.26, 0.4], tokens: 2, splat: 5, splatDmg: 8, splatK: 3, splatRest: 1.2, iframes: 0.8, proneShot: 4,
 		flank: 1.5, circle: 2.6, moraleR: 15,
 	},
@@ -718,6 +718,7 @@ const Config = {
 
 	// Batidas, atropelamento e destruição dos carros.
 	crash: {
+		windshieldDv: 15,      // Queda de velocidade (m/s, ~54 km/h) a partir da qual o motorista voa pelo para-brisa (Game._windshieldEject).
 		minDv: 4.0,            // Queda brusca de velocidade (m/s) abaixo da qual não é batida (encostões e raspadas não contam).
 		// Dano = dmgK × (dv − minDv)^dmgExp — curva: batida leve quase nada, batida feia muito (com vehicle.hpMul, um popular aguenta
 		// ~12 batidas a 36 km/h, ~6 a 54 km/h e 2–3 a 90 km/h). Antes era linear (3,4 por m/s) e 3 batidas já explodiam o carro.

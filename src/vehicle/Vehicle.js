@@ -220,9 +220,21 @@ class Vehicle {
         if ((this.glass || 0) & bit) return false;
         this.glass = (this.glass || 0) | bit;
         if (this.visual && this.visual.setGlass) this.visual.setGlass(this.glass);
+        this._glassBurst(i);
         return true;
     }
-    fixGlass() { this.glass = 0; if (this.visual && this.visual.setGlass) this.visual.setGlass(0); }
+    // Jorro de cacos (render/GlassFx.js) do vidro que acabou de quebrar: sai do próprio vidro, para fora do carro (para-brisa: para a
+    // frente; traseiro: para trás; janelas: para o lado), levando um pouco da velocidade do carro.
+    _glassBurst(i) {
+        if (typeof GlassFx === 'undefined' || this.spec.boat || this.isBike) return;
+        const f = this.fwdToRef(this._gf || (this._gf = new BABYLON.Vector3())), fl = Math.hypot(f.x, f.z) || 1, fx = f.x / fl, fz = f.z / fl, rx = fz, rz = -fx;
+        const p = this.position, hl = this.halfLen || 2, hw = this.halfW || 0.9, v = this.velocity || { x: 0, z: 0 };
+        const side = i === 2 || i === 4 ? -1 : 1, front = i === 0, rear = i === 1, y = (this.elev || 0) + (front || rear ? 1.0 : 0.95);
+        const along = front ? hl * 0.18 : rear ? -hl * 0.42 : (i < 4 ? hl * 0.1 : -hl * 0.22), across = front || rear ? 0 : side * hw * 0.95;
+        const dx = front ? fx : rear ? -fx : rx * side, dz = front ? fz : rear ? -fz : rz * side;
+        GlassFx.burst(p.x + fx * along + rx * across, y, p.z + fz * along + rz * across, dx, dz, { n: front || rear ? 46 : 32, speed: 3.2, spread: 0.8, size: 0.075, vx: v.x * 0.55, vz: v.z * 0.55 });
+    }
+    fixGlass() { if (typeof CarHoles !== 'undefined') CarHoles.clear(this); this.glass = 0; if (this.visual && this.visual.setGlass) this.visual.setGlass(0); }
 
     // ------------------------------------------------------------- vida e batidas
     get hpFrac() { return this.hp / this.maxHp; }

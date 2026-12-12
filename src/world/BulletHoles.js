@@ -45,7 +45,8 @@ const BulletHoles = {
                 varying vec2 vUV;
                 void main(void) {
                     float age = time - color.r;
-                    vA = color.g * (1.0 - smoothstep(life * 0.8, life, age)) * step(0.0, age);
+                    float lf = life * (color.b >= 1000.0 && color.b < 2000.0 ? 2.2 : 1.0);                     // (o sangue dura mais que o furo)
+                    vA = color.g * (1.0 - smoothstep(lf * 0.8, lf, age)) * step(0.0, age);
                     vDust = 1.0 - smoothstep(0.0, 1.6, age);                       // o pó claro em volta assenta em ~1,5 s
                     vSeed = floor(color.b + 0.5); vGround = color.a; vUV = uv;
                     gl_Position = worldViewProjection * vec4(position, 1.0);
@@ -61,7 +62,41 @@ const BulletHoles = {
                 float h(float n) { return fract(sin(n) * 43758.5453); }
                 void main(void) {
                     vec2 p = vUV;
-                    float r = length(p), a = atan(p.y, p.x), s = vSeed;
+                    float kind = floor(vSeed / 1000.0 + 0.5);
+                    float r = length(p), a = atan(p.y, p.x), s = vSeed - kind * 1000.0;
+                    if (kind > 0.5) {
+                        // SANGUE (kind 1): mancha escura e úmida com borda irregular, gotas respingadas em volta e um ESCORRIDO que desce (na parede).
+                        float core = 1.0 - smoothstep(0.2 + 0.07 * sin(a * 3.0 + s), 0.38 + 0.1 * sin(a * 5.0 + s * 2.0), r);
+                        float drops = 0.0;
+                        for (int i = 0; i < 6; i++) {
+                            float fi = float(i), an = h(s * 7.0 + fi) * 6.2832, d = 0.45 + 0.4 * h(s * 3.0 + fi * 1.7), sz = 0.03 + 0.06 * h(s + fi * 5.0);
+                            drops = max(drops, 1.0 - smoothstep(sz * 0.6, sz, length(p - vec2(cos(an), sin(an)) * d)));
+                        }
+                        float runX = (h(s * 1.7) - 0.5) * 0.5, run = (1.0 - smoothstep(0.03, 0.06, abs(p.x - runX))) * step(p.y, 0.05) * (1.0 - smoothstep(-0.2 - 0.7 * h(s * 2.3), -0.1, p.y)) * (1.0 - vGround) * step(0.0, 0.3 - r);
+                        float run2 = (1.0 - smoothstep(0.03, 0.06, abs(p.x - runX))) * step(p.y, 0.0) * step(-0.2 - 0.7 * h(s * 2.3), p.y) * (1.0 - vGround);
+                        float m = max(max(core, drops * 0.9), run2 * 0.85);
+                        vec3 bc = mix(vec3(0.24, 0.015, 0.02), vec3(0.45, 0.04, 0.04), h(s * 9.0) * 0.5);
+                        bc = mix(bc, vec3(0.1, 0.01, 0.015), core * 0.6);
+                        float ba = m * vA;
+                        if (ba < 0.02) discard;
+                        gl_FragColor = vec4(bc * tint, ba * 0.92);
+                        return;
+                    }
+                    if (kind > 1.5) {
+                        // FURO DE BALA NO CARRO (kind 2): buraco escuro com a chapa rasgada para dentro (borda prateada, tinta lascada em volta).
+                        float hole = 1.0 - smoothstep(0.13, 0.19, r + 0.03 * sin(a * 6.0 + s * 5.0));
+                        float rim = (1.0 - smoothstep(0.19, 0.3, r + 0.04 * sin(a * 4.0 + s))) * (1.0 - hole);
+                        float flake = (1.0 - smoothstep(0.34 + 0.12 * sin(a * 5.0 + s * 3.0), 0.5 + 0.12 * sin(a * 7.0 + s * 2.0), r)) * (1.0 - hole) * (1.0 - rim);
+                        float rust = smoothstep(0.35, 0.9, r) * 0.0;
+                        vec3 cc = vec3(0.03, 0.03, 0.035);
+                        float ca = hole;
+                        cc = mix(cc, vec3(0.78, 0.8, 0.82), rim * 0.9); ca = max(ca, rim * 0.95);
+                        cc = mix(cc, vec3(0.16, 0.15, 0.14), flake * (1.0 - rim) * (1.0 - hole)); ca = max(ca, flake * 0.45);
+                        ca *= vA;
+                        if (ca < 0.02) discard;
+                        gl_FragColor = vec4(cc * tint, ca);
+                        return;
+                    }
                     // o furo: pequeno, escuro, borda um pouco irregular
                     float hole = 1.0 - smoothstep(0.17, 0.23, r + 0.03 * sin(a * 5.0 + s * 7.0));
                     // as lascas do reboco: pétalas irregulares em volta (mais claras que a parede, sombra no pé)
@@ -109,9 +144,9 @@ const BulletHoles = {
     },
 
     // Um quad com centro c, eixos u (meia-largura) e v (meia-altura) já em metros.
-    _put(cx, cy, cz, ux, uy, uz, vx, vy, vz, ground) {
+    _put(cx, cy, cz, ux, uy, uz, vx, vy, vz, ground, kind = 0) {
         if (!this.mesh) return;
-        const i = this.next, p = this.pos, c = this.col, o = i * 12, q = i * 16, t = this.time, s = Math.floor(Math.random() * 97), k = 0.85 + Math.random() * 0.15;
+        const i = this.next, p = this.pos, c = this.col, o = i * 12, q = i * 16, t = this.time, s = Math.floor(Math.random() * 97) + (kind | 0) * 1000, k = 0.85 + Math.random() * 0.15;
         p[o] = cx - ux - vx; p[o + 1] = cy - uy - vy; p[o + 2] = cz - uz - vz;
         p[o + 3] = cx + ux - vx; p[o + 4] = cy + uy - vy; p[o + 5] = cz + uz - vz;
         p[o + 6] = cx - ux + vx; p[o + 7] = cy - uy + vy; p[o + 8] = cz - uz + vz;
@@ -126,17 +161,18 @@ const BulletHoles = {
     },
 
     // Na face de uma parede: (x, y, z) no mundo, (nx, nz) a normal da face (para fora). Um pouco à frente dela e girada ao acaso.
-    wall(x, y, z, nx, nz) {
-        const S = this.SIZE * (0.8 + Math.random() * 0.4), r = Math.random() * Math.PI, cr = Math.cos(r) * S, sr = Math.sin(r) * S;
+    // kind: 0 furo de bala · 1 sangue (escorrido que desce; scale maior = mancha maior) · 2 furo no carro.
+    wall(x, y, z, nx, nz, kind = 0, scale = 1) {
+        const S = this.SIZE * scale * (kind === 1 ? 1.5 : 1) * (0.8 + Math.random() * 0.4), r = kind === 1 ? 0 : Math.random() * Math.PI, cr = Math.cos(r) * S, sr = Math.sin(r) * S;
         const tx = -nz, tz = nx;                                                 // tangente horizontal da face
-        this._put(x + nx * 0.015, y, z + nz * 0.015, tx * cr, sr, tz * cr, -tx * sr, cr, -tz * sr, false);
+        this._put(x + nx * 0.015, y, z + nz * 0.015, tx * cr, sr, tz * cr, -tx * sr, cr, -tz * sr, false, kind);
     },
 
     // No chão (y já com o relevo).
-    ground(x, y, z) {
+    ground(x, y, z, kind = 0, scale = 1) {
         if (MapGeo.waterDepth(x, z) > 0) return;
-        const S = this.SIZE * (0.7 + Math.random() * 0.3), r = Math.random() * Math.PI, cr = Math.cos(r) * S, sr = Math.sin(r) * S;
-        this._put(x, y + 0.03, z, cr, 0, sr, -sr, 0, cr, true);
+        const S = this.SIZE * scale * (kind === 1 ? 1.7 : 1) * (0.7 + Math.random() * 0.3), r = Math.random() * Math.PI, cr = Math.cos(r) * S, sr = Math.sin(r) * S;
+        this._put(x, y + 0.03, z, cr, 0, sr, -sr, 0, cr, true, kind);
     },
 
     update(dt, game) {
