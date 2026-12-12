@@ -76,7 +76,7 @@ const WeaponGLB = {
 	texture(scene, name) {
 		const k = name + ':' + scene.uid;
 		let t = this._tex[k];
-		if (t && !t.isDisposed()) return t;
+		if (t && t.getInternalTexture()) return t;
 		const D = this.data[name], url = URL.createObjectURL(new Blob([D.img], { type: D.mime }));
 		t = new BABYLON.Texture(url, scene, false, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE, () => URL.revokeObjectURL(url));
 		t.wrapU = t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
