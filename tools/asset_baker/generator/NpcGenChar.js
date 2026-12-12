@@ -1122,7 +1122,7 @@ function NpcGenChar(G) {
         pistol_sil: [0, 22.1, 3.15], rpg: [0, 14.2, 4.6], launcher: [0, 18.7, 5.8], minigun: [0, 28.2, 2.4] };
     // empunhadura (centro do punho direito) e apoio (punho esquerdo)
     const PROP_GRIP = {
-        pistol: [[0, -0.3, -1.2], [-3.4, 0.6, -1.6]],
+        pistol: [[0, -0.3, -1.2], [-3.0, 0.8, -1.5]],
         smg: [[0, 0.0, -1.4], [0, 12.0, -0.9]],
         rifle: [[0, 0.0, -1.4], [0, 14.2, -0.9]],
         rifle_ak: [[0, 0.0, -1.4], [0, 13.2, -0.9]],
@@ -1148,7 +1148,7 @@ function NpcGenChar(G) {
             if (S.mount) PROP_MOUNT[name] = armaPt(S, S.mount);
         }
         ARMA_PROPS.minibar = 1;
-        for (const name of ['pistol', 'revolver', 'pistol_sil']) PROP_GRIP[name][1][0] = -2.9;          // (a mão de apoio da pistola: por fora, à esquerda do cabo)
+        for (const name of ['pistol', 'revolver', 'pistol_sil']) PROP_GRIP[name][1][0] = -2.3;          // (a mão de apoio da pistola: por fora, à esquerda do cabo)
     }
 
     // ------------------------------------------------------------------ fichas dos NPCs (npcs.py) + as novas

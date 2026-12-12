@@ -298,6 +298,55 @@ class ChatState {
 }
 ChatState.LINES = ['Rapaz, nem te conto…', 'E aí, como tá a família?', 'Viu o jogo ontem?', 'Tá tudo caro, né?', 'Hahaha, sério?', 'Vou nessa, falou!', 'Meu chefe é um mala…', 'Choveu demais semana passada.', 'Bora marcar aquele churrasco!'];
 
+
+// --- BegProps: o "canto" do morador de rua — a plaquinha de papelão encostada nos joelhos ("ESTOU COM FOME", "PRECISO DE AJUDA"…) e o
+// entulho em volta (papelão amassado, sacos de lixo, garrafas, um cobertor sujo). Malhas 3D simples, criadas quando ele se senta e
+// soltas quando ele sai (poucos mendigos por vez).
+const BegProps = {
+	SIGNS: ['ESTOU COM FOME', 'PRECISO DE AJUDA', 'QUALQUER AJUDA', 'DEUS ABENÇOE', 'SEM EMPREGO — AJUDE'],
+	_mat(sc, name, r, g, b, a) { const m = new BABYLON.StandardMaterial(name, sc); m.diffuseColor = new BABYLON.Color3(r, g, b); m.specularColor = BABYLON.Color3.Black(); m.emissiveColor = new BABYLON.Color3(r * 0.12, g * 0.12, b * 0.12); return m; },
+	build(sc, x, z, h, y0 = 0) {
+		const M = (this._m = this._m || {}), meshes = [], root = new BABYLON.TransformNode('begCorner', sc);
+		const fx = Math.sin(h), fz = Math.cos(h), rx = fz, rz = -fx;                   // (frente do mendigo, direita dele)
+		const rnd = (() => { let a = (Math.floor(x * 7.3) * 73856093) ^ (Math.floor(z * 5.1) * 19349663); return () => ((a = (a * 1664525 + 1013904223) | 0) >>> 8) / 16777216 + 0.5; })();
+		const place = (m, f, r, y, ry = 0) => { m.parent = root; m.position.set(x + fx * f + rx * r, y0 + y, z + fz * f + rz * r); m.rotation.y = h + ry; meshes.push(m); return m; };
+		M.card = M.card || this._mat(sc, 'begCard', 0.55, 0.42, 0.28);
+		M.card2 = M.card2 || this._mat(sc, 'begCard2', 0.45, 0.35, 0.24);
+		M.bag = M.bag || this._mat(sc, 'begBag', 0.08, 0.09, 0.1);
+		M.bag2 = M.bag2 || this._mat(sc, 'begBag2', 0.16, 0.2, 0.17);
+		M.glass = M.glass || this._mat(sc, 'begGlass', 0.2, 0.35, 0.22);
+		M.cloth = M.cloth || this._mat(sc, 'begCloth', 0.3, 0.26, 0.24);
+		// o cobertor sujo e o papelão que ele usa de colchão, debaixo dele
+		const mat = BABYLON.MeshBuilder.CreateBox('begMat', { width: 1.1, height: 0.03, depth: 1.0 }, sc); mat.material = M.card2; place(mat, 0.05, 0, 0.015, (rnd() - 0.5) * 0.3);
+		const cl = BABYLON.MeshBuilder.CreateBox('begCloth', { width: 0.7, height: 0.05, depth: 0.5 }, sc); cl.material = M.cloth; place(cl, -0.25, 0.28, 0.05, 0.5);
+		// a placa: papelão em pé, encostada nos joelhos (inclinada para trás), com o texto escrito
+		const sign = BABYLON.MeshBuilder.CreatePlane('begSign', { width: 0.62, height: 0.4 }, sc);
+		const tex = new BABYLON.DynamicTexture('begSignTex', { width: 256, height: 164 }, sc, true), g = tex.getContext();
+		g.fillStyle = '#b8955f'; g.fillRect(0, 0, 256, 164); g.fillStyle = 'rgba(70,45,20,0.22)'; for (let i = 0; i < 6; i++) g.fillRect(0, 12 + i * 26, 256, 3);
+		const txt = this.SIGNS[Math.floor(rnd() * this.SIGNS.length) % this.SIGNS.length].split(' ');
+		g.fillStyle = '#1b1410'; g.font = 'bold 40px Inter, Arial, sans-serif'; g.textAlign = 'center';
+		const lines = txt.length > 2 ? [txt.slice(0, 2).join(' '), txt.slice(2).join(' ')] : txt;
+		lines.forEach((l, i) => g.fillText(l, 128, (lines.length === 1 ? 96 : 66 + i * 52) + (rnd() - 0.5) * 3, 240));
+		tex.update();
+		const sm = new BABYLON.StandardMaterial('begSignMat', sc); sm.diffuseTexture = tex; sm.specularColor = BABYLON.Color3.Black(); sm.emissiveColor = new BABYLON.Color3(0.1, 0.09, 0.07); sm.backFaceCulling = false;
+		sign.material = sm; sign._tex = tex; sign._mat = sm;
+		place(sign, 0.62, 0.04, 0.22, Math.PI); sign.rotation.x = -0.22;                // (o plano olha para a frente do mendigo: quem passa lê)
+		// o entulho: papelão amassado, sacos de lixo e garrafas, ao lado e atrás
+		const n = 7 + Math.floor(rnd() * 5);
+		for (let i = 0; i < n; i++) {
+			const k = rnd(), side = (rnd() < 0.5 ? -1 : 1) * (0.55 + rnd() * 0.9), back = -0.1 - rnd() * 0.8, ry = rnd() * 6.28;
+			let m;
+			if (k < 0.38) { m = BABYLON.MeshBuilder.CreateBox('begBox', { width: 0.3 + rnd() * 0.35, height: 0.05 + rnd() * 0.18, depth: 0.25 + rnd() * 0.3 }, sc); m.material = rnd() < 0.5 ? M.card : M.card2; }
+			else if (k < 0.62) { m = BABYLON.MeshBuilder.CreateSphere('begBag', { diameterX: 0.45 + rnd() * 0.2, diameterY: 0.34 + rnd() * 0.15, diameterZ: 0.4 + rnd() * 0.15, segments: 6 }, sc); m.material = rnd() < 0.6 ? M.bag : M.bag2; }
+			else if (k < 0.86) { m = BABYLON.MeshBuilder.CreateCylinder('begBottle', { height: 0.22, diameter: 0.07, tessellation: 6 }, sc); m.material = M.glass; m.rotation.z = Math.PI / 2; }
+			else { m = BABYLON.MeshBuilder.CreateBox('begCan', { width: 0.07, height: 0.1, depth: 0.07 }, sc); m.material = rnd() < 0.5 ? M.card : M.bag2; }
+			place(m, back, side, k < 0.62 ? (k < 0.38 ? m.getBoundingInfo().boundingBox.extendSize.y : 0.14) : 0.04, ry);
+		}
+		for (const m of meshes) { m.isPickable = false; m.checkCollisions = false; m.freezeWorldMatrix && 0; }
+		return { root, meshes, dispose() { for (const m of meshes) { if (m._tex) m._tex.dispose(); if (m._mat) m._mat.dispose(); m.dispose(); } root.dispose(); } };
+	},
+};
+
 // --- BEG: mendigo no chão, encostado na parede, pedindo a quem passa perto. -------------------------------------------------
 class BegState {
     constructor(npc, p, h) { this.npc = npc; this.name = 'BEG'; this.p = p; this.h = h; this.askT = 2; }
@@ -306,6 +355,8 @@ class BegState {
         n.enterFree();
         n.transform.position.set(this.p.x, 0, this.p.z);
         n.heading = this.h; n.transform.rotation.y = this.h;
+        // o cantinho dele: a plaquinha e o entulho (BegProps) — soltos quando ele sai
+        try { if (window.game && window.game.scene) this.props = BegProps.build(window.game.scene, this.p.x, this.p.z, this.h, typeof Relief !== 'undefined' && Relief.floor ? Relief.floor(this.p.x, this.p.z) : 0); } catch (e) { console.warn('[MENDIGO] o canto:', e); }
     }
     update(dt) {
         const n = this.npc, g = window.game;
@@ -314,6 +365,6 @@ class BegState {
         const P = g.player.position, d = hypot(n.position.x - P.x, n.position.z - P.z);
         if (d < 6 && g.mode === 'player' && typeof Bubbles !== 'undefined' && !n._given) Bubbles.say(n, ['Uma moedinha, por favor…', 'Ajuda aí, chefe? Pra comer…', 'Qualquer trocado ajuda…'][Math.floor(Math.random() * 3)], { ms: 2400 });
     }
-    anim() { const g = window.game, h = g && g.dayNight ? g.dayNight.hour : 12; return { clip: h >= 23 || h < 5 ? 'lie' : 'kneel', rate: 1, fb: 'sit' }; }
-    exit() { const n = this.npc; if (n.free) n.leaveFree(); n.beggar = false; }
+    anim() { const g = window.game, h = g && g.dayNight ? g.dayNight.hour : 12; return { clip: h >= 23 || h < 5 ? 'lie' : 'beg', rate: 1, fb: 'sit' }; }      // ('beg': sentado no chão com a mão pedindo — não a pose de rendição)
+    exit() { const n = this.npc; if (n.free) n.leaveFree(); n.beggar = false; if (this.props) { this.props.dispose(); this.props = null; } }
 }
