@@ -426,6 +426,9 @@ const Config = {
 	// MIRA com arma de fogo (combat/Aim.js): sempre manual — sem ímã nem trava. RETORNO: kick = o tranco da câmera a cada tiro (no sentido
 	// contrário ao tiro, por arma; o RPG já tem o dele); o controle vibra junto. Acerto: só o estalo (sem marcador na mira).
 	aim: {
+		// GunFeel (combat/GunFeel.js): aimFov = quanto o FOV fecha mirando; fovKick = soco de FOV por tiro (mola: spring/damping); hitstop = micro-pausa
+		// (s de tempo real) em abate/crítico; mark = s do marcador de acerto na mira.
+		feel: { aimFov: 0.045, fovKick: 0.02, spring: 150, damping: 15, hitstop: { kill: 0.06, crit: 0.05 }, mark: 0.22 },
 		kick: { pistol: 0.07, pistol_sil: 0.05, revolver: 0.12, smg: 0.035, rifle: 0.045, ak47: 0.05, shotgun: 0.2, minigun: 0.025 },
 	},
 	// POSTURA E INTERRUPÇÃO (combat/Posture.js, FightState): quem briga tem uma barra oculta de EQUILÍBRIO (max: civil / durão — assaltante,

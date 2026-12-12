@@ -174,7 +174,7 @@ class CompassCamera {
 		this._chReach = (top > 0.02 ? Math.min(this._chaseFar(), hgt / Math.tan(top) - hgt / Math.tan(ec)) : this._chaseFar()) + (this.airAlt || 0) * (this.airK || 0) * 2 + 10;
 		this._chLead = hgt / Math.tan(ec) - back;
 		this._dist = D;
-		cam.fov = fc;
+		cam.fov = fc * (typeof GunFeel !== 'undefined' ? GunFeel.fovMul() : 1);
 		// (perto de uma parede — _collide — o plano de corte encolhe junto: a câmera chega a ~1 m da cabeça dele)
 		cam.minZ = Math.max(0.15, Math.min(H.minZ, (this._collNear || H.minZ)));
 		// (voando: o avião fica a 6+ m da câmera — o plano de perto em 4 m triplica a precisão da profundidade lá a 1–2 km, onde o mapa

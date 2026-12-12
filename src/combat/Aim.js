@@ -167,6 +167,7 @@ class Aim {
 		if (!this.active) return;
 		const W = Weapons[weaponKey], kick = W && W.auto ? 0.16 : (W && W.pellets > 1 ? 0.5 : 0.3);
 		this.settle = Math.max(0, this.settle - kick * (1 - 0.55 * Aim.quality()));
+		if (typeof GunFeel !== 'undefined') GunFeel.shot(weaponKey);
 	}
 
 	// ------------------------------------------------------------------ alvos
@@ -303,7 +304,8 @@ class Aim {
 		el.style.display = 'block';
 		el.style.transform = `translate(${c.x - rad}px, ${c.y - rad}px)`;
 		el.style.width = el.style.height = rad * 2 + 'px';
-		el.className = this.settle >= 0.98 ? 'steady' : '';
+		el.className = (this.settle >= 0.98 ? 'steady' : '') + (this.target ? ' lock' : '');
+		if (typeof GunFeel !== 'undefined') GunFeel.reticle(c.x, c.y, !!this.target, this.active);
 		this._cursor(src.kind === 'mouse');
 	}
 
@@ -331,6 +333,7 @@ class Aim {
 		this._markT = now;
 		if (kill) { AudioFX.blip(620, 0.07, 0.11); setTimeout(() => AudioFX.blip(420, 0.11, 0.11), 70); }
 		else AudioFX.blip(1900, 0.035, 0.06);
+		if (typeof GunFeel !== 'undefined') GunFeel.hit(kill, !!(this.g._lastCrit && now - this.g._lastCrit < 400));
 	}
 
 	_wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }

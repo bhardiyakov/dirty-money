@@ -541,7 +541,7 @@ class HeroGLBRig {
 		this.wrist = { R: byName.get('R_Hand'), L: byName.get('L_Hand') };
 		// DEDOS: fechados em volta do que está na mão (e na briga). Cada falange gira no eixo dos nós dos dedos (do mindinho ao
 		// indicador, no repouso), para o lado da palma; o polegar fecha menos.
-		this.curl = { R: 0, L: 0 }; this.fingers = { R: [], L: [] };
+		this.curl = { R: 0, L: 0 }; this.fingers = { R: [], L: [] }; this.fac = { R: null, L: null };      // (fac: quanto cada dedo fecha — o dedo no gatilho, o polegar ao longo do ferro)
 		for (const sd of ['R', 'L']) {
 			const ix = byName.get(sd + '_Index1'), pk = byName.get(sd + '_Pinky1'), h = byName.get(sd + '_Hand');
 			if (ix === undefined || pk === undefined || h === undefined) continue;
@@ -554,7 +554,7 @@ class HeroGLBRig {
 				const k = byName.get(sd + '_' + f + n);
 				if (k === undefined) continue;
 				const al = H3.tv(this.Wb[k], ax);          // o eixo no espaço do osso
-				this.fingers[sd].push({ k, axis: al, s: sgn * (f === 'Thumb' ? (n === 1 ? 0.15 : 0.45) : n === 1 ? 1.25 : 1.35) });
+				this.fingers[sd].push({ k, f, axis: al, s: sgn * (f === 'Thumb' ? (n === 1 ? 0.15 : 0.45) : n === 1 ? 1.25 : 1.35) });
 				this.map[k] = this.map[k] || null;
 			}
 		}
@@ -727,14 +727,27 @@ class HeroGLBRig {
 		const F = C._flash;
 		if (F && F.isEnabled()) { F.position.x += d.R[0] * u; F.position.y += d.R[2] * u; F.position.z += d.R[1] * u; }
 	}
+	static GUNS = /^(pistol|pistol_sil|revolver|smg|rifle|rifle_ak|shotgun)$/;
+	static GRIP_GUN = { Index: 0.32, Mid: 1, Ring: 1.05, Pinky: 1.05, Thumb: 0.12 };
+	static GRIP_FIRE = { Index: 0.8, Mid: 1, Ring: 1.05, Pinky: 1.05, Thumb: 0.12 };
+	static GRIP_SUPPORT = { Index: 1, Mid: 1, Ring: 1, Pinky: 1, Thumb: 0.55 };
 	// Mão fechada: segurando alguma coisa (o objeto perto daquela mão) ou brigando. Fecha e abre em ~0,15 s.
 	_fist(C) {
 		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|grab|choke|climb|ride_|drive)/.test(c.name));
-		const want = { R: fight ? 1 : 0, L: fight ? 1 : 0 };
-		for (const P of C.props.values()) {
+		const want = { R: fight ? 1 : 0, L: fight ? 1 : 0 }, fac = this.fac;
+		fac.R = fac.L = null;
+		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;
 			const X = P.B, dd = (o) => (X[3] - B[o + 3]) ** 2 + (X[7] - B[o + 7]) ** 2 + (X[11] - B[o + 11]) ** 2, dr = dd(72), dl = dd(144);
-			if (Math.min(dr, dl) < 400) want[dr <= dl ? 'R' : 'L'] = 1;
+			if (Math.min(dr, dl) < 400) {
+				const grip = dr <= dl ? 'R' : 'L', other = grip === 'R' ? 'L' : 'R';
+				want[grip] = 1;
+				if (HeroGLBRig.GUNS.test(name)) {          // arma de fogo: o dedo no gatilho (puxa ao atirar), o polegar ao longo do ferro; a outra mão abraça por baixo
+					const shoot = c && c.name === 'shoot';
+					fac[grip] = shoot ? HeroGLBRig.GRIP_FIRE : HeroGLBRig.GRIP_GUN;
+					want[other] = 1; fac[other] = HeroGLBRig.GRIP_SUPPORT;
+				}
+			}
 		}
 		const dt = Math.min(0.1, C.scene.getEngine().getDeltaTime() / 1000), k = Math.min(1, dt * 7);
 		for (const sd of ['R', 'L']) this.curl[sd] += (want[sd] - this.curl[sd]) * k;
@@ -762,8 +775,8 @@ class HeroGLBRig {
 				}
 				H3.mul(R, e.base, W[k]);
 			} else if (p >= 0) {
-				const F = this.fingerOf.get(k), c = F ? this.curl[F[0]] : 0;
-				if (c > 0.01) H3.mul(W[p], H3.mul(this.Lb[k], HeroGLBRig._axisRot(F[1].axis, c * F[1].s, HeroGLBRig._mc), HeroGLBRig._mc), W[k]);
+				const F = this.fingerOf.get(k), c = F ? this.curl[F[0]] : 0, fa = F && this.fac[F[0]];
+				if (c > 0.01) H3.mul(W[p], H3.mul(this.Lb[k], HeroGLBRig._axisRot(F[1].axis, c * F[1].s * (fa ? fa[F[1].f] : 1), HeroGLBRig._mc), HeroGLBRig._mc), W[k]);
 				else {
 					H3.mul(W[p], this.Lb[k], W[k]);
 					// (dedo aberto, já na pose de repouso desde o quadro anterior: o osso local não muda — nada a recompor)

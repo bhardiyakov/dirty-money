@@ -1149,6 +1149,9 @@ function NpcGenChar(G) {
         }
         ARMA_PROPS.minibar = 1;
         for (const name of ['pistol', 'revolver', 'pistol_sil']) PROP_GRIP[name][1][0] = -2.3;          // (a mão de apoio da pistola: por fora, à esquerda do cabo)
+        // (as armas em GLB — src/art/WeaponGLB.js: a boca do cano e a mão de apoio nas medidas dos modelos novos)
+        Object.assign(PROP_MUZZLE, { pistol: [0, 11.1, 5.4], pistol_sil: [0, 19.6, 5.4], smg: [0, 20.5, 5.6] });
+        PROP_GRIP.pistol[1] = [-2.3, 1.2, -1.1]; PROP_GRIP.pistol_sil[1] = [-2.3, 1.2, -1.1]; PROP_GRIP.smg[1] = [0, 13.0, 1.8];
     }
 
     // ------------------------------------------------------------------ fichas dos NPCs (npcs.py) + as novas

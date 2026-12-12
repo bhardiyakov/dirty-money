@@ -389,6 +389,8 @@ class Game {
 				if (guard % 3 === 0) { say('Montando os personagens…', 0.62 + 0.1 * Math.min(1, (performance.now() - s0) / 6000), 600); await frame(); }
 			}
 
+			// as armas em GLB (art/WeaponGLB.js): carregadas antes dos personagens pegarem uma arma na mão
+			if (typeof WeaponGLB !== 'undefined' && WeaponGLB.on) await Promise.race([WeaponGLB.ready(), new Promise((r) => setTimeout(r, 8000))]);
 			// postes e semáforos da cidade em GLB (art/PropGLB.js — baixando desde a abertura da página): trocados antes do 1º quadro
 			if (typeof PropGLB !== 'undefined' && PropGLB.on) {
 				say('Montando as ruas…', 0.72, 400);
@@ -564,7 +566,7 @@ class Game {
 			this.autoQuality.tick((now - last) / 1000, this.menu.isOpen);
 			if (typeof Horizon !== 'undefined') Horizon.tick((now - last) / 1000, this.menu.isOpen);
 			// (Perf.fixedDt: medição — cada quadro anda um tempo de jogo fixo, como se o jogo rodasse a 1/fixedDt FPS; ver tests/perf.cjs)
-			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1), 0.05);
+			const dt = Math.min((Perf.fixedDt || (now - last) / 1000) * (this.timeScale || 1) * (typeof GunFeel !== 'undefined' ? GunFeel.scale() : 1), 0.05);
 			last = now;
 			Perf.frameStart();
 			// Um erro em QUALQUER sistema não pode congelar o jogo: sem o try, a exceção subia até o laço do Babylon, que parava de
@@ -780,6 +782,7 @@ class Game {
 		this.stashUI.update(dt);
 		if (this.sleeping) this._updateSleep(dt);
 		const axis = frozenUI ? { x: 0, z: 0 } : this.input.getMoveAxis();
+		if (typeof GunFeel !== 'undefined') GunFeel.update(dt);
 		if (this.aim) this.aim.update(dt);                   // mira (LT / botão direito): vira o corpo e mostra o círculo
 		if (!frozenUI) this._look(dt);                       // câmera 360° (analógico direito, mouse arrastando, dedo no lado direito)
 
@@ -1414,6 +1417,7 @@ class Game {
 			const aim3 = this.aim ? this.aim.shotPoint() : null;                    // (o ponto mirado em 3D: a bala sobe/desce até ele)
 			if (!(this.aim && this.aim.active)) p.root.rotation.y = angle;      // tiro do quadril travado: o corpo vira para o alvo (como no soco)
 			const crit = Math.random() < (SkillTree.m.crit || 0);
+			if (crit) this._lastCrit = performance.now();
 			this.combat.fire({ x: pos.x, z: pos.z, angle, owner: 'player', ref: p, aim3, spreadMul: this.aim ? this.aim.spreadMul() : 1 - (SkillTree.m.spread || 0), dmgMul: (1 + (SkillTree.m.gunDmg || 0)) * (crit ? 2 : 1) }, p.weapon);
 			if (this.aim) this.aim.onShot(p.weapon);                          // coice: desfirma a mira um pouco
 			const kick = Config.aim.kick[p.weapon];                             // o tranco da câmera (contra o tiro) e a vibração do controle
