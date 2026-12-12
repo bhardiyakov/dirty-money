@@ -241,7 +241,7 @@ const Config = {
 		stride: 2,             // Passada do jogador × a normal (Config.anim): no ritmo 2×, as pernas mantêm a cadência em vez de dobrá-la.
 		staminaBase: 100,      // Fôlego no condicionamento 0 (+staminaPerLvl por nível).
 		staminaPerLvl: 8,
-		staminaDrain: 4,       // Fôlego gasto por segundo no sprint de pique (≈ 25 s no nível 0; ≈ 90 s no nível 20); segurando, ~60% disso.
+		staminaDrain: 6.5,       // Fôlego gasto por segundo no sprint de pique (≈ 15 s no nível 0; ≈ 55 s no nível 20 — o pique de verdade cansa); segurando, ~60% disso.
 		accel: 12,             // Taxa de aproximação da velocidade alvo (maior = mais responsivo).
 		// Heavy steps (on land, not aiming): the body turns toward the stick at a limited rate and only moves where it faces — no
 		// sideways drift; speed builds up and drops with the steps (constant acceleration / braking), less of it while still turning.
@@ -264,7 +264,7 @@ const Config = {
 	// Ritmo das animações de andar/correr dos personagens 2,5D: a velocidade (m/s) em que os pés ficam PLANTADOS com o clipe no ritmo
 	// normal (passada do adulto — NpcGenAnims.gait). O jogo toca o clipe em velocidade ÷ isto: quem anda mais rápido dá passos mais
 	// rápidos, sem "patinar".
-	anim: { walk: 1.6, run: 4.3 },
+	anim: { walk: 1.6, run: 4.3, sprint: 6.4 },
 
 	// Liberty City: grade de quarteirões (fonte do mundo 3D e do GPS).
 	// As bordas da grade são quarteirões de costa (praia/porto/mata) sem rua externa.
