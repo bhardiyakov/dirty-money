@@ -426,7 +426,7 @@ const Interiors = {
 			el.style.opacity = String(Math.min(1, f.t / D));
 			if (f.t >= D) {
 				f.phase = 'hold'; f.t = 0;
-				if (f.load) { this._loadEl().style.display = 'flex'; }
+				if (f.load) { this._loadEl().style.display = 'flex'; f.w0 = performance.now(); }
 				try { f.cb(); } catch (e) { console.error('[LOJAS] a troca de lugar falhou:', e); this._recover(); }
 			}
 		} else if (f.phase === 'hold') {
@@ -436,7 +436,8 @@ const Interiors = {
 				const st = this._cityState(), prog = Math.min(1, 0.7 * st + 0.3 * Math.min(1, f.fr / this.LOAD_FRAMES));
 				const bar = document.getElementById('cityLoadingBar'); if (bar) bar.style.width = Math.round(prog * 100) + '%';
 				const done = st >= 1 && f.fr >= this.LOAD_FRAMES && f.t >= this.LOAD_MIN && this._stageReady();
-				if (done || f.t >= this.LOAD_HOLD) { f.phase = 'in'; f.t = 0; this._warm = true; if (this._ld) this._ld.style.display = 'none'; }
+				if (done || f.t >= this.LOAD_HOLD || performance.now() - f.w0 > this.LOAD_HOLD * 1000) {      // (o teto vale também no relógio da parede: máquina lenta, quadros longos)
+				 f.phase = 'in'; f.t = 0; this._warm = true; if (this._ld) this._ld.style.display = 'none'; }
 			} else if (f.t >= this.HOLD || this._stageReady()) { f.phase = 'in'; f.t = 0; }
 		} else { el.style.opacity = String(Math.max(0, 1 - f.t / D)); if (f.t >= D) { el.style.display = 'none'; this._f = null; this.busy = false; } }
 	},
