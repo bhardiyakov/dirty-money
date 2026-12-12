@@ -54,6 +54,10 @@ const Lighting = {
 	// Depois da câmera e do antisserrilhado (Game): cria a gradação, se ligada — o último pós-processamento da câmera.
 	init(game) {
 		const F = this.flags, cam = game.camera.camera, eng = game.gameEngine.engine;
+		// (celular e notebook de vídeo integrado: a filtragem anisotrópica lê até 16 texels por amostra — o teto do preset vale para todas
+		// as texturas, porque o Babylon limita cada uma pelo maxAnisotropy da placa)
+		const am = Config.perf && Config.perf.anisoMax, caps = eng.getCaps();
+		if (am && caps.maxAnisotropy > am) caps.maxAnisotropy = am;
 		if (F.cor) {
 			const T = Config.light.gradeParams;
 			BABYLON.Effect.ShadersStore.luzCorFragmentShader = Lighting.GRADE_FS;

@@ -248,7 +248,7 @@ const Animals3D = {
 						#ifdef ANIM3D
 						varying vec3 anO;
 						varying vec4 anM;
-						float anH3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+						float anH3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 						float anN3(vec3 p) {
 							vec3 i = floor(p), f = fract(p);
 							f = f * f * (3.0 - 2.0 * f);

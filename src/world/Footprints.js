@@ -61,7 +61,7 @@ const Footprints = {
                 varying float vSeed;
                 varying vec2 vUV;
                 uniform vec3 tint;
-                float h(float n) { return fract(sin(n) * 43758.5453); }
+                float h(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
                 // distância "elíptica" (< 1 dentro)
                 float ell(vec2 p, vec2 c, vec2 r) { vec2 q = (p - c) / r; return dot(q, q); }
                 void main(void) {

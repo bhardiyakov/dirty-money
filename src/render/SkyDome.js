@@ -168,7 +168,7 @@ const SkyDome = {
 			uniform vec4 fogP;             // névoa da cena (início, fim, em m do olho), a altura do olho sobre o mar e o teto da névoa
 			uniform vec4 sky;              // x = noite (0..1), y = cobertura de nuvens, z = tempo (s), w = sol visível (0..1)
 			uniform sampler2D noise;
-			float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+			float h3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 			void main(void) {
 				vec3 d = normalize(vDir);
 				float y = d.y, up = clamp(y, 0.0, 1.0);

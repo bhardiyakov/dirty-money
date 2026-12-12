@@ -225,7 +225,7 @@ const Water = {
             uniform sampler2D shoreField;
             uniform sampler2D shoreClock;
             float wFoam = 0.0;                                      // (espuma da orla neste pixel: o mar 3D entra por baixo dela)
-            float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
             float wNoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
                 return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -288,7 +288,7 @@ const Water = {
             }
             // RENDA da espuma: a rede de bordas entre bolhas (células de Voronoi, F2 − F1) que ferve devagar com a onda; 1 no fio, 0 no
             // miolo da bolha.
-            vec2 wHash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+            vec2 wHash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
             float wLace(vec2 p, float ph) {
                 vec2 i = floor(p), f = fract(p);
                 float d1 = 8.0, d2 = 8.0;
@@ -313,7 +313,6 @@ const Water = {
                 float Rm = (1.5 + 0.8 * min(M, 2.0)) * big;                                          // até onde esta onda sobe (u)
                 float up = 0.3, upk = 1.0 - smoothstep(up, up + 0.28, ph);
                 float reach = ph < up ? Rm * (1.0 - (1.0 - ph / up) * (1.0 - ph / up)) : Rm * (1.0 - smoothstep(0.0, 1.0, (ph - up) / (1.0 - up)));
-                float tex = 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0);
                 float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0);
                 float pw = 0.07;
                 float rho = 0.0;
@@ -345,6 +344,7 @@ const Water = {
                     rho = max(rho, 0.2 * (1.0 - smoothstep(0.8, 6.5, s)));                            // espuma boiando entre as vagas
                     rho *= brk * min(1.0, 0.75 + M * 0.3);
                 }
+                float tex = rho > 0.004 ? 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0) : 0.0;
                 float foam = wStep(1.0 - rho, tex, pw) * (0.8 + 0.2 * min(1.0, rho * 1.5));         // rala = só os fios mais fortes da renda
                 wFoam = clamp(foam, 0.0, 1.0) * 0.97;
                 return mix(col, foamC, wFoam);

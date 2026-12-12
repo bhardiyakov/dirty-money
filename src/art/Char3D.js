@@ -403,7 +403,7 @@ const Char3D = {
 			}
 			// O TOM da pele do rosto de textura (e do corpo, que segue ele): mais escuro fica mais quente, mais claro mais neutro
 			vec3 skinK(float k) { return pow(vec3(k), vec3(0.85, 1.0, 1.18)); }
-			float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+			float hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031 + vec3(0.371, 0.613, 0.371)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 			float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0)), f.x), f.y); }
 			// MARCAS por cima do rosto de textura, nas coordenadas do molde (u para a direita da imagem, v para baixo: olhos em v 0,333,
 			// base do nariz ~0,62, boca em 0,707, queixo ~0,92). A barba segue o rosto: bigode do nariz ao lábio, a linha da bochecha subindo
@@ -444,7 +444,7 @@ const Char3D = {
 			// colunas do tricô e as carreiras; jeans (4): a sarja diagonal, os fios irregulares, o desbotado da frente e a costura dupla
 			// pespontada do lado; couro (5): o grão; lona (6): a trama. DOBRAS (o volume): no cotovelo, na axila, no joelho, na cintura e
 			// o jeans amontoado no tornozelo. Tudo vira um fator de luz (det) — sem polígono novo.
-			float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+			float fh(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 			float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 				return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
 			float aa(float per, float w) { return 1.0 - smoothstep(0.25 * per, 0.6 * per, w); }

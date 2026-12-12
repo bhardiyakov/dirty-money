@@ -274,6 +274,7 @@ const Graphics = {
 		if (num('celula')) P.vegCell = num('celula');
 		// celular modesto (PHONE): os cortes que não são números do preset
 		P.phone = !!this.phoneOn;
+		P.anisoMax = P.phone || P.minimal || this.level === 'low' ? 2 : this.level === 'medium' ? 4 : 0;      // (teto da filtragem anisotrópica: Lighting.init)
 		if (P.phone) {
 			const N = A.char3d && A.char3d.npc;
 			if (N) Object.assign(N, { max: 4, radius: 22, midDist: 16, farThin: 0.5, veryFarThin: 0.15 });      // (bonecos de pontos: só os 4 mais perto)
