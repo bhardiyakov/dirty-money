@@ -35,6 +35,8 @@ const NightLights = {
 		const m = typeof location !== 'undefined' && location.search.match(/[?&]ruas=([^&]*)/), k = m ? m[1] : (Config.light && Config.light.street) || 'antes';
 		return this.STREET[k] || this.STREET.antes;
 	},
+	// (celular e Baixo: o reflexo do chão molhado com 3 leituras do campo de luz no lugar de 5 — o mesmo comprimento e a mesma soma)
+	get lite() { return typeof Graphics !== 'undefined' && (Graphics.level === 'low' || !!Graphics.phoneOn || !!Graphics.minimal); },
 	get waterOn() { return typeof Water !== 'undefined' && Water.reflect; },
 	_empty: null,
 
@@ -46,9 +48,9 @@ const NightLights = {
 		this.W = new BABYLON.Vector4(0, 1, 0, 0);          // chão molhado: direção da câmera no chão (x, z), quanto está molhado, -
 		const NL = this;
 		class NightLightPlugin extends BABYLON.MaterialPluginBase {
-			constructor(m) { super(m, 'NightLight', 270, { NIGHTLF: false, NIGHTSEA: false }); this._sea = m.name === 'water'; this._enable(true); }
+			constructor(m) { super(m, 'NightLight', 270, { NIGHTLF: false, NIGHTSEA: false, NIGHTLITE: false }); this._sea = m.name === 'water'; this._enable(true); }
 			getClassName() { return 'NightLightPlugin'; }
-			prepareDefines(d) { d.NIGHTLF = !NL.off; d.NIGHTSEA = !NL.off && this._sea && NL.waterOn; }      // (off: core/SceneProbe.js)
+			prepareDefines(d) { d.NIGHTLF = !NL.off; d.NIGHTSEA = !NL.off && this._sea && NL.waterOn; d.NIGHTLITE = NL.lite; }      // (off: core/SceneProbe.js)
 			getSamplers(s) { s.push('lfTex'); }
 			getUniforms() { return { ubo: [{ name: 'lfP', size: 4, type: 'vec4' }, { name: 'lfW', size: 4, type: 'vec4' }], fragment: 'uniform vec4 lfP;\nuniform vec4 lfW;' }; }
 			bindForSubMesh(ub) {
@@ -83,10 +85,17 @@ const NightLights = {
 								#endif
 								if (lfWet > 0.0 && normalW.y > 0.85 && vPositionW.y < 1.0) {
 									vec3 lfR = vec3(0.0);
+									#ifdef NIGHTLITE
+									for (int i = 1; i <= 3; i++) {
+										vec2 q = (vPositionW.xz + lfW.xy * float(i) * 2.67 - lfP.xy) * lfP.z + 0.5;
+										lfR += texture2D(lfTex, q).rgb * (1.0 - float(i) * 0.233) * 1.81;
+									}
+									#else
 									for (int i = 1; i <= 5; i++) {
 										vec2 q = (vPositionW.xz + lfW.xy * float(i) * 1.6 - lfP.xy) * lfP.z + 0.5;
 										lfR += texture2D(lfTex, q).rgb * (1.0 - float(i) * 0.14);
 									}
+									#endif
 									color.rgb += (vec3(1.0) - exp(-lfR * 0.22 * lfWet * lfP.w)) * 0.6;
 								}
 							}
