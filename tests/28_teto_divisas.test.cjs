@@ -1,7 +1,8 @@
 // O personagem nunca fica "transparente" com o mundo: nada mais se esburaca em volta dele.
-//   • copas: inteiras; embaixo delas ele aparece como a silhueta dourada (XRaySilhouette, pela máscara das copas no stencil);
-//   • viaduto, ponte, túnel e cobertura de posto: o trecho em cima dele SOME inteiro (RoofCut, como o telhado de uma loja) e volta
-//     quando ele sai; quem está EM CIMA (no tabuleiro) não corta nada;
+//   • a silhueta dourada (XRaySilhouette, Config.art.xray) e o corte de viaduto, ponte, túnel e cobertura de posto (RoofCut,
+//     Config.art.roofCut) vêm DESLIGADOS: o jogo é 3D de ponta a ponta e nada some quando o personagem passa por perto ou por baixo;
+//   • a mecânica do RoofCut continua testada (ligada só aqui): o trecho em cima dele SOME inteiro e volta quando ele sai; quem está
+//     EM CIMA (no tabuleiro) não corta nada;
 //   • as divisas dos pisos em degradê (GroundBlend): faixas com a borda recortada por ruído;
 //   • o assador HD não deixa mais a faixa reta de sombra em cima e embaixo dos sprites.
 const { boot } = require('./lib.cjs');
@@ -12,6 +13,8 @@ module.exports = {
         const { page, errors, close } = await boot(ctx);
         const r = await page.evaluate(() => {
             const w = game.gameEngine.world, P = w.props, out = {};
+            out.off = { xray: Config.art.xray, roofCut: Config.art.roofCut };      // (os padrões: desligados)
+            Config.art.roofCut = true;                                              // (ligado só para testar a mecânica)
             out.noFade = ![P.hiMaterial, P.loMaterial].some((m) => m.options && m.options.uniforms.includes('useFade'));
             out.mask = !!(P.maskMaterial && P.maskMaterial.disableColorWrite);
             out.masks = XRaySilhouette.masks.size;
@@ -49,6 +52,7 @@ module.exports = {
         c.ok(r.noFade && r.reveal, 'copas e estruturas sem o furo/fade em volta do jogador (RevealPlugin e useFade fora)');
         c.ok(r.mask && (r.masks > 0 || r.trees3d), `máscara das copas para a silhueta dourada (${r.trees3d ? 'árvores 3D: pela profundidade' : r.masks + ' malhas'})`);
         c.ok(r.units > 10, `peças de teto registradas (viaduto, ponte, túnel, cobertura): ${r.units}`);
+        c.ok(r.off && r.off.xray === false && r.off.roofCut === false, `silhueta dourada e corte de estruturas vêm desligados (${JSON.stringify(r.off)})`);
         c.ok(!!r.via && r.via.under >= 1 && r.via.deck === 0 && r.via.away === 0, `viaduto: some em cima de quem passa por baixo, nada para quem está no tabuleiro ou longe (${JSON.stringify(r.via)})`);
         c.eq(r.can, 1, 'cobertura do posto some com o jogador embaixo');
         c.ok(!!r.bridge && r.bridge.under >= 1 && r.bridge.over === 0, `ponte: o vão some para quem nada embaixo, não para quem anda em cima (${JSON.stringify(r.bridge)})`);
@@ -110,10 +114,9 @@ module.exports = {
             out.px = W * H;
             return out;
         });
-        c.ok(px.canopy > 30, `silhueta dourada debaixo da copa (${px.canopy} px)`);
         c.ok(px.via > px.px * 0.02, `o trecho do viaduto em cima do jogador some (${(px.via / px.px * 100).toFixed(1)}% do quadro muda)`);
         c.ok(px.blend > 200, `divisa do parque em degradê (${px.blend} px)`);
-        c.note(`silhueta sob a copa ${px.canopy} px, viaduto ${(px.via / px.px * 100).toFixed(1)}% do quadro, divisa ${px.blend} px`);
+        c.note(`viaduto ${(px.via / px.px * 100).toFixed(1)}% do quadro, divisa ${px.blend} px`);
         c.noErrors(errors, 'teto e divisas');
         await close();
     },

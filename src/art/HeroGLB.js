@@ -590,7 +590,7 @@ class HeroGLBRig {
 		// os níveis de RESOLUÇÃO (os NPCs: opts.lods = [triângulos no L2, no L3]); as malhas reduzidas entram na primeira vez que o nível
 		// aparece, no mesmo esqueleto e material (HeroGLB.reduced)
 		this.lodTris = opts.lods || null; this.lodMeshes = [mesh]; this.lodNow = 0;
-		this.wantXray = opts.xray !== undefined ? opts.xray : C3.wantXray;
+		this.wantXray = Config.art.xray && (opts.xray !== undefined ? opts.xray : C3.wantXray);
 		this._xrayBuild(C3);
 		this.W = J.map(() => new Float32Array(9));
 		this._g3 = [0, 0, 0]; this._w3 = [0, 0, 0]; this._r3 = [0, 0, 0]; this._atRest = new Uint8Array(n);

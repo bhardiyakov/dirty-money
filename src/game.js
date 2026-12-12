@@ -1125,6 +1125,7 @@ class Game {
 		if (Interiors.is3d && !decorating) this.camera.follow(this.player.position, dt, null, this.aim && this.aim.active ? null : this.player, true);
 		else this.camera.follow(decorating ? HomeDecor.cameraFocus : Interiors.focus(this.player.position, this.camera, this.gameEngine.engine.getAspectRatio(this.camera.camera)), dt);
 		Interiors.update(dt, this);
+		Interiors.streamOutside(this, dt);                                               // (a cidade em volta da porta carrega enquanto ele está dentro)
 		if (!frozen && this.input.consumePress('e')) Interiors.interact(this);
 		if (!frozen && this.input.consumePress('b')) HomeDecor.toggle(this);
 		this.gameEngine.update(dt, this.camera.target, this.camera.groundHalf());

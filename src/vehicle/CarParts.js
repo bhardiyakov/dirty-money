@@ -96,7 +96,7 @@ const CarParts = {
 		S.st[code] = 2; S.hp[code] = 0; S.ang[code] = 0; S.vel[code] = 0;
 		const v = car.visual, P = S.P[code], k = v.k || 1, h = v.heading, s = Math.sin(h), c = Math.cos(h);
 		// (o destroço gira em volta do CENTRO da peça; o eixo mais fino dela é o que fica em pé quando ela deita no chão)
-		const px = P.c[0] * k, pz = P.c[2] * k, gy = typeof Relief !== 'undefined' && Relief.on ? Relief.at(v.x, v.z) : 0;
+		const px = P.c[0] * k, pz = P.c[2] * k, gy = typeof Relief !== 'undefined' && Relief.on ? Relief.floor(v.x, v.z) : 0;
 		const x = v.x + px * c + pz * s, z = v.z - px * s + pz * c, y = v.y - 1.5 + gy + P.c[1] * k;
 		const H = P.h, ti = H[0] <= H[1] && H[0] <= H[2] ? 0 : H[1] <= H[2] ? 1 : 2;
 		const cv = car.phys && car.phys.getLinearVelocity ? car.phys.getLinearVelocity() : null;
@@ -258,7 +258,7 @@ const CarParts = {
 	_step(b, h) {
 		b.vy -= 9.8 * h;
 		b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
-		const gy = (typeof Relief !== 'undefined' && Relief.on ? Relief.at(b.x, b.z) : 0) + b.rest;
+		const gy = (typeof Relief !== 'undefined' && Relief.on ? Relief.floor(b.x, b.z) : 0) + b.rest;
 		if (b.y < gy) {
 			b.y = gy;
 			if (b.vy < -1.2) { b.vy = -b.vy * 0.28; b.w[0] *= 0.55; b.w[2] *= 0.55; }

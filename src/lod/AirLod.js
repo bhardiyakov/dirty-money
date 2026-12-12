@@ -93,6 +93,18 @@ const AirLod = {
 		if (air) { this._terrain(game, alt > C.terrainAlt ? C.terrainMul : 1); this._physics(game, alt > C.physicsAlt); }
 		this._stats();
 	},
+	// Dentro de um interior (Interiors.streamOutside, todo quadro): só prepara a saída — monta o mapa de longe (as malhas nascem desligadas, não
+	// aparecem na sala) e a lista de malhas do detalhe. Não liga nem desliga nada. Sem isso, o mapa de longe começava a ser montado em fatias
+	// só depois de o jogador sair do esconderijo (jogo novo, ou save carregado lá dentro): o engasgo e a cidade incompleta ao sair.
+	prepare(dt, game) {
+		if (!game.scene || !this.groundWanted) return;
+		if (!this.proxy) this.proxy = new FarProxy(game.scene);
+		if (!this.proxy.ready) { this.proxy.start(); this.proxy.pump(Config.lod.buildMs); }
+		if (this.proxy.ready && typeof Horizon !== 'undefined' && !Horizon.proxyReady) { Horizon.proxyReady = true; this.refresh(); }
+		if (!this.culler) this.culler = new DetailCuller(game.scene);
+		this.culler.scan(dt);
+	},
+
 	// Num interior (ou com tudo desligado): o detalhe volta inteiro e o mapa de longe some.
 	_off() {
 		this._groundOn = false;

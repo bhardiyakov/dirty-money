@@ -81,7 +81,7 @@ class Pickups {
         const src = mesh.sourceMesh, ext = src.getBoundingInfo().boundingBox.extendSize, big = 2 * Math.max(ext.x, ext.y, ext.z);
         const sc = Math.max(1, Math.min(2.6, 0.75 / Math.max(0.05, big)));
         mesh.scaling.setAll(sc);
-        mesh.position.set(pos.x, 0.25 + (typeof Relief !== 'undefined' ? Relief.at(pos.x, pos.z) : 0), pos.z);
+        mesh.position.set(pos.x, 0.25 + (typeof Relief !== 'undefined' ? Relief.floor(pos.x, pos.z) : 0), pos.z);
         const item = { type, mesh, sc, x: pos.x, z: pos.z, respawn, amount, ttl, active: true, respawnAt: 0, glow: this._freeGlow.pop(), phase: Math.random() * 6.28 };
         this.items.push(item);
         return item;
@@ -209,7 +209,7 @@ class Pickups {
                 if (it.respawn && this.time >= it.respawnAt) {
                     const p = CityGrid.randomWalkablePoint();
                     it.x = p.x; it.z = p.z; it.active = true; it._ry = undefined;
-                    it.mesh.setEnabled(true); it.mesh.position.set(p.x, 0.25 + (typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0), p.z);
+                    it.mesh.setEnabled(true); it.mesh.position.set(p.x, 0.25 + (typeof Relief !== 'undefined' ? Relief.floor(p.x, p.z) : 0), p.z);
                 }
                 continue;
             }
@@ -230,7 +230,7 @@ class Pickups {
             // Visual: o item GIRA e flutua (sobe e desce de leve); o brilho borrado pulsa entre a cor do tipo e o branco.
             const s =0.5 + 0.5 * Math.sin(this.time * 3.2 + it.phase);
             it.mesh.rotation.y = this.time * 1.6 + it.phase;
-            if (it._ry === undefined) it._ry = typeof Relief !== 'undefined' ? Relief.at(it.x, it.z) : 0;      // (o chão dali não muda: guardado)
+            if (it._ry === undefined) it._ry = typeof Relief !== 'undefined' ? Relief.floor(it.x, it.z) : 0;      // (o chão dali não muda: guardado)
             it.mesh.position.y = 0.25 + 0.09 * s + it._ry;
             const blink = it.ttl > 0 && it.ttl < 8 && Math.floor(this.time * 6) % 2 === 0;
             it.mesh.setEnabled(!blink);

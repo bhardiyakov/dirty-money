@@ -251,9 +251,9 @@ const TileFactory = {
 
     grass(seed) {
         const p = new PixelCanvas(80, 80);
-        p.noiseFill(['#4f8a3a', '#5a963f', '#62a046', '#6aa94c', '#74b356'].map(Pixel.hex), seed, 8, 0.45);
+        p.noiseFill(['#46573a', '#4d5e3d', '#556543', '#5d6c48', '#667450'].map(Pixel.hex), seed, 8, 0.45);
         const r = Pixel.rng(seed);
-        const dark = Pixel.hex('#3b6e2d'), light = Pixel.hex('#92c964');
+        const dark = Pixel.hex('#34462c'), light = Pixel.hex('#7d8f5e');
         for (let i = 0; i < 90; i++) {
             const x = r() * 80, y = r() * 80;
             p.set(x, y, dark); p.set(x, y + 1, dark);
@@ -262,7 +262,7 @@ const TileFactory = {
             const x = r() * 80, y = r() * 80;
             p.set(x, y, light);
         }
-        const flowers = ['#f4e35c', '#f2f2f6', '#f08aa8', '#c9a0f0'].map(Pixel.hex);
+        const flowers = ['#c8bd6a', '#cfcfc8', '#c0899b', '#9d88b8'].map(Pixel.hex);
         for (let i = 0; i < 7; i++) p.set(r() * 80, r() * 80, Pixel.pick(flowers, r()));
         return p;
     },

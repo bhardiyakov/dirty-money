@@ -39,8 +39,9 @@ const RoofCut = {
     // A cada quadro (Game): o alvo em (x, z), com a cabeça (ou o teto do veículo) na altura y.
     update(dt, x, z, y) {
         const L = this._live;
+        const cut = !!(Config.art && Config.art.roofCut);      // (desligado: nada some quando o personagem passa por baixo — o jogo é 3D de ponta a ponta)
         for (const u of this.units) {
-            u.on = y < u.under && this._in(u.a, x, z);
+            u.on = cut && y < u.under && this._in(u.a, x, z);
             if (u.on) L.add(u);
         }
         for (const u of L) {
