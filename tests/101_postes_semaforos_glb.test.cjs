@@ -22,7 +22,7 @@ module.exports = {
             return {
                 on: PropGLB.on, has: PropGLB.has('poste') && PropGLB.has('semaforo'),
                 city: city.length, cityGlb: city.filter((l) => l.glb).length, fav: fav.length, favGlb: fav.filter((l) => l.glb).length,
-                lampsG: lampsG.length, inst, sigG: sigG.length, sigTris: sigG.reduce((a, m) => a + m.getTotalIndices() / 3, 0),
+                lampsG: lampsG.length, inst, sigG: sigG.length, sigShared: sigG.filter((m) => m.geometry && m.geometry.meshes.length > 1).length, sigTris: sigG.reduce((a, m) => a + m.getTotalIndices() / 3, 0),
                 lens: [vy.red, vy.yellow, vy.green], pedY,
                 lens3d: sc.meshes.filter((m) => /^signalGlow@/.test(m.name)).map((m) => [m.thinInstanceCount || 0, m.getTotalIndices() / 3]),
                 built: W.signalProps ? W.signalProps.built : false, glbMeshes: W.signalProps ? W.signalProps.meshes.length : 0,
@@ -33,6 +33,8 @@ module.exports = {
         c.ok(r.fav > 0 && r.favGlb === 0, `postes da favela com o desenho de antes: ${r.fav} (nenhum em GLB)`);
         c.ok(r.lampsG > 0 && r.inst > 0, `malhas do poste GLB por pedaço: ${r.lampsG} (${r.inst} postes montados agora)`);
         c.ok(r.built && r.sigG > 0 && r.sigG === r.glbMeshes, `semáforos GLB juntados por pedaço: ${r.sigG} malhas, ${r.sigTris} triângulos`);
+        // (instâncias finas guardam as matrizes na geometria: pedaços dividindo uma só desenhavam todos no lugar do último — semáforos sumiam)
+        c.ok(r.sigShared === 0, `cada pedaço de semáforo com a sua geometria (${r.sigShared} dividindo)`);
         const l3 = r.lens3d.filter((q) => q[0] > 0);
         c.ok(l3.length > 0 && l3.every((q) => q[1] >= 20), `lentes acesas em 3D (cúpulas com instâncias, não quadrados chapados): ${l3.length} malhas, ${l3[0] ? l3[0][1] : 0} triângulos por lente`);
         c.ok(r.lens[0] > r.lens[1] && r.lens[1] > r.lens[2] && r.lens[2] > 4.44 && r.lens[0] < 5.87, `lentes na caixa do modelo (4,44 a 5,87 m): ${r.lens.join(' / ')}`);
