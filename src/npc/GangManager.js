@@ -154,6 +154,19 @@ class GangManager {
     // Limpa todos (ex.: acordou em outro lugar): os grupos voltam a existir só como dados.
     clear() { if (this.groups) for (const g of this.groups) if (g.active) this._despawnGroup(g); }
 
+    // Dentro de um interior (Interiors.streamOutside): cria, no máximo UM grupo por quadro, os que nasceriam quando o jogador sair para a rua
+    // (mesma regra do streaming de update). A saída não paga a criação de todos os traficantes de uma vez; o mundo está parado lá dentro,
+    // então eles só ficam esperando no lugar. Devolve true quando não resta nenhum a criar.
+    prime(pos) {
+        if (!this.groups) this._buildGroups();
+        for (const G of this.groups) {
+            if (G.active || G.alive <= 0 || hypot(G.x - pos.x, G.z - pos.z) >= this.streamIn || this.members.length + G.alive > this.maxActive) continue;
+            this._spawnGroup(G);
+            return false;
+        }
+        return true;
+    }
+
     update(dt, pos, vel, hidden) {
         this.time += dt;
         for (const f in this.provoked) if (this.provoked[f] > 0) this.provoked[f] -= dt;
