@@ -464,29 +464,33 @@ const Char3D = {
 				} else if (kind < 4.5) {                                                    // JEANS (sarja)
 					float per = 0.0055;
 					d += 0.11 * aa(per, w) * (abs(fract((c + a) / per) - 0.5) * 4.0 - 1.0);
-					d += 0.12 * aa(0.02, w) * (fn(vec2(c * 220.0, a * 6.0)) - 0.5);           // (fios grossos e finos: riscos ao longo da perna)
+					if (w < 0.012) d += 0.12 * aa(0.02, w) * (fn(vec2(c * 220.0, a * 6.0)) - 0.5);           // (fios grossos e finos: riscos ao longo da perna)
 					if (leg) {
 						d += 0.10 * smoothstep(0.3, 1.2, cos(ang - 1.5708)) * smoothstep(0.30, 0.62, a) * (1.0 - smoothstep(0.66, 0.80, a)) * fn(vec2(c * 9.0, a * 5.0));
 						float sd = abs(c);                                                  // (a costura de fora: a dobra escura e o pesponto claro)
 						d -= 0.16 * (1.0 - smoothstep(0.0015, 0.0035, sd));
 						d += 0.22 * aa(0.008, w) * step(0.45, fract(a / 0.008)) * (1.0 - smoothstep(0.0008, 0.0018, abs(sd - 0.0055)));
-						fold += sin(a / 0.022 * 3.1416 + 4.0 * fn(vec2(c * 30.0, 1.0))) * (1.0 - smoothstep(0.10, 0.26, a)) * smoothstep(0.04, 0.10, a);
-						fold += 0.7 * sin(a / 0.03 * 3.1416 + 2.0 * fn(vec2(c * 25.0, 7.0))) * smoothstep(0.6, 1.0, cos(ang - 1.5708)) * exp(-pow((a - 0.79) / 0.035, 2.0));
+						if (w < 0.018) fold += sin(a / 0.022 * 3.1416 + 4.0 * fn(vec2(c * 30.0, 1.0))) * (1.0 - smoothstep(0.10, 0.26, a)) * smoothstep(0.04, 0.10, a)
+							+ 0.7 * sin(a / 0.03 * 3.1416 + 2.0 * fn(vec2(c * 25.0, 7.0))) * smoothstep(0.6, 1.0, cos(ang - 1.5708)) * exp(-pow((a - 0.79) / 0.035, 2.0));
 					}
 				} else if (kind < 5.5) {                                                    // COURO (sapato, luva, alça)
-					d += 0.07 * aa(0.004, w) * (fn(vec2(c, a) * 380.0) - 0.5) + 0.04 * (fn(vec2(c, a) * 60.0) - 0.5);
+					d += 0.04 * (fn(vec2(c, a) * 60.0) - 0.5);
+					if (w < 0.0024) d += 0.07 * aa(0.004, w) * (fn(vec2(c, a) * 380.0) - 0.5);
 				} else {                                                                    // LONA (mochila, colete)
 					float per = 0.004;
 					d += 0.06 * aa(per, w) * sin(c / per * 6.2832) * sin(a / per * 6.2832);
 				}
 				if (kind < 4.5) {
-					if (arm) {                                                              // (cotovelo e axila)
+					if (w >= 0.018) {}
+					else if (arm) {                                                              // (cotovelo e axila)
 						fold += sin((a - 0.55) / 0.02 * 3.1416 + 3.0 * fn(vec2(c * 30.0, 3.0))) * exp(-pow((a - 0.55) / 0.045, 2.0));
 						fold += 0.8 * sin((a + c * 0.8) / 0.025 * 3.1416) * smoothstep(0.4, 1.0, -sin(ang)) * exp(-pow((a - 0.27) / 0.04, 2.0));
 					} else if (leg) fold += sin((a - 0.50) / 0.022 * 3.1416 + 3.0 * fn(vec2(c * 28.0, 5.0))) * exp(-pow((a - 0.50) / 0.05, 2.0)) * 0.9;
 					else {                                                                  // (tronco: o pano junta na cintura e cai em pregas)
 						fold += 0.8 * sin(a / 0.03 * 3.1416 + 3.0 * fn(vec2(c * 14.0, 9.0))) * exp(-pow((a - 1.02) / 0.05, 2.0));
 						fold += 0.5 * sin(c / 0.05 * 3.1416 + 2.0 * fn(vec2(a * 6.0, 2.0))) * (1.0 - smoothstep(1.05, 1.30, a));
+					}
+					if (!arm && !leg) {
 						d -= 0.10 * (1.0 - smoothstep(0.002, 0.004, abs(c)));
 						d -= 0.14 * (1.0 - smoothstep(0.93, 1.01, a));                     // (o pano que entra no cinto: sombra)
 						d -= 0.12 * smoothstep(0.15, 0.20, ax) * (1.0 - smoothstep(1.22, 1.32, a)) * smoothstep(1.10, 1.22, a);      // (debaixo do braço)
