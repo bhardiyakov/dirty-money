@@ -177,7 +177,7 @@ const Config = {
 	needs: { on: typeof location !== 'undefined' && /[?&]necessidades=1\b/.test(location.search) },
 
 	time: {
-		cycleSeconds: 720,
+		cycleSeconds: 1800,      // (um dia do jogo = 30 min reais; já foi 12)
 		start: 16.8,
 	},
 
