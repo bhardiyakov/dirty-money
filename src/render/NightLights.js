@@ -215,7 +215,10 @@ const NightLights = {
 			}
 		}
 		for (const s of (game.carLights && game.carLights.lightSrc) || []) {
-			if (s.kind === 'head') this._quad(s.x, s.z, s.fx, s.fz, 9, 5, 1.0, 0.9, 0.72, 1.15 * s.k);
+			if (s.kind === 'head') {                                  // farol: o facho comprido (~30 m, abrindo) e um foco forte logo à frente do capô
+				this._quad(s.x, s.z, s.fx, s.fz, 15, 6.5, 1.0, 0.9, 0.72, 1.9 * s.k);
+				this._quad(s.x - s.fx * 8, s.z - s.fz * 8, s.fx, s.fz, 6, 4, 1.0, 0.92, 0.78, 1.3 * s.k);
+			}
 			else this._quad(s.x, s.z, 1, 0, 3, 3, 1.0, 0.12, 0.08, 0.7 * s.k);
 		}
 		// os quads que sobraram: área zero
