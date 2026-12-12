@@ -182,7 +182,8 @@ const Lighting = {
 			gl_FragColor = vec4(c, 1.0);
 		}`,
 
-	// Gradação, na própria imagem (sRGB), numa passada só (8 amostras em volta + o centro). (O ImageProcessingPostProcess do Babylon
+	// Gradação, na própria imagem (sRGB), numa passada só (8 amostras em volta + o centro: os 8 pontos já vêm calculados no shader —
+	// antes cada pixel da tela fazia 8 cos + 8 sin + mod para achá-los). (O ImageProcessingPostProcess do Babylon
 	// converte a imagem entre linear e sRGB e não voltava à original: clareava ou escurecia.)
 	//   • DESFOQUE LEVE: um pouco em toda a tela, por igual (`soften`: tira o serrilhado duro e o "brilho de jogo antigo"). O longe e o
 	//     horizonte ficam NÍTIDOS: o desfoque do alto da tela (a profundidade de campo da câmera alta de antes) e o do horizonte saíram —
@@ -225,12 +226,15 @@ const Lighting = {
 			vec2 q = uv - 0.5;
 			float rr = dot(q, q);
 			if (soften + bloom > 0.0) {                                                // (só uniformes: o mesmo caminho em todos os pixels)
-				vec3 s = vec3(0.0), b = vec3(0.0);
-				for (int k = 0; k < 8; k++) {
-					float a = float(k) * 0.785398 + 0.39;
-					vec3 t = texture2D(textureSampler, uv + vec2(cos(a), sin(a)) * texel * 0.9 * (mod(float(k), 2.0) < 0.5 ? 1.0 : 0.55)).rgb;
-					s += t; b += max(t - 0.62, 0.0);
-				}
+				vec3 s = vec3(0.0), b = vec3(0.0), t;
+				t = texture2D(textureSampler, uv + vec2(0.83242, 0.34217) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(0.19066, 0.45681) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(-0.34217, 0.83242) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(-0.45681, 0.19066) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(-0.83242, -0.34217) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(-0.19066, -0.45681) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(0.34217, -0.83242) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
+				t = texture2D(textureSampler, uv + vec2(0.45681, -0.19066) * texel).rgb; s += t; b += max(t - 0.62, 0.0);
 				s /= 8.0;
 				c = mix(c, s, clamp(soften, 0.0, 1.0));
 				c += b / 8.0 * bloom;
