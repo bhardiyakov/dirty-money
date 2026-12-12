@@ -258,7 +258,14 @@ const Graphics = {
 		// (aparelho fraco desde a abertura: a pose de quem está de meia distância para longe a cada 2, 3 e 4 quadros — Char3D.LOD_EVERY — e a
 		// lógica de longe a partir de 15 m; no Mínimo, 12 m e as peças miúdas fora — Walls3D, Roofs3D, Birds)
 		P.minimal = !!this.minimal;
-		P.lodEvery = P.minimal ? [1, 2, 4, 6] : P.halfFar ? [1, 2, 3, 4] : null;
+		// (ANIMAÇÃO por distância — de perto todo quadro; L1, L2, L3 a cada N quadros: Char3D.LOD_EVERY. Corte aceito em troca de fps: o
+		// Medium também espaça a pose de quem está a meia distância, e o aparelho fraco espaça mais)
+		P.lodEvery = P.minimal ? [1, 3, 5, 8] : P.halfFar ? [1, 2, 4, 6] : this.level === 'medium' ? [1, 2, 3, 4] : null;
+		// (SOMBRA no Medium — notebook de vídeo integrado: os acabamentos miúdos — antenas, ar-condicionado, caixas-d'água — saem do mapa
+		// de sombra, que só desenha prédios, carros, árvores e gente: o mapa era quase metade vértices de acabamento)
+		P.trimShadow = this.level !== 'medium';
+		// (PÓS no Medium e no Low: sem o desfoque leve da gradação — 8 leituras a mais por pixel da tela inteira, Lighting; o brilho das luzes fica)
+		P.gradeLite = this.level === 'medium' || this.level === 'low';
 		P.halfFarR = P.minimal ? 8 : P.halfFar ? 15 : 22;
 		if (P.minimal) { P.cover = false; P.waterMirror = false; if (Config.light) Config.light.contactAO = false; }
 		// (Baixo: sem a vegetação rasteira — tufos, cascalho, capim, entulho: ~130 mil triângulos perto da câmera na rua, que as faixas

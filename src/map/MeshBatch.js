@@ -424,7 +424,7 @@ class PropInstances {
                 mesh.thinInstanceRefreshBoundingInfo(false);
                 mesh.unfreezeWorldMatrix(); mesh.freezeWorldMatrix();
                 W.meshes.push(mesh);
-                if (W.shadow) W.shadow.addShadowCaster(mesh);
+                if (W.shadow && Config.perf.trimShadow !== false) W.shadow.addShadowCaster(mesh);
                 meshes++;
             }
         }

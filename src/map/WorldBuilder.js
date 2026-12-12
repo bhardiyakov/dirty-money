@@ -1965,7 +1965,7 @@ class WorldBuilder {
             // trecho em cima do jogador some inteiro (RoofCut: sem profundidade), então quem está embaixo, perto dele, continua à vista.
             if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = -5; }
 
-            if (isTrim && this.shadow) { this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
+            if (isTrim) { if (this.shadow && Config.perf.trimShadow !== false) this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
             const caster = key.startsWith('walls_') || key.startsWith('roof_') || key === 'hide_top' || key === 'machside' || key === 'machtop';
             if (!caster || !this.shadow) continue;
             const pk = at < 0 ? '' : full.slice(at);

@@ -61,7 +61,7 @@ const Lighting = {
 		if (F.cor) {
 			const T = Config.light.gradeParams;
 			BABYLON.Effect.ShadersStore.luzCorFragmentShader = Lighting.GRADE_FS;
-			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone;      // (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
+			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone && !Config.perf.gradeLite;      // (gradeLite: Medium/Low — Graphics) (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
 			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
 			t.onApply = (e) => {
 				// (a mesma passada faz a TV de tubo — render/CrtFilter.js —: uma passada de tela cheia a menos por quadro)
