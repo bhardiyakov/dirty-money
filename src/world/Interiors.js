@@ -621,7 +621,9 @@ const Interiors = {
 	_unloadCity(game, unload) {
 		const cs = game.colliderStream;
 		if (unload) {
-			if (cs) cs.releaseAll();
+			// (os colisores da rua NÃO são soltos: a física está desligada aqui dentro, então não custam nada — e a cidade em volta da porta
+			// segue carregando enquanto o jogador está dentro, ver streamOutside. Soltar tudo fazia a saída recriar ~1.600 corpos do Havok
+			// com o jogador já na rua: o travamento ao sair do esconderijo.)
 			const lim = this.STAGE.x - 400, keep = this._hidden = [], stage = new Set([this._bd, this.active && this.active.room.mesh]);
 			for (const x of this._actors) stage.add(x.mesh);
 			for (const x of this._gymActors || []) stage.add(x.mesh);
@@ -638,6 +640,19 @@ const Interiors = {
 		}
 		if (this._hidden) { for (const m of this._hidden) m.setEnabled(true); this._hidden = null; }
 		if (cs) cs.update(0, game.camera.target.x, game.camera.target.z);
+	},
+
+	// A cidade em volta da porta continua carregando enquanto o jogador está dentro (colisores do Havok e pedaços do terreno, nos mesmos
+	// orçamentos por quadro da rua): quando ele sai, o mundo já está de pé — nada é criado no quadro da saída. Num jogo novo, ou ao
+	// acordar no esconderijo vindo de longe, é isso que carrega a vizinhança enquanto ele ainda está no barraco.
+	streamOutside(game, dt) {
+		const a = this.active; if (!a) return;
+		const cs = game.colliderStream, T = game.gameEngine && game.gameEngine.world && game.gameEngine.world.terrain;
+		if (cs) cs.update(dt, a.ret.x, a.ret.z);
+		if (T) T.update(dt, a.ret);
+		if (typeof AirLod !== 'undefined') AirLod.prepare(dt, game);               // o mapa de longe e a lista do detalhe
+		if (typeof Skyline !== 'undefined') Skyline.update(dt, game);              // as grades e o 1º perfil do horizonte (a malha fica desligada)
+		if (typeof CityLights !== 'undefined') CityLights.update(dt, game);        // os pontos de luz da noite (idem)
 	},
 
 	// Atualização por quadro DENTRO da loja: anima atores, auto-sair pela porta.

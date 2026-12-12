@@ -28,7 +28,7 @@ const CityLights = {
 		if (!this.wanted || !game.scene || !game.camera) return;
 		const gc = game.camera, cam = game.scene.activeCamera, n = this.night;
 		const want = !!cam && n > 0.02 && gc.chase >= 0.5 && !gc.flat && !(typeof Interiors !== 'undefined' && Interiors.active);
-		if (want && !this.mesh) this._build(game);
+		if ((want || (cam && n > 0.02 && typeof Interiors !== 'undefined' && Interiors.active)) && !this.mesh) this._build(game);      // (dentro de um interior também monta: nasce desligado)
 		if (!this.mesh) return;
 		if (want !== this.on) { this.on = want; this.mesh.setEnabled(want); this.stats.on = want; }
 		if (!want) return;

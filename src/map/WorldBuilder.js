@@ -2001,7 +2001,7 @@ class WorldBuilder {
         this._windTime = (this._windTime || 0) + dt;
         this.props.setWind(this._windTime, this.windMode(), dt);
         this._favFlicker(dt);
-        if (focus && this.terrain && !Interiors.active) this.terrain.update(dt, focus);
+        if (focus && this.terrain && !Interiors.active) this.terrain.update(dt, focus);      // (dentro de uma loja: Interiors.streamOutside carrega em volta da porta)
         this._waterTime += dt;
         Water.tick(this._waterTime);                     // relógio da orla (onda subindo na areia, espuma): textura de 1 px, ver WaterPlugin
         // Animação (4 quadros, 3/s) + deriva lenta (1 texel por vez; com amostragem NEAREST menos que isso nem aparece). Antes: trocar a

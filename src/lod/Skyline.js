@@ -40,19 +40,32 @@ const Skyline = {
 	update(dt, game) {
 		if (!this.wanted || !game.scene || !game.camera) return;
 		const gc = game.camera, cam = game.scene.activeCamera;
-		const want = !!cam && gc.chase >= 0.5 && !gc.flat && !(typeof Interiors !== 'undefined' && Interiors.active);
+		const inside = typeof Interiors !== 'undefined' && Interiors.active;
+		const want = !!cam && gc.chase >= 0.5 && !gc.flat && !inside;
 		if (!this.ready) {
-			if (!want) return;
+			if (!want && !(inside && cam)) return;              // (dentro de um interior as grades também montam: a saída não paga isso)
 			if (!this._job) this._job = this._build(game.scene);
 			const t0 = performance.now();
 			while (performance.now() - t0 < 2.5) { if (this._job.next().done) { this._job = null; this.ready = true; break; } }
 			this.stats.buildMs += performance.now() - t0;
 			if (!this.ready) return;
 			this._mesh(game.scene);
+			if (inside) this.mesh.setEnabled(false);
 			console.log(`[SILHUETA] horizonte com prédios e morros: grades ${this._in.nx}×${this._in.nz} (16 m, cor ${this._in.tx}×${this._in.tz} de 8 m) e ${this._out.n}² (40 m) em ${this.stats.buildMs.toFixed(0)} ms`);
 		}
 		if (want !== this.on) { this.on = want; this.mesh.setEnabled(want); }
-		if (!want) return;
+		if (!want) {
+			// Dentro de um interior: o primeiro perfil do horizonte sai do ponto da porta, em fatias — ao sair, o horizonte já está pronto
+			// (antes o 1º perfil custava até 50 ms num quadro só, o da saída).
+			if (inside && cam && this.stats.profiles === 0 && Interiors.active.ret) {
+				const r = Interiors.active.ret, R = Math.max(60, cam.maxZ * 0.985);
+				if (!this._pjob) { this._eye = { x: r.x, y: 6, z: r.z }; this._R = R; this._pjob = this._profile(r.x, 6, r.z, R); }
+				const t0 = performance.now();
+				while (performance.now() - t0 < 1.5) { if (this._pjob.next().done) { this._pjob = null; this._swap(true); break; } }
+				this.stats.ms += performance.now() - t0;
+			}
+			return;
+		}
 		const E = cam.globalPosition || cam.position, R = Math.max(60, cam.maxZ * 0.985);
 		// um perfil novo quando o olho anda, sobe ou o anel muda de raio (o horizonte do aparelho, o voo)
 		const L = this._eye;
