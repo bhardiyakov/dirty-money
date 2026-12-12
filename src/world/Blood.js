@@ -84,7 +84,7 @@ const Blood = {
                 varying vec2 vUV;
                 varying float vGrow;
                 uniform vec3 tint;
-                float h(float n) { return fract(sin(n) * 43758.5453); }
+                float h(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
                 void main(void) {
                     vec2 p = vUV / vGrow;
                     float r = length(p), a = atan(p.y, p.x), s = vSeed;

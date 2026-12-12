@@ -59,7 +59,7 @@ const BulletHoles = {
                 varying float vDust;
                 varying vec2 vUV;
                 uniform vec3 tint;
-                float h(float n) { return fract(sin(n) * 43758.5453); }
+                float h(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
                 void main(void) {
                     vec2 p = vUV;
                     float kind = floor(vSeed / 1000.0 + 0.5);

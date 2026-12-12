@@ -32,7 +32,7 @@ class HeadBeams {
 			varying vec3 vN; varying vec3 vW; varying vec2 vUV; varying vec4 vC;
 			uniform vec3 cameraPosition;
 			uniform float level;
-			float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+			float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 			void main(void) {
 				if (vC.a <= 0.004) discard;
 				float t = vUV.y;

@@ -161,7 +161,7 @@ class RainFx {
             uniform vec2 box;
             varying vec2 vUV; varying float vU; varying float vQuad; varying float vSeed;
             ${wrap}
-            float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
             void main(void) {
                 vUV = uv; vQuad = normal.x;
                 if (color.a > alive) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vU = 1.0; vSeed = 0.0; return; }

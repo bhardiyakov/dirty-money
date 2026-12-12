@@ -74,6 +74,28 @@ const PropGLB = {
 	},
 	// Várias cópias de grupos numa malha só: list = [{ group, ax, az (o +X do modelo), fx, fz (o −Z do modelo: a frente), sx (escala em X),
 	// x, y, z }]. As normais seguem a escala (inversa-transposta).
+	// As mesmas cópias como INSTÂNCIAS FINAS de um grupo: a geometria do modelo vai à placa uma vez só (dividida entre os pedaços) e cada
+	// cópia é uma matriz de 64 bytes — o semáforo mesclado custava ~24 MB de vértices no total. A base pode sair espelhada (o material é
+	// dos dois lados) e a escala em X do braço deixa a normal um pouco torta: não se vê numa barra fina.
+	thin(scene, id, group, list, name) {
+		const G = this.data[id].groups[group]; if (!G || !list.length) return null;
+		const k = '_propGeo_' + id + '_' + group;
+		if (!scene[k] || scene[k].isDisposed && scene[k].isDisposed()) {
+			const vd = new BABYLON.VertexData(); vd.positions = G.pos; vd.normals = G.nrm; vd.uvs = G.uv; vd.indices = G.idx;
+			scene[k] = new BABYLON.Geometry(k, scene, vd, false);
+		}
+		const m = new BABYLON.Mesh(name, scene); scene[k].applyToMesh(m);
+		const M = new Float32Array(list.length * 16);
+		list.forEach((it, i) => {
+			const sx = it.sx || 1, o = i * 16;
+			M[o] = it.ax * sx; M[o + 2] = it.az * sx; M[o + 5] = 1; M[o + 8] = -it.fx; M[o + 10] = -it.fz;
+			M[o + 12] = it.x; M[o + 13] = it.y; M[o + 14] = it.z; M[o + 15] = 1;
+		});
+		m.thinInstanceSetBuffer('matrix', M, 16, true);
+		m.thinInstanceRefreshBoundingInfo(false);
+		m.material = this.material(scene, id); m.isPickable = false;
+		return m;
+	},
 	merge(scene, id, list, name) {
 		const pos = [], nrm = [], uv = [], idx = [];
 		for (const it of list) {

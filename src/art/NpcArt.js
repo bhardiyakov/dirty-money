@@ -570,7 +570,7 @@ const NpcArt = {
 			uniform vec4 fogP;           // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
 			varying float vFd;
-			float hb(float n) { return fract(sin(n) * 43758.5453); }
+			float hb(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
 			vec4 tap(vec2 t, vec4 R) {
 				if (t.x < R.x || t.y < R.y || t.x >= R.z || t.y >= R.w) return vec4(0.0);
 				vec4 s = texture2D(atlas, (floor(t / hs) + 0.5) / atlasSize);

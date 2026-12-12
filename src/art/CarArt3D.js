@@ -441,7 +441,7 @@ const CarArt3D = {
 			varying vec4 vDm;         // medidas do modelo
 			varying float vBase;      // altura da base (barco: a linha d'água)
 
-			float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+			float h3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 			float vnoise(vec3 p) {
 				vec3 i = floor(p), f = fract(p);
 				f = f * f * (3.0 - 2.0 * f);
@@ -584,7 +584,7 @@ const CarArt3D = {
 			uniform vec3 skyZ;        // o céu da hora (render/SkyDome.js): zênite...
 			uniform vec4 skyH;        // ...e horizonte, w = 1 com o domo (0 = o céu fixo de antes)
 
-			float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+			float h2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 			float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
 			float bit(float f, float n) { return mod(floor(f / n), 2.0); }
 			bool is(float k, float v) { return abs(k - v) < 0.5; }

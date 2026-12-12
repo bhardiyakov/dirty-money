@@ -325,7 +325,10 @@ class MeshBatch {
         const C = this.col;
         if (C) for (let i = 0; i < C.length; i++) if (C[i] < 0 || C[i] > 1.0001) return false;
         const eng = mesh.getScene().getEngine(), VB = BABYLON.VertexBuffer, n = this.pos.length / 3, N = this.nor;
-        mesh.setVerticesData(VB.PositionKind, this.pos, false, 3);
+        // POSIÇÃO em 16 bits (acabamentos e lojas: peças soltas, sem emenda com o vizinho): o pedaço guarda o centro e a meia-extensão
+        // na matriz da malha e o vértice vai como inteiro normalizado (−1..1 — a placa converte sozinha, nenhum shader muda): 8 bytes em
+        // vez de 12, erro ≤ 2,4 mm com meia-extensão até 80 u (o pedaço de 64/128 u). Fora disso, float.
+        if (!this._quantTo(mesh, eng, n)) mesh.setVerticesData(VB.PositionKind, this.pos, false, 3);
         const nb = new Int8Array(n * 4);
         for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) nb[v * 4 + k] = Math.round(Math.max(-1, Math.min(1, N[v * 3 + k])) * 127);
         mesh.setVerticesBuffer(new VB(eng, nb, VB.NormalKind, false, false, 4, false, 0, 3, VB.BYTE, true, true));
@@ -336,6 +339,19 @@ class MeshBatch {
         }
         if (this.uv) mesh.setVerticesData(VB.UVKind, this.uv, false, 2);
         mesh.setIndices(this.idx, n);
+        return true;
+    }
+    _quantTo(mesh, eng, n) {
+        if (!MeshBatch.quantize || !/^world_(trim|shop)/.test(mesh.name) || !n) return false;
+        const P = this.pos, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) { const x = P[v * 3 + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+        const c = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), h = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 0.002) / 2;
+        if (h > 80) return false;      // (escala UNIFORME: a normal não muda e o shader não precisa da inversa-transposta)
+        const q = new Int16Array(n * 4);
+        for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) q[v * 4 + k] = Math.round((P[v * 3 + k] - c[k]) / h * 32767);
+        const VB = BABYLON.VertexBuffer;
+        mesh.setVerticesBuffer(new VB(eng, q, VB.PositionKind, false, false, 8, false, 0, 3, VB.SHORT, true, true));
+        mesh.position.set(c[0], c[1], c[2]); mesh.scaling.set(h, h, h);
         return true;
     }
     // Depois da carga (Game._releaseStatic): o mundo estático já está na placa — a cópia dos vértices e índices na RAM (a do Babylon e a
@@ -365,6 +381,7 @@ class MeshBatch {
         return bytes;
     }
 }
+MeshBatch.quantize = !(typeof location !== 'undefined' && /[?&]quant=0\b/.test(location.search));      // `?quant=0`: posição em float
 MeshBatch.compact = !(typeof location !== 'undefined' && /[?&]compacto=0\b/.test(location.search));      // `?compacto=0`: vértices em float, para comparar
 
 // ============================================================================
