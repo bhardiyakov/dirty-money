@@ -902,7 +902,7 @@ const CarArt3D = {
 		M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 3] = 0;
 		M[o + 4] = 0; M[o + 5] = 1; M[o + 6] = 0; M[o + 7] = 0;
 		M[o + 8] = s * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0;
-		M[o + 12] = a.x; M[o + 13] = a.y - 1.5 + 0.045 + (typeof Relief !== 'undefined' ? Relief.at(a.x, a.z) : 0); M[o + 14] = a.z; M[o + 15] = 1;
+		M[o + 12] = a.x; M[o + 13] = a.y - 1.5 + 0.045 + (typeof Relief !== 'undefined' ? Relief.at(a.x, a.z) + Relief.liftSmooth(a, a.x, a.z) : 0); M[o + 14] = a.z; M[o + 15] = 1;
 		C.n = n + 1;
 		return n + 1;
 	},
@@ -1156,7 +1156,7 @@ class Car3DActor {
 		};
 		img(1, 0, 0, o); img(0, 1, 0, o + 4); img(0, 0, 1, o + 8);
 		const hc = (d ? d[1] : 1.4) * 0.5;                                    // (pivô: meia altura, no espaço do modelo)
-		M[o + 12] = this.x - M[o + 4] * hc; M[o + 13] = this.y - 1.5 + this.tLift + hc * k - M[o + 5] * hc + (typeof Relief !== 'undefined' ? Relief.at(this.x, this.z) : 0); M[o + 14] = this.z - M[o + 6] * hc; M[o + 15] = 1;
+		M[o + 12] = this.x - M[o + 4] * hc; M[o + 13] = this.y - 1.5 + this.tLift + hc * k - M[o + 5] * hc + (typeof Relief !== 'undefined' ? Relief.at(this.x, this.z) + Relief.liftSmooth(this, this.x, this.z) : 0); M[o + 14] = this.z - M[o + 6] * hc; M[o + 15] = 1;
 	}
 
 	// Moto, barco, helicóptero: o veículo INTEIRO gira (rumo, deitar, empinar) em volta da origem do modelo — o chão sob o centro
@@ -1171,7 +1171,7 @@ class Car3DActor {
 			M[out] = (x2 * ch + z1 * sh) * k; M[out + 1] = y2 * k; M[out + 2] = (-x2 * sh + z1 * ch) * k; M[out + 3] = 0;
 		};
 		img(1, 0, 0, o); img(0, 1, 0, o + 4); img(0, 0, 1, o + 8);
-		M[o + 12] = this.x; M[o + 13] = this.y - (this.kind === 'boat' ? 0.8 : 1.5) + (this.fallen ? 0.06 : 0) + (this.kind === 'moto' && typeof Relief !== 'undefined' ? Relief.at(this.x, this.z) : 0); M[o + 14] = this.z; M[o + 15] = 1;
+		M[o + 12] = this.x; M[o + 13] = this.y - (this.kind === 'boat' ? 0.8 : 1.5) + (this.fallen ? 0.06 : 0) + (this.kind === 'moto' && typeof Relief !== 'undefined' ? Relief.at(this.x, this.z) + Relief.liftSmooth(this, this.x, this.z) : 0); M[o + 14] = this.z; M[o + 15] = 1;
 		const A = m.inst, L = this.lamps, air = this.kind === 'heli', q = i * CarArt3D.STRIDE;
 		A[q] = air ? this.rotorA : this.spin; A[q + 1] = air ? this.rotorB : this.steer; A[q + 2] = 0; A[q + 3] = 0;    // ia
 		A[q + 4] = 0; A[q + 5] = 0; A[q + 6] = this.variant; A[q + 7] = this.dent;                                       // ib

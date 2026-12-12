@@ -473,7 +473,7 @@ const Trees3D = {
                             vec3 trE = vEyePosition.xyz, trS = trP.xyz - trE;
                             float trL = length(trS), trT = clamp(dot(vPositionW - trE, trS) / (trL * trL), 0.0, 1.0);
                             float trR = length(vPositionW - (trE + trS * trT)), trCd = length(vPositionW - trE);
-                            float trK = max(trT < 0.94 ? 1.0 - smoothstep(1.6, 2.8, trR) : 0.0, 1.0 - smoothstep(5.0, 9.0, trCd));
+                            float trK = 1.0 - smoothstep(5.0, 9.0, trCd);      // (só a copa colada na câmera: nada some quando o personagem passa perto)
                             if (trK > 0.0) {
                                 vec2 trG = mod(floor(gl_FragCoord.xy), 4.0);
                                 float trB = mod(trG.x * 8.0 + trG.y * 4.0 + mod(trG.y, 2.0) * 2.0 + mod(trG.x + trG.y, 2.0), 16.0) / 16.0;
@@ -498,7 +498,7 @@ const Trees3D = {
                             if (trFl > 0.5) {
                                 float trM = smoothstep(0.3, 0.5, tfN(trP * 1.6 + 11.0) * 0.55 + trN * 0.45);      // (a copa quase toda em flor, com vãos de folha)
                                 vec3 trTn = baseColor.rgb / max(vColor.rgb, vec3(0.001));
-                                baseColor.rgb = mix(vec3(0.27, 0.45, 0.19) * trTn, baseColor.rgb, trM);
+                                baseColor.rgb = mix(vec3(0.22, 0.3, 0.16) * trTn, baseColor.rgb, trM);
                             }
                             baseColor.rgb *= trSh * (0.74 + 0.48 * trN);
                             #ifdef WEBGL2
@@ -513,7 +513,7 @@ const Trees3D = {
                         #endif`,
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
                         #if defined(TREEWIND) && !defined(TREEBAKED)
-                        baseColor.rgb *= mix(0.8, 1.14, trTone.x) * vec3(1.0 + (trTone.y - 0.5) * 0.24, 1.0, 1.0 - (trTone.y - 0.5) * 0.34);
+                        baseColor.rgb *= mix(0.74, 1.02, trTone.x) * vec3(1.0 + (trTone.y - 0.5) * 0.2, 1.0, 1.0 - (trTone.y - 0.5) * 0.26);
                         #endif`,
                 };
                 return {
@@ -830,7 +830,16 @@ Trees3D.PARTS = {
     },
     // a = o ALFA da cor do vértice, que diz ao shader o que é (Trees3D._windClass): 0 = madeira (a cor já sombreada); folha e flor =
     // a cor da espécie SEM sombra e o sombreado (a oclusão falsa) codificado no alfa — leaf(sh) / flower(sh).
+    // O TOM DA VEGETAÇÃO (a vibe pesada do jogo: um retrato do mundo do crime, não um cartão-postal): folha e flor (alfa ≥ 0,25) saem
+    // dessaturadas, escurecidas e puxadas para o oliva/terra seco — o verde-pasto vivo vira mata suja, a flor vira pétala desbotada.
+    // Madeira, pedra, lixo e objetos rígidos (alfa 0) ficam como estão. Todo vértice de folha passa por aqui (_push).
+    GRADE: { leaf: { desat: 0.42, mul: [0.86, 0.8, 0.68] }, flower: { desat: 0.66, mul: [0.88, 0.78, 0.72] } },
+    _grade(c, a) {
+        const G = a > 0.755 ? this.GRADE.flower : this.GRADE.leaf, L = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2], k = 1 - G.desat, m = G.mul;
+        return [(L + (c[0] - L) * k) * m[0], (L + (c[1] - L) * k) * m[1], (L + (c[2] - L) * k) * m[2]];
+    },
     _push(g, x, y, z, nx, ny, nz, c, a = 0) {
+        if (a >= 0.25) c = this._grade(c, a);
         g.p.push(x, y, z);
         const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1);
         g.n.push(nx * l, ny * l, nz * l);

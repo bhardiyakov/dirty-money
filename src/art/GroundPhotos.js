@@ -24,7 +24,7 @@ const GroundPhotos = {
 		zebra: { id: 'asphalt_04', pw: 50, ph: 60, c: '#46484d', k: 1.25 },
 		asphalt: { id: 'asphalt_04', period: 80, c: '#46484d', k: 1.25 },
 		sidewalk: { id: 'concrete_pavement', period: 40, c: '#b2b4b6', k: 1.0 },
-		grass: { id: 'grass001', period: 40, c: '#58822f', k: 1.1 },
+		grass: { id: 'grass001', period: 40, c: '#4d5a35', k: 1.1 },
 		sand: { id: 'coast_sand_01', period: 80, c: '#d9c89a', k: 1.0 },
 		concrete: { id: 'concrete_floor_02', period: 40, c: '#8c8e90', k: 1.0 },
 		earth: { id: 'dirt_aerial_03', period: 80, c: '#8b7458', k: 1.1 },
@@ -34,10 +34,10 @@ const GroundPhotos = {
 	// TERRENO do mundo grande (render/TerrainSplat.js): uma camada de foto por tipo de chão (TerrainSplat.IDS), período em METROS,
 	// cor alvo, a camada de variação (grama com falhas de terra) e as leiras das roças (rows = leiras por ladrilho).
 	TERRAIN: {
-		sand: { id: 'coast_sand_01', m: 10, c: '#d9c89a' }, grass: { id: 'grass001', m: 2.4, c: '#58822f' }, forest: { id: 'forest_leaves_02', m: 3.2, c: null, dark: 0.85 },
-		scrub: { id: 'withered_grass', m: 2.4, c: '#a39a5e' }, rock: { id: 'aerial_rocks_02', m: 18, c: null }, swamp: { id: 'mud_forest', m: 2.6, c: null },
-		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' }, farm0: { id: 'farm_soil', m: 2.6, c: '#94502e', rows: 3 },
-		farm1: { id: 'grass_lawn', m: 2.4, c: '#5f8a34', rows: 3, soil: 'farm_soil' }, farm2: { id: 'withered_grass', m: 2.4, c: '#c4a24c', rows: 3 },
+		sand: { id: 'coast_sand_01', m: 10, c: '#d9c89a' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: null, dark: 0.7 },
+		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: null }, swamp: { id: 'mud_forest', m: 2.6, c: null },
+		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' }, farm0: { id: 'farm_soil', m: 2.6, c: '#7a4b34', rows: 3 },
+		farm1: { id: 'grass_lawn', m: 2.4, c: '#58643b', rows: 3, soil: 'farm_soil' }, farm2: { id: 'withered_grass', m: 2.4, c: '#a08c58', rows: 3 },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },
 	},
 	imgs: {},

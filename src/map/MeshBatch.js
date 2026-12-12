@@ -290,6 +290,7 @@ class MeshBatch {
         this._unspill();
         if (relief && typeof Relief !== 'undefined' && Relief.on) this._relief(clamp);
         this.anc = null;
+        if (typeof GroundLift !== 'undefined' && (name.startsWith('world_') || name === 'calcadao')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
         const mesh = new BABYLON.Mesh(name, scene);
         const vd = new BABYLON.VertexData();
         // Arrays tipados (Float32/Uint16|32): metade da memória dos arrays comuns de doubles, e a malha guarda ESTA cópia (o batch

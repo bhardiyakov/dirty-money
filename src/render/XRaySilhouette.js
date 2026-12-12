@@ -38,7 +38,7 @@ class XRaySilhouette {
 	// Every frame, before rendering: on while the player's standing 2.5D drawing is on screen, with the X-ray twins of its page material.
 	update() {
 		const a = this.actor, P = a._pg, src = a.mesh, c3 = a._c3 && a._c3.shown ? a._c3 : null;
-		const on = SpriteActor.standing() && (!!c3 || !!(a.clip && a.clip.npc && P && P.tex)) && src.isEnabled() && src.isVisible;
+		const on = Config.art.xray && SpriteActor.standing() && (!!c3 || !!(a.clip && a.clip.npc && P && P.tex)) && src.isEnabled() && src.isVisible;
 		XRaySilhouette.updateMasks(src.position.x, src.position.z, on);
 		if (a._c3) a._c3.xray(on && !!c3);                                  // (o boneco 3D — art/Char3D.js — tem as cópias dele)
 		for (const [m, over] of [[this.mesh, false], [this.canopy, true]]) {

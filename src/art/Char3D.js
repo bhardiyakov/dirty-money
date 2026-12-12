@@ -664,6 +664,7 @@ const Char3D = {
 	},
 	// Altura do chão acima do asfalto em (x, z): a calçada (Config.city.curbHeight) dentro de um quarteirão, fora da pista; 0 no resto.
 	surfaceAt(x, z) {
+		if (typeof GroundLift !== 'undefined' && GroundLift.g) return Relief.lift(x, z);      // (lida das malhas de chão: calçada, praça, favela)
 		if (typeof CityGrid === 'undefined' || !CityGrid._blockAtPoint || typeof RoadPlan === 'undefined') return 0;
 		if (RoadPlan.onPavement(x, z) || !CityGrid._blockAtPoint(x, z)) return 0;
 		return (Config.city && Config.city.curbHeight) || 0.18;
@@ -1159,7 +1160,7 @@ class Char3DActor {
 			this.polyMesh.material = this.polyMat = Char3DActor._ready(this._mat(this.name + '_pmat', false, true));
 			this.polyMat.onBindObservable.add(() => this._bindCommon(this.polyMat, this._B));
 		}
-		if (this.wantXray) this._xrayBuild();
+		if (this.wantXray && Config.art.xray) this._xrayBuild();
 		if (this.C.shadow !== false && (!this.pal || this.C.npcShadow)) this._shadowBuild();      // (sombra projetada: o jogador; os NPCs, só com npcShadow — a mancha macia basta, e corta metade dos pontos)
 		this._built = true;
 	}
