@@ -107,3 +107,26 @@ e o eletricista desvia a energia da caixa de força.
 | Consistência e linguagem do jogador | O mapa mostra "VOCÊ" e "Sua casa" no lugar de "PLAYER" e "Safe house". |
 | Layout responsivo / telas pequenas | O tabuleiro da caixa de força se ajusta à altura da tela, e o cofre tem um layout compacto para celular deitado, com teclado e pistas sem rolagem. |
 | Ajuda contextual e onboarding | O Guia ganhou os capítulos **Corres (quadro de trampos)** e **Cofres e caixas de força**, com regras, controles e o custo de cada dica. |
+
+## Crime organizado (pesquisa: *A Guerra*; tese *Ganhou, leva…* sobre o jogo do bicho; apostila *Estelionato e suas nuances*)
+
+O objetivo foi transformar o crime organizado em **sistemas com regras próprias**, e não em cenário. Tudo fica no painel **Organização** (tecla `U`; no celular, `ORG`).
+
+| Fonte | Mecânica no jogo | Arquivo |
+|---|---|---|
+| Filiação por batismo, padrinhos como fiadores | Morador → Companheiro → Irmão batizado → Sintonia → Geral da quebrada. O batismo exige conceito, patente na boca e padrinhos (o gerente da boca, a comunidade, a disciplina, alguém da cela). | `src/crime/Faccao.js` |
+| Mensalidade ("cebola"), suspensão de 90 dias e depois expulsão | Cebola semanal: atraso dá gancho, e sem pagamento vem a exclusão. Preso não paga; em guerra ela é suspensa. | `Faccao.js` |
+| Rifas como fonte de caixa | Bilhetes a cada 14 dias para vender na quebrada; o que não vender sai do bolso. | `Faccao.js` |
+| Salves (ordens escritas) | Ordens com prazo, lidas do que o jogo registra: serviços, corres, carga, rifa, ajuda, guerra. | `Faccao.js` |
+| Estatuto, "o certo", debates, "conscientizou" | Quebrar uma regra abre uma **situação** e você vai à **ideia** em 3 rodadas (resposta, quem fala, proposta). Testemunha pesa, mentir com testemunha é pior e a vítima define a reparação. Veredito: conscientizou → reparação → gancho → exclusão → cobrança. | `Faccao.js` |
+| Sintonias temáticas (Progresso, Rifa, Cebola, Gravatas, Ajuda, Disciplina) | Funções com salário e bônus. Na **Disciplina** você julga os casos dos outros, e a proporção entre pena e erro é a regra do minijogo. | `Faccao.js` |
+| Banco de apoio (microcrédito do crime) | Empréstimo de 10% em 7 dias; atraso vira calote. | `Faccao.js` |
+| Advogados da facção, delação | Irmão preso paga menos fiança e não perde as armas. O delegado pode oferecer delação: a fiança volta, mas a família pode descobrir. | `Faccao.js` + `HeatStateMachine` |
+| Guerra e trégua entre facções; flexibilização do batismo na guerra | Relação paz/tensão/guerra/trégua: matar rivais esquenta o clima. Em guerra, um padrinho basta, a cebola fica suspensa, as rotas ficam mais caras e as bocas são atacadas. | `Faccao.js` |
+| Atacado × varejo, consignação, rotas da fronteira (estrada, rota caipira, porto) | Rotas com capacidade, frete e risco de apreensão (guerra, estação, influência no porto). Consignado 25% mais caro. O calote por apreensão é avaliado como circunstancial. Minerais para estocar e varejo diário. | `src/crime/Atacado.js` |
+| — (laço central) | A carga que chega vira a oferta **Carga** no quadro de corres. | `Corres.js` |
+| 25 bichos, extração com 5 prêmios, modalidades, "vale o escrito", desconfiança de fraude | Pule com grupo 18×, dezena 60×, centena 600× e milhar 4000×, na cabeça ou do 1º ao 5º, e palpites do sonho e do jornal. O banqueiro pode ter a banca **estourada**, pode contratar **descarga** ou mexer no resultado (com risco de escândalo); calote no ganhador custa os pontos. | `src/careers/BichoDraw.js` |
+| Art. 171: fraude, vantagem e prejuízo; fraude bilateral; tentativa | Vítimas com perfil e roteiro certo para cada um. A ganância da vítima não livra o golpista, e golpe travado pelo banco fica na tentativa. | `CareerScam.js` |
+| § 5º (representação, Lei 13.964/19), § 4º (idoso, pena em dobro), competência pelo domicílio (Lei 14.155/21) | A vítima decide se faz B.O. (vergonha pesa). Idoso de 70+ não precisa representar e conta em dobro. Há um inquérito por delegacia do bairro da vítima: espalhar as vítimas é estratégia, e inquérito cheio vira mandado. Reparar o dano tira o B.O. | `CareerScam.js` |
+
+Os nomes das facções do jogo são fictícios, e o material serviu como referência de *estrutura* (regras, incentivos, riscos), sem reproduzir casos ou pessoas reais.

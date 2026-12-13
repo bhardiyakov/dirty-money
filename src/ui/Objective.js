@@ -43,6 +43,8 @@ const Objective = {
 	pick(g) {
 		const co = typeof Corres !== 'undefined' ? Corres.hud(g) : null;           // o CORRE em andamento vem primeiro (player/Corres.js)
 		if (co) return co;
+		const fc = typeof Faccao !== 'undefined' ? Faccao.hud() : null;           // situação na família ou salve (crime/Faccao.js)
+		if (fc && (fc.low || !(g.careers && g.careers.job) && !(g.missions && g.missions.cur))) return Object.assign({ extra: '', at: null, pct: null }, fc);
 		const mi = (g.careers && g.careers.hud && g.careers.hud()) || (g.missions && g.missions.hud ? g.missions.hud() : null);
 		if (mi) {
 			const job = g.careers && g.careers.job, m = g.missions && g.missions.cur;

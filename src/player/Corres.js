@@ -70,6 +70,17 @@ const Corres = {
             icon: '🫳', name: 'Limpa', mods: ['relampago', 'limpo', 'intacto'],
             make(g, d) { const n = Math.max(2, Math.round(2 + 2.5 * (d - 0.6))); return { n, have: 0, T: 90 + 55 * n / d, base: 95 * n, title: 'Limpa', text: `Furte ou assalte ${n} pedestres na rua (C)` }; },
         },
+        carga: {                                                                          // (só aparece quando uma carga do atacado chega: Atacado)
+            icon: '🧳', name: 'Carga', mods: ['relampago', 'limpo'], ok: () => false,
+            make(g, d) {
+                const P = typeof Atacado !== 'undefined' && Atacado.pick, p = Corres._pos(g), A = P && Corres._point(p, 240 * d, 560 * d);
+                const H = typeof SafeHouse !== 'undefined' && SafeHouse.spawnWorld() ? SafeHouse.doorWorld() : null, B = H ? { x: H.x, z: H.z - 3 } : A && Corres._point(A, 200, 400);
+                if (!A || !B) return null;
+                const L = hypot(A.x - p.x, A.z - p.z) + hypot(B.x - A.x, B.z - A.z);
+                return { A, B, stage: 0, T: 80 + L / (7 * d), base: 300 + P.kg * 45, title: `Carga de ${P.kg} kg`, text: 'Busque a carga do atacado no ponto de retirada e leve ao mineral do morro' };
+            },
+            done(g) { if (typeof Atacado !== 'undefined') Atacado.store(g, false); },
+        },
         fita: {
             icon: '🏪', name: 'Fita', mods: ['relampago', 'intacto'],
             ok: (g) => g.inventory.armed,
@@ -190,6 +201,14 @@ const Corres = {
         if (typeof Juice !== 'undefined') Juice.banner('corrfail', `${J ? J.title : 'Corre'}: deu ruim`, `${why}${lost ? ` · moral ×${(1 + this.STREAK_STEP * Math.min(this.STREAK_MAX, lost)).toFixed(2).replace('.', ',')} perdida` : ''} · J: corres novos`);
         else g._flash(`✖ Corre perdido: ${why}`);
     },
+    // Uma carga chegou: a oferta "Carga" entra no começo do quadro (épica: o prêmio de verdade é o estoque).
+    pushCarga(g) {
+        this.offers = this.offers.filter((o) => o.verb !== 'carga');
+        const J = this._make(g, 'carga', 'epico');
+        if (!J) return;
+        this.offers.unshift(J);
+        if (this.offers.length > 3) this.offers.length = 3;
+    },
     _win(g) {
         const J = this.cur;
         this.cur = null;
@@ -205,6 +224,7 @@ const Corres = {
         g.inventory.addCash(cash);
         if (g.skills) g.skills.addXp(xp);
         let extra = '';
+        const VD = this.VERBS[J.verb]; if (VD && VD.done) VD.done(g, J);
         if (J.rar === 'lendario') { this.lend++; g.inventory.medkits = (g.inventory.medkits || 0) + 2; extra = ' · +2 kits médicos'; }
         const R = this.RARITY[J.rar];
         if (typeof Juice !== 'undefined') Juice.banner(J.rar === 'lendario' ? 'lendario' : 'corre', `Nota ${grade} · ${J.title}${J.rar !== 'comum' ? ' ' + R.name.toLowerCase() : ''}`,
@@ -329,7 +349,7 @@ const Corres = {
         if (typeof WorldMemory !== 'undefined' && WorldMemory.seq > J.seq) { for (const e of WorldMemory.events) if (e.n > J.seq) evs.push(e); J.seq = WorldMemory.seq; }
         const p = this._pos(g), near = (P, r) => P && hypot(P.x - p.x, P.z - p.z) <= r;
         switch (J.verb) {
-            case 'entrega':
+            case 'entrega': case 'carga':
                 if (J.stage === 0 && near(J.A, 6)) { J.stage = 1; this._mark(g); AudioFX.blip(990, 0.06, 0.12); g._flash('📦 Encomenda na mão. Agora leve até o ponto marcado'); }
                 else if (J.stage === 1 && near(J.B, 6)) return this._win(g);
                 break;
@@ -363,9 +383,10 @@ const Corres = {
     hud(g) {
         const J = this.cur;
         if (!J) return null;
-        const left = J.T - J.t, at = J.verb === 'entrega' ? (J.stage === 0 ? J.A : J.B) : J.verb === 'puxada' && J.stage === 1 ? J.B : null;
+        const left = J.T - J.t, at = J.verb === 'entrega' || J.verb === 'carga' ? (J.stage === 0 ? J.A : J.B) : J.verb === 'puxada' && J.stage === 1 ? J.B : null;
         let text = J.text;
         if (J.verb === 'entrega') text = J.stage === 0 ? 'Pegue a encomenda no ponto marcado' : `Entregue em ${this._dname(g, J.B)}`;
+        else if (J.verb === 'carga') text = J.stage === 0 ? 'Busque a carga no ponto de retirada' : 'Leve a carga ao mineral do morro';
         else if (J.verb === 'puxada') text = J.stage === 0 ? 'Tome um carro de um motorista (F)' : 'Leve o carro até o ponto marcado';
         else if (J.verb === 'limpa') text = `Furtos e assaltos: ${J.have}/${J.n}`;
         else if (J.verb === 'raspao') text = `Raspadas: ${Math.max(0, Daily.L('nearMiss') - J.base0)}/${J.n}`;

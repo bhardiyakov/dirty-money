@@ -401,6 +401,7 @@ class PauseMenu {
 			'🔥 DESAFIOS DO DIA': typeof Daily !== 'undefined' ? Daily.statusSum(g) : '',
 			'📲 CORRES': typeof Corres !== 'undefined' ? Corres.statusSum() : '',
 			'🧩 PUZZLES': typeof Puzzles !== 'undefined' ? Puzzles.statusSum() : '',
+			'⚖️ ORGANIZAÇÃO': typeof Faccao !== 'undefined' ? Faccao.statusSum() : '',
 			'📊 SUA HISTÓRIA': typeof Daily !== 'undefined' ? Daily.storySum() : '',
 		};
 		const fac = `${res ? (hos ? 'morador · hostil' : 'morador · neutro') : 'estranho'} · tráfico ${Math.round(Standing.traffic)} · comunidade ${Math.round(Standing.community)}`;
@@ -409,6 +410,7 @@ class PauseMenu {
 			(typeof Daily !== 'undefined' ? panel('🔥 DESAFIOS DO DIA', Daily.statusHtml(g, bar, row)) : '')
 			+ (typeof Corres !== 'undefined' ? panel('📲 CORRES', Corres.statusHtml(g, row)) : '')
 			+ (typeof Puzzles !== 'undefined' ? panel('🧩 PUZZLES', Puzzles.statusHtml(row)) : '')
+			+ (typeof Faccao !== 'undefined' ? panel('⚖️ ORGANIZAÇÃO', row('Na família', Faccao.statusSum()) + row('Atacado', Atacado.statusSum()) + row('Bicho', BichoDraw.statusSum()) + row('Painel', 'tecla U (celular: ORG)')) : '')
 			+ panel('PERSONAGEM', bar('VIDA', pl.hp / pl.maxHp * 100, 'linear-gradient(90deg,#ff3a8a,#4a7cff)', `${Math.round(pl.hp)}/${pl.maxHp}`) + bar('COLETE', armor, 'linear-gradient(90deg,#2a7cff,#35c8ff)', `${armor}%`)
 				+ bar('FÔLEGO', (pl.stamina == null ? 1 : pl.stamina / (pl.staminaMax || 100)) * 100, 'linear-gradient(90deg,#10b981,#a3e635)', `condicionamento ${Bags.fitLevel(pl.fit)}/20`) + row('Carga', Bags.label(g))
 				+ bar('PONTARIA', Aim.quality() * 100, 'linear-gradient(90deg,#ff9a3a,#ffd23a)', `${Math.round(Aim.quality() * 100)}% — sobe com Mão firme e Olho de águia`)

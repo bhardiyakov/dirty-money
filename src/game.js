@@ -747,7 +747,7 @@ class Game {
 		this._dA = dA; this._dB = dB;
 		if (dA) Needs.update(this, dA);                                          // fome e cansaço (leves)
 		Phone.update(this, dt);                                                  // o celular: mensagens, compromissos, entregas
-		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt); Corres.update(this, dt);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
+		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt); Corres.update(this, dt); Faccao.update(this, dt); BichoDraw.update(this);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
 		Perf.lap('mundo vivo (celular/festas/personagens)');
 		// Assa sprites pendentes (personagens; os carros vêm prontos do atlas) com o tempo que SOBRA no quadro: orçamento de 30 FPS (com 20%
 		// de folga) menos o trabalho medido do quadro, entre 1 e 8 ms. Antes eram 9 ms fixos — num celular que já gasta 25 ms por quadro,
@@ -882,7 +882,8 @@ class Game {
 		if (this.mode === 'player' && rollKey) this._tryRoll();
 		if (this.mode === 'player' && this.input.consumePress('v')) this._tryVault();
 		if (this.input.consumePress('k') && this.mode === 'player' && !frozenUI) Traces.toggleMask(this);      // máscara (crime/Traces.js)
-		if (this.input.consumePress('j') && !frozenUI) Corres.toggle(this);                                     // quadro de CORRES (player/Corres.js)
+		if (this.input.consumePress('j') && !frozenUI) Corres.toggle(this);
+		if (this.input.consumePress('u') && !frozenUI) OrgUI.toggle(this);                                       // ORGANIZAÇÃO: facção, atacado, bicho (ui/OrgUI.js)                                     // quadro de CORRES (player/Corres.js)
 		if (this.mode === 'player' && this.input.consumePress('padjump') && !this.player.busy && !this.lockpick.active && !this.hiding && CityGrid.nearestVault(this.player.position.x, this.player.position.z, 1.5)) this._tryVault();      // controle: A/✕ só pula se houver grade/muro
 
 		if (this.arrest) this._updateArrest(dt);
@@ -2957,6 +2958,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (typeof Banks !== 'undefined') Banks.lose();                    // (e as cédulas marcadas)
 		this._respawn('station', hours === null && light ? this._wakeInfo(O.hours).hours : hours);
 		this._flash(this.heat.arrestSummary(report) + (trunkMsg || ''));
+		if (typeof Faccao !== 'undefined') Faccao.afterArrest(this, report);       // (o delegado pode oferecer delação)
 	}
 
 	// Desce do veículo no lugar onde ele parou (o jogador a pé fica sem posição enquanto dirige).

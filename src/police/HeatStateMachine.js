@@ -444,13 +444,15 @@ class HeatStateMachine {
         report.lawyer = this.hasLawyer;
         report.rookie = !report.lawyer && typeof Rookie !== 'undefined' && Rookie.on(this.game);      // (iniciante: defensor público)
         if (report.rookie) { Rookie.used('arrest'); report.rookieLeft = Rookie.left(this.game); }
-        report.weaponsKept = (report.lawyer || report.rookie) && inventory.armed;
-        report.bail = this._chargeBail(Math.round(this.bailFor(this._arrestStars) * (report.rookie ? 0.5 : 1)));
+        const fac = typeof Faccao !== 'undefined' ? Faccao.onArrest(this.game, report) : { bailMul: 1, keep: false };      // irmão: o advogado da família (crime/Faccao.js)
+        report.faccao = fac.keep;
+        report.weaponsKept = (report.lawyer || report.rookie || fac.keep) && inventory.armed;
+        report.bail = this._chargeBail(Math.round(this.bailFor(this._arrestStars) * (report.rookie ? 0.5 : 1) * fac.bailMul));
         this.game.wanted.bust();
         this.record.clear();
         this.anonymous.clear();
         inventory.confiscateContraband();
-        if (!report.lawyer && !report.rookie) inventory.confiscateWeapons();
+        if (!report.lawyer && !report.rookie && !fac.keep) inventory.confiscateWeapons();
         this.paroleUntil = this.now() + HEAT_TUNING.paroleHours;
         this._transition(HeatState.PAROLE);
     }
