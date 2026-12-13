@@ -110,7 +110,7 @@ e o eletricista desvia a energia da caixa de força.
 
 ## Crime organizado (pesquisa: *A Guerra*; tese *Ganhou, leva…* sobre o jogo do bicho; apostila *Estelionato e suas nuances*)
 
-O objetivo foi transformar o crime organizado em **sistemas com regras próprias**, e não em cenário. Tudo fica no painel **Organização** (tecla `U`; no celular, `ORG`).
+O objetivo foi transformar o crime organizado em **sistemas com regras próprias**, e não em cenário. Tudo fica no painel **Organização** (tecla `U`; no celular, `☰ › ORGANIZAÇÃO`).
 
 | Fonte | Mecânica no jogo | Arquivo |
 |---|---|---|
