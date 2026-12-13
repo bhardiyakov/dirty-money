@@ -98,3 +98,12 @@ e o eletricista desvia a energia da caixa de força.
 | Notas parciais (★ a ★★★, como Angry Birds) | Circuito: ★★★ no "par" (o mínimo de giros). Cofre: ★★★ em até metade das tentativas. XP pelas estrelas. |
 | Sequência em **dente de serra** (passo 7) | A dificuldade sobe a cada vitória e, a cada 4, vem um puzzle mais fácil para respirar (`Puzzles.saw`). |
 | Recompensa no fim | Faixa "PUZZLE RESOLVIDO" com fanfarra e as estrelas. Os recordes ficam em Menu › Status e no save. |
+
+## UX/UI (Brewer, *The Pocket Mentor for Video Game UX/UI*)
+
+| Princípio | O que mudou |
+|---|---|
+| Todo input pede resposta; regra do pico-fim | Com a **Tela limpa** ligada, as faixas de resultado que o jogador conquistou (corre, puzzle, missão, trabalho, nível, patente, fuga) agora aparecem em versão compacta. Os avisos de sistema (meta, desafio do dia) continuam ocultos. |
+| Consistência e linguagem do jogador | O mapa mostra "VOCÊ" e "Sua casa" no lugar de "PLAYER" e "Safe house". |
+| Layout responsivo / telas pequenas | O tabuleiro da caixa de força se ajusta à altura da tela, e o cofre tem um layout compacto para celular deitado, com teclado e pistas sem rolagem. |
+| Ajuda contextual e onboarding | O Guia ganhou os capítulos **Corres (quadro de trampos)** e **Cofres e caixas de força**, com regras, controles e o custo de cada dica. |

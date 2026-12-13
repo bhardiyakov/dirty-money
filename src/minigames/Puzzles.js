@@ -191,7 +191,7 @@ const Puzzles = {
         const cells = P.cur.map((m, i) => { const leaf = bits(m) === 1 && i !== src; if (leaf) { n++; if (on[i]) lit++; } return `<button class="pz-t${on[i] ? ' on' : ''}${P.lock[i] ? ' lk' : ''}${i === P.cy * P.W + P.cx ? ' cur' : ''}" data-act="turn" data-arg="${i}">${this._tileSvg(m, on[i], i === src, leaf)}</button>`; }).join('');
         return `<svg width="0" height="0" style="position:absolute"><filter id="pzg"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>`
             + `<div class="pz-wires"><div class="pz-left">Sensores desviados: <b>${lit}/${n}</b> · giros <b>${P.moves}</b> (par ${P.par} · curto em ${P.limit})</div>`
-            + `<div class="pz-grid" style="grid-template-columns:repeat(${P.W},1fr);width:min(${P.W * 64}px,86vw)">${cells}</div>`
+            + `<div class="pz-grid" style="grid-template-columns:repeat(${P.W},1fr);width:min(${P.W * 64}px,86vw,calc((100vh - 200px) * ${(P.W / P.H).toFixed(3)}))">${cells}</div>`
             + `<div class="pz-tools"><span class="pz-help">Clique gira ↻ · botão direito ↺ · setas + Espaço · Z desfaz</span>${Panel.btn('undo', '↶ Desfazer', { on: P.undo.length > 0 })}${Panel.btn('hint', '💡 Uma peça certa (até ★★)', { on: !P.hint })}${Panel.btn('quit', 'Desistir')}</div></div>`;
     },
 
@@ -277,6 +277,8 @@ const Puzzles = {
             #puzzleBox .pz-grid { display: grid; gap: 3px; margin: 0 auto; padding: 8px; border-radius: 12px; background: #0b1220; border: 1px solid #334155; }
             #puzzleBox .pz-t { aspect-ratio: 1; padding: 0; border: 1px solid #1e293b; border-radius: 6px; background: #111827; cursor: pointer; transition: transform .08s; }
             #puzzleBox .pz-t:active { transform: scale(.94); } #puzzleBox .pz-t.on { background: #1c1917; } #puzzleBox .pz-t.lk { border-color: #22d3ee; } #puzzleBox .pz-t.cur { outline: 2px solid #93c5fd; }
+            @media (max-height: 520px) { #puzzleBox .pz-slot { width: 40px; height: 46px; font-size: 24px; } #puzzleBox .pz-k { padding: 6px 0; font-size: 15px; }
+                #puzzleBox .pz-log { max-height: 96px; } #puzzleBox .pz-dial { margin: 2px 0; } #puzzleBox .pz-tools { margin-top: 6px; } }
             #puzzleBox .pz-t svg { width: 100%; height: 100%; display: block; }`;
         document.head.appendChild(st);
     },

@@ -30,7 +30,7 @@ class PauseMenu {
 			negocio: { label: 'Seus negócios', icon: 'biz', mine: true },
 			boca_rival: { label: 'Dentinho', icon: 'drugs' },
 			persona: { label: 'Conhecido', icon: 'home' },
-			home: { label: 'Safe house', icon: 'home' },
+			home: { label: 'Sua casa', icon: 'home' },
 			imovel: { label: 'Imóvel à venda', icon: 'home' },
 			baile: { label: 'Baile funk', icon: 'music' },
 			mototaxi: { label: 'Ponto de mototáxi', icon: 'moto' },
@@ -889,7 +889,7 @@ class PauseMenu {
 		const pp = g._playerState().pos, [px, py] = this._w2s(pp.x, pp.z);
 		if (on(px, py, 80)) {
 			this._drawPin(ctx, px, py, '#37d65a', 1.1);
-			this._label(ctx, 'PLAYER', px, py + 17, 17);
+			this._label(ctx, 'VOCÊ', px, py + 17, 17);
 		}
 
 		// Dica do lugar sob o cursor (no toque: o último lugar tocado).

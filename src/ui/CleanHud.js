@@ -56,6 +56,9 @@ const CleanHud = {
         st.textContent = `
             body.hud-min #jBanner, body.hud-min #jXp, body.hud-min #vehPop, body.hud-min #tutCard, body.hud-min #hintCard,
             body.hud-min #dailyBox, body.hud-min #goalBox, body.hud-min #arrive { display: none !important; }
+            body.hud-min #jBanner[data-keep="1"] { display: block !important; top: 12%; }
+            body.hud-min #jBanner[data-keep="1"] .t { font-size: clamp(22px, 3.4vw, 40px); padding: 2px 24px 4px; }
+            body.hud-min #jBanner[data-keep="1"] .k { font-size: 11px; } body.hud-min #jBanner[data-keep="1"] .s { font-size: 13px; margin-top: 4px; }
             body.hud-min #phoneBadge:not(:has(b)) { display: none !important; }
             body.hud-min #prompt small { display: none !important; }
             body.hud-min #prompt { padding: 6px 14px !important; font-size: 14px !important; }

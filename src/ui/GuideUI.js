@@ -30,7 +30,7 @@ class GuideUI {
 
     // Índice: [id, título] ou [null, cabeçalho de grupo].
     index() {
-        const out = [[null, 'O BÁSICO'], ['start', 'Começo rápido'], ['controls', 'Controles'], ['money', 'Dinheiro sujo × limpo'], ['police', 'Polícia e procurado'], ['bags', 'Bolsas, peso e fôlego'],
+        const out = [[null, 'O BÁSICO'], ['start', 'Começo rápido'], ['corres', 'Corres (quadro de trampos)'], ['puzzles', 'Cofres e caixas de força'], ['controls', 'Controles'], ['money', 'Dinheiro sujo × limpo'], ['police', 'Polícia e procurado'], ['bags', 'Bolsas, peso e fôlego'],
             ['fail', 'Prisão, morte e Tribunal'], [null, 'O MUNDO'], ['favela', 'Favela, facção e missões'], ['bairros', 'Mirante, Roça e Serra'], ['street', 'A rua: acontecimentos'], ['shops', 'Lojas, armas e itens'], ['vehicles', 'Veículos'], ['airport', 'Aeroporto, aviões e paraquedas'],
             ['home', 'Casa, imóveis e save'], ['goals', 'Metas e desafios do dia'], [null, 'IMPÉRIO'], ['empire', 'Soldados, galpões e lavagem'], ['influence', 'Malha de influência'], ['dominion', 'Domínio e estações'], ['banks', 'Bancos'], ['pool', 'Sinuca no bar'], ['truco', 'Truco no bar'], [null, 'ASSALTOS, NEGÓCIOS E CARROS'], ['robbery', 'Assalto a lojas'], ['burglary', 'Roubo furtivo e invasão de casas'], ['traces', 'Rastros e fuga'], ['heists', 'Joalherias e golpes'], ['business', 'Negócios próprios'], ['mechanic', 'Mecânica e porta-malas'], ['racing', 'Corridas (rachas e autódromo)'], [null, 'EVOLUÇÃO'], ['level', 'Nível e habilidades'], ['notoriety', 'Notoriedade (dificuldade)'], ['achievements', 'Conquistas e platina'], [null, 'CARREIRAS DO CRIME'], ['careers', 'Como as carreiras funcionam']];
         if (this.g.careers) for (const c of this.g.careers.list) out.push(['career_' + c.id, `${c.icon} ${c.name}`]);
@@ -82,6 +82,25 @@ GuideUI.PAGES = {
         <li>Na <b>boca de fumo</b> da favela, peça serviço para subir no tráfico e comprar suas primeiras armas.</li>
         <li>Junte dinheiro, compre uma <b>fachada</b> para lavar e comece a investir em imóveis.</li></ul>
         <div class="gd-tip">O painel embaixo da tela mostra as <b>metas</b>: cada uma paga um prêmio na hora. O jogo <b>não salva sozinho</b>: salve no menu (<kbd>ESC</kbd> → 💾 Salvar) ou dormindo.</div>`,
+
+    corres: () => `<h2>Corres — o quadro de trampos</h2>
+        <p>Aperte <kbd>J</kbd> (ou o botão <b>CORRE</b> no celular) para ver <b>3 ofertas</b> sempre frescas. Escolha com <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>: cada uma é um verbo diferente (entrega, puxada, limpa, fita, fuga, racha, raspão).</p>
+        <h3>O que muda o pagamento</h3><ul>
+        <li><b>Raridade</b>: comum, <b>raro</b> (×1,6), <b>épico</b> (×2,5) e <b>lendário</b> (×4). Se demorar a cair um épico, o próximo vem garantido.</li>
+        <li><b>Regra extra</b> (opcional): relâmpago, limpo, intacto, turbo — mais difícil, paga mais.</li>
+        <li><b>Nota</b> no fim: S (×1,3), A (×1,15) ou B.</li>
+        <li><b>Moral na pista</b>: cada corre feito em seguida soma +15% em tudo (até ×2,5). Falhar, ser preso ou morrer zera.</li></ul>
+        <div class="gd-tip">O jogo ajusta a dificuldade ao seu desempenho. Até o <b>nível 8</b>, as <b>3 primeiras</b> prisões ou mortes são leves: você não perde as armas e paga menos.</div>`,
+
+    puzzles: () => `<h2>Cofres e caixas de força</h2>
+        <h3>🔐 Cofre — ouvir o segredo</h3><ul>
+        <li>O segredo tem <b>4 dígitos diferentes</b>. Teste uma combinação e leia as pistas: <b>●</b> dígito certo no lugar certo, <b>○</b> dígito certo no lugar errado.</li>
+        <li>Use o <b>bloco de notas</b> para riscar dígitos. O <b>estetoscópio</b> revela uma posição, mas custa 2 tentativas.</li>
+        <li>Errou todas? O alarme toca e você arromba no braço, mais devagar e com mais barulho.</li></ul>
+        <h3>⚡ Caixa de força — desviar a energia</h3><ul>
+        <li>Gire os fios até <b>todos os sensores</b> ficarem verdes, ligados ao painel ⚡, sem ponta solta.</li>
+        <li>Toque/clique para girar (botão direito gira ao contrário); setas + <kbd>Espaço</kbd> também funcionam, e <kbd>Z</kbd> desfaz. Dá para pedir uma dica.</li>
+        <li>Giros demais dão <b>curto</b> e disparam o alarme. Quanto mais perto do par, mais estrelas.</li></ul>`,
 
     controls: () => `<h2>Controles</h2>
         <div class="gd-tip">Em <b>Ajustes</b>: <b>Teclas</b> troca qualquer tecla abaixo (as dicas passam a mostrar a sua), e dá para mudar a <b>sensibilidade</b> e <b>inverter</b> a câmera, desligar a <b>vibração</b> do controle e aumentar o <b>HUD</b> (e, no celular, os botões da tela).</div>
