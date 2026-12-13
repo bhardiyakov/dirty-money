@@ -569,20 +569,33 @@ const ShopLife = {
         }
     },
 
-    // Conversa no salão: de tempos em tempos um cliente parado (sentado, no balcão, na fila) comenta a notícia do bairro ou joga
-    // conversa fora; às vezes o vizinho responde. Só perto do jogador (Bubbles: até RANGE m).
+    // Conversa no salão: de tempos em tempos um cliente parado (sentado, no balcão, na fila) fala do que se faz ALI (Dialogues.shop: na
+    // padaria, de pão e café; no bar, de cerveja e futebol; na farmácia, de remédio) ou comenta a notícia do bairro; os DA MESMA MESA
+    // conversam entre si (Dialogues.shopPair: passa o açúcar, divide a conta). Só perto do jogador (Bubbles: até RANGE m).
     updateChatter(dt) {
-        if (typeof Bubbles === 'undefined' || typeof News === 'undefined') return;
+        if (typeof Bubbles === 'undefined') return;
         this.chatT = (this.chatT == null ? 3 + this.random() * 3 : this.chatT) - dt;
         if (this.chatT > 0) return;
-        this.chatT = (this.family === 'bar' ? 5 : 8) + this.random() * 7;
+        this.chatT = (this.family === 'bar' ? 5 : 7) + this.random() * 7;
         const still = this.agents.filter((a) => a.role === 'customer' && a.actor && a.fade > 0.9 && !a.path && !a.outside && a.state !== 'leaving');
         if (!still.length) return;
+        const style = this.shop.style, D = typeof Dialogues !== 'undefined' ? Dialogues : null, say = (who, t, ms) => { if (t && who.actor) Bubbles.say(who.actor, t, { ms }); };
+        // os da mesma mesa: uma conversa de verdade, um fala e o outro responde
+        const mates = still.filter((a) => a.state === 'seated' && a.seat && a.seat.table && still.some((b) => b !== a && b.state === 'seated' && b.seat && b.seat.table === a.seat.table));
+        const pair = D && mates.length && this.random() < 0.6 ? D.shopPair(style) : null;
+        if (pair) {
+            const a = mates[Math.floor(this.random() * mates.length)], b = still.find((o) => o !== a && o.state === 'seated' && o.seat && o.seat.table === a.seat.table);
+            pair.forEach(([w, t], i) => setTimeout(() => { if (this.active) say(w ? b : a, t, 2600); }, i * 2300));
+            this.chatT += pair.length * 2.3;
+            return;
+        }
         const a = still[Math.floor(this.random() * still.length)], d = this.game && this.game.empire ? this.game.empire.districtAt(this.shop.x, this.shop.z) : null;
-        Bubbles.say(a.actor, News.chatter(d), { ms: 3400 });
+        const what = a.state === 'queue' || a.state === 'busy' ? 'queue' : a.state === 'seated' ? (a.needs ? 'wait' : 'eat') : 'solo';
+        const own = D && D.shop(style, what);
+        say(a, own && (this.random() < 0.8 || typeof News === 'undefined') ? own : typeof News !== 'undefined' ? News.chatter(d) : own, 3400);
         const near = still.filter((b) => b !== a && Math.hypot(b.x - a.x, b.z - a.z) < 2.6);
-        if (near.length && this.random() < 0.6) {
-            const b = near[0], reply = ['Pois é…', 'Nem me fala!', 'Sério?!', 'Não acredito…', 'É o que eu digo!', 'Hahaha, verdade.', 'Tá louco…'];
+        if (near.length && this.random() < 0.5) {
+            const b = near[0], reply = ['Pois é…', 'Nem me fala!', 'Sério?!', 'É o que eu digo!', 'Hahaha, verdade.', 'Também acho.'];
             setTimeout(() => { if (this.active && b.actor) Bubbles.say(b.actor, reply[Math.floor(Math.random() * reply.length)], { ms: 2400 }); }, 1500);
         }
     },

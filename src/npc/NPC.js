@@ -608,14 +608,17 @@ class NPC {
 	// GUARDA-CHUVA 3D (era um desenho assado num ângulo só, em pé ao lado do pedestre): a copa de 8 gomos em duas cores, as varetas
 	// marcadas, a ponteira, o cabo e a alça em J — uma malha por cor (8) e uma INSTÂNCIA por pedestre, aberta acima da cabeça (o
 	// personagem 2,5D mede ~2,3 m na tela), inclinada para a frente quando ele anda. Abre e fecha em ~0,35 s (a copa encolhe).
-	static get UMB() { return { colors: 8, y: 2.45 }; }
+	// NA MÃO: com o boneco 3D à mostra, o CABO fica no punho da mão direita (o osso da pose deste quadro — Char3DActor.bonePt) e o
+	// pedestre anda/espera com os clipes walk_umb / idle_umb (o braço erguido empunhando). Copa de 1,9 m de diâmetro (cobre os ombros).
+	// grip: a altura do meio do cabo abaixo do centro da copa (o ponto que vai no punho).
+	static get UMB() { return { colors: 8, y: 2.55, grip: -0.74 }; }
 	static umbrellaSource(scene, i) {
 		const cache = scene._umbSrc || (scene._umbSrc = []), c = i % NPC.UMB.colors;
 		if (cache[c]) return cache[c];
 		const C = [[0.08, 0.08, 0.1], [0.75, 0.1, 0.12], [0.1, 0.3, 0.7], [0.95, 0.75, 0.12], [0.12, 0.5, 0.25], [0.55, 0.15, 0.55], [0.92, 0.92, 0.9], [0.95, 0.4, 0.55]][c];
 		const C2 = c === 0 ? [0.2, 0.2, 0.22] : c === 6 ? [0.2, 0.35, 0.75] : C.map((v) => Math.min(1, v * 0.62 + 0.38));
 		const p = [], n = [], col = [], idx = [], push = (x, y, z, nx, ny, nz, cc) => { p.push(x, y, z); const l = Math.hypot(nx, ny, nz) || 1; n.push(nx / l, ny / l, nz / l); col.push(cc[0], cc[1], cc[2], 1); return p.length / 3 - 1; };
-		const R = 0.62, H = 0.26, N = 8;
+		const R = 0.95, H = 0.38, N = 8;
 		for (let k = 0; k < N; k++) {                                       // gomos: do topo à borda, a borda entre as varetas cedendo
 			const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2, am = (a0 + a1) / 2, cc = k % 2 ? C : C2;
 			const t = [0, H, 0], e0 = [Math.cos(a0) * R, -0.02, Math.sin(a0) * R], e1 = [Math.cos(a1) * R, -0.02, Math.sin(a1) * R], m = [Math.cos(am) * R * 0.86, 0.03, Math.sin(am) * R * 0.86];
@@ -634,14 +637,15 @@ class NPC {
 			for (const [X, Y, Z] of [[x0, y0, z0], [x1, y1, z1]]) for (let k = 0; k < S; k++) { const a = k / S * Math.PI * 2, nx = u[0] * Math.cos(a) + w[0] * Math.sin(a), ny = u[1] * Math.cos(a) + w[1] * Math.sin(a), nz = u[2] * Math.cos(a) + w[2] * Math.sin(a); push(X + nx * r, Y + ny * r, Z + nz * r, nx, ny, nz, cc); }
 			for (let k = 0; k < S; k++) { const k1 = (k + 1) % S; idx.push(b + k, b + S + k, b + k1, b + k1, b + S + k, b + S + k1); }
 		};
-		tube(0, H + 0.08, 0, 0, -0.95, 0, 0.012, [0.25, 0.25, 0.27]);       // ponteira e haste
-		tube(0, -0.95, 0, 0, -1.08, 0.0, 0.022, [0.15, 0.1, 0.07]);        // cabo
-		tube(0, -1.08, 0, 0.0, -1.15, 0.07, 0.02, [0.15, 0.1, 0.07]);      // alça em J
-		tube(0, -1.15, 0.07, 0, -1.09, 0.12, 0.02, [0.15, 0.1, 0.07]);
+		tube(0, H + 0.1, 0, 0, -0.63, 0, 0.014, [0.25, 0.25, 0.27]);        // ponteira e haste
+		tube(0, -0.63, 0, 0, -0.85, 0.0, 0.028, [0.15, 0.1, 0.07]);        // cabo (onde a mão fecha)
+		tube(0, -0.85, 0, 0.0, -0.93, 0.08, 0.024, [0.15, 0.1, 0.07]);     // alça em J
+		tube(0, -0.93, 0.08, 0, -0.86, 0.14, 0.024, [0.15, 0.1, 0.07]);
 		const m = new BABYLON.Mesh('umb3d_' + c, scene), vd = new BABYLON.VertexData();
 		vd.positions = p; vd.normals = n; vd.colors = col; vd.indices = idx; vd.applyToMesh(m);
 		const mat = scene._umbMat || (scene._umbMat = (() => { const q = new BABYLON.StandardMaterial('umb3d', scene); q.specularColor = new BABYLON.Color3(0.12, 0.12, 0.12); q.backFaceCulling = false; return q; })());
 		m.material = mat; m.useVertexColors = true; m.isPickable = false; m.setEnabled(false);
+		m.renderingGroupId = 1;                                             // (o grupo dos personagens: a mão e o cabo na mesma ordem)
 		return (cache[c] = m);
 	}
 
@@ -652,21 +656,33 @@ class NPC {
 		this._umbS += ((want ? 1 : 0) - this._umbS) * Math.min(1, dt * 9);
 		const s = this._umbS, show = s >= 0.04 || want;
 		this._umb.setEnabled(show);
-		if (!show) return;
-		// acima da cabeça (debaixo de um toldo, abaixo dele: MapGeo.coverAt), na altura do chão dali; inclina para onde ele anda
-		const p = this.transform.position, g = typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0, cov = MapGeo.coverAt(p.x, p.z);
-		const y = g + (cov > 0 ? Math.min(NPC.UMB.y, cov - 0.15) : NPC.UMB.y);
-		const lp = this._umbP || (this._umbP = { x: p.x, z: p.z }), sp = dt > 0 ? Math.hypot(p.x - lp.x, p.z - lp.z) / dt : 0, h = this.heading || 0;
+		if (!show) { this.actor._after3d = null; return; }
+		const p = this.transform.position, lp = this._umbP || (this._umbP = { x: p.x, z: p.z }), sp = dt > 0 ? Math.hypot(p.x - lp.x, p.z - lp.z) / dt : 0, h = this.heading || 0;
 		lp.x = p.x; lp.z = p.z;
-		this._umb.position.set(p.x, y, p.z);
-		this._umb.rotation.set(Math.min(0.22, sp * 0.08), h, 0);
+		const a = this._umbA = Math.min(0.16, sp * 0.06);                         // (inclina para onde ele anda)
+		// (desenho 2,5D: acima da cabeça — debaixo de um toldo, abaixo dele: MapGeo.coverAt —, na altura do chão dali; com o boneco 3D
+		// à mostra, _umbHand a põe na mão logo depois da pose deste quadro: Char3D.tick → _after3d)
+		const g = typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0, cov = MapGeo.coverAt(p.x, p.z);
+		this._umb.position.set(p.x, g + (cov > 0 ? Math.min(NPC.UMB.y, cov - 0.15) : NPC.UMB.y), p.z);
+		this.actor._after3d = this._umbFn || (this._umbFn = (C) => this._umbHand(C));
+		this._umb.rotation.set(a, h, 0);
 		this._umb.scaling.set(0.15 + 0.85 * s, 1, 0.15 + 0.85 * s);
+	}
+
+	// Na mão (boneco 3D, depois da pose do quadro): o meio do cabo no punho direito — a copa gira em volta do punho, não do centro.
+	_umbHand(C) {
+		const U = this._umb;
+		if (!U || !U.isEnabled() || this.rag || !this.alive) return;
+		const F = C.bonePt(Char3D.BONE.hand_R, Char3D.FIST, NPC._umbV || (NPC._umbV = new BABYLON.Vector3()));
+		if (!F) return;
+		const a = this._umbA || 0, h = this.heading || 0, gy = NPC.UMB.grip * Math.cos(a), gz = NPC.UMB.grip * Math.sin(a);
+		U.position.set(F.x - gz * Math.sin(h), F.y - gy, F.z - gz * Math.cos(h));
 	}
 
 	// ----- Jeito de andar e gestos de quem está parado -----
 	// Cada pedestre anda do seu jeito (fixo pela pessoa — Temper.of): idoso curvado e devagar; uns 14% mexendo no celular; parte dos homens
 	// gingando; o resto, o andar de sempre. GAIT_K: o ritmo do clipe para os pés plantados (passada × duração do ciclo, vs. o 'walk').
-	static get GAIT_K() { return { walk_old: 0.544, walk_phone: 0.9, walk_swag: 1, walk_drunk: 0.96 }; }
+	static get GAIT_K() { return { walk_old: 0.544, walk_phone: 0.9, walk_swag: 1, walk_drunk: 0.96, walk_umb: 1 }; }
 	static get GAIT_SPEED() { return { walk_old: 0.72, walk_phone: 0.85, walk_swag: 1 }; }
 	static get FIDGETS() { return ['idle_look', 'idle_watch', 'idle_stretch']; }
 	_gait() {
@@ -774,13 +790,13 @@ class NPC {
 			if (!this.actor.play(A.clip, A.w || 'none', A.restart ? { restart: true } : undefined)) this.actor.play(A.fb || (speed < 0.5 ? 'idle' : 'walk'), 'none');
 			rate = A.rate || 1;
 		}
-		else if (speed < 0.5) { if (!this._fidgetTick(dt)) this.actor.play('idle'); }
+		else if (speed < 0.5) { if (this.umbrella) this.actor.play('idle_umb') || this.actor.play('idle'); else if (!this._fidgetTick(dt)) this.actor.play('idle'); }
 		else if (st === 'SHELTER') { this.actor.play('run'); rate = Math.max(0.5, speed / Config.anim.run); }
 		else if (st === 'FLEE') { this.actor.play('scared'); rate = Math.max(0.5, speed / Config.anim.run); }
 		else if (st === 'JOG') { this.actor.play('run'); rate = Math.max(0.5, speed / Config.anim.run); }
 		else if (this.hp < this.maxHp * 0.4 && this.actor.play('limp')) rate = Math.max(0.5, speed / (Config.anim.walk * 0.72));      // ferido: manca (passada menor)
 		else {
-			const G = this._gait();                                               // o jeito de andar dele (celular, idoso, gingado)
+			const G = this.umbrella ? 'walk_umb' : this._gait();                 // o jeito de andar dele (celular, idoso, gingado; o guarda-chuva na mão)
 			if (G !== 'walk' && this.actor.play(G)) rate = Math.max(0.5, speed / (Config.anim.walk * NPC.GAIT_K[G]));
 			else { this.actor.play('walk'); rate = Math.max(0.5, speed / Config.anim.walk); }          // (ritmo pela velocidade: pés plantados — Config.anim)
 		}

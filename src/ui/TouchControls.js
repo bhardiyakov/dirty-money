@@ -19,7 +19,10 @@
 //                        SEGURAR mantém um sprint médio (InputManager.sprintTick) — e gasta fôlego. Nadando, nada mais rápido (crawl);
 //                        na bicicleta, pedala forte. Some dentro de loja/casa (lá só se anda, fora de assalto/missão).
 //   ✚ KIT (chip)         aparece só com vida baixa e kit na mochila
-//   topo (sob o HUD)     ⋯ o resto (recarregar, mochila, farol, zoom…) · CRIME (carreiras) · pausa
+//   topo (sob o HUD)     ☰ MENU · CORRE (o quadro de trampos, o ciclo principal) · 📱 · pausa. O ☰ abre o painel com TUDO o que o
+//                        teclado tem e não cabe nos botões, em grupos (MENU: mochila, carreiras, organização, mapa, decorar a casa ·
+//                        AÇÕES: recarregar, kit, furtar, máscara, arrombar · VEÍCULO: faróis, rádio, girar · CÂMERA: zoom) — cada
+//                        um só aparece quando serve (a pé / dirigindo / no helicóptero; decorar só na casa própria)
 //   1 DEDO NO LADO DIREITO  gira a câmera em TODAS as direções, como nos jogos 3D de celular: arrastar → ← gira, ↑ ↓ sobe e desce o
 //                        olhar — a pé e dirigindo (Game._look; no veículo ela volta para trás dele sozinha depois de soltar). Só o dedo
 //                        que encosta no JOGO (no canvas, fora dos botões): o dedo que começou num botão é do botão.
@@ -50,14 +53,19 @@ class TouchControls {
 
     get wanted() { return this.input.touchDevice && !this.input.padConnected && !this._physical; }
 
-    // Botões do menu "⋯" (ações raras): [rótulo, tecla, modo ('foot'|'car'|'heli'|'all'), segurar?]
+    // Botões do painel ☰ (tudo o que o teclado faz e não tem botão próprio): [rótulo, ícone, tecla ('@mapa': abre o mapa), modo
+    // ('foot'|'car'|'heli'|'all'), segurar?, grupo, quando? (g) → mostra só se der para usar agora]
     static get MORE() {
         return [
-            ['RECARREGAR', 'r', 'foot'], ['KIT MÉDICO', 'm', 'foot'], ['FURTAR', 'c', 'foot'], ['MOCHILA', 'i', 'all'],
-            ['FAROL', 'l', 'car'], ['RÁDIO', 'r', 'car'], ['GIRAR ↺', 'q', 'heli', true],
-            ['ZOOM +', 'z', 'all', true], ['ZOOM −', 'x', 'all', true],
+            ['MOCHILA', '🎒', 'i', 'all', false, 'menu'], ['CARREIRAS', '💼', 'o', 'all', false, 'menu'], ['ORGANIZAÇÃO', '⚖️', 'u', 'all', false, 'menu'],
+            ['MAPA', '🗺️', '@mapa', 'all', false, 'menu'], ['DECORAR', '🛋️', 'b', 'foot', false, 'menu', (g) => typeof HomeDecor !== 'undefined' && HomeDecor.canOpen(g)],
+            ['RECARREGAR', '🔄', 'r', 'foot', false, 'acao'], ['KIT MÉDICO', '✚', 'm', 'foot', false, 'acao'], ['FURTAR', '🫳', 'c', 'foot', false, 'acao'],
+            ['MÁSCARA', '🥷', 'k', 'foot', false, 'acao'], ['ARROMBAR', '🔓', 'g', 'foot', false, 'acao'],
+            ['FARÓIS', '💡', 'l', 'car', false, 'veic'], ['RÁDIO', '📻', 'r', 'car', false, 'veic'], ['GIRAR', '↺', 'q', 'heli', true, 'veic'],
+            ['ZOOM +', '➕', 'z', 'all', true, 'cam'], ['ZOOM −', '➖', 'x', 'all', true, 'cam'],
         ];
     }
+    static get MORE_GROUPS() { return { menu: 'MENU', acao: 'AÇÕES', veic: 'VEÍCULO', cam: 'CÂMERA' }; }
 
     _build() {
         const css = document.createElement('style');
@@ -120,10 +128,13 @@ class TouchControls {
                 display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: rgba(14,17,26,0.6); border: 1.5px solid rgba(255,255,255,0.2); }
             .tct.down, .tct.open { background: rgba(52,211,153,0.7); }
             #tcMore { font-size: calc(var(--u) * 0.32); padding: 0; }
-            #tcMorePanel { position: absolute; right: 0; top: calc(100% + 6px); pointer-events: auto; display: none; flex-wrap: wrap; gap: 6px; width: calc(var(--u) * 4.6);
-                justify-content: flex-end; padding: 8px; border-radius: 18px; background: rgba(14,17,26,0.88); border: 1px solid rgba(255,255,255,0.16); }
-            #tcMorePanel.on { display: flex; }
-            #tcMorePanel .tcchip { position: static; height: calc(var(--u) * 0.6); }
+            #tcMorePanel { position: absolute; right: 0; top: calc(100% + 6px); pointer-events: auto; display: none; grid-template-columns: 1fr 1fr; gap: 6px;
+                width: min(calc(var(--u) * 5.6), 62vw); max-height: var(--mh, 70vh); overflow-y: auto; padding: 8px 10px 10px; border-radius: 18px;
+                background: rgba(14,17,26,0.9); border: 1px solid rgba(255,255,255,0.16); box-shadow: 0 10px 28px rgba(0,0,0,0.45); }
+            #tcMorePanel.on { display: grid; }
+            #tcMorePanel .tcg { grid-column: 1 / -1; font-size: calc(var(--u) * 0.15); font-weight: 800; letter-spacing: 0.12em; color: var(--gold); opacity: 0.85; margin: 4px 2px -2px; }
+            #tcMorePanel .tcchip { position: static; height: calc(var(--u) * 0.66); justify-content: flex-start; font-size: calc(var(--u) * 0.19); }
+            #tcMorePanel .tcchip i { font-style: normal; font-family: var(--emoji); font-size: calc(var(--u) * 0.28); width: calc(var(--u) * 0.34); text-align: center; }
             #tcBack { position: fixed; right: 10px; top: 10px; z-index: 40; display: none; padding: 10px 16px; font-family: var(--font); font-weight: 700; font-size: 14px; color: #fff;
                 background: linear-gradient(180deg, #fb7185, #e11d48); border: none; border-radius: 99px; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
             #tcBack.on { display: block; }
@@ -202,20 +213,23 @@ class TouchControls {
         this._bindButton(this.run, 'shift', true);
         this.kit = mk('tcKit', 'tcchip hide', '✚ KIT');
         this._bindButton(this.kit, 'm', false);
-        // atalhos do topo (abaixo do HUD): ⋯ (o resto), carreiras e pausa/mapa
+        // atalhos do topo (abaixo do HUD): ☰ (o painel com o resto), CORRE (o ciclo principal) e pausa; o 📱 entra à esquerda (MobileUI)
         const top = this.topBar = mk('tcTop', '');
         const tb = (label, id) => { const b = document.createElement('div'); b.className = 'tct'; b.textContent = label; if (id) b.id = id; top.appendChild(b); return b; };
-        this.moreBtn = tb('⋯', 'tcMore');
+        this.moreBtn = tb('☰', 'tcMore');
         this.moreBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this._showMore(!this.morePanel.classList.contains('on')); });
         this._bindButton(tb('CORRE'), 'j', false);
-        this._bindButton(tb('ORG'), 'u', false);
-        this._bindButton(tb('CRIME'), 'o', false);
         this._bindButton(tb('II'), 'p', false);
         this.morePanel = document.createElement('div'); this.morePanel.id = 'tcMorePanel'; top.appendChild(this.morePanel);
-        this.more = TouchControls.MORE.map(([label, key, mode, hold]) => {
-            const b = document.createElement('div'); b.className = 'tcchip'; b.textContent = label; b.dataset.mode = mode;
-            this.morePanel.appendChild(b); this._bindButton(b, key, !!hold);
-            if (!hold) b.addEventListener('pointerup', () => this._showMore(false));
+        this.groups = {};
+        for (const [g, name] of Object.entries(TouchControls.MORE_GROUPS)) { const h = document.createElement('div'); h.className = 'tcg'; h.textContent = name; this.morePanel.appendChild(h); this.groups[g] = h; }
+        this.more = TouchControls.MORE.map(([label, icon, key, mode, hold, group, when]) => {
+            const b = document.createElement('div'); b.className = 'tcchip'; b.innerHTML = `<i>${icon}</i>${label}`; b.dataset.mode = mode; b.dataset.group = group; b._when = when || null;
+            const h = this.groups[group], next = [...this.morePanel.children].find((c) => c.classList.contains('tcg') && c !== h && [...this.morePanel.children].indexOf(c) > [...this.morePanel.children].indexOf(h));
+            this.morePanel.insertBefore(b, next || null);                                // (no fim do grupo dele)
+            if (key[0] === '@') b.addEventListener('pointerdown', (e) => { e.preventDefault(); this._showMore(false); if (this.g._canPause && this.g._canPause()) this.g.menu.openMap(true); });
+            else this._bindButton(b, key, !!hold);
+            if (!hold && key[0] !== '@') b.addEventListener('pointerup', () => this._showMore(false));
             return b;
         });
         this._bindPinch();
@@ -260,7 +274,24 @@ class TouchControls {
 
     _tap(key) { this.input.setVirtual(key, true, 'touch'); setTimeout(() => this.input.setVirtual(key, false, 'touch'), 60); }
 
-    _showMore(on) { this.morePanel.classList.toggle('on', on); this.moreBtn.classList.toggle('open', on); }
+    _showMore(on) {
+        if (on) {
+            this._moreVis();
+            const r = this.topBar.getBoundingClientRect();
+            this.morePanel.style.setProperty('--mh', Math.max(160, window.innerHeight - r.bottom - 14) + 'px');      // (cabe na tela: rola se precisar)
+        }
+        this.morePanel.classList.toggle('on', on); this.moreBtn.classList.toggle('open', on);
+    }
+    // O que aparece no painel ☰ agora: o modo (a pé / dirigindo / helicóptero) e o "quando" de cada um; grupo vazio some com o título.
+    _moreVis() {
+        const mode = this._mode || 'foot', used = {};
+        for (const b of this.more) {
+            const m = b.dataset.mode, ok = (m === 'all' || m === mode) && (!b._when || b._when(this.g));
+            b.style.display = ok ? '' : 'none';
+            if (ok) used[b.dataset.group] = true;
+        }
+        for (const [g, h] of Object.entries(this.groups)) h.style.display = used[g] ? '' : 'none';
+    }
 
     // Botão de contexto: no toque lê o que o slot faz AGORA e segura/solta a MESMA ação até o fim do toque (trocar de contexto com o
     // dedo no botão não deixa tecla presa). Tipos: hold (segura a tecla), tap (toque único), weapon (abre a roda de armas — o dedo
@@ -505,7 +536,7 @@ class TouchControls {
         if (mode !== this._mode) {
             this._mode = mode;
             document.body.classList.toggle('tc-car', mode === 'car');
-            for (const b of this.more) { const m = b.dataset.mode; b.style.display = m === 'all' || m === mode ? '' : 'none'; }
+            this._moreVis();
             this.stickEl.classList.toggle('wheel', mode === 'car');
             this.input.analog.z = 0;
             if (this.stick.id === null) this.input.analog.x = 0;                                                 // (o giroscópio estava virando o carro)
@@ -667,4 +698,4 @@ const TiltSteer = {
 // iOS: a permissão do sensor só pode ser pedida dentro de um toque.
 window.addEventListener('touchend', () => { if (TiltSteer.on && TiltSteer._needGesture) TiltSteer._ask(); }, { capture: true, passive: true });
 
-memoStatics(TouchControls, 'MORE');
+memoStatics(TouchControls, 'MORE', 'MORE_GROUPS');

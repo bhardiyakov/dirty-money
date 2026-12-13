@@ -76,6 +76,11 @@ const Char3D = {
 		return (m && m[1]) || this.C.modelo || 'base';
 	},
 	BONES: 16,
+	// Os ossos da pose (a ordem do gerador): para achar onde está a mão, a cabeça… (Char3DActor.bonePt)
+	BONE: { root: 0, pelvis: 1, chest: 2, head: 3, uarm_R: 4, farm_R: 5, hand_R: 6, thigh_R: 7, shin_R: 8, foot_R: 9, uarm_L: 10, farm_L: 11, hand_L: 12, thigh_L: 13, shin_L: 14, foot_L: 15 },
+	FIST: [0, 0.6, -3.5],                 // (o meio do punho fechado, no espaço do osso da mão)
+	// O boneco 3D à mostra de um ator (NPC) — ou null (2,5D, longe, fora da câmera).
+	shownOf(actor) { const C = this.npcs && this.npcs.get(actor); return C && C.shown && C._poseN ? C : null; },
 	// TEXTURAS DE DETALHE do low poly (as do pacote da malha: tecido, mechas), uma por nome, compartilhadas por todos os modelos;
 	// sem textura: 1 pixel branco (o detalhe some, o recorte não corta nada)
 	_tex: new Map(),
@@ -751,7 +756,7 @@ const Char3D = {
 			if (mounted !== this._mounted) { this._mounted = mounted; this._pick = 0; }
 			if ((this._pick -= dt) <= 0) { this._pick = 0.15; this._choose(pl); }
 			if ((this._gcT = (this._gcT || 0) - dt) <= 0) { this._gcT = 10; this._gc(); }
-			for (const [a, R] of this.npcs) R.update();
+			for (const [a, R] of this.npcs) { R.update(); if (a._after3d && R.shown) a._after3d(R); }      // (_after3d: o guarda-chuva na mão — NPC._umbHand)
 		} else if (this.npcs.size) this._choose(null);
 		Char3DBlob.flush();
 	},
@@ -1457,6 +1462,31 @@ class Char3DActor {
 		const blob = sh && sun < 0.6;
 		if (this.shadowMesh.isEnabled() !== blob) this.shadowMesh.setEnabled(blob);
 	}
+	// Um ponto do corpo NO MUNDO, na pose deste quadro: o osso b (Char3D.BONE) com o deslocamento off no espaço dele (unidades do
+	// gerador; Char3D.FIST = o punho). Para pôr na mão o que não é do gerador (o guarda-chuva) e achar a tela do celular.
+	bonePt(b, off, out) {
+		const B = this._B, M = this.model;
+		if (!B || !M) return null;
+		const d = b * 12, o = off || Char3DActor._O, u = M.unit * (this._sc || 1);
+		let x = B[d] * o[0] + B[d + 1] * o[1] + B[d + 2] * o[2] + B[d + 3], y = B[d + 4] * o[0] + B[d + 5] * o[1] + B[d + 6] * o[2] + B[d + 7], z = B[d + 8] * o[0] + B[d + 9] * o[1] + B[d + 10] * o[2] + B[d + 11];
+		// (no modelo GLB a mão fica onde o PULSO DELE está — o mesmo acerto do que vai na mão, HeroGLBRig._props)
+		const G = this.glb, k = G && G._on && G.wrist && G.Pc && (b === 6 ? G.wrist.R : b === 12 ? G.wrist.L : undefined);
+		if (k !== undefined && k !== false && G.Pc[k]) {
+			const g = G.Pc[k], S = G.scale * (this._sc || 1);
+			x += (-g[0] * S) / u - B[d + 3]; y += (g[2] * S) / u - B[d + 7]; z += (g[1] * S - (M.lift || 0)) / u - B[d + 11];
+		}
+		return this.bodyPt(x, y, z, out);
+	}
+	// Do espaço do corpo (unidades do gerador: x lado, y frente, z cima) para o mundo.
+	bodyPt(x, y, z, out) {
+		const u = this.model.unit * (this._sc || 1);
+		return BABYLON.Vector3.TransformCoordinatesFromFloatsToRef(x * u, z * u, y * u, this.root.computeWorldMatrix(), out || new BABYLON.Vector3());
+	}
+	// Onde está, no mundo, um objeto da mão deste quadro (o celular — render/NightLights.js; já no pulso do GLB) — ou null.
+	propPt(name, out) {
+		const P = this.props.get(name);
+		return P && P.mesh.isEnabled() && this.model ? this.bodyPt(P.B[3], P.B[7], P.B[11], out) : null;
+	}
 	// As malhas do ator (não as do modelo).
 	_clear() {
 		if (this._sets) { for (const set of this._sets.values()) this._drop(set); this._sets.clear(); }
@@ -1492,3 +1522,4 @@ class Char3DActor {
 	}
 }
 Char3DActor._FWD = new BABYLON.Vector3(0, 0, 1);
+Char3DActor._O = [0, 0, 0];

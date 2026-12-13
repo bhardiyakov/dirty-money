@@ -52,11 +52,17 @@ const NightLights = {
 			getClassName() { return 'NightLightPlugin'; }
 			prepareDefines(d) { d.NIGHTLF = !NL.off; d.NIGHTSEA = !NL.off && this._sea && NL.waterOn; d.NIGHTLITE = NL.lite; }      // (off: core/SceneProbe.js)
 			getSamplers(s) { s.push('lfTex'); }
-			getUniforms() { return { ubo: [{ name: 'lfP', size: 4, type: 'vec4' }, { name: 'lfW', size: 4, type: 'vec4' }], fragment: 'uniform vec4 lfP;\nuniform vec4 lfW;' }; }
+			getUniforms() {
+				const ubo = [{ name: 'lfP', size: 4, type: 'vec4' }, { name: 'lfW', size: 4, type: 'vec4' }];
+				let fr = 'uniform vec4 lfP;\nuniform vec4 lfW;';
+				for (let i = 0; i < NL.PHONES; i++) { ubo.push({ name: 'lfF' + i, size: 4, type: 'vec4' }, { name: 'lfD' + i, size: 4, type: 'vec4' }); fr += '\nuniform vec4 lfF' + i + ';\nuniform vec4 lfD' + i + ';'; }
+				return { ubo, fragment: fr };
+			}
 			bindForSubMesh(ub) {
-				const P = NL.P, W = NL.W;
+				const P = NL.P, W = NL.W, F = NL.F;
 				ub.updateFloat4('lfP', P.x, P.y, P.z, P.w);
 				ub.updateFloat4('lfW', W.x, W.y, W.z, W.w);
+				for (let i = 0, o = 0; i < NL.PHONES; i++, o += 8) { ub.updateFloat4('lfF' + i, F[o], F[o + 1], F[o + 2], F[o + 3]); ub.updateFloat4('lfD' + i, F[o + 4], F[o + 5], F[o + 6], 0); }
 				ub.setTexture('lfTex', NL.tex || NL._emptyTex());
 			}
 			getCustomCode(type) {
@@ -66,6 +72,17 @@ const NightLights = {
 					CUSTOM_FRAGMENT_DEFINITIONS: `
 						#ifdef NIGHTLF
 						uniform sampler2D lfTex;
+						vec3 lfPhone(vec4 F, vec4 D, vec3 P, vec3 N) {
+							vec3 d = F.xyz - P;
+							float L = length(d);
+							if (F.w <= 0.0 || L > 2.2) return vec3(0.0);
+							vec3 l = d / max(L, 0.001);
+							float lam = max(dot(N, l), 0.0) * 0.75 + 0.25;
+							float cone = 0.08 + 0.92 * smoothstep(0.55, 0.95, dot(-l, D.xyz));
+							float Lf = max(L - 0.35, 0.0);
+							float att = (1.0 - L / 2.2) / (1.0 + Lf * Lf * 12.0);
+							return vec3(0.84, 0.91, 1.0) * F.w * lam * cone * att;
+						}
 						#endif`,
 					CUSTOM_FRAGMENT_BEFORE_FOG: `
 						#ifdef NIGHTLF
@@ -98,6 +115,11 @@ const NightLights = {
 									#endif
 									color.rgb += (vec3(1.0) - exp(-lfR * 0.22 * lfWet * lfP.w)) * 0.6;
 								}
+							}
+							// a TELA DO CELULAR acesa (NightLights.phones): uma luz branca pequena, de perto, virada para o rosto de quem olha
+							if (lfF0.w > 0.0) {
+								vec3 lfPh = lfPhone(lfF0, lfD0, vPositionW, normalW) + lfPhone(lfF1, lfD1, vPositionW, normalW) + lfPhone(lfF2, lfD2, vPositionW, normalW) + lfPhone(lfF3, lfD3, vPositionW, normalW);
+								color.rgb += baseColor.rgb * (vec3(1.0) - exp(-lfPh));
 							}
 						}
 						#endif`,
@@ -182,6 +204,74 @@ const NightLights = {
 	},
 
 	// Um quad de luz: centro (x, z), eixo (ax, az) de meia-largura `ra` e o perpendicular de meia-largura `rb`, cor × força.
+	// LUZ DO CELULAR: quem está mexendo no celular (clipes phone / walk_phone, boneco 3D à mostra) à noite tem a tela acesa — um brilho
+	// branco na tela, uma luz pontual (as PHONES mais perto da câmera; uniforms lfF/lfD do plugin: posição e força, direção da tela)
+	// que bate no ROSTO de quem olha (a luz sai da tela para a cabeça), e um pouco de luz no chão, no campo de luz.
+	PHONES: 4,
+	F: new Float32Array(4 * 8),
+	PHONE_CLIP: /^(phone|walk_phone)$/,
+	_phones(game, lvl) {
+		const F = this.F, list = this._phL || (this._phL = []), f = game.camera.focus;
+		F.fill(0); list.length = 0;
+		const C3 = typeof Char3D !== 'undefined' && Char3D.npcs;
+		if (C3) for (const [a, C] of C3) {
+			if (!C.shown || !a.clip || !this.PHONE_CLIP.test(a.clip.name) || (C._alpha !== undefined && C._alpha < 0.5)) continue;
+			const p = C.root.position, d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2;
+			if (d < 3600) list.push({ C, d, a });
+		}
+		list.sort((x, y) => x.d - y.d);
+		const S = this._phS || (this._phS = []), V = this._phV || (this._phV = [new BABYLON.Vector3(), new BABYLON.Vector3(), new BABYLON.Vector3(), new BABYLON.Vector3()]);
+		const k = Math.min(1, lvl * 1.4);
+		let n = 0;
+		for (const { C, a } of list) {
+			const ph = C.propPt('phone', V[0]);
+			if (!ph) continue;
+			const P = C.props.get('phone');
+			if (P.mesh.isVisible) P.mesh.isVisible = false;                        // (o do gerador sai: este fica alinhado com a tela para o rosto)
+			const hd = C.bonePt(Char3D.BONE.head, this.FACE, V[1]), D = V[2].copyFrom(hd).subtractInPlace(ph).normalize();
+			// o aparelho: a tela (+Z) para o rosto, o comprimento (+Y) apontando para a frente da pessoa
+			const h = a.heading || 0, U = V[3].set(Math.sin(h), 0, Math.cos(h)), dn = BABYLON.Vector3.Dot(U, D);
+			U.subtractInPlace(D.scale(dn)).normalize();
+			const M = S[n] || (S[n] = this._phone(game.scene, n));
+			M.position.copyFrom(ph);
+			BABYLON.Quaternion.FromLookDirectionLHToRef(D, U, M.rotationQuaternion);
+			M.setEnabled(true);
+			if (k > 0 && n < this.PHONES) {
+				const o = n * 8;
+				F[o] = ph.x + D.x * 0.05; F[o + 1] = ph.y + D.y * 0.05; F[o + 2] = ph.z + D.z * 0.05; F[o + 3] = 2.6 * k;
+				F[o + 4] = D.x; F[o + 5] = D.y; F[o + 6] = D.z;
+			}
+			if (k > 0) this._quad(ph.x, ph.z, 1, 0, 1.1, 1.1, 0.85, 0.92, 1.0, 0.3 * k);
+			if (++n >= 16) break;
+		}
+		for (let i = n; i < S.length; i++) if (S[i].isEnabled()) S[i].setEnabled(false);
+		// a tela: apagada de dia (só o reflexo), acesa à noite
+		const sm = this._scrMat;
+		if (sm) sm.emissiveColor.set(0.16 + 0.62 * k, 0.2 + 0.7 * k, 0.26 + 0.74 * k);
+	},
+	FACE: [0, 1.5, 7.5],                 // (o meio do rosto no espaço do osso da cabeça, unidades do gerador)
+	// Um celular (corpo escuro e fino + a tela), instâncias de duas malhas compartilhadas; o nó dele tem rotationQuaternion.
+	_phone(scene, i) {
+		let src = this._phSrc;
+		if (!src || src[0].isDisposed()) {
+			const body = BABYLON.MeshBuilder.CreateBox('celular', { width: 0.068, height: 0.142, depth: 0.01 }, scene);
+			const mb = new BABYLON.StandardMaterial('celular', scene);
+			mb.diffuseColor = new BABYLON.Color3(0.05, 0.05, 0.06); mb.specularColor = new BABYLON.Color3(0.3, 0.3, 0.32);
+			body.material = mb;
+			const scr = BABYLON.MeshBuilder.CreatePlane('celular_tela', { width: 0.06, height: 0.128, sideOrientation: BABYLON.Mesh.DOUBLESIDE }, scene);
+			const m = this._scrMat = new BABYLON.StandardMaterial('celular_tela', scene);
+			m.disableLighting = true; m.emissiveColor = new BABYLON.Color3(0.78, 0.9, 1.0); m.diffuseColor = BABYLON.Color3.Black(); m.specularColor = BABYLON.Color3.Black();
+			scr.material = m;
+			src = this._phSrc = [body, scr];
+			for (const q of src) { q.isPickable = false; q.setEnabled(false); q.renderingGroupId = 1; }      // (o grupo dos personagens)
+		}
+		const root = new BABYLON.TransformNode('celular' + i, scene);
+		root.rotationQuaternion = new BABYLON.Quaternion();
+		const b = src[0].createInstance('celular_corpo' + i), s = src[1].createInstance('celular_tela' + i);
+		b.parent = root; s.parent = root; s.position.z = 0.0056;
+		b.isPickable = s.isPickable = false;
+		return root;
+	},
 	_q: 0,
 	WARM: [1.0, 0.8, 0.52],
 	_quad(x, z, ax, az, ra, rb, r, g, b, k) {
@@ -199,7 +289,7 @@ const NightLights = {
 	update(game) {
 		if (!this.tex) return;
 		const wb = game.gameEngine.world, lvl = wb && wb._lampLevel || 0, P = this.P;
-		if (lvl <= 0.01) { if (P.w !== 0) { P.w = 0; this.tex.refreshRate = 0; } return; }
+		if (lvl <= 0.01) { if (P.w !== 0) { P.w = 0; this.tex.refreshRate = 0; } this._phones(game, 0); return; }
 		if (!this._grid) this._buildGrid(wb);
 		const C = game.camera, f = C.focus, gh = C.groundHalf(), H = Math.min(220, Math.hypot(gh.x, gh.z) + 14);
 		this.cam.position.set(f.x, 200, f.z);
@@ -230,6 +320,7 @@ const NightLights = {
 			}
 			else this._quad(s.x, s.z, 1, 0, 3, 3, 1.0, 0.12, 0.08, 0.7 * s.k);
 		}
+		this._phones(game, lvl);
 		// os quads que sobraram: área zero
 		this._pos.fill(0, this._q * 12);
 		this.mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, this._pos, false, false);

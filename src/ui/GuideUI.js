@@ -103,7 +103,7 @@ GuideUI.PAGES = {
         <li>Giros demais dão <b>curto</b> e disparam o alarme. Quanto mais perto do par, mais estrelas.</li></ul>`,
 
     faccao: () => `<h2>A família: batismo, cebola e disciplina</h2>
-        <p>Abra o painel de <b>Organização</b> com <kbd>U</kbd> (celular: <b>ORG</b>). A facção do seu morro tem uma escada:</p>
+        <p>Abra o painel de <b>Organização</b> com <kbd>U</kbd> (celular: <b>☰ › ORGANIZAÇÃO</b>). A facção do seu morro tem uma escada:</p>
         <table><tr><th>Lugar</th><th>Como chega</th><th>O que muda</th></tr>
         <tr><td>Morador</td><td>—</td><td>Só a moral do tráfico e da comunidade.</td></tr>
         <tr><td>Companheiro</td><td>Patente de Soldado na boca, ou respeito do tráfico</td><td>Recebe salves e já responde à disciplina.</td></tr>
@@ -185,7 +185,7 @@ GuideUI.PAGES = {
         a pé — <b>ATACAR</b> (segure para rajada) · <b>ROLAR</b> (perto de grade/muro: PULAR) · <b>ARMA</b> (toque troca, segure recarrega) · ação do lugar (ENTRAR, ROUBAR, VASCULHAR…; sem nada por perto, BOLSA) · <b>AGACHAR</b> · e uma 2ª ação do lugar quando houver;<br>
         dirigindo — <b>ACELERAR</b> · <b>RÉ / FREIO</b> · <b>SAIR</b> · <b>BUZINA</b> · <b>FREIO DE MÃO</b> · ação do lugar (ABASTECER, DESMANCHAR…) quando houver;<br>
         helicóptero — <b>SUBIR</b> · <b>DESCER</b> · <b>SAIR</b> · <b>GIRAR</b>.</li>
-        <li><b>✚ KIT</b> aparece com vida baixa. Logo abaixo do HUD: <b>⋯</b> (recarregar, kit, furtar, mochila, farol, rádio, zoom), <b>CRIME</b> (carreiras) e <b>II</b> (mapa/pausa). <b>Pinça</b> = zoom.</li>
+        <li><b>✚ KIT</b> aparece com vida baixa. Logo abaixo do HUD: <b>☰</b> (o painel com tudo o que o teclado faz: mochila, carreiras, organização, mapa, decorar a casa, recarregar, kit, furtar, máscara, arrombar, faróis, rádio, zoom — só o que serve na hora), <b>CORRE</b> (o quadro de trampos), <b>📱</b> e <b>II</b> (pausa). <b>Pinça</b> = zoom.</li>
         <li><b>HUD enxuto</b>: vida, colete (se vestido), fôlego (quando gasto), dinheiro, hora e estrelas. A arma e a munição aparecem no botão <b>ARMA</b>.</li>
         <li><b>Toque no minimapa</b>: abre o <b>mapa expandido</b>, de ponta a ponta. Um dedo arrasta, <b>pinça</b> dá zoom, um toque marca o destino; os botões do canto dão zoom, centram em você e abrem a legenda.</li></ul>
         <h3>Minimapa</h3><p>Além dos carros, da polícia e do destino, o minimapa mostra com ícone as <b>lojas e lugares em que dá para entrar</b> (lanchonete, farmácia, bar, padaria, mercado, boutique, academia, loja de armas, banco, hospital, delegacia, posto, concessionária…) — dá para saber onde você está só olhando para ele. No mapa grande, as portas que não estão na legenda aparecem quando você aproxima.</p>`,
@@ -446,7 +446,7 @@ GuideUI.PAGES = {
         <div class="gd-tip">As carreiras se ajudam: o <b>fundo falso</b> do Desmanche esconde o dinheiro da rota do Bicho; a <b>escola de samba</b> do Bicho segura a Receita do Desmanche e das fachadas; o <b>silenciador</b> do Armeiro deixa qualquer trabalho mais discreto.</div>`,
 
     radio: () => `<h2>Rádio, músicas e sons</h2>
-        <p>Todo carro tem <b>rádio</b> (moto, bicicleta e barco não). <kbd>R</kbd> troca a estação — no controle <kbd>←</kbd>/<kbd>→</kbd>, no celular <b>⋯ › RÁDIO</b> — passando pelo desligado. Cada carro guarda a sua; o volume fica em Ajustes › Rádio do carro.</p>
+        <p>Todo carro tem <b>rádio</b> (moto, bicicleta e barco não). <kbd>R</kbd> troca a estação — no controle <kbd>←</kbd>/<kbd>→</kbd>, no celular <b>☰ › RÁDIO</b> — passando pelo desligado. Cada carro guarda a sua; o volume fica em Ajustes › Rádio do carro.</p>
         <p>Como uma rádio de verdade, cada estação <b>segue tocando</b> enquanto você ouve outra: sintonizar entra no meio da faixa que estiver no ar. A <b>Rádio Cidade</b> dá as notícias da cidade (inclusive o que você aprontou) por cima de uma bossa.</p>
         <div class="gd-tip">As músicas são de uso livre (<b>Creative Commons — Atribuição</b>): podem ser usadas no jogo desde que o autor seja creditado. No jogo elas foram convertidas para mono (64 kbps) e tiveram o volume igualado. O título de cada faixa abre a página original.</div>
         ${typeof Radio !== 'undefined' ? Radio.creditsHtml() : ''}

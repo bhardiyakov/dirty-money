@@ -50,6 +50,32 @@ const Talk = {
         { k: 'opinion', t: 'Cerveja tem que ser trincando de gelada.' },
         { k: 'opinion', t: 'Café sem açúcar é que é café de verdade.' },
         { k: 'opinion', t: 'O Rio Seco joga mais que o Portuários, todo mundo sabe.' },
+        // do LUGAR (Dialogues.context; o assunto do lugar tem preferência — Talk.start)
+        { k: 'opinion', t: 'Hoje o mar tá pra peixe, hein! Nem uma onda.', tags: ['praia'] },
+        { k: 'opinion', t: 'Mate gelado com biscoito: melhor combinação da praia.', tags: ['praia'] },
+        { k: 'opinion', t: 'Esse sol tá de rachar, passou protetor?', tags: ['praia', 'dia'] },
+        { k: 'opinion', t: 'Areia quente assim queima até a alma!', tags: ['praia', 'sol'] },
+        { k: 'opinion', t: 'Pôr do sol daqui da praia não tem igual.', tags: ['praia'] },
+        { k: 'ask', t: 'Fica de olho nas minhas coisas enquanto eu dou um mergulho?', tags: ['praia'] },
+        { k: 'ask', t: 'Sabe se a bandeira tá vermelha hoje?', tags: ['praia'] },
+        { k: 'ask', t: 'Tem um real pra inteirar o coco?', tags: ['praia'] },
+        { k: 'nice', t: 'Quer um pedaço de queijo coalho? Acabei de comprar.', tags: ['praia'] },
+        { k: 'opinion', t: 'Essa praça é o melhor lugar do bairro.', tags: ['parque'] },
+        { k: 'opinion', t: 'Dá gosto ver a criançada brincando aqui.', tags: ['parque'] },
+        { k: 'ask', t: 'Você viu um cachorro caramelo passando? Escapou da coleira!', tags: ['parque'] },
+        { k: 'nice', t: 'Senta aqui no banco, tem sombra pra dois.', tags: ['parque'] },
+        { k: 'opinion', t: 'Essa trilha é linda, mas cansa, hein.', tags: ['mata'] },
+        { k: 'ask', t: 'Falta muito pro mirante?', tags: ['mata'] },
+        { k: 'opinion', t: 'O porto não para, dia e noite carregando navio.', tags: ['porto'] },
+        { k: 'ask', t: 'Tão contratando lá no galpão, sabe?', tags: ['porto'] },
+        { k: 'opinion', t: 'O turno da noite aqui é pesado, viu.', tags: ['porto', 'noite'] },
+        { k: 'opinion', t: 'Cidade grande é isso: todo mundo correndo.', tags: ['centro'] },
+        { k: 'ask', t: 'Sabe onde tem um caixa eletrônico por aqui?', tags: ['centro'] },
+        { k: 'opinion', t: 'Esse camelô aqui vende de tudo, até guarda-chuva quando chove.', tags: ['centro'] },
+        { k: 'opinion', t: 'Rua tranquila essa, né? Dá pra deixar as crianças brincarem.', tags: ['residencial'] },
+        { k: 'ask', t: 'Você é o vizinho novo da casa amarela?', tags: ['residencial'] },
+        { k: 'opinion', t: 'A laje lá de casa tem a melhor vista do morro.', tags: ['favela'] },
+        { k: 'ask', t: 'Sabe se o mototáxi ainda tá subindo?', tags: ['favela'] },
         // perguntas / pedidos (concordar = ajudar; discordar = negar)
         { k: 'ask', t: 'Ô, chefe, tem um cigarro aí?' },
         { k: 'ask', t: 'Sabe que horas são?' },
@@ -191,7 +217,9 @@ const Talk = {
         // (o que pesa mais: com medo, fala de medo; esquentado à noite provoca; respeitado, agradece)
         const pref = ctx.hostil && !(ctx.armado && ctx.weapon !== 'pistol') ? (Math.random() < 0.7 ? 'threat' : 'provoke') : ctx.armado || ctx.temido ? 'fear' : ctx.esquentado && (ctx.noite || ctx.favela) && Math.random() < 0.6 ? 'provoke' : ctx.respeitado && Math.random() < 0.4 ? 'respect' : null;
         const P2 = !kind && pref ? pool.filter((r) => r.k === pref) : [];
-        const R = this._pick(P2.length ? P2 : pool.filter((r) => kind || r.k !== 'provoke' || Math.random() < 0.3));
+        // (sem pressa de medo/briga: o assunto do LUGAR vem primeiro — na praia, de praia)
+        const PL = !kind && !P2.length && typeof Dialogues !== 'undefined' ? pool.filter((r) => (r.tags || []).some((t) => Dialogues.PLACES.includes(t))) : [];
+        const R = this._pick(P2.length ? P2 : PL.length && Math.random() < 0.7 ? PL : pool.filter((r) => kind || r.k !== 'provoke' || Math.random() < 0.3));
         if (!R) return null;
         this._seen.set(n.id, (typeof Economy !== 'undefined' ? Economy.day : 0) + ':' + (n.actor ? n.actor.npcRow : 0));
         n.fsm.setState(new TalkState(n, g.player, this.WINDOW + 4, ctx.hostil));
