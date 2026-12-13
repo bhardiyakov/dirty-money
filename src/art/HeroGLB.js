@@ -712,7 +712,7 @@ class HeroGLBRig {
 	// Mão fechada: segurando alguma coisa (o objeto perto daquela mão) ou brigando. Fecha e abre em ~0,15 s.
 	_fist(C) {
 		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|grab|choke|climb|ride_|drive)/.test(c.name));
-		const want = { R: fight ? 1 : 0, L: fight ? 1 : 0 }, fac = this.fac;
+		const want = { R: fight || (c && /^(walk_umb|idle_umb)$/.test(c.name)) ? 1 : 0, L: fight ? 1 : 0 }, fac = this.fac;      // (guarda-chuva: a direita fecha no cabo)
 		fac.R = fac.L = null;
 		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;

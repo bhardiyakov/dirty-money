@@ -3239,16 +3239,20 @@ function NpcGenAnims(G) {
         }
         return out;
     }
-    // Celular: as duas mãos com o aparelho na frente do peito, cabeça baixa, o polegar mexendo; o peso troca de pé devagar.
+    // Celular: as duas mãos PARADAS segurando o aparelho na frente do peito (sem o polegar nem o balanço), a cabeça BAIXA olhando a
+    // tela; só a respiração e o peso trocando de pé bem devagar. (À noite a tela acende o rosto — render/NightLights.js, phones.)
+    const PHONE_DEV = [0.5, 12.0, 11.0];
+    function phoneHands(p) {
+        p.arm_ik('R', inReach(p, 'R', chestAt(p, V.add(PHONE_DEV, [1.7, 0, 0])), 0.95), [1.0, -0.3, -0.8]);
+        p.arm_ik('L', inReach(p, 'L', chestAt(p, V.add(PHONE_DEV, [-1.7, 0, 0])), 0.95), [-1.0, -0.3, -0.8]);
+        const B = p.bones(), c = V.mul(V.add(p.fist_world(B, 'R'), p.fist_world(B, 'L')), 0.5);
+        p.props.push(['phone', M4(mm3(Rx(deg(120)), I3()), V.add(c, [0, 0.6, 1.6]))]);      // (a tela para cima, virada para o rosto)
+    }
     function phoneAnim(n = 10) {
         const out = [];
         for (let i = 0; i < n; i++) {
-            const t = i / n, b = sin(TAU * t), p = standBase(t, { hp: -20 + 2 * b, hy: 4 * b });
-            const dev = [0.5, 10.5, -1.5 + 0.4 * b];
-            p.arm_ik('R', inReach(p, 'R', chestAt(p, V.add(dev, [1.6, 0, 0.3 * sin(TAU * t * 3)])), 0.95), [1.0, -0.3, -0.8]);
-            p.arm_ik('L', inReach(p, 'L', chestAt(p, V.add(dev, [-1.6, 0, 0])), 0.95), [-1.0, -0.3, -0.8]);
-            const B = p.bones(), c = V.mul(V.add(p.fist_world(B, 'R'), p.fist_world(B, 'L')), 0.5);
-            p.props.push(['phone', M4(mm3(Rx(deg(-55)), I3()), V.add(c, [0, 1.0, 1.4]))]);
+            const t = i / n, p = standBase(t, { hp: -34, lean: 3 });
+            phoneHands(p);
             out.push(p);
         }
         return out;
@@ -3258,14 +3262,37 @@ function NpcGenAnims(G) {
     function walkPhone(n = 12) {
         const out = [];
         for (let i = 0; i < n; i++) {
-            const t = i / n, p = base(), c = cos(TAU * t), dev = [0.5, 10.5, -1.5];
+            const t = i / n, p = base(), c = cos(TAU * t);
             walkLegs(p, t);
-            walkUpper(p, t, false, 0, 4);
-            p.head_R = mm3(Rz(deg(3 * c)), Rx(deg(HEAD_TILT - 22)));
-            p.arm_ik('R', inReach(p, 'R', chestAt(p, V.add(dev, [1.6, 0, 0])), 0.95), [1.0, -0.3, -0.8]);
-            p.arm_ik('L', inReach(p, 'L', chestAt(p, V.add(dev, [-1.6, 0, 0])), 0.95), [-1.0, -0.3, -0.8]);
-            const B = p.bones(), cc = V.mul(V.add(p.fist_world(B, 'R'), p.fist_world(B, 'L')), 0.5);
-            p.props.push(['phone', M4(mm3(Rx(deg(-55)), I3()), V.add(cc, [0, 1.0, 1.4]))]);
+            walkUpper(p, t, false, 0, 6);
+            p.head_R = mm3(Rz(deg(1.5 * c)), Rx(deg(HEAD_TILT - 34)));
+            phoneHands(p);
+            out.push(p);
+        }
+        return out;
+    }
+    // GUARDA-CHUVA (chuva — NPC._umbrellaTick): a mão DIREITA empunha o cabo à frente do ombro, o antebraço de pé, o punho fechado na
+    // altura do peito (a haste sobe dali até a copa, acima da cabeça); a esquerda balança no andar ou fica solta parada.
+    const UMB_GRIP = [6.0, 11.0, 16.0];
+    function umbHand(p, b = 0) { p.arm_ik('R', inReach(p, 'R', chestAt(p, V.add(UMB_GRIP, [0, 0, 0.3 * b])), 0.92), [1.0, -0.6, -0.9]); }
+    function walkUmb(n = 12) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const t = i / n, p = base(), ca = cos(TAU * (t - 0.04));
+            walkLegs(p, t);
+            walkUpper(p, t, false, 0, 3);
+            p.arm_fk('L', { flex: 20 * ca + 3, abd: 11, elbow: 14 + 6 * (1 + ca) });
+            umbHand(p, cos(2 * TAU * t));
+            out.push(p);
+        }
+        return out;
+    }
+    function umbIdle(n = 8) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const t = i / n, b = sin(TAU * t), p = standBase(t, { hp: -2 + b, hy: 6 * sin(TAU * t + 1) });
+            restArm(p, 'L', b);
+            umbHand(p, b);
             out.push(p);
         }
         return out;
@@ -3463,6 +3490,8 @@ function NpcGenAnims(G) {
         takedown: { fps: 12, loop: false, k: 8, n: 12, fn: (w, o, n) => takedown(n) },
         carry: { fps: 9, loop: true, k: 8, n: 12, fn: (w, o, n) => carryWalk(n) },
         walk_phone: { fps: 9, loop: true, k: 8, n: 12, fn: (w, o, n) => walkPhone(n) },
+        walk_umb: { fps: 9, loop: true, k: 8, n: 12, fn: (w, o, n) => walkUmb(n) },                // andando com o guarda-chuva (mão direita no cabo)
+        idle_umb: { fps: 4, loop: true, k: 8, n: 8, fn: (w, o, n) => umbIdle(n) },                  // parado com o guarda-chuva
         walk_old: { fps: 8, loop: true, k: 8, n: 12, fn: (w, o, n) => walkOld(n) },
         walk_swag: { fps: 10, loop: true, k: 8, n: 12, fn: (w, o, n) => walkSwag(n) },
         dance: { fps: 10, loop: true, k: 8, n: 16, fn: (w, o, n) => danceAnim(n) },
