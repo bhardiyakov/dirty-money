@@ -122,7 +122,6 @@ class Game {
 		this._warmSprites();
 		this.player = new Player(this.scene, this.sprites, CityGrid.startPos());
 		if (typeof PlayerLook !== 'undefined') PlayerLook.attach(this);      // visual do jogador (roupa, bolsa, aparência) no personagem 2,5D
-		this.xray = new XRaySilhouette(this.scene, this.player.actor);      // 2.5D camera: the player's silhouette through what hides him
 		if (typeof Char3D !== 'undefined') Char3D.init(this);           // personagens em 3D (art/Char3D.js): o jogador e os NPCs perto da câmera
 		const sp = SafeHouse.spawnWorld();
 		if (sp) this.player.root.rotation.y = sp.face;      // acorda dentro da safe house, de frente para a porta
@@ -644,7 +643,6 @@ class Game {
 		this._stillN = still ? (this._stillN || 0) + 1 : 0;
 		if (this._stillN > 2 && !this._redraw) { Perf.lap('render (cena)'); Perf.lap('física'); return; }
 		this._redraw = false;
-		this.xray.update();
 		this.scene.render();                                         // (1 passo de 1/60 dentro do render)
 		Perf.lap('render (cena)');
 		const pe = this.scene.getPhysicsEngine();
@@ -864,7 +862,7 @@ class Game {
 		// --- Tirar o teto: o trecho de viaduto, o vão da ponte, o túnel ou a cobertura em cima do alvo (a pé ou o veículo dele) some ---
 		const rv = this.mode === 'car' && this.activeCar ? this.activeCar : null, rp = rv ? rv.position : this.player.position;
 		// (só o que está ACIMA do alvo: a pé, a altura vem do personagem — cabeça no chão ou no viaduto, abaixo do tabuleiro quando nada
-		// sob a ponte; de veículo, a altura do sprite dele — barco sob a ponte fica rebaixado. Copas não somem: silhueta dourada, XRaySilhouette)
+		// sob a ponte; de veículo, a altura do sprite dele — barco sob a ponte fica rebaixado. Copas não somem: o jogo é 3D e a câmera de 3ª pessoa mostra o personagem)
 		RoofCut.update(dt, rp.x, rp.z, rv && rv.visual ? (rv.visual.mesh ? rv.visual.mesh.position.y : rv.visual.y) : this.player.revealY);
 
 		// --- Mundo (água animada, sombra seguindo o foco) ---

@@ -1956,8 +1956,6 @@ class WorldBuilder {
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
             if (key === 'veg_hi') {                                                          // copas: desenham DEPOIS de pedestres, carros e sprites do chao (que nao escrevem profundidade), sempre por cima
                 mesh.renderingGroupId = 1; mesh.alphaIndex = -1;
-                const mk = XRaySilhouette.addMask(mesh, this.props.maskMaterial);           // (quem passa embaixo: a silhueta dourada)
-                if (mk) this.meshes.push(mk);
             }
             // Estruturas ACIMA de quem passa (viaduto, coberturas): camada 1, por cima de pedestres e do jogador.
             // Desenham ANTES dos carros (lote de carros: alphaIndex -3) e gravam profundidade: carro EM CIMA do viaduto passa no teste e

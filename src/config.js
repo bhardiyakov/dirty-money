@@ -37,7 +37,6 @@ const Config = {
 	// e o jogo é renderizado numa resolução interna baixa e ampliado sem suavizar.
 	art: {
 		roofCut: false,         // viadutos, pontes e coberturas somem quando o personagem passa por baixo (render/RoofCut.js): desligado
-		xray: false,            // a silhueta dourada do personagem atrás de prédios, carros e copas (render/XRaySilhouette.js): desligada — o jogo é 3D de ponta a ponta e a câmera de 3ª pessoa já mostra o personagem
 
 		ppu: 20,               // pixels de textura por unidade de mundo (1u ≈ 1m).
 		pixelate: false,       // (o jogo é sempre em alta definição: a tela fica na resolução real, sem o modo pixel art)
