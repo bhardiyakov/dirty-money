@@ -165,7 +165,7 @@ const HomeBurglary = {
     },
     hint(game, s, u) {
         if (u.kind === 'tv') return 'pesada (8 kg): receptador';
-        if (u.kind === 'safe') return Items.has(game.inventory, 'furadeira') ? 'com a furadeira (barulho)' : 'demora e faz barulho (a furadeira corta pela metade)';
+        if (u.kind === 'safe') return u.forced ? (Items.has(game.inventory, 'furadeira') ? 'na força, com a furadeira (barulho)' : 'na força: demora e faz barulho (a furadeira corta pela metade)') : 'ouvir o segredo: puzzle silencioso (se travar, só na força)';
         if (u.kind === 'cabinet') return 'talheres e bandejas de prata — tilintam';
         if (u.kind === 'bed') return 'o dinheiro que esconderam';
         return '';

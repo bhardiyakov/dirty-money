@@ -402,6 +402,17 @@ const StoreBurglary = {
         if (u) {
             const el = this.skill(game, 'eletronica');
             const H = s.res && HomeBurglary.ACT[u.kind];
+            // COFRE: primeiro o puzzle de ouvir o segredo (silencioso e na hora); se o segredo travar, só na força (o tempo e o barulho)
+            if (u.kind === 'safe' && !u.forced && typeof Puzzles !== 'undefined') {
+                if (Puzzles.active) return true;
+                const diff = (s.res ? 0.7 + 0.15 * (s.shop.stars || 1) : 0.85 + 0.12 * this.tierOf(s.shop)) * (1 - 0.05 * el);
+                Puzzles.start('safe', { difficulty: diff, onEnd: (res) => {
+                    if (!this.session || this.session !== s) return;
+                    if (res === 'ok') { this._finishAct(game, { kind: 'safe', key: u.key, label: this._label(u), dur: 0, u }); }
+                    else if (res === 'alarm') { u.forced = true; this._noise(game, 12); game._flash('🔒 O segredo travou. Agora só na força: E de novo (demora e faz barulho)'); }
+                } });
+                return true;
+            }
             let dur = (H ? H[1] : { register: 3.5, safe: 20, dvr: 2.5, stock: 3, case: 1.4, alarm: 4 }[u.kind]) * fast;
             if (H && H[2]) this._noise(game, H[2]);
             if (u.kind === 'safe') dur *= (Items.has(game.inventory, 'furadeira') ? 0.5 : 1) * (1 - 0.06 * el);

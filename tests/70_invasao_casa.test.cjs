@@ -35,10 +35,10 @@ module.exports = {
                     const u = StoreBurglary._uses().find((q) => q.kind === kind && !StoreBurglary.session.done[q.key]); if (!u) return false;
                     const p = __near(u); __at(p.x, p.z); game.player.action = null;
                     const n = StoreBurglary._nearUse(game); if (!n || n.kind !== kind) return false;
-                    return StoreBurglary.interact(game) && !!StoreBurglary.session.act;
+                    const r = StoreBurglary.interact(game); if (Puzzles.active) { Puzzles.safeGuess(Puzzles.active.code.slice()); return true; } return r && !!StoreBurglary.session.act;      // (cofre: o puzzle do segredo, resolvido)
                 }, kind);
                 if (!ok) continue;
-                await until(() => !StoreBurglary.session || !StoreBurglary.session.act, 25);
+                await until(() => !StoreBurglary.session || (!StoreBurglary.session.act && !Puzzles.active), 25);
                 done.push(kind);
             }
             return done;

@@ -76,3 +76,25 @@ o contador de raspadas (`Daily.life.nearMiss`) e as estatísticas das corridas. 
    corre lendário do quadro e o jogador pode tomá-lo de volta.
 2. **Corres encadeados** (*Interest Curve*). Três corres de um mesmo contato formam uma história curta, com um final maior.
 3. **Território disputável** (análise anterior, item 7) como meta de fim de jogo para a moral alta.
+
+## Puzzles (`src/minigames/Puzzles.js`)
+
+Base: *Fundamentals of Puzzle and Casual Game Design* (Adams) e os oito passos de Scott Kim. Os outros minijogos do crime testam
+reflexo (a fechadura do carro). Os puzzles testam **raciocínio** e entram onde o tema pede: o arrombador ouve o segredo do cofre,
+e o eletricista desvia a energia da caixa de força.
+
+| Puzzle | Onde | Regras (tabuleiro · peças · jogadas · vitória) |
+|---|---|---|
+| 🔐 **Cofre: ouvir o segredo** (classe *combination lock* e dedução) | Cofres de casas e lojas arrombadas | Segredo de 3 a 5 dígitos diferentes. Cada tentativa devolve ● (certo no lugar) e ○ (certo fora do lugar). Esgotar as tentativas trava o cofre e só sobra a força (o tempo e o barulho de antes). |
+| ⚡ **Caixa de força: desviar a energia** (classe *construction / connection*) | Grande Assalto (carreira Ladrão) e sede do banco | Grade de peças de fio. Um clique gira a peça. Vence quando todos os sensores estão ligados ao painel ⚡, sem ponta solta. Giros demais dão curto e chamam a polícia. |
+
+| Princípio do livro | Como aparece |
+|---|---|
+| Simplificar (passo 2) | Dígitos sem repetição. Peças iguais numa grade. Um clique é um giro. Sem destreza e sem pressa: o mundo espera atrás da janela. |
+| Gerado, mas **sempre solúvel** (passo 5; "o gerador nunca pode criar uma fase impossível") | O circuito nasce da solução (árvore geradora a partir do painel) e só depois é embaralhado. O teste confere 60 fases geradas. |
+| **Vitória pelo estado**, não pelo caminho ("check the victory condition, not the way she achieved it") | O circuito vale com qualquer combinação de giros que feche tudo. O cofre abre com o segredo, seja qual for o caminho até ele. |
+| O computador ajuda: registra, desfaz, mostra | Desfazer ilimitado no circuito. O que já tem energia acende na hora. O cofre guarda o histórico das pistas e tem um bloco de notas para riscar dígitos. |
+| Dicas para não travar (casual) | 🩺 O estetoscópio revela um dígito (custa 2 tentativas). 💡 Uma peça certa no circuito. Usar dica limita a nota a ★★, mas nunca impede a vitória. |
+| Notas parciais (★ a ★★★, como Angry Birds) | Circuito: ★★★ no "par" (o mínimo de giros). Cofre: ★★★ em até metade das tentativas. XP pelas estrelas. |
+| Sequência em **dente de serra** (passo 7) | A dificuldade sobe a cada vitória e, a cada 4, vem um puzzle mais fácil para respirar (`Puzzles.saw`). |
+| Recompensa no fim | Faixa "PUZZLE RESOLVIDO" com fanfarra e as estrelas. Os recordes ficam em Menu › Status e no save. |
