@@ -296,6 +296,22 @@ class NPCManager {
         this._thin(dt);
         this._fillView(dt);
         if (env) this._perceive(dt, env);
+        if (F) this._ambient(dt, F);
+    }
+    // FALAS DO LUGAR: de tempos em tempos (~7–14 s) alguém sozinho e à toa perto do jogador (deitado na areia, nadando, no banco, no
+    // ponto, andando devagar) solta uma frase do lugar onde está (Dialogues.ambient: na praia, de mar e sol; no parque, de cachorro e
+    // sombra; no porto, de navio). Não interrompe conversa, briga nem fuga; o balão segue o ouvido do jogador (Bubbles).
+    _ambient(dt, P) {
+        if (typeof Dialogues === 'undefined' || typeof Bubbles === 'undefined') return;
+        if ((this._ambT = (this._ambT == null ? 5 : this._ambT) - dt) > 0) return;
+        this._ambT = 7 + Math.random() * 7;
+        const busy = new Set(['FLEE', 'HURT', 'FIGHT', 'MUG', 'SURRENDER', 'RAGE', 'SHELTER', 'TALK', 'CHAT']);
+        const C = this.npcs.filter((n) => n.alive && !n.rag && !busy.has(n.state) && !n.party && (typeof Talk === 'undefined' || !Talk.cur || Talk.cur.n !== n)
+            && (n.position.x - P.x) ** 2 + (n.position.z - P.z) ** 2 < 15 * 15 && (n.position.x - P.x) ** 2 + (n.position.z - P.z) ** 2 > 2.5 * 2.5);
+        if (!C.length) return;
+        const n = C[Math.floor(Math.random() * C.length)], g = window.game;
+        const t = Dialogues.ambient(Dialogues.context(g, n.position.x, n.position.z));
+        if (t) Bubbles.say(n, t, { ms: 2600, key: 'amb' + n.id });
     }
     // MENOS GENTE (qualidade automática com o processador no limite — AutoQuality 'gente'): a população fica em thinK da de partida
     // (nunca menos de 12); quem sobra sai um por segundo, longe (além de metade do raio da VIDA — Config.camera.chase.far: na câmera de
