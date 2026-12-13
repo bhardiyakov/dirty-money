@@ -13,6 +13,9 @@
 
 const Interiors = {
 	STAGE: { x: 3000, z: 0 },
+	// A CÂMERA nas salas 3D: TRAVADA (CompassCamera.locked) — sem zoom e sem subir/descer o olhar; só gira 360° em volta do personagem.
+	// pitch: a altura do olhar (graus, FootCamera); a distância é a do zoom do cômodo (this.zoom).
+	CAM: { pitch: 12 },
 	active: null,
 	busy: false,                 // transição (fade) em andamento: o jogador fica parado
 	obstacles: [],
@@ -133,6 +136,9 @@ const Interiors = {
 			if (typeof Robbery !== 'undefined' && !game.shopUI.open) { const rp = Robbery.prompt(game); if (rp !== null) return rp; }
 			const a = this.active, o = this.STAGE;
 			if (game.shopUI.open || game.stashUI.open || game.propertyUI.open || game.sleeping) return '';
+			const ev = this._lift(game);                                                              // o elevador do terraço (art/InteriorLevels.js)
+			if (ev) return ev.up ? '<b>E</b> pegar o elevador<small>subir para o terraço</small>' : '<b>E</b> pegar o elevador<small>descer para o salão</small>';
+			if (game.player.onDeck) return '';                                                       // (lá em cima: nada do balcão nem da porta)
 			if (a.shop.stadium) { const sp = Maracana.prompt(game); if (sp) return sp; }       // bilheteria, catracas, assistir ao jogo
 			if (HomeDecor.active) return '';                                       // (decorando: a barra de móveis tem as instruções)
 			if (a.shop.home || a.shop.safehouse) { const hu = this.homeUse(game); if (hu) return this._owned(a.shop) ? (hu.prompt || this.HOME_PROMPT[hu.kind] || '') : (hu.kind === 'desk' ? '<b>E</b> ver a proposta de compra<small>você está só visitando o imóvel</small>' : '<b>VISITA</b><small>só dá para usar depois de comprar o imóvel</small>'); }
@@ -169,6 +175,9 @@ const Interiors = {
 		const p = game.player.position;
 		if (this.active) {
 			if (game.shopUI.open || game.stashUI.open || game.propertyUI.open || game.sleeping) return true;
+			const ev = this._lift(game);
+			if (ev) { this._ride(game, ev.up); return true; }
+			if (game.player.onDeck) return false;
 			if (typeof StoreBurglary !== 'undefined' && StoreBurglary.session) {          // arrombamento: o E é do saque (ou da porta)
 				if (StoreBurglary.interact(game)) return true;
 				const d0 = this.active.data.door, dx = this.STAGE.x + (d0.x0 + d0.x1) / 2;
@@ -556,12 +565,13 @@ const Interiors = {
 		// (sala 3D: os sólidos pela BASE de verdade — sem a folga da vista oblíqua, que no volume deixaria um vão atrás de cada móvel)
 		this.obstacles = room.i3d ? room.i3d.obstacles.map((s) => Object.assign({}, s)) : data.obs.map((s) => ({ x0: o.x + s.x0, z0: o.z + s.z0, x1: o.x + s.x1, z1: o.z + s.z1, h: s.h }));
 		this.obstacles.push({ x0: o.x + data.door.x0 - 0.1, z0: o.z - 6, x1: o.x + data.door.x1 + 0.1, z1: o.z - 0.25, h: 3 });      // tampa o vão da porta por fora: sem cair no vazio (a saída é o gatilho antes dele)
+		if (room.i3d && room.i3d.levels) InteriorLevels.enter(room.i3d.levels);      // o mezanino e o terraço (art/InteriorLevels.js): as redes de caminho
 		pl.teleport(new BABYLON.Vector3(o.x + data.spawn.x, 0, o.z + data.spawn.z));
 		pl.root.rotation.y = 0; pl.velocity.setAll(0);
 		// (sala 3D: a câmera começa atrás dele, olhando para dentro — a direção de fora fica guardada e volta na saída)
 		if (room.i3d) {
-			if (!this._camOut) this._camOut = { user: game.camera.userYaw, foot: typeof FootCamera !== 'undefined' ? FootCamera.yaw : 0 };
-			if (typeof FootCamera !== 'undefined') FootCamera.reset(0);
+			if (!this._camOut) this._camOut = { user: game.camera.userYaw, foot: typeof FootCamera !== 'undefined' ? FootCamera.yaw : 0, pitch: typeof FootCamera !== 'undefined' ? FootCamera.pitch : null };
+			if (typeof FootCamera !== 'undefined') { FootCamera.reset(0); FootCamera.pitch = this.CAM.pitch; }      // (câmera travada: o olhar fixo do cômodo — CompassCamera.locked)
 			game.camera.userYaw = 0;
 		}
 		// Loja com clientela viva (ShopLife: atendente, clientes e garçom com rotina): os figurantes fixos saem (fica só quem tem
@@ -618,7 +628,8 @@ const Interiors = {
 		this._dropLife();
 		if (typeof Bubbles !== 'undefined') Bubbles.clear();
 		if (typeof News !== 'undefined') News.tvOff();
-		if (a.room.i3d) a.room.i3d.setEnabled(false); else a.room.mesh.setEnabled(false);
+		if (a.room.i3d) { if (a.room.i3d.levels) InteriorLevels.leave(a.room.i3d.levels); a.room.i3d.setEnabled(false); } else a.room.mesh.setEnabled(false);
+		game.camera.ceil = null;
 		this._bd.setEnabled(false);
 		if (this._arrow) this._arrow.setEnabled(false);
 		for (const x of this._actors) x.setVisible(false);
@@ -630,7 +641,7 @@ const Interiors = {
 		game.camera.setZoomMul(1);
 		if (this._camOut) {                                                             // (sala 3D: a câmera volta para onde olhava lá fora)
 			const S = this._camOut; this._camOut = null;
-			if (typeof FootCamera !== 'undefined') FootCamera.yaw = S.foot;
+			if (typeof FootCamera !== 'undefined') { FootCamera.yaw = S.foot; FootCamera.pitch = S.pitch; FootCamera._ease = false; }
 			game.camera.userYaw = S.user; game.camera.yaw = S.user;
 		}
 		game.camera.snapTo(pl.position);
@@ -709,7 +720,10 @@ const Interiors = {
 		if (typeof Heists !== 'undefined') { Heists.interiorTick(dt); Heists.scoutTick(dt, game); }
 		this._tickArrow(game, dt);
 		if (a.room.i3d) { try { a.room.i3d.update(game.scene.activeCamera, dt); } catch (e) { if (!this._i3e) { this._i3e = true; console.error('[LOJAS] sala 3D:', e); } } }      // (sala 3D: as paredes na frente da câmera ficam transparentes)
-		const o = this.STAGE, p = game.player.position, d = a.data.door;
+		const o = this.STAGE, p = game.player.position, d = a.data.door, lv = a.room.i3d && a.room.i3d.levels;
+		// (o TETO segura a câmera: ela fica embaixo do forro — no terraço, livre)
+		game.camera.ceil = a.room.i3d && !(lv && lv.onRoof) ? a.room.i3d.H - 0.3 : null;
+		if (game.player.onDeck) return;                                                               // (no mezanino ou no terraço: a porta da rua fica lá embaixo)
 		const ax = game.input.getMoveAxis();
 		if (Math.abs(ax.x) + Math.abs(ax.z) < 0.1 && a.t > 0.3) a.released = true;                    // a saída só vale depois de soltar as teclas uma vez
 		// (armada depois de se afastar ~1 u da soleira — não de entrar 3,4 u no cômodo: no esconderijo a cama fica a 2,5 u da porta e
@@ -736,6 +750,34 @@ const Interiors = {
 
 	// Estação de academia livre ao alcance (uso 'gym_*'), ou null.
 	gymUse(game) { for (const k of ['gym_squat', 'gym_bench', 'gym_curl']) { const u = this.useNear(game, k, 1.0); if (u) return u; } return null; },
+
+	// O ELEVADOR (art/InteriorLevels.js): perto da porta dele — no hall do núcleo, no chão, ou na casa de máquinas do terraço — { up }.
+	_lift(game) {
+		const a = this.active, lv = a && a.room && a.room.i3d && a.room.i3d.levels;
+		if (!lv || !lv.groundCall || !lv.roofCall || this.busy) return null;
+		const p = game.player.position, pl = game.player;
+		if (lv.onRoof) return pl.onDeck && hypot(p.x - lv.roofCall.x, p.z - lv.roofCall.z) < 1.4 ? { up: false } : null;
+		return !pl.onDeck && hypot(p.x - lv.groundCall.x, p.z - lv.groundCall.z) < 1.3 ? { up: true } : null;
+	},
+	// Sobe ou desce de elevador: a tela escurece, a porta abre lá em cima (ou embaixo). O terraço é outra rede de caminho (só por aqui).
+	_ride(game, up) {
+		const a = this.active, R = a && a.room.i3d, lv = R && R.levels;
+		if (!lv) return;
+		this._fade(() => {
+			const pl = game.player, q = up ? lv.roofCall : lv.groundCall;
+			pl.teleport(new BABYLON.Vector3(q.x, 0, q.z));
+			InteriorLevels.setRoof(R, up);
+			if (up) pl.enterWalk(lv.roofNet, q.x, q.z, lv.roofY);
+			// (de frente para o salão / o terraço: a câmera fica do lado do núcleo, não dentro do poço nem da casa de máquinas)
+			const yaw = lv.faceIn || 0;
+			pl.root.rotation.y = yaw; pl.velocity.setAll(0);
+			if (typeof FootCamera !== 'undefined') FootCamera.yaw = yaw;
+			game.camera.userYaw = yaw; game.camera.yaw = yaw;
+			game.camera.ceil = up ? null : R.H - 0.3;
+			game.camera.snapTo(pl.position);
+			if (up) game._flash('Terraço');
+		});
+	},
 
 	// Sala 3D (art/Interior3D.js)? Lá dentro a câmera é a de 3ª pessoa, como na rua.
 	get is3d() { return !!(this.active && this.active.room && this.active.room.i3d); },

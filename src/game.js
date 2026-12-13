@@ -692,7 +692,7 @@ class Game {
 		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
 		const S = inp.lookSens || 1;                                                    // Ajustes: sensibilidade e inversão da câmera
 		dp *= S * (inp.lookInvY ? -1 : 1); d *= S * (inp.lookInvX ? -1 : 1);
-		if (dp) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
+		if (dp && !CompassCamera.locked()) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
 		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (up && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);
 		if (d) this.camera.turn(d);
 	}
@@ -851,6 +851,7 @@ class Game {
 		const air = this.mode === 'heli' && this.chopper && this.chopper.isPlane ? 1.25 + Math.min(1.1, Math.max(0, this.chopper.alt) / 140) : 1;      // (avião: a câmera abre com a altura)
 		this.camera.setAutoZoom(this.camera.zoomMul < 0.999 ? 1 : CompassCamera.autoZoomGoal(zSpeed) * hill * air, dt);
 		const zoom = this.input.consumeZoom();
+		if (CompassCamera.locked()) zoom.keys = zoom.wheel = 0;                        // (interior 3D: câmera travada — só o giro)
 		if (zoom.keys) this.camera.zoom(zoom.keys * Config.camera.zoomSpeed * dt);
 		if (zoom.wheel) this.camera.zoom(zoom.wheel * Config.camera.wheelStep);
 		if (this.sprites.npc) this.sprites.npc.setZoom(this.gameEngine.renderHeight / (2 * this.camera.view));      // personagens 2,5D: nítidos de perto, suaves de longe
@@ -1121,7 +1122,8 @@ class Game {
 		this.player.update(move, indoors ? 0 : this.input.sprint, dt, indoors || this.input.moveTilt < Config.player.walkTilt);
 		this.camera.setAutoZoom(1, dt, true);                                            // (a loja já tem o enquadramento dela: sem zoom automático)
 		this.camera.setFlat(!Interiors.is3d || decorating);
-		this.camera.footLift = 0;                              // (salas pintadas: a câmera de cima; salas 3D: a de 3ª pessoa)
+		// (salas pintadas: a câmera de cima; salas 3D: a de 3ª pessoa — subindo ao mezanino ou ao terraço, ela sobe junto: InteriorLevels)
+		this.camera.footLift = Interiors.is3d && this.player.onDeck ? this.player.deckH || 0 : 0;
 		HomeDecor.update(dt, this);                                                      // modo decoração: WASD move a câmera, o mouse a peça
 		// (sala 3D: a câmera de 3ª pessoa atrás dele, como na rua; sala pintada e modo de decorar: a de cima)
 		if (Interiors.is3d && !decorating) this.camera.follow(this.player.position, dt, null, this.aim && this.aim.active ? null : this.player, true);

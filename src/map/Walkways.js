@@ -51,6 +51,8 @@ const Walkways = {
             const d = Math.abs(y - h);
             if (d <= bd) { bd = d; best = y; }
         }
+        // net.block: o que está EM CIMA do caminho e não se atravessa (a mobília do mezanino e do terraço — art/InteriorLevels.js)
+        if (best !== null && net.block) for (const b of net.block) if (Math.abs(b.h - best) < 0.6 && x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return null;
         return best;
     },
 

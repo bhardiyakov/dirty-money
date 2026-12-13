@@ -24,7 +24,8 @@ const Interior3D = {
 		if (typeof document === 'undefined' || (Config.art && Config.art.interior3d === false)) return false;
 		return !(typeof location !== 'undefined' && /[?&]interior=2d\b/.test(location.search));
 	},
-	H: 3.0,                    // altura das paredes (m)
+	H: 3.0,                    // altura das paredes (m) — a de referência; cada sala tem o seu pé-direito (InteriorLevels.plan: 4,4–5,8 m)
+	ART: 3.0,                  // altura da pintura da parede do fundo (quadros, janelas, cardápio): acima dela, a parede lisa até o teto
 	// Peças que viram desenho do piso/parede (sem volume): o piso, tapetes, a casca, os enfeites de parede e o que não tem sólido.
 	FLAT: { floor: 1, rug: 1, tatami: 1, shell: 1, graffiti: 1, cushion: 1, trucoCards: 1, cardboard: 1 },
 	// Peças pequenas pintadas EM CIMA de outra (pratos, copos, garrafas, velas): aparecem no recorte da peça de baixo.
@@ -138,8 +139,11 @@ class Interior3DRoom {
 		this.meshes = []; this.textures = []; this.mats = []; this.lights = [];
 		this.walls = {};             // n, s, e, w → malhas da parte alta (somem quando ficam entre a câmera e o jogador)
 		this.rng = Pixel.rng(this.S.seed * 7 + 3);
+		// PÉ-DIREITO, MEZANINO, ESCADA, ELEVADOR E TERRAÇO (art/InteriorLevels.js): o plano da sala vem antes da casca (as paredes ganham os vãos)
+		this.lv = typeof InteriorLevels !== 'undefined' ? InteriorLevels.plan(data) : null;
 	}
-	get H() { return Interior3D.H; }
+	get H() { return (this.lv && this.lv.H) || Interior3D.H; }
+	get ART() { return Math.min(this.H, Interior3D.ART); }
 	hex(c, a = 1) { const v = typeof c === 'string' ? Pixel.hex(c) : c; return [v[0] / 255, v[1] / 255, v[2] / 255, a]; }
 	shade(c, k) { return [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k), c[3] === undefined ? 1 : c[3]]; }
 
@@ -166,6 +170,7 @@ class Interior3DRoom {
 		this.mats.push(m);
 		return m;
 	}
+	_ceilAt(z) { const mz = this.lv && this.lv.mz; return mz && z > mz.z0 - 0.4 ? mz.y - 0.28 : this.H; }      // (o teto acima de z: a laje do mezanino ou o forro)
 	_add(m) { if (m) { this.meshes.push(m); m.renderingGroupId = 0; } return m; }
 
 	// ---------------------------------------------------------------- coordenadas
@@ -199,9 +204,13 @@ class Interior3DRoom {
 		const gm = this._mat('sala3d_luzMat', null, { emissive: 1 }); gm.disableLighting = true;
 		this._add(this.glow.mesh('sala3d_luz', this.scene, gm, this.root));
 		void cw; void ch;
+		this._ceiling();
+		if (this.lv && typeof InteriorLevels !== 'undefined') this.levels = InteriorLevels.build(this);      // mezanino, escada, elevador e terraço
 		this._lights();
 		this._life(ops);
-		this.obstacles = this.data.obs.map((s) => ({ x0: this.o.x + s.x0, z0: this.o.z + s.z0, x1: this.o.x + s.x1, z1: this.o.z + (s.bz1 !== undefined ? s.bz1 : s.z1), h: s.h }));
+		// (as paredes vão até o teto: a câmera não passa por cima delas — o sólido da pintura tinha a altura da arte)
+		this.obstacles = this.data.obs.map((s) => ({ x0: this.o.x + s.x0, z0: this.o.z + s.z0, x1: this.o.x + s.x1, z1: this.o.z + (s.bz1 !== undefined ? s.bz1 : s.z1), h: s.wall ? Math.max(s.h, this.H) : s.h, wall: s.wall ? 1 : 0 }));
+		if (this.levels) this.obstacles = InteriorLevels.obstacles(this, this.obstacles);
 		for (const m of this.meshes) m.alwaysSelectAsActiveMesh = false;
 	}
 
@@ -240,8 +249,8 @@ class Interior3DRoom {
 		F.quad([T, 0.012, T], [W - T, 0.012, T], [W - T, 0.012, D - T], [T, 0.012, D - T], [0, 1, 0], this.uvTop(cw, ch, T, T, W - T, D - T), null);
 		this._add(F.mesh('sala3d_piso', this.scene, mat, this.root));
 		// parede do fundo: a face pintada (do topo da parede alta da pintura até o pé)
-		const top = S.nY - S.faceH - InteriorHD.EXT, N = new I3Batch(), zN = D - T;
-		N.quad([T, 0, zN], [W - T, 0, zN], [W - T, H, zN], [T, H, zN], [0, 0, -1], this.uvRect(cw, ch, S.X(T), top, S.X(W - T), S.nY), null);
+		const top = S.nY - S.faceH - InteriorHD.EXT, N = new I3Batch(), zN = D - T, AH = this.data.home ? H : this.ART;
+		N.quad([T, 0, zN], [W - T, 0, zN], [W - T, AH, zN], [T, AH, zN], [0, 0, -1], this.uvRect(cw, ch, S.X(T), top, S.X(W - T), S.nY), null);
 		// laterais e frente: a textura da parede do tipo, repetida
 		const sh = this.data.rec.find((op) => op.k === 'shell'), so = sh ? sh.a[0] : {}, nk = so.n || (this.data.home ? { kind: 'brick', A: '#a4513a', B: '#b96a48' } : { kind: 'paint', A: '#c8c0b0' });
 		const tile = this._wallTile(nk.kind, nk.A, nk.B), tmat = this._mat('sala3d_paredeMat', tile, { emissive: 0.5 });
@@ -250,7 +259,11 @@ class Interior3DRoom {
 			B.quad([x0, 0, z0], [x1, 0, z1], [x1, H, z1], [x0, H, z0], n, [0, 0, L / TW, 0, L / TW, H / TH, 0, H / TH], null);
 			return B;
 		};
-		const Wb = side(T, D - T, T, T, [1, 0, 0]), Eb = side(W - T, T, W - T, D - T, [-1, 0, 0]);
+		// laterais: com os vãos do núcleo de escada/elevador (InteriorLevels: a porta no chão e a passagem para o mezanino)
+		const holes = (this.lv && this.lv.holes) || {}, Wb = new I3Batch(), Eb = new I3Batch();
+		Interior3DRoom.holed(Wb, T, D - T, T, H, holes.w, true, TW, TH);
+		Interior3DRoom.holed(Eb, W - T, D - T, T, H, holes.e, false, TW, TH);
+		void side;
 		const Sb = new I3Batch(), dh = 2.45;
 		for (const [xa, xb] of [[T, d.x0], [d.x1, W - T]]) if (xb > xa) Sb.quad([xb, 0, T], [xa, 0, T], [xa, H, T], [xb, H, T], [0, 0, 1], [xb / TW, 0, xa / TW, 0, xa / TW, H / TH, xb / TW, H / TH], null);
 		Sb.quad([d.x1, dh, T], [d.x0, dh, T], [d.x0, H, T], [d.x1, H, T], [0, 0, 1], [d.x1 / TW, dh / TH, d.x0 / TW, dh / TH, d.x0 / TW, H / TH, d.x1 / TW, H / TH], null);
@@ -265,11 +278,60 @@ class Interior3DRoom {
 		G.quad([d.x0 - 0.3, 0.01, -0.6], [d.x1 + 0.3, 0.01, -0.6], [d.x1 + 0.3, 0.01, T], [d.x0 - 0.3, 0.01, T], [0, 1, 0], null, this.hex('#8a8a84'));
 		if (this.data.home) { N.uv.length = 0; N.uv.push(T / TW, 0, (W - T) / TW, 0, (W - T) / TW, H / TH, T / TW, H / TH); }      // (esconderijo: tijolo também no fundo)
 		const nm = this._add(N.mesh('sala3d_paredeN', this.scene, this.data.home ? tmat : mat, this.root));
+		let nu = null;
+		if (AH < H - 0.01) {                                                              // (acima da pintura do fundo: a parede do tipo, lisa, até o teto)
+			const U = new I3Batch();
+			U.quad([T, AH, zN], [W - T, AH, zN], [W - T, H, zN], [T, H, zN], [0, 0, -1], [T / TW, AH / TH, (W - T) / TW, AH / TH, (W - T) / TW, H / TH, T / TW, H / TH], null);
+			nu = this._add(U.mesh('sala3d_paredeNalta', this.scene, tmat, this.root));
+		}
 		const wm = this._add(Wb.mesh('sala3d_paredeO', this.scene, tmat, this.root)), em = this._add(Eb.mesh('sala3d_paredeL', this.scene, tmat, this.root)), sm = this._add(Sb.mesh('sala3d_paredeS', this.scene, tmat, this.root));
 		this._add(C.mesh('sala3d_acabamento', this.scene, this._mat('sala3d_acabMat', null, { emissive: 0.3 }), this.root));
 		const gm = this.streetMat = this._mat('sala3d_ruaMat', null, { emissive: 1 }); gm.disableLighting = true;
 		this._add(G.mesh('sala3d_rua', this.scene, gm, this.root));
 		this.walls = { n: nm, w: wm, e: em, s: sm };
+		this.wallsUp = nu ? { n: nu } : {};
+		this.tmat = tmat;
+	}
+	// Parede lateral (em x, de z = za até zb, do chão até H) com VÃOS [z0, z1, y0, y1]: as faixas inteiras entre os vãos, e embaixo e em cima
+	// de cada um. west: a face olha para leste (+x); senão para oeste.
+	static holed(B, x, za, zb, H, holes, west, TW, TH) {
+		const z0 = Math.min(za, zb), z1 = Math.max(za, zb), n = west ? [1, 0, 0] : [-1, 0, 0];
+		const q = (a, b, y0, y1) => {
+			if (b - a < 1e-3 || y1 - y0 < 1e-3) return;
+			const [p, r] = west ? [b, a] : [a, b];                                      // (anti-horário visto de dentro da sala)
+			B.quad([x, y0, p], [x, y0, r], [x, y1, r], [x, y1, p], n, [p / TW, y0 / TH, r / TW, y0 / TH, r / TW, y1 / TH, p / TW, y1 / TH], null);
+		};
+		const hs = (holes || []).slice().sort((a, b) => a[0] - b[0]);
+		let z = z0;
+		for (const h of hs) {
+			const a = Math.max(z0, h[0]), b = Math.min(z1, h[1]);
+			if (b <= a) continue;
+			q(z, a, 0, H);
+			q(a, b, 0, h[2]); q(a, b, h[3], H);
+			z = b;
+		}
+		q(z, z1, 0, H);
+	}
+	// O TETO: forro de gesso claro com as placas marcadas, fechando a sala (a câmera fica embaixo dele — CompassCamera.ceil).
+	_ceiling() {
+		const S = this.S, T = S.T, W = S.W, D = S.D, H = this.H;
+		const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+		const g = cv.getContext('2d'), home = !!this.data.home;
+		g.fillStyle = home ? '#8a8276' : '#e4e0d8'; g.fillRect(0, 0, 128, 128);
+		const rng = Pixel.rng(S.seed + 91);
+		for (let i = 0; i < 900; i++) { const v = rng() * 18 - 9; g.fillStyle = `rgba(${v > 0 ? '255,255,255' : '0,0,0'},${Math.abs(v) / 90})`; g.fillRect(rng() * 128, rng() * 128, 2, 2); }
+		g.strokeStyle = home ? 'rgba(40,30,20,0.35)' : 'rgba(90,84,74,0.35)'; g.lineWidth = 2;
+		if (home) { for (let x = 0; x <= 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); } }       // (barraco: telha/madeira em ripas)
+		else { g.strokeRect(1, 1, 126, 126); g.strokeRect(64, 1, 0.1, 126); g.beginPath(); g.moveTo(1, 64); g.lineTo(127, 64); g.stroke(); }
+		const t = this._tex('sala3d_forro', cv, true);
+		const m = this._mat('sala3d_forroMat', t, { emissive: 0.45 }), B = new I3Batch(), k = 1 / 1.25;
+		B.quad([T, H, D - T], [W - T, H, D - T], [W - T, H, T], [T, H, T], [0, -1, 0], [T * k, (D - T) * k, (W - T) * k, (D - T) * k, (W - T) * k, T * k, T * k, T * k], null);
+		// sanca: a moldura escura em volta do teto (a sala "fecha" em cima)
+		const C = new I3Batch(), mold = this.hex(home ? '#4a4038' : '#b8b0a2');
+		C.box(T, H - 0.14, T, W - T, H, T + 0.1, mold); C.box(T, H - 0.14, D - T - 0.1, W - T, H, D - T, mold);
+		C.box(T, H - 0.14, T, T + 0.1, H, D - T, mold); C.box(W - T - 0.1, H - 0.14, T, W - T, H, D - T, mold);
+		this._add(B.mesh('sala3d_teto', this.scene, m, this.root));
+		this._add(C.mesh('sala3d_sanca', this.scene, this._mat('sala3d_sancaMat', null, { emissive: 0.35 }), this.root));
 	}
 	// Textura de parede repetível (64 × 56 px = 3,2 × 2,8 u): o mesmo pintor dos layouts (ShopCtx.wallTex).
 	_wallTile(kind, A, B) {
@@ -337,7 +399,7 @@ class Interior3DRoom {
 	}
 	m_lamp(op, x, z, col = '#fff0b0', shade = null) {
 		const B = this.colors, y = shade ? 2.25 : 2.4;
-		B.box(x - 0.008, y + 0.1, z - 0.008, x + 0.008, this.H, z + 0.008, this.hex('#1a1410'));
+		B.box(x - 0.008, y + 0.1, z - 0.008, x + 0.008, this._ceilAt(z), z + 0.008, this.hex('#1a1410'));
 		if (shade) B.cyl(x, z, 0.3, y - 0.05, y + 0.12, this.hex(shade), 14, 0.12);
 		else B.cyl(x, z, 0.05, y + 0.02, y + 0.1, this.hex('#2a2420'), 8);
 		this.glow.ball(x, y - 0.03, z, 0.07, 0.07, 0.07, this.hex(col), 8);
@@ -454,7 +516,7 @@ class Interior3DRoom {
 	}
 	m_lantern(op, x, z) {
 		const B = this.colors, y = 2.15;
-		B.box(x - 0.008, y + 0.3, z - 0.008, x + 0.008, this.H, z + 0.008, this.hex('#1a1410'));
+		B.box(x - 0.008, y + 0.3, z - 0.008, x + 0.008, this._ceilAt(z), z + 0.008, this.hex('#1a1410'));
 		B.cyl(x, z, 0.16, y + 0.27, y + 0.32, this.hex('#2a1c10'), 10);
 		this.glow.ball(x, y, z, 0.24, 0.3, 0.24, this.hex('#e0602a'), 10);
 		B.cyl(x, z, 0.16, y - 0.32, y - 0.27, this.hex('#2a1c10'), 10);
@@ -465,8 +527,10 @@ class Interior3DRoom {
 	// de luz, ventilador de teto girando (bar, comida, boca, casas), vapor da cozinha/forno/sushi, poeira flutuando na luz, a TV e o neon
 	// piscando na parede do fundo.
 	_life(ops) {
-		const S = this.S, fam = ShopCtx.fam(S.style), H = this.H, top = S.nY - S.faceH - InteriorHD.EXT;
-		const wx = (px) => px / S.PPU + S.IN.x0, wy = (py) => Math.max(0, Math.min(H, ((S.nY - py) / (S.nY - top)) * H)), zN = S.D - S.T - 0.03;
+		const S = this.S, fam = ShopCtx.fam(S.style), H = this.H, AH = this.data.home ? H : this.ART, top = S.nY - S.faceH - InteriorHD.EXT;
+		const wx = (px) => px / S.PPU + S.IN.x0, wy = (py) => Math.max(0, Math.min(AH, ((S.nY - py) / (S.nY - top)) * AH)), zN = S.D - S.T - 0.03;
+		// (pé-direito alto: as luminárias descem por hastes até ~3,6 m; embaixo do mezanino, presas à laje dele)
+		const mz = this.lv && this.lv.mz, ceilAt = (z) => (mz && z > mz.z0 - 0.4 ? mz.y - 0.28 : H), lowAt = (z) => Math.min(ceilAt(z), 3.6);
 		const lampAt = ops.filter((o) => o.k === 'lamp' || o.k === 'lantern').map((o) => [o.a[0], o.a[1]]);
 		const L = new I3Batch(), F = new I3Batch(), tube = /^(store|gym|guns)$/.test(fam);
 		for (const l of S.lights || []) {
@@ -475,14 +539,15 @@ class Interior3DRoom {
 			if (x < S.T + 0.3 || x > S.W - S.T - 0.3 || z < S.T + 0.3 || z > S.D - S.T - 0.3) continue;
 			if (lampAt.some(([a, b]) => Math.hypot(a - x, b - z) < 1.2)) continue;
 			const col = this.hex(l.col.map((v) => Math.min(255, v * 1.05)));
+			const Hc = ceilAt(z), Hl = lowAt(z);
 			if (tube) {
-				F.box(x - 0.8, H - 0.12, z - 0.09, x + 0.8, H - 0.06, z + 0.09, this.hex('#d8dce0'));
-				L.box(x - 0.75, H - 0.15, z - 0.05, x + 0.75, H - 0.12, z + 0.05, col);
-				for (const s of [-0.6, 0.6]) F.box(x + s - 0.005, H - 0.06, z - 0.005, x + s + 0.005, H, z + 0.005, this.hex('#2a2a2a'));
+				F.box(x - 0.8, Hl - 0.12, z - 0.09, x + 0.8, Hl - 0.06, z + 0.09, this.hex('#d8dce0'));
+				L.box(x - 0.75, Hl - 0.15, z - 0.05, x + 0.75, Hl - 0.12, z + 0.05, col);
+				for (const s of [-0.6, 0.6]) F.box(x + s - 0.005, Hl - 0.06, z - 0.005, x + s + 0.005, Hc, z + 0.005, this.hex('#2a2a2a'));
 			} else {
-				F.box(x - 0.008, H - 0.75, z - 0.008, x + 0.008, H, z + 0.008, this.hex('#1a1410'));
-				F.cyl(x, z, 0.24, H - 0.86, H - 0.72, this.hex(fam === 'fine' || fam === 'home_lux' ? '#c8a040' : '#2f3a34'), 12, 0.08);
-				L.ball(x, H - 0.88, z, 0.07, 0.06, 0.07, col, 8);
+				F.box(x - 0.008, Hl - 0.75, z - 0.008, x + 0.008, Hc, z + 0.008, this.hex('#1a1410'));
+				F.cyl(x, z, 0.24, Hl - 0.86, Hl - 0.72, this.hex(fam === 'fine' || fam === 'home_lux' ? '#c8a040' : '#2f3a34'), 12, 0.08);
+				L.ball(x, Hl - 0.88, z, 0.07, 0.06, 0.07, col, 8);
 			}
 		}
 		// janelas da parede do fundo: vidro aceso e o feixe de luz até o piso
@@ -511,8 +576,9 @@ class Interior3DRoom {
 				for (let b = 0; b < 4; b++) { const a = (b * Math.PI) / 2, c = Math.cos(a), s2 = Math.sin(a); B.quad([c * 0.12 - s2 * 0.07, 0, s2 * 0.12 + c * 0.07], [c * 0.7 - s2 * 0.09, 0, s2 * 0.7 + c * 0.09], [c * 0.7 + s2 * 0.09, 0, s2 * 0.7 - c * 0.09], [c * 0.12 + s2 * 0.07, 0, s2 * 0.12 - c * 0.07], [0, 1, 0], null, wood); }
 				B.cyl(0, 0, 0.12, -0.08, 0.04, this.hex('#3a3d44'), 10);
 				const fan = this._add(B.mesh('sala3d_ventilador', this.scene, this._mat('sala3d_ventMat', null, { emissive: 0.3 }), this.root));
-				fan.unfreezeWorldMatrix(); fan.position.set(x, H - 0.45, z);
-				const rod = new I3Batch(); rod.box(x - 0.015, H - 0.45, z - 0.015, x + 0.015, H, z + 0.015, this.hex('#3a3d44'));
+				const fy = Math.max(H - 0.45, Math.min(H, 3.4));                                  // (pé-direito alto: o ventilador desce por uma haste longa)
+				fan.unfreezeWorldMatrix(); fan.position.set(x, fy, z);
+				const rod = new I3Batch(); rod.box(x - 0.015, fy, z - 0.015, x + 0.015, H, z + 0.015, this.hex('#3a3d44'));
 				this._add(rod.mesh('sala3d_hasteVent', this.scene, this._mat('sala3d_hasteMat', null, { emissive: 0.3 }), this.root));
 				this.fans.push(fan);
 			}
@@ -576,6 +642,7 @@ class Interior3DRoom {
 	// ---------------------------------------------------------------- liga/desliga e a cada quadro
 	setEnabled(on) {
 		this.root.setEnabled(on);
+		if (this.levels) InteriorLevels.setRoof(this, false);
 		for (const l of this.lights) l.setEnabled(on);
 		for (const p of this.fx || []) { if (on) p.start(); else p.stop(); }
 	}
@@ -591,15 +658,18 @@ class Interior3DRoom {
 			const t = SpriteMaterial.sharedTint(), k = Math.max(0.12, Math.min(1, 0.3 * t.r + 0.59 * t.g + 0.11 * t.b));
 			this.streetMat.emissiveColor.set(k, k, k * 1.05);
 		}
-		if (!cam) return;
+		if (!cam) { if (this.levels) InteriorLevels.update(this, null, dt); return; }
 		const p = cam.globalPosition || cam.position, S = this.S, lx = p.x - this.o.x, lz = p.z - this.o.z, T = S.T;
 		const out = { s: lz < T + 0.2, n: lz > S.D - T - 0.2, w: lx < T + 0.2, e: lx > S.W - T - 0.2 };
+		const roof = !!(this.levels && this.levels.onRoof);                            // (no terraço: as paredes lá embaixo ficam inteiras)
 		for (const k of ['n', 's', 'e', 'w']) {
-			const m = this.walls[k];
-			if (!m) continue;
-			const goal = out[k] ? 0.12 : 1;
-			if (Math.abs(m.visibility - goal) > 0.01) m.visibility += (goal - m.visibility) * 0.25;
+			for (const m of [this.walls[k], this.wallsUp && this.wallsUp[k]]) {
+				if (!m) continue;
+				const goal = out[k] && !roof ? 0.12 : 1;
+				if (Math.abs(m.visibility - goal) > 0.01) m.visibility += (goal - m.visibility) * 0.25;
+			}
 		}
+		if (this.levels) InteriorLevels.update(this, cam, dt);
 	}
 	dispose() {
 		for (const p of this.fx || []) p.dispose(false);
