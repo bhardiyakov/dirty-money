@@ -1,5 +1,5 @@
 // O personagem nunca fica "transparente" com o mundo: nada mais se esburaca em volta dele.
-//   • a silhueta dourada (XRaySilhouette, Config.art.xray) e o corte de viaduto, ponte, túnel e cobertura de posto (RoofCut,
+//   • a silhueta dourada saiu do jogo (sem XRaySilhouette, sem cópias _xray nem máscaras das copas) e o corte de viaduto, ponte, túnel e cobertura de posto (RoofCut,
 //     Config.art.roofCut) vêm DESLIGADOS: o jogo é 3D de ponta a ponta e nada some quando o personagem passa por perto ou por baixo;
 //   • a mecânica do RoofCut continua testada (ligada só aqui): o trecho em cima dele SOME inteiro e volta quando ele sai; quem está
 //     EM CIMA (no tabuleiro) não corta nada;
@@ -13,12 +13,11 @@ module.exports = {
         const { page, errors, close } = await boot(ctx);
         const r = await page.evaluate(() => {
             const w = game.gameEngine.world, P = w.props, out = {};
-            out.off = { xray: Config.art.xray, roofCut: Config.art.roofCut };      // (os padrões: desligados)
+            out.off = { roofCut: Config.art.roofCut };                             // (o padrão: desligado)
             Config.art.roofCut = true;                                              // (ligado só para testar a mecânica)
             out.noFade = ![P.hiMaterial, P.loMaterial].some((m) => m.options && m.options.uniforms.includes('useFade'));
-            out.mask = !!(P.maskMaterial && P.maskMaterial.disableColorWrite);
-            out.masks = XRaySilhouette.masks.size;
-            out.trees3d = typeof Trees3D !== 'undefined' && !!(Config.art && Config.art.trees3d);     // (árvores 3D: escrevem profundidade, a silhueta sai como atrás dos prédios — sem máscara)
+            out.noXray = typeof XRaySilhouette === 'undefined' && !('xray' in Config.art) && !game.xray;
+            out.xrayMeshes = game.scene.meshes.filter((m) => /_xray|_mask$/.test(m.name)).map((m) => m.name).slice(0, 5);
             out.reveal = typeof Reveal === 'undefined';
             // peças do teto
             const U = RoofCut.units;
@@ -50,16 +49,16 @@ module.exports = {
             return out;
         });
         c.ok(r.noFade && r.reveal, 'copas e estruturas sem o furo/fade em volta do jogador (RevealPlugin e useFade fora)');
-        c.ok(r.mask && (r.masks > 0 || r.trees3d), `máscara das copas para a silhueta dourada (${r.trees3d ? 'árvores 3D: pela profundidade' : r.masks + ' malhas'})`);
+        c.ok(r.noXray && r.xrayMeshes.length === 0, `sem silhueta dourada: nem o sistema nem cópias/máscaras na cena (${JSON.stringify(r.xrayMeshes)})`);
         c.ok(r.units > 10, `peças de teto registradas (viaduto, ponte, túnel, cobertura): ${r.units}`);
-        c.ok(r.off && r.off.xray === false && r.off.roofCut === false, `silhueta dourada e corte de estruturas vêm desligados (${JSON.stringify(r.off)})`);
+        c.ok(r.off && r.off.roofCut === false, `corte de estruturas vem desligado (${JSON.stringify(r.off)})`);
         c.ok(!!r.via && r.via.under >= 1 && r.via.deck === 0 && r.via.away === 0, `viaduto: some em cima de quem passa por baixo, nada para quem está no tabuleiro ou longe (${JSON.stringify(r.via)})`);
         c.eq(r.can, 1, 'cobertura do posto some com o jogador embaixo');
         c.ok(!!r.bridge && r.bridge.under >= 1 && r.bridge.over === 0, `ponte: o vão some para quem nada embaixo, não para quem anda em cima (${JSON.stringify(r.bridge)})`);
         c.ok(r.blend.every((n) => n > 0), `faixas de degradê nas divisas (grama ${r.blend[0]}, areia ${r.blend[1]}, terra ${r.blend[2]} malhas)`);
         c.ok(r.stale >= 0 && r.stale < 0.05, `assador HD: a sombra não vaza para a quina da caixa — sem a faixa reta em cima e embaixo dos sprites (${r.stale.toFixed(3)})`);
 
-        // no quadro: debaixo de uma copa a silhueta dourada aparece; o trecho do viaduto em cima do jogador some; a divisa muda o chão
+        // no quadro: o trecho do viaduto em cima do jogador some; a divisa muda o chão
         const px = await page.evaluate(async () => {
             if (Interiors.active) Interiors.leave(game);
             if (Weather.cur) Weather.cur.set('clear', true, true);
@@ -69,20 +68,8 @@ module.exports = {
             const grab = async () => { game.scene.render(); return eng.readPixels(0, 0, W, H); };
             const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n; };
             const go = async (x, z) => { game.player.teleport(new BABYLON.Vector3(x, 0, z)); game.camera.snapTo(game.player.position); for (let i = 0; i < 8; i++) await new Promise((res) => setTimeout(res, 120)); };
-            const out = {};
-            // copa: a árvore alta mais perto do começo, o jogador logo ao norte do tronco (a copa desenhada cobre ele)
-            let tree = null, best = Infinity;
-            const st = game.player.position;
-            for (const b of CityGrid.blocks) for (const p of b.props || []) if (p.type === 'tree' && PropSprites.HEIGHT[p.kind] > 2.5) { const d = Math.hypot(p.x - st.x, p.z - st.z); if (d < best) { best = d; tree = p; } }
-            if (tree) {
-                await go(tree.x, tree.z + 1.2);
-                game.xray.update();
-                const a = await grab();
-                game.xray.canopy.setEnabled(false);
-                const b = await grab();
-                out.canopy = diff(a, b);
-                game.xray.update();
-            }
+            const out = {}, st = game.player.position;
+            let best = Infinity;
             // viaduto: com e sem o corte
             const v = (RoadPlan.viaducts || []).find((e) => e.v && e.elev > 4);
             if (v) {
@@ -97,7 +84,7 @@ module.exports = {
                 out.via = diff(a, b);
             }
             // divisa: o parque (ou mata) mais perto, 2 u para dentro do meio de uma beirada
-            let park = null; best = Infinity;
+            let park = null;
             for (const b of CityGrid.blocks) if (b.open && b.ground === 'grass' && !b.organic) { const d = Math.hypot((b.slab[0] + b.slab[2]) / 2 - st.x, (b.slab[1] + b.slab[3]) / 2 - st.z); if (d < best) { best = d; park = b; } }
             if (park) {
                 const s = park.slab, P = park.poly || [[s[0], s[1]], [s[2], s[1]], [s[2], s[3]], [s[0], s[3]]];

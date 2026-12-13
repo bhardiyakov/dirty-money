@@ -299,17 +299,17 @@ class HeistJob extends CareerJob {
     prompt() {
         const g = this.g; if (g.mode !== 'player' || g.lockpick.active) return '';
         const p = g.player.position;
-        if (this.stage === 0 && hypot(p.x - this.box.x, p.z - this.box.z) < 3) return '<b>E</b> abrir a caixa de força e cortar a energia<small>mini-game: errar dá curto (alarme do quarteirão)</small>';
+        if (this.stage === 0 && hypot(p.x - this.box.x, p.z - this.box.z) < 3) return '<b>E</b> abrir a caixa de força e cortar a energia<small>puzzle: gire os fios até desviar a energia (giros demais dão curto: alarme do quarteirão)</small>';
         if (this.stage <= 1 && hypot(p.x - this.bank.x, p.z - this.bank.z) < 4) return `<b>E</b> invadir e abrir o cofre temporizado<small>${this.power ? 'energia cortada' : 'câmeras e laser LIGADOS'} · ${this.bribed ? 'vigia comprado' : 'vigia vai apertar o pânico (suborne na aba O)'}</small>`;
         return '';
     }
 
     interact() {
-        const g = this.g; if (g.mode !== 'player' || g.lockpick.active || g.player.busy) return false;
+        const g = this.g; if (g.mode !== 'player' || g.lockpick.active || Puzzles.active || g.player.busy) return false;
         const p = g.player.position;
         if (this.stage === 0 && hypot(p.x - this.box.x, p.z - this.box.z) < 3) {
             this.mgr.act('pick', 30);
-            g.lockpick.start({ difficulty: 1.3 * (1 - 0.07 * this.c.skill('eletronica')), onEnd: (res) => {
+            Puzzles.start('wires', { difficulty: 1.15 * (1 - 0.07 * this.c.skill('eletronica')), onEnd: (res) => {      // (puzzle de desviar a energia: minigames/Puzzles.js)
                 if (g.player.action && g.player.action.name === 'pick') g.player.action.timer = 0;
                 if (res === 'ok') { this.power = true; g._flash('⚡ Energia cortada: câmeras e laser desligados'); }
                 else if (res === 'alarm') { g.heat.commit('burglary', CrimeExposure.CAMERA); if (g.policeManager) g.policeManager.alertNear(p, 120); g._flash('Curto-circuito! O alarme do quarteirão tocou — a energia continua ligada'); }

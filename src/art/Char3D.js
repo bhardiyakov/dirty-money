@@ -222,7 +222,7 @@ const Char3D = {
 			uniform float row;
 			uniform vec3 tint;           // dia/noite (SpriteMaterial.sharedTint)
 			uniform float shade;         // 1 ao sol, ~0,66 na sombra de um prédio
-			uniform vec4 silhouette;     // raio-X (XRaySilhouette): cor chapada e força
+			uniform vec4 silhouette;     // sombra projetada: cor chapada e força
 			uniform float fade;          // ESMAECER (Zones.life × nascimento): 1 inteiro, 0 sumiu — pontilhado ordenado 4×4 na tela
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
@@ -667,6 +667,18 @@ const Char3D = {
 		return a._born ? z * Math.min(1, (performance.now() - a._born) / (this.BORN_S * 1000)) : z;
 	},
 	// Altura do chão acima do asfalto em (x, z): a calçada (Config.city.curbHeight) dentro de um quarteirão, fora da pista; 0 no resto.
+	// O chão debaixo da PEGADA (acima de Relief.at no centro): o mais alto entre o centro e 8 pontos a FOOT m em volta.
+	FOOT: 0.22,
+	footAt(x, z) {
+		const s0 = this.surfaceAt(x, z), R = typeof Relief !== 'undefined' && Relief.on, h0 = (R ? Relief.at(x, z) : 0) + s0, F = this.FOOT;
+		let best = h0;
+		for (let k = 0; k < 8; k++) {
+			const a = k * Math.PI / 4, px = x + Math.cos(a) * F, pz = z + Math.sin(a) * F;
+			const h = (R ? Relief.at(px, pz) : 0) + this.surfaceAt(px, pz);
+			if (h > best) best = h;
+		}
+		return s0 + Math.min(Math.max(0, best - h0), GroundLift.STEP || 0.6);
+	},
 	surfaceAt(x, z) {
 		if (typeof GroundLift !== 'undefined' && GroundLift.g) return Relief.lift(x, z);      // (lida das malhas de chão: calçada, praça, favela)
 		if (typeof CityGrid === 'undefined' || !CityGrid._blockAtPoint || typeof RoadPlan === 'undefined') return 0;
@@ -1164,7 +1176,6 @@ class Char3DActor {
 			this.polyMesh.material = this.polyMat = Char3DActor._ready(this._mat(this.name + '_pmat', false, true));
 			this.polyMat.onBindObservable.add(() => this._bindCommon(this.polyMat, this._B));
 		}
-		if (this.wantXray && Config.art.xray) this._xrayBuild();
 		if (this.C.shadow !== false && (!this.pal || this.C.npcShadow)) this._shadowBuild();      // (sombra projetada: o jogador; os NPCs, só com npcShadow — a mancha macia basta, e corta metade dos pontos)
 		this._built = true;
 	}
@@ -1233,27 +1244,6 @@ class Char3DActor {
 		if (m._faceOf && !m._faceOn) Char3D.faceBind(m, this);
 		if (m === (this._sh3 && this._sh3.material)) e.setVector4('silhouette', Char3D._shadowV.set(0, 0, 0, 0.42 * (this._sun || 0)));
 	}
-	// RAIO-X (render/XRaySilhouette.js): o jogador visto ATRÁS do que o esconde, em silhueta dourada — as mesmas duas cópias do 2,5D,
-	// agora do boneco 3D: 1) atrás do que grava profundidade (prédio, muro, carro: só onde já há algo mais perto — GREATER), marcando 2
-	// no stencil; 2) debaixo da copa das árvores (a máscara delas marca 1 no stencil: pinta onde ainda é 1, sem teste de profundidade).
-	// O corpo marca 2 no stencil onde ele mesmo aparece: os pontos de trás dele (que passariam no GREATER) não viram silhueta.
-	_xrayBuild() {
-		if (typeof XRaySilhouette === 'undefined') return;
-		const C = BABYLON.Constants, L = XRaySilhouette.DRAW_LAST;
-		const src = [[this.model.body, this.body, false], [this.model.poly, this.polyMesh, true]].filter((x) => x[0]);
-		for (const [, own] of src) XRaySilhouette.stencil(own, C.ALWAYS, 2, C.REPLACE);
-		this._xr = src.flatMap(([from, , poly]) => [[false, L, C.NOTEQUAL, 2, C.REPLACE, C.GREATER], [true, L + 1, C.EQUAL, 1, C.KEEP, C.ALWAYS]].map(([over, ai, func, ref, pass, depth]) => {
-			const m = this._clone(from, this.name + (over ? '_xrayC' : '_xray') + (poly ? 'P' : ''));
-			m.alphaIndex = ai;
-			const mat = m.material = this._mat(m.name + '_mat', 'xray', poly);
-			mat.depthFunction = depth;
-			Char3DActor._ready(mat);
-			mat.onBindObservable.add(() => this._bindCommon(mat, this._B));
-			XRaySilhouette.stencil(m, func, ref, pass);
-			m.setEnabled(false);
-			return m;
-		}));
-	}
 	// SOMBRA PROJETADA: os mesmos pontos, achatados no chão na direção do sol, em preto translúcido. O stencil (4) deixa cada pixel do chão
 	// escurecer uma vez só — sem ele, os pontos sobrepostos fariam manchas mais escuras.
 	_shadowBuild() {
@@ -1262,14 +1252,8 @@ class Char3DActor {
 		mat.zOffset = -4;
 		Char3DActor._ready(mat);
 		mat.onBindObservable.add(() => this._bindCommon(mat, this._B));
-		if (typeof XRaySilhouette !== 'undefined') XRaySilhouette.stencil(m, C.NOTEQUAL, 4, C.REPLACE);
+		Stencil.set(m, C.NOTEQUAL, 4, C.REPLACE);
 		this._sh3 = m;
-	}
-	// Ligado pelo XRaySilhouette.update a cada quadro (no lugar das cópias do desenho 2,5D).
-	xray(on) {
-		const g = !!(this.glb && this.glb._on);                       // (jogador em GLB: a silhueta é a dele — art/HeroGLB.js)
-		if (this._xr) for (const m of this._xr) if (m.isEnabled() !== (on && !g)) m.setEnabled(on && !g);
-		if (this.glb) this.glb.xray(on && g);
 	}
 	_prop(name) {
 		let P = this.props.get(name);
@@ -1456,7 +1440,10 @@ class Char3DActor {
 		// o meio-fio suave. (Só no chão: num viaduto, telhado, escada ou no ar a altura já vem do desenho.)
 		if (m.position.x !== this._sx || m.position.z !== this._sz) {
 			this._sx = m.position.x; this._sz = m.position.z;
-			this._surfT = up < 0.1 ? Char3D.surfaceAt(m.position.x, m.position.z) : 0;
+			// (o PÉ não afunda: a altura é a do ponto mais alto debaixo da pegada — o centro e 8 pontos a FOOT do centro —, então na beira
+			// do meio-fio, do degrau ou na encosta o pé de cima fica na superfície. Na água, nadando ou embaixo de ponte, só o centro.)
+			const wet = a._wl > 0.05 || a.under || /^(swim|dive|board)/.test(a.clip && a.clip.name || '');
+			this._surfT = up < 0.1 ? (wet ? Char3D.surfaceAt(m.position.x, m.position.z) : Char3D.footAt(m.position.x, m.position.z)) : 0;
 		}
 		const dt = Math.min(0.1, this.scene.getEngine().getDeltaTime() / 1000);
 		this._surf = this._surf === undefined ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14);

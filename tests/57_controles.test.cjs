@@ -22,9 +22,9 @@ module.exports = {
             return { view: !!M._keysView, waiting: !!game.input.capture, txt: row && el.querySelector('[data-k="e"]').textContent };
         });
         c.ok(open.view && open.waiting && /aperte/.test(open.txt), `Ajustes › Teclas abre a lista e espera a tecla nova (${open.txt})`);
-        await key('u');
+        await key('y');
         const st1 = await page.evaluate(() => ({ e: KeyBinds.key('e'), saved: JSON.stringify(game.menu.settings.keys), stored: JSON.stringify((Store.getJSON('settings', {}) || {}).keys || {}), open: game.menu.isOpen }));
-        c.ok(st1.e === 'u' && /"e":"u"/.test(st1.saved) && /"e":"u"/.test(st1.stored) && st1.open, `E → U, guardado em Ajustes (${st1.saved})`);
+        c.ok(st1.e === 'y' && /"e":"y"/.test(st1.saved) && /"e":"y"/.test(st1.stored) && st1.open, `E → Y, guardado em Ajustes (${st1.saved})`);
         // Esc esperando a tecla: cancela, e o menu continua aberto
         await page.evaluate(() => document.getElementById('pmSet').querySelector('[data-k="f"]').click());
         await key('escape');
@@ -32,9 +32,9 @@ module.exports = {
         c.ok(st2.f === 'f' && st2.open && !st2.waiting, 'Esc esperando a tecla cancela sem fechar o menu');
         // tecla de outra ação: as duas trocam
         await page.evaluate(() => document.getElementById('pmSet').querySelector('[data-k="f"]').click());
-        await key('u');
+        await key('y');
         const st3 = await page.evaluate(() => ({ e: KeyBinds.key('e'), f: KeyBinds.key('f') }));
-        c.ok(st3.f === 'u' && st3.e === 'f', `pôr "veículo" no U (que era do interagir): trocam (veículo ${st3.f.toUpperCase()}, interagir ${st3.e.toUpperCase()})`);
+        c.ok(st3.f === 'y' && st3.e === 'f', `pôr "veículo" no Y (que era do interagir): trocam (veículo ${st3.f.toUpperCase()}, interagir ${st3.e.toUpperCase()})`);
         // número é fixo
         await page.evaluate(() => document.getElementById('pmSet').querySelector('[data-k="m"]').click());
         await key('3');
@@ -42,19 +42,19 @@ module.exports = {
         c.ok(st4 === 'm', 'números (armas) não podem receber ação');
         await page.evaluate(() => game.menu.close());
 
-        // --- no jogo: U = veículo (lógica f), F = interagir (lógica e), E não faz nada
+        // --- no jogo: Y = veículo (lógica f), F = interagir (lógica e), E não faz nada
         const ingame = await page.evaluate(() => {
             const inp = game.input, out = {};
-            const press = (k) => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); const r = { e: !!inp.keys.e, f: !!inp.keys.f, u: !!inp.keys.u, jp: Object.keys(inp.justPressed).filter((x) => inp.justPressed[x]) }; window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); inp.justPressed = {}; return r; };
-            out.u = press('u'); out.F = press('f'); out.E = press('e');
+            const press = (k) => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k })); const r = { e: !!inp.keys.e, f: !!inp.keys.f, u: !!inp.keys.y, jp: Object.keys(inp.justPressed).filter((x) => inp.justPressed[x]) }; window.dispatchEvent(new KeyboardEvent('keyup', { key: k })); inp.justPressed = {}; return r; };
+            out.u = press('y'); out.F = press('f'); out.E = press('e');
             out.prompt = KeyBinds.render('<b>F</b> entrar no carro · <b>E</b> assaltar · <b>WASD</b> mover');
-            out.guide = /<kbd>U<\/kbd>/.test(game.menu.guide ? game.menu.guide.page('controls') : GuideUI.prototype.page.call({ careerPage() { return ''; } }, 'controls'));
+            out.guide = /<kbd>Y<\/kbd>/.test(game.menu.guide ? game.menu.guide.page('controls') : GuideUI.prototype.page.call({ careerPage() { return ''; } }, 'controls'));
             return out;
         });
-        c.ok(ingame.u.f && !ingame.u.e && !ingame.u.u, `apertar U = a ação "veículo" (${JSON.stringify(ingame.u)})`);
+        c.ok(ingame.u.f && !ingame.u.e && !ingame.u.u, `apertar Y = a ação "veículo" (${JSON.stringify(ingame.u)})`);
         c.ok(ingame.F.e && !ingame.F.f, `apertar F = "interagir" (${JSON.stringify(ingame.F)})`);
         c.ok(!ingame.E.e && !ingame.E.f && !ingame.E.jp.length, 'a tecla E (que ficou sem ação) não faz nada');
-        c.ok(/<b>U<\/b> entrar no carro/.test(ingame.prompt) && /<b>F<\/b> assaltar/.test(ingame.prompt) && /<b>WASD<\/b>/.test(ingame.prompt), `as dicas mostram a tecla nova (${ingame.prompt})`);
+        c.ok(/<b>Y<\/b> entrar no carro/.test(ingame.prompt) && /<b>F<\/b> assaltar/.test(ingame.prompt) && /<b>WASD<\/b>/.test(ingame.prompt), `as dicas mostram a tecla nova (${ingame.prompt})`);
         c.ok(ingame.guide, 'o Guia (Controles) também');
         const rs = await page.evaluate(() => { const M = game.menu; M.open('settings'); M._keysView = true; M._renderSettings(); document.getElementById('pmSet').querySelector('[data-k="reset"]').click(); const r = { e: KeyBinds.key('e'), f: KeyBinds.key('f'), saved: JSON.stringify(M.settings.keys) }; M.close(); return r; });
         c.ok(rs.e === 'e' && rs.f === 'f' && rs.saved === '{}', 'padrão: tudo volta');

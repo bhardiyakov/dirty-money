@@ -207,6 +207,8 @@ class TouchControls {
         const tb = (label, id) => { const b = document.createElement('div'); b.className = 'tct'; b.textContent = label; if (id) b.id = id; top.appendChild(b); return b; };
         this.moreBtn = tb('⋯', 'tcMore');
         this.moreBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); this._showMore(!this.morePanel.classList.contains('on')); });
+        this._bindButton(tb('CORRE'), 'j', false);
+        this._bindButton(tb('ORG'), 'u', false);
         this._bindButton(tb('CRIME'), 'o', false);
         this._bindButton(tb('II'), 'p', false);
         this.morePanel = document.createElement('div'); this.morePanel.id = 'tcMorePanel'; top.appendChild(this.morePanel);

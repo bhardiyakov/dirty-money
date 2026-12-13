@@ -37,7 +37,6 @@ const Config = {
 	// e o jogo é renderizado numa resolução interna baixa e ampliado sem suavizar.
 	art: {
 		roofCut: false,         // viadutos, pontes e coberturas somem quando o personagem passa por baixo (render/RoofCut.js): desligado
-		xray: false,            // a silhueta dourada do personagem atrás de prédios, carros e copas (render/XRaySilhouette.js): desligada — o jogo é 3D de ponta a ponta e a câmera de 3ª pessoa já mostra o personagem
 
 		ppu: 20,               // pixels de textura por unidade de mundo (1u ≈ 1m).
 		pixelate: false,       // (o jogo é sempre em alta definição: a tela fica na resolução real, sem o modo pixel art)
@@ -521,9 +520,9 @@ const Config = {
 
 	// Trânsito: carros-IA em mão direita, uma faixa por sentido.
 	traffic: {
-		count: 26,             // Carros circulando.
+		count: 40,             // Carros circulando (cidade grande: rua movimentada — os longe da tela dormem e custam quase nada).
 		rainExtra: 0.5,        // Chovendo forte: + esta fração da frota em carros a mais (quem andaria a pé vai de carro — TrafficManager._rainCars).
-		parked: 12,            // Carros estacionados no meio-fio (roubáveis, não bloqueiam a pista).
+		parked: 18,            // Carros estacionados no meio-fio (roubáveis, não bloqueiam a pista).
 		motos: 4,              // Motos circulando (com piloto) e estacionadas (vazias, roubáveis).
 		motosParked: 3,
 		bicycles: 4,           // Bicicletas circulando (pedalando devagar pelas faixas) e estacionadas.

@@ -30,9 +30,9 @@ class GuideUI {
 
     // Índice: [id, título] ou [null, cabeçalho de grupo].
     index() {
-        const out = [[null, 'O BÁSICO'], ['start', 'Começo rápido'], ['controls', 'Controles'], ['money', 'Dinheiro sujo × limpo'], ['police', 'Polícia e procurado'], ['bags', 'Bolsas, peso e fôlego'],
+        const out = [[null, 'O BÁSICO'], ['start', 'Começo rápido'], ['corres', 'Corres (quadro de trampos)'], ['puzzles', 'Cofres e caixas de força'], ['controls', 'Controles'], ['money', 'Dinheiro sujo × limpo'], ['police', 'Polícia e procurado'], ['bags', 'Bolsas, peso e fôlego'],
             ['fail', 'Prisão, morte e Tribunal'], [null, 'O MUNDO'], ['favela', 'Favela, facção e missões'], ['bairros', 'Mirante, Roça e Serra'], ['street', 'A rua: acontecimentos'], ['shops', 'Lojas, armas e itens'], ['vehicles', 'Veículos'], ['airport', 'Aeroporto, aviões e paraquedas'],
-            ['home', 'Casa, imóveis e save'], ['goals', 'Metas e desafios do dia'], [null, 'IMPÉRIO'], ['empire', 'Soldados, galpões e lavagem'], ['influence', 'Malha de influência'], ['dominion', 'Domínio e estações'], ['banks', 'Bancos'], ['pool', 'Sinuca no bar'], ['truco', 'Truco no bar'], [null, 'ASSALTOS, NEGÓCIOS E CARROS'], ['robbery', 'Assalto a lojas'], ['burglary', 'Roubo furtivo e invasão de casas'], ['traces', 'Rastros e fuga'], ['heists', 'Joalherias e golpes'], ['business', 'Negócios próprios'], ['mechanic', 'Mecânica e porta-malas'], ['racing', 'Corridas (rachas e autódromo)'], [null, 'EVOLUÇÃO'], ['level', 'Nível e habilidades'], ['notoriety', 'Notoriedade (dificuldade)'], ['achievements', 'Conquistas e platina'], [null, 'CARREIRAS DO CRIME'], ['careers', 'Como as carreiras funcionam']];
+            ['home', 'Casa, imóveis e save'], ['goals', 'Metas e desafios do dia'], [null, 'IMPÉRIO'], ['empire', 'Soldados, galpões e lavagem'], ['influence', 'Malha de influência'], ['dominion', 'Domínio e estações'], ['banks', 'Bancos'], ['pool', 'Sinuca no bar'], ['truco', 'Truco no bar'], [null, 'CRIME ORGANIZADO'], ['faccao', 'A família: batismo, cebola e disciplina'], ['debate', 'Situações e debates'], ['guerra', 'Guerra entre facções'], ['atacado', 'Atacado, consignado e varejo'], ['extracao', 'Bicho: extração e pule'], ['golpes', 'Golpes: vítimas e inquéritos'], [null, 'ASSALTOS, NEGÓCIOS E CARROS'], ['robbery', 'Assalto a lojas'], ['burglary', 'Roubo furtivo e invasão de casas'], ['traces', 'Rastros e fuga'], ['heists', 'Joalherias e golpes'], ['business', 'Negócios próprios'], ['mechanic', 'Mecânica e porta-malas'], ['racing', 'Corridas (rachas e autódromo)'], [null, 'EVOLUÇÃO'], ['level', 'Nível e habilidades'], ['notoriety', 'Notoriedade (dificuldade)'], ['achievements', 'Conquistas e platina'], [null, 'CARREIRAS DO CRIME'], ['careers', 'Como as carreiras funcionam']];
         if (this.g.careers) for (const c of this.g.careers.list) out.push(['career_' + c.id, `${c.icon} ${c.name}`]);
         out.push([null, 'MAIS'], ['tips', 'Dicas'], ['radio', 'Rádio, músicas e sons (créditos)']);
         return out;
@@ -82,6 +82,74 @@ GuideUI.PAGES = {
         <li>Na <b>boca de fumo</b> da favela, peça serviço para subir no tráfico e comprar suas primeiras armas.</li>
         <li>Junte dinheiro, compre uma <b>fachada</b> para lavar e comece a investir em imóveis.</li></ul>
         <div class="gd-tip">O painel embaixo da tela mostra as <b>metas</b>: cada uma paga um prêmio na hora. O jogo <b>não salva sozinho</b>: salve no menu (<kbd>ESC</kbd> → 💾 Salvar) ou dormindo.</div>`,
+
+    corres: () => `<h2>Corres — o quadro de trampos</h2>
+        <p>Aperte <kbd>J</kbd> (ou o botão <b>CORRE</b> no celular) para ver <b>3 ofertas</b> sempre frescas. Escolha com <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>: cada uma é um verbo diferente (entrega, puxada, limpa, fita, fuga, racha, raspão).</p>
+        <h3>O que muda o pagamento</h3><ul>
+        <li><b>Raridade</b>: comum, <b>raro</b> (×1,6), <b>épico</b> (×2,5) e <b>lendário</b> (×4). Se demorar a cair um épico, o próximo vem garantido.</li>
+        <li><b>Regra extra</b> (opcional): relâmpago, limpo, intacto, turbo — mais difícil, paga mais.</li>
+        <li><b>Nota</b> no fim: S (×1,3), A (×1,15) ou B.</li>
+        <li><b>Moral na pista</b>: cada corre feito em seguida soma +15% em tudo (até ×2,5). Falhar, ser preso ou morrer zera.</li></ul>
+        <div class="gd-tip">O jogo ajusta a dificuldade ao seu desempenho. Até o <b>nível 8</b>, as <b>3 primeiras</b> prisões ou mortes são leves: você não perde as armas e paga menos.</div>`,
+
+    puzzles: () => `<h2>Cofres e caixas de força</h2>
+        <h3>🔐 Cofre — ouvir o segredo</h3><ul>
+        <li>O segredo tem <b>4 dígitos diferentes</b>. Teste uma combinação e leia as pistas: <b>●</b> dígito certo no lugar certo, <b>○</b> dígito certo no lugar errado.</li>
+        <li>Use o <b>bloco de notas</b> para riscar dígitos. O <b>estetoscópio</b> revela uma posição, mas custa 2 tentativas.</li>
+        <li>Errou todas? O alarme toca e você arromba no braço, mais devagar e com mais barulho.</li></ul>
+        <h3>⚡ Caixa de força — desviar a energia</h3><ul>
+        <li>Gire os fios até <b>todos os sensores</b> ficarem verdes, ligados ao painel ⚡, sem ponta solta.</li>
+        <li>Toque/clique para girar (botão direito gira ao contrário); setas + <kbd>Espaço</kbd> também funcionam, e <kbd>Z</kbd> desfaz. Dá para pedir uma dica.</li>
+        <li>Giros demais dão <b>curto</b> e disparam o alarme. Quanto mais perto do par, mais estrelas.</li></ul>`,
+
+    faccao: () => `<h2>A família: batismo, cebola e disciplina</h2>
+        <p>Abra o painel de <b>Organização</b> com <kbd>U</kbd> (celular: <b>ORG</b>). A facção do seu morro tem uma escada:</p>
+        <table><tr><th>Lugar</th><th>Como chega</th><th>O que muda</th></tr>
+        <tr><td>Morador</td><td>—</td><td>Só a moral do tráfico e da comunidade.</td></tr>
+        <tr><td>Companheiro</td><td>Patente de Soldado na boca, ou respeito do tráfico</td><td>Recebe salves e já responde à disciplina.</td></tr>
+        <tr><td>Irmão batizado</td><td>Conceito 55+, Soldado e <b>padrinhos</b> (fiadores)</td><td>Advogado na prisão, banco de apoio, atacado no consignado. Paga a <b>cebola</b> e vende a <b>rifa</b>.</td></tr>
+        <tr><td>Sintonia</td><td>4 dias de batismo e conceito 70+</td><td>Uma função com salário: Progresso, Rifa, Cebola, Disciplina, Gravatas ou Ajuda.</td></tr>
+        <tr><td>Geral da quebrada</td><td>6 dias de sintonia, conceito 88+, 6 salves</td><td>Parte do movimento das bocas e a palavra final na guerra.</td></tr></table>
+        <h3>Padrinhos</h3><ul><li>O gerente da boca (muitos serviços), a comunidade (moral 70+), a disciplina (salves cumpridos) e alguém que te viu na cela, se você for preso.</li></ul>
+        <h3>Conceito</h3><p>A sua reputação no crime. Sobe com salves, contas em dia e proceder; cai com vacilo, atraso e debates perdidos.</p>
+        <h3>Cebola e rifa</h3><ul><li>A <b>cebola</b> vence a cada 7 dias. Com 3 dias de atraso vem o <b>gancho</b> (suspensão); com 9, a <b>exclusão</b>. Preso não paga, e em guerra ela é suspensa.</li>
+        <li>A cada 14 dias chegam bilhetes de <b>rifa</b> para vender na quebrada. O que não vender, você repassa do bolso.</li></ul>
+        <div class="gd-tip">Irmão preso: o advogado da família paga parte da fiança e você não perde as armas. O delegado pode oferecer <b>delação</b> — a fiança volta, mas caguetagem é a falta mais grave.</div>`,
+
+    debate: () => `<h2>Situações e debates</h2>
+        <p>Quebrou uma regra do estatuto (roubar ou agredir morador, matar sem aval na quebrada, atacar irmão, caguetar, dar calote, mexer no caixa)? Abre uma <b>situação</b>: você tem até o dia seguinte para ir à <b>ideia</b> no morro.</p>
+        <ul><li>São 3 rodadas: como responde à acusação, quem fala por você e o que propõe.</li>
+        <li>Testemunha pesa. <b>Mentir com testemunha</b> é pior que o erro.</li>
+        <li>Padrinho divide o peso. Reparar o dano costuma bastar para a vítima.</li>
+        <li>Calote por <b>apreensão da polícia</b> é circunstancial: explique e a família entende.</li></ul>
+        <p>Resultados: <b>conscientizou</b> → reparação → gancho → exclusão → cobrança. Faltar à ideia é decidido sem você.</p>
+        <div class="gd-tip">Na sintonia da <b>Disciplina</b> é você quem media os casos dos outros: pena proporcional ao erro e ao contexto.</div>`,
+
+    guerra: () => `<h2>Guerra entre facções</h2>
+        <p>A relação com a facção rival passa por <b>paz</b>, <b>tensão</b>, <b>guerra</b> e <b>trégua</b>. Cada rival que você derruba esquenta o clima, e o tempo também mexe nele.</p>
+        <ul><li>Em guerra: cebola suspensa, batismo com <b>um</b> padrinho só, atacado mais caro e com mais apreensão, salves de guerra e ataques às bocas.</li>
+        <li>O geral da quebrada pode comprar uma trégua de 10 dias.</li></ul>`,
+
+    atacado: () => `<h2>Atacado, consignado e varejo</h2>
+        <p>Na aba <b>Atacado</b> do painel <kbd>U</kbd> você encomenda carga da fronteira por uma rota:</p>
+        <table><tr><th>Rota</th><th>Carga</th><th>Quem pode</th></tr><tr><td>🚚 Estrada (fundo falso)</td><td>até 25 kg, 1 dia</td><td>companheiro</td></tr><tr><td>🛩 Rota caipira (bimotor)</td><td>até 80 kg, 1 dia</td><td>irmão</td></tr><tr><td>🚢 Contêiner no porto</td><td>até 200 kg, 3 dias</td><td>sintonia/geral</td></tr></table>
+        <ul><li><b>Apreensão</b>: risco da rota × guerra × estação (a Intervenção Federal quase dobra) × o acerto com a delegacia do porto (Influência).</li>
+        <li><b>Consignado</b>: você paga 25% a mais, 5 dias depois. Apreensão não apaga a dívida.</li>
+        <li>Quando a carga chega, o quadro de corres (<kbd>J</kbd>) ganha a oferta <b>Carga</b>: busque e leve ao mineral. Se ignorar, uma mula traz no dia seguinte, com mais risco e 8% de taxa.</li>
+        <li>O estoque fica nos <b>minerais</b> (casas alugadas) e escoa todo dia pelo <b>varejo</b>: a boca do morro, seus soldados e bocas sócias.</li></ul>`,
+
+    extracao: () => `<h2>Bicho: extração e pule</h2>
+        <p>São 25 bichos, cada um com 4 dezenas (a vaca fica com a 00). Todo dia, às <b>14h</b>, sai a extração: 5 milhares, do 1º ao 5º prêmio.</p>
+        <table><tr><th>Modalidade</th><th>Acerta</th><th>Paga</th></tr><tr><td>Grupo</td><td>o bicho</td><td>18×</td></tr><tr><td>Dezena</td><td>2 últimos dígitos</td><td>60×</td></tr><tr><td>Centena</td><td>3 últimos</td><td>600×</td></tr><tr><td>Milhar</td><td>os 4</td><td>4.000×</td></tr></table>
+        <p><b>Na cabeça</b> vale só o 1º prêmio; <b>do 1º ao 5º</b> vale qualquer um e paga 1/5. Palpite do sonho e do jornal é folclore.</p>
+        <div class="gd-tip"><b>Banqueiro</b>: a extração pode estourar a sua banca. A <b>descarga</b> limita o prejuízo. Mexer no resultado rende mais, até virar escândalo. Vale o escrito: calote no ganhador custa os seus pontos.</div>`,
+
+    golpes: () => `<h2>Golpes: vítimas e inquéritos</h2>
+        <p>Na central de golpes (carreira Estelionato) você escolhe a <b>vítima</b> e o <b>roteiro</b>. O roteiro certo para o perfil muda tudo: falso parente para idoso, bilhete premiado para ganancioso, estelionato sentimental para solitário (2 dias de conversa antes do pedido).</p>
+        <ul><li>Depois do golpe, a vítima decide se <b>representa</b> (faz o B.O.). Quem caiu por ganância ou carência muitas vezes fica com vergonha.</li>
+        <li>Vítima de <b>70+ anos</b> não precisa representar e o B.O. conta <b>em dobro</b>.</li>
+        <li>Cada B.O. vai para o <b>inquérito da delegacia do bairro da vítima</b>. Inquérito cheio = mandado de prisão. Espalhar as vítimas pela cidade é mais seguro.</li>
+        <li><b>Reparar o dano</b> (devolver o dinheiro) tira o B.O. do inquérito. Golpe travado pelo banco fica na <b>tentativa</b>.</li></ul>`,
 
     controls: () => `<h2>Controles</h2>
         <div class="gd-tip">Em <b>Ajustes</b>: <b>Teclas</b> troca qualquer tecla abaixo (as dicas passam a mostrar a sua), e dá para mudar a <b>sensibilidade</b> e <b>inverter</b> a câmera, desligar a <b>vibração</b> do controle e aumentar o <b>HUD</b> (e, no celular, os botões da tela).</div>

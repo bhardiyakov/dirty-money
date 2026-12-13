@@ -122,7 +122,6 @@ class Game {
 		this._warmSprites();
 		this.player = new Player(this.scene, this.sprites, CityGrid.startPos());
 		if (typeof PlayerLook !== 'undefined') PlayerLook.attach(this);      // visual do jogador (roupa, bolsa, aparência) no personagem 2,5D
-		this.xray = new XRaySilhouette(this.scene, this.player.actor);      // 2.5D camera: the player's silhouette through what hides him
 		if (typeof Char3D !== 'undefined') Char3D.init(this);           // personagens em 3D (art/Char3D.js): o jogador e os NPCs perto da câmera
 		const sp = SafeHouse.spawnWorld();
 		if (sp) this.player.root.rotation.y = sp.face;      // acorda dentro da safe house, de frente para a porta
@@ -644,7 +643,6 @@ class Game {
 		this._stillN = still ? (this._stillN || 0) + 1 : 0;
 		if (this._stillN > 2 && !this._redraw) { Perf.lap('render (cena)'); Perf.lap('física'); return; }
 		this._redraw = false;
-		this.xray.update();
 		this.scene.render();                                         // (1 passo de 1/60 dentro do render)
 		Perf.lap('render (cena)');
 		const pe = this.scene.getPhysicsEngine();
@@ -694,7 +692,7 @@ class Game {
 		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
 		const S = inp.lookSens || 1;                                                    // Ajustes: sensibilidade e inversão da câmera
 		dp *= S * (inp.lookInvY ? -1 : 1); d *= S * (inp.lookInvX ? -1 : 1);
-		if (dp) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
+		if (dp && !CompassCamera.locked()) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
 		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (up && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);
 		if (d) this.camera.turn(d);
 	}
@@ -749,7 +747,7 @@ class Game {
 		this._dA = dA; this._dB = dB;
 		if (dA) Needs.update(this, dA);                                          // fome e cansaço (leves)
 		Phone.update(this, dt);                                                  // o celular: mensagens, compromissos, entregas
-		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
+		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt); Corres.update(this, dt); Faccao.update(this, dt); BichoDraw.update(this);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
 		Perf.lap('mundo vivo (celular/festas/personagens)');
 		// Assa sprites pendentes (personagens; os carros vêm prontos do atlas) com o tempo que SOBRA no quadro: orçamento de 30 FPS (com 20%
 		// de folga) menos o trabalho medido do quadro, entre 1 e 8 ms. Antes eram 9 ms fixos — num celular que já gasta 25 ms por quadro,
@@ -853,6 +851,7 @@ class Game {
 		const air = this.mode === 'heli' && this.chopper && this.chopper.isPlane ? 1.25 + Math.min(1.1, Math.max(0, this.chopper.alt) / 140) : 1;      // (avião: a câmera abre com a altura)
 		this.camera.setAutoZoom(this.camera.zoomMul < 0.999 ? 1 : CompassCamera.autoZoomGoal(zSpeed) * hill * air, dt);
 		const zoom = this.input.consumeZoom();
+		if (CompassCamera.locked()) zoom.keys = zoom.wheel = 0;                        // (interior 3D: câmera travada — só o giro)
 		if (zoom.keys) this.camera.zoom(zoom.keys * Config.camera.zoomSpeed * dt);
 		if (zoom.wheel) this.camera.zoom(zoom.wheel * Config.camera.wheelStep);
 		if (this.sprites.npc) this.sprites.npc.setZoom(this.gameEngine.renderHeight / (2 * this.camera.view));      // personagens 2,5D: nítidos de perto, suaves de longe
@@ -864,7 +863,7 @@ class Game {
 		// --- Tirar o teto: o trecho de viaduto, o vão da ponte, o túnel ou a cobertura em cima do alvo (a pé ou o veículo dele) some ---
 		const rv = this.mode === 'car' && this.activeCar ? this.activeCar : null, rp = rv ? rv.position : this.player.position;
 		// (só o que está ACIMA do alvo: a pé, a altura vem do personagem — cabeça no chão ou no viaduto, abaixo do tabuleiro quando nada
-		// sob a ponte; de veículo, a altura do sprite dele — barco sob a ponte fica rebaixado. Copas não somem: silhueta dourada, XRaySilhouette)
+		// sob a ponte; de veículo, a altura do sprite dele — barco sob a ponte fica rebaixado. Copas não somem: o jogo é 3D e a câmera de 3ª pessoa mostra o personagem)
 		RoofCut.update(dt, rp.x, rp.z, rv && rv.visual ? (rv.visual.mesh ? rv.visual.mesh.position.y : rv.visual.y) : this.player.revealY);
 
 		// --- Mundo (água animada, sombra seguindo o foco) ---
@@ -883,6 +882,8 @@ class Game {
 		if (this.mode === 'player' && rollKey) this._tryRoll();
 		if (this.mode === 'player' && this.input.consumePress('v')) this._tryVault();
 		if (this.input.consumePress('k') && this.mode === 'player' && !frozenUI) Traces.toggleMask(this);      // máscara (crime/Traces.js)
+		if (this.input.consumePress('j') && !frozenUI) Corres.toggle(this);
+		if (this.input.consumePress('u') && !frozenUI) OrgUI.toggle(this);                                       // ORGANIZAÇÃO: facção, atacado, bicho (ui/OrgUI.js)                                     // quadro de CORRES (player/Corres.js)
 		if (this.mode === 'player' && this.input.consumePress('padjump') && !this.player.busy && !this.lockpick.active && !this.hiding && CityGrid.nearestVault(this.player.position.x, this.player.position.z, 1.5)) this._tryVault();      // controle: A/✕ só pula se houver grade/muro
 
 		if (this.arrest) this._updateArrest(dt);
@@ -1123,7 +1124,8 @@ class Game {
 		this.player.update(move, indoors ? 0 : this.input.sprint, dt, indoors || this.input.moveTilt < Config.player.walkTilt);
 		this.camera.setAutoZoom(1, dt, true);                                            // (a loja já tem o enquadramento dela: sem zoom automático)
 		this.camera.setFlat(!Interiors.is3d || decorating);
-		this.camera.footLift = 0;                              // (salas pintadas: a câmera de cima; salas 3D: a de 3ª pessoa)
+		// (salas pintadas: a câmera de cima; salas 3D: a de 3ª pessoa — subindo ao mezanino ou ao terraço, ela sobe junto: InteriorLevels)
+		this.camera.footLift = Interiors.is3d && this.player.onDeck ? this.player.deckH || 0 : 0;
 		HomeDecor.update(dt, this);                                                      // modo decoração: WASD move a câmera, o mouse a peça
 		// (sala 3D: a câmera de 3ª pessoa atrás dele, como na rua; sala pintada e modo de decorar: a de cima)
 		if (Interiors.is3d && !decorating) this.camera.follow(this.player.position, dt, null, this.aim && this.aim.active ? null : this.player, true);
@@ -2078,7 +2080,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			if (shopP) html = shopP;
 			else if (spot) html = `<b>E</b> esconder-se ${spot.kind === 'dumpster' ? 'na caçamba' : (spot.kind === 'barrel' ? 'no latão' : 'no caixote')}<small>se a polícia não te viu entrar, você some do radar</small>`;
 			else if (fence && fence.bridgeRail && (this.player.underBridge || this.player.depth > 0)) html = '';      // (nadando sob a ponte: não dá para subir)
-			else if (fence) html = fence.bridgeRail ? '<b>V</b> pular da ponte na água' : `<b>V</b> pular ${fence.kind === 'wall' ? 'o muro' : 'a grade'}`;
+			else if (fence) html = fence.bridgeRail ? '<b>V</b> pular da ponte na água' : `<b>V</b> pular ${fence.kind === 'wall' ? 'o muro' : fence.kind === 'gate' ? 'o portão' : 'a grade'}`;
 			else if (!car && this.npcManager) {
 				const R = Config.robbery, pp = this.player.position;
 				const steal = this.npcManager.nearestTarget(pp, R.theftRange, (n) => !n.surrendered && !n.fleeing && !n.pickpocketed && n.state !== 'HURT', this.player);
@@ -2956,6 +2958,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (typeof Banks !== 'undefined') Banks.lose();                    // (e as cédulas marcadas)
 		this._respawn('station', hours === null && light ? this._wakeInfo(O.hours).hours : hours);
 		this._flash(this.heat.arrestSummary(report) + (trunkMsg || ''));
+		if (typeof Faccao !== 'undefined') Faccao.afterArrest(this, report);       // (o delegado pode oferecer delação)
 	}
 
 	// Desce do veículo no lugar onde ele parou (o jogador a pé fica sem posição enquanto dirige).
@@ -2997,11 +3000,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 				this.tribunal.show();
 			} else if (D.t > 1.8) {
 				D.phase = 'screen'; D.t = 0;
-				D.lost = this.inventory.fine(0.5); this.inventory.ravage();                   // morrer custa metade do dinheiro e os suprimentos
+				const rookie = Rookie.on(this);                                             // (iniciante: o SUS cobre — perde 15% e guarda os suprimentos)
+				D.lost = this.inventory.fine(rookie ? 0.15 : 0.5); if (!rookie) this.inventory.ravage(); else Rookie.used('death');                   // morrer custa metade do dinheiro e os suprimentos
 				D.wake = this._wakeInfo();
 				this.endScreen.show({ title: 'FIM DA LINHA', lines: [
 					{ text: `CONTA DO HOSPITAL: ${brl(D.lost)}`, color: '#ffd23f' },
-					{ text: 'PERDEU KITS, COMIDA, ÁGUA, JOIAS E METADE DA MUNIÇÃO', color: '#ff7a6e' },
+					rookie ? { text: `PRIMEIRA VIAGEM: O SUS COBRIU — SUPRIMENTOS GUARDADOS (${Rookie.left(this)})`, color: '#86efac' } : { text: 'PERDEU KITS, COMIDA, ÁGUA, JOIAS E METADE DA MUNIÇÃO', color: '#ff7a6e' },
 					{ text: `VOCÊ ACORDA NO HOSPITAL ÀS ${D.wake.label}`, color: '#ff9ea0' },
 				] });
 				AudioFX.blip(120, 0.7, 0.25);

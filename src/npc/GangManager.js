@@ -39,6 +39,7 @@ class GangManager {
         onOfficerHit: (o, source) => { if (source === 'player') this._provoke(o); },
         onOfficerKilled: (o, source) => {
             if (source === 'player' || (source !== 'police' && source !== 'gang')) this.game.pickups.dropLoot(o.position, 'gang');      // (tiroteio polícia × tráfico ou entre traficantes não gera loot)
+            if (source === 'player' && typeof Faccao !== 'undefined') Faccao.onGangKill(o.faction || 'cv');
             if (source === 'player' && o.faction && o.faction !== 'cv') { Standing.add('traffic', 1.5); this._provoke(o); }      // (matou rival do C.V: o tráfico do Morro aplaude)
             else if (source === 'player') { Standing.add('traffic', -2); Standing.add('community', 1); Standing.addHeat(4, 'tiroteio na favela'); this._provoke(o); }
         },

@@ -413,11 +413,11 @@ class BankPowerJob extends CareerJob {
         this.target(box.x, box.z, 'Caixa de força');
         return true;
     }
-    prompt() { const g = this.g; return g.mode === 'player' && !g.lockpick.active && this.near(g.player.position, 3) ? '<b>E</b> abrir a caixa de força<small>mini-game: errar dá curto e chama a polícia</small>' : ''; }
+    prompt() { const g = this.g; return g.mode === 'player' && !g.lockpick.active && !Puzzles.active && this.near(g.player.position, 3) ? '<b>E</b> abrir a caixa de força<small>puzzle: gire os fios até desviar a energia (giros demais dão curto e chamam a polícia)</small>' : ''; }
     interact() {
-        const g = this.g; if (g.mode !== 'player' || g.lockpick.active || g.player.busy || !this.near(g.player.position, 3)) return false;
+        const g = this.g; if (g.mode !== 'player' || g.lockpick.active || Puzzles.active || g.player.busy || !this.near(g.player.position, 3)) return false;
         this.mgr.act('pick', 30);
-        g.lockpick.start({ difficulty: 1.25 * (1 - 0.07 * g.careers.by.burglar.skill('eletronica')), onEnd: (res) => {
+        Puzzles.start('wires', { difficulty: 1.25 * (1 - 0.07 * g.careers.by.burglar.skill('eletronica')), onEnd: (res) => {      // (puzzle de desviar a energia: minigames/Puzzles.js)
             if (g.player.action && g.player.action.name === 'pick') g.player.action.timer = 0;
             if (res === 'ok') { Banks.plans[this.bank.id].power = Economy.day; this.succeed(0, 200, `energia cortada: a ${this.bank.name} está às escuras até a meia-noite (câmeras e laser desligados)`); }
             else if (res === 'alarm') { g.heat.commit('burglary', CrimeExposure.CAMERA); this.fail('curto-circuito — a polícia foi chamada'); }

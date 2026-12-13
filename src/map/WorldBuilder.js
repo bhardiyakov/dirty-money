@@ -904,14 +904,16 @@ class WorldBuilder {
                 if (Config.light.contactAO !== false) this._contactAO(lot, blk);
 
                 // Telhado: em polígonos (render/Roofs3D.js — o relevo, as peças e o nível de detalhe) ou o ladrilho de 8 u da textura.
-                if (typeof Roofs3D !== 'undefined' && Roofs3D.on) Roofs3D.add(lot, H + (MeshBatch.anchor ? MeshBatch.anchor.h : 0), blk.district === 'favela');
+                if (lot.casa) this._hip(lot, H, this._batch('trim', x0, z0));                 // CASA do bairro: telhado de 4 águas de telha
+                else if (typeof Roofs3D !== 'undefined' && Roofs3D.on) Roofs3D.add(lot, H + (MeshBatch.anchor ? MeshBatch.anchor.h : 0), blk.district === 'favela');
                 else this._batch('roof_' + lot.roof, x0, z0).top(x0, z0, x1, z1, H,
                     (x, z) => [x / 8 + ro, -z / 8 + ro]);
 
                 // Platibanda (parapeito de 0,5u). Na favela: só nas lajes de concreto (e mais baixa); zinco e lona não têm.
                 const fav = blk.district === 'favela', pitched = (TileFactory.roofStyles[lot.roof] || {}).kind === 'tile' && (blk.virtual || blk.district === 'roca' || blk.district === 'serra');      // (casa de telha no campo e nos bairros: sem platibanda nem máquinas)
                 const t = fav ? 0.3 : 0.45, ph = fav ? 0.35 : 0.5;
-                if ((!fav && !pitched) || lot.roof.startsWith('slab') || lot.roof.startsWith('laje')) {
+                if (lot.casa) { /* (o telhado de 4 águas cobre o topo: sem platibanda) */ }
+                else if ((!fav && !pitched) || lot.roof.startsWith('slab') || lot.roof.startsWith('laje')) {
                     const pc = fav ? [0.58, 0.55, 0.5] : hexTrim, L = lot.helipad && lot.helipad.land;
                     const seg = (a0, b0, a1, b1) => {                                   // (heliponto: vão no patamar da escada)
                         if (!L || a1 <= L[0] || a0 >= L[2] || b1 <= L[1] || b0 >= L[3]) { trim.solid(a0, b0, a1, b1, H, H + ph, pc); return; }
@@ -924,14 +926,16 @@ class WorldBuilder {
                     seg(x1 - t, z0 + t, x1, z1 - t);
                 }
 
-                if (Facades3D.roofs) this._roof3d(lot, blk, H, fav, pitched, trim, rng);      // (etapa 4: cornija e equipamentos em 3D)
+                if (Facades3D.roofs && !lot.casa) this._roof3d(lot, blk, H, fav, pitched, trim, rng);      // (etapa 4: cornija e equipamentos em 3D)
+                const tower = lot.floors >= 20 && !fav && !lot.helipad && !lot.landmark && Math.min(x1 - x0, z1 - z0) >= 12;
+                if (tower) this._crown(lot, H, trim);                                       // ARRANHA-CÉU: o recuo, a casa de máquinas e o mastro
 
                 // Hospital / delegacia: letreiro e emblema pintados no telhado (sem caixas de ar-condicionado).
                 if (lot.landmark) { this._landmarkRoof(lot); this._collider(`bld_${blk.i}_${blk.j}_${lot.x0.toFixed(0)}`, x0, z0, x1, z1, H); continue; }
 
                 // Caixas no telhado (casa de máquinas / ar-condicionado): só nos prédios de verdade.
                 const w = x1 - x0, d = z1 - z0;
-                const n = fav || pitched || blk.virtual || lot.marina || lot.helipad ? 0 : (w * d > 200 ? 2 : 1);      // (marina: letreiro; heliponto: H no meio)
+                const n = fav || pitched || blk.virtual || lot.marina || lot.helipad || tower || lot.casa ? 0 : (w * d > 200 ? 2 : 1);      // (marina: letreiro; heliponto: H no meio; torre: o coroamento)
                 for (let k = 0; k < n; k++) {
                     const bw = 1.6 + rng() * 2.2, bd = 1.6 + rng() * 2.2, bh = 0.9 + rng() * 1.2;
                     const bx = x0 + 1.5 + rng() * Math.max(0.1, w - 3 - bw);
@@ -947,6 +951,58 @@ class WorldBuilder {
             }
         }
         MeshBatch.anchor = null;
+    }
+
+    // O COROAMENTO DO ARRANHA-CÉU (lot.floors ≥ 20): um RECUO de 2–4 andares com a mesma fachada (a UV continua os andares de baixo —
+    // Walls3D.uv usa a altura do mundo), o telhado dele com platibanda, a casa de máquinas e um MASTRO com a luz vermelha de balizamento.
+    // Tudo caixa no lote de 'trim' e uma parede a mais: alguns triângulos por torre, e a silhueta da cidade grande muda de longe.
+    _crown(lot, H, trim) {
+        const { x0, z0, x1, z1 } = lot, h = (k) => Pixel.hash(Math.round(x0 * 7), Math.round(z0 * 7), k);
+        const w = x1 - x0, d = z1 - z0, ix = w * (0.14 + 0.1 * h(1)), iz = d * (0.14 + 0.1 * h(2));
+        const cx0 = x0 + ix, cx1 = x1 - ix, cz0 = z0 + iz, cz1 = z1 - iz, ch = Config.city.floorH * (2 + Math.floor(h(3) * 3)), top = H + ch;
+        const crown = { x0: cx0, z0: cz0, x1: cx1, z1: cz1, height: ch, floors: ch / Config.city.floorH, facade: lot.facade, roof: lot.roof };
+        if (typeof Walls3D !== 'undefined' && Walls3D.on) this._batch('walls_' + (Config.perf.minimal ? Walls3D.minKey(lot.facade) : lot.facade), x0, z0).walls(cx0, cz0, cx1, cz1, H, top, Walls3D.uv(crown), Walls3D.colorOf(lot));
+        else this._batch('walls_' + lot.facade, x0, z0).walls(cx0, cz0, cx1, cz1, H, top, (s, y, f) => [s / 6 + WorldBuilder.FACE_U[f], (top - y) / 6]);
+        const slab = [0.62, 0.62, 0.6], cap = [0.8, 0.79, 0.76], dark = [0.22, 0.23, 0.25], red = [0.95, 0.12, 0.08];
+        trim.solid(cx0, cz0, cx1, cz1, top - 0.02, top + 0.12, slab);                                                   // laje do recuo
+        const t = 0.4;
+        trim.solid(cx0, cz0, cx1, cz0 + t, top, top + 0.7, cap); trim.solid(cx0, cz1 - t, cx1, cz1, top, top + 0.7, cap);
+        trim.solid(cx0, cz0 + t, cx0 + t, cz1 - t, top, top + 0.7, cap); trim.solid(cx1 - t, cz0 + t, cx1, cz1 - t, top, top + 0.7, cap);
+        // casa de máquinas (com veneziana escura) e o mastro
+        const mx = (cx0 + cx1) / 2, mz = (cz0 + cz1) / 2, mw = Math.min(5, (cx1 - cx0) * 0.35), md = Math.min(4, (cz1 - cz0) * 0.35);
+        trim.solid(mx - mw, mz - md, mx + mw, mz + md, top, top + 3.2, cap);
+        trim.solid(mx - mw - 0.02, mz - md - 0.02, mx + mw + 0.02, mz + md + 0.02, top + 2.2, top + 2.9, dark);
+        const mh = 6 + 10 * h(4), r = 0.18;
+        trim.solid(mx - r, mz - r, mx + r, mz + r, top + 3.2, top + 3.2 + mh, [0.7, 0.72, 0.74]);
+        trim.solid(mx - 0.32, mz - 0.32, mx + 0.32, mz + 0.32, top + 3.2 + mh, top + 3.6 + mh, red);
+        if (typeof NightLights !== 'undefined' && NightLights.beacon) NightLights.beacon(mx, top + 3.4 + mh, mz);
+    }
+
+    // TELHADO DE 4 ÁGUAS (a casa brasileira: telha cerâmica, beiral de 0,55 u). A cumeeira corre no lado comprido; as águas compridas
+    // são trapézios e as das pontas, triângulos — 6 triângulos e o forro do beiral, no lote 'trim' (cor por vértice, sem textura).
+    _hip(lot, H, trim) {
+        const o = 0.55, X0 = lot.x0 - o, X1 = lot.x1 + o, Z0 = lot.z0 - o, Z1 = lot.z1 + o, h = Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 77);
+        const tone = [[0.66, 0.32, 0.2], [0.58, 0.27, 0.17], [0.72, 0.4, 0.26], [0.5, 0.28, 0.2], [0.62, 0.36, 0.25]][Math.floor(h * 5)];
+        const k = (f) => tone.map((c) => c * f), alongX = X1 - X0 >= Z1 - Z0, half = (alongX ? Z1 - Z0 : X1 - X0) / 2, top = H + half * 0.4, y = H;
+        const s = half * 0.4, nl = 1 / Math.hypot(s, half), ny = half * nl, nh = s * nl;          // normal das águas: (±nh, ny) pela inclinação
+        if (alongX) {
+            const zc = (Z0 + Z1) / 2, r0 = X0 + half, r1 = X1 - half;
+            trim.tri([X0, y, Z0], [X1, y, Z0], [r1, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92)); trim.tri([X0, y, Z0], [r1, top, zc], [r0, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
+            trim.tri([X1, y, Z1], [X0, y, Z1], [r0, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05)); trim.tri([X1, y, Z1], [r0, top, zc], [r1, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
+            trim.tri([X0, y, Z1], [X0, y, Z0], [r0, top, zc], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
+            trim.tri([X1, y, Z0], [X1, y, Z1], [r1, top, zc], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
+            trim.solid(r0 - 0.08, zc - 0.1, r1 + 0.08, zc + 0.1, top - 0.06, top + 0.09, k(0.8));          // cumeeira
+        } else {
+            const xc = (X0 + X1) / 2, r0 = Z0 + half, r1 = Z1 - half;
+            trim.tri([X0, y, Z1], [X0, y, Z0], [xc, top, r0], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85)); trim.tri([X0, y, Z1], [xc, top, r0], [xc, top, r1], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
+            trim.tri([X1, y, Z0], [X1, y, Z1], [xc, top, r1], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0)); trim.tri([X1, y, Z0], [xc, top, r1], [xc, top, r0], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
+            trim.tri([X0, y, Z0], [X1, y, Z0], [xc, top, r0], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
+            trim.tri([X1, y, Z1], [X0, y, Z1], [xc, top, r1], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
+            trim.solid(xc - 0.1, r0 - 0.08, xc + 0.1, r1 + 0.08, top - 0.06, top + 0.09, k(0.8));
+        }
+        // forro do beiral (visto de baixo) e a testeira
+        trim.quad([X0, y - 0.02, Z0], [X0, y - 0.02, Z1], [X1, y - 0.02, Z1], [X1, y - 0.02, Z0], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], [0.86, 0.84, 0.8]);
+        trim.walls(X0, Z0, X1, Z1, y - 0.18, y, () => [0, 0], [0.9, 0.88, 0.84]);
     }
 
     // SOMBRA DE CONTATO (Config.light.contactAO): o céu não chega no pé da parede — uma faixa de 1,1 u no chão em volta do prédio, do
@@ -1741,6 +1797,16 @@ class WorldBuilder {
                 if (f.kind === 'wall') {
                     trim.solid(f.x0, f.z0, f.x1, f.z1, 0.18, f.h - 0.12, f.color || wallC);
                     trim.solid(f.x0 - 0.04, f.z0 - 0.04, f.x1 + 0.04, f.z1 + 0.04, f.h - 0.12, f.h, f.cap || capC);
+                    if (f.grade) {                                                  // grade de lanças por cima do muro (frente da casa)
+                        const alongX = (f.x1 - f.x0) >= (f.z1 - f.z0), len = alongX ? f.x1 - f.x0 : f.z1 - f.z0, my = (f.z0 + f.z1) / 2, mx = (f.x0 + f.x1) / 2, t = 0.025, gy = f.h + 0.55;
+                        alongX ? trim.solid(f.x0, my - t, f.x1, my + t, gy - 0.05, gy, postC) : trim.solid(mx - t, f.z0, mx + t, f.z1, gy - 0.05, gy, postC);
+                        for (let s = 0.2; s < len - 0.1; s += 0.6) { const px = alongX ? f.x0 + s : mx, pz = alongX ? my : f.z0 + s; trim.solid(px - t, pz - t, px + t, pz + t, f.h, gy + 0.12, postC); }
+                    }
+                } else if (f.kind === 'gate') {                                     // portão de garagem: chapa com quadro e friso
+                    const alongX = (f.x1 - f.x0) >= (f.z1 - f.z0), my = (f.z0 + f.z1) / 2, mx = (f.x0 + f.x1) / 2, c = f.color, dk = c.map((v) => v * 0.7);
+                    alongX ? trim.solid(f.x0, my - 0.05, f.x1, my + 0.05, 0.05, f.h, c) : trim.solid(mx - 0.05, f.z0, mx + 0.05, f.z1, 0.05, f.h, c);
+                    alongX ? trim.solid(f.x0, my - 0.08, f.x1, my + 0.08, f.h * 0.62, f.h * 0.62 + 0.08, dk) : trim.solid(mx - 0.08, f.z0, mx + 0.08, f.z1, f.h * 0.62, f.h * 0.62 + 0.08, dk);
+                    for (const e of [0, 1]) { const px = alongX ? (e ? f.x1 : f.x0) : mx, pz = alongX ? my : (e ? f.z1 : f.z0); trim.solid(px - 0.16, pz - 0.16, px + 0.16, pz + 0.16, 0, f.h + 0.15, capC); }
                 } else if (f.kind === 'wood') {                                    // cerca de roça: mourões de madeira e duas réguas
                     const alongX = (f.x1 - f.x0) >= (f.z1 - f.z0), len = alongX ? f.x1 - f.x0 : f.z1 - f.z0, my = (f.z0 + f.z1) / 2, mx = (f.x0 + f.x1) / 2, t = 0.06;
                     for (const y of [f.h * 0.45, f.h * 0.85]) alongX ? trim.solid(f.x0, my - t, f.x1, my + t, y - 0.07, y + 0.07, [0.5, 0.36, 0.22]) : trim.solid(mx - t, f.z0, mx + t, f.z1, y - 0.07, y + 0.07, [0.5, 0.36, 0.22]);
@@ -1956,8 +2022,6 @@ class WorldBuilder {
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
             if (key === 'veg_hi') {                                                          // copas: desenham DEPOIS de pedestres, carros e sprites do chao (que nao escrevem profundidade), sempre por cima
                 mesh.renderingGroupId = 1; mesh.alphaIndex = -1;
-                const mk = XRaySilhouette.addMask(mesh, this.props.maskMaterial);           // (quem passa embaixo: a silhueta dourada)
-                if (mk) this.meshes.push(mk);
             }
             // Estruturas ACIMA de quem passa (viaduto, coberturas): camada 1, por cima de pedestres e do jogador.
             // Desenham ANTES dos carros (lote de carros: alphaIndex -3) e gravam profundidade: carro EM CIMA do viaduto passa no teste e

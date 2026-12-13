@@ -31,7 +31,7 @@ const FootCamera = {
 	turn(d) { if (d) { this.yaw = this._wrap(this.yaw + d); this.idle = 0; } },
 	// O jogador sobe/desce o olhar (graus; + = mais de cima).
 	tilt(d) {
-		if (!d) return;
+		if (!d || (typeof CompassCamera !== 'undefined' && CompassCamera.locked())) return;      // (interior 3D: o olhar fica travado)
 		const C = this.C;
 		this.pitch = Math.max(C.pitchMin, Math.min(C.pitchMax, this.pitchDeg + d));
 		this.idle = 0; this._ease = false;

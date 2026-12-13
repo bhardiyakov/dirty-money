@@ -18,8 +18,11 @@ const Juice = {
     KINDS: {
         level: ['SUBIU DE NÍVEL', '#fbbf24'], mission: ['MISSÃO CUMPRIDA', '#fbbf24'], job: ['TRABALHO CONCLUÍDO', '#fbbf24'], rank: ['PROMOVIDO', '#fbbf24'],
         escape: ['VOCÊ ESCAPOU', '#34d399'], achievement: ['CONQUISTA', '#a78bfa'], goal: ['META BATIDA', '#22d3ee'], daily: ['DESAFIO DO DIA', '#fb923c'],
-        streak: ['SEQUÊNCIA', '#fb923c'],
+        streak: ['SEQUÊNCIA', '#fb923c'], corre: ['CORRE FEITO', '#34d399'], lendario: ['CORRE LENDÁRIO', '#fbbf24'], corrfail: ['DEU RUIM', '#fb7185'], puzzle: ['PUZZLE RESOLVIDO', '#22d3ee'],
     },
+    // Faixas que o jogador CONQUISTOU: aparecem mesmo com a Tela limpa (em versão compacta). Feedback do resultado é o que fecha o
+    // ciclo de ação → recompensa (Brewer: todo input pede resposta; regra do pico-fim). Avisos de sistema (meta, diário…) seguem ocultos.
+    KEEP: new Set(['corre', 'lendario', 'corrfail', 'puzzle', 'mission', 'job', 'level', 'rank', 'escape']),
     HOLD: 2.6,                // s de cada faixa na tela
     NAG: 480,                 // s de jogo sem salvar até o lembrete (e entre um lembrete e outro)
     _q: [], _cur: null, _bt: 0, _cash: null, _cashT: 0, _heartT: 0, _xpT: 0, _xpGain: 0, _copT: 0, _floats: 0, _built: false,
@@ -253,6 +256,7 @@ const Juice = {
             document.body.classList.add('jban');                                            // (e a pílula de XP some: a faixa já diz o XP)
             el.style.setProperty('--jc', K[1]); this.elGlow.style.setProperty('--jc', K[1]);
             el.children[0].textContent = K[0]; el.children[1].textContent = b.title; el.children[2].textContent = b.sub;
+            el.dataset.keep = this.KEEP.has(b.kind) ? '1' : '';
             el.className = ''; void el.offsetWidth; el.className = 'in';                    // (reinicia a animação)
             this.elGlow.className = ''; void this.elGlow.offsetWidth; this.elGlow.className = 'go';
             this._bt = this.HOLD + (b.sub.length > 60 ? 0.9 : 0);

@@ -30,7 +30,7 @@ class PauseMenu {
 			negocio: { label: 'Seus negócios', icon: 'biz', mine: true },
 			boca_rival: { label: 'Dentinho', icon: 'drugs' },
 			persona: { label: 'Conhecido', icon: 'home' },
-			home: { label: 'Safe house', icon: 'home' },
+			home: { label: 'Sua casa', icon: 'home' },
 			imovel: { label: 'Imóvel à venda', icon: 'home' },
 			baile: { label: 'Baile funk', icon: 'music' },
 			mototaxi: { label: 'Ponto de mototáxi', icon: 'moto' },
@@ -399,12 +399,18 @@ class PauseMenu {
 			'📰 JORNAL · ÚLTIMAS MANCHETES': typeof News !== 'undefined' && News.items.length ? News.items[News.items.length - 1].text : '',
 			'💰 LIVRO-CAIXA · DE ONDE VEM O DINHEIRO': (() => { const L = Ledger.summary(3); return L.rows.length ? `${L.perHour >= 0 ? '+' : ''}${brl(L.perHour)} por hora de jogo` : 'sem movimento ainda'; })(),
 			'🔥 DESAFIOS DO DIA': typeof Daily !== 'undefined' ? Daily.statusSum(g) : '',
+			'📲 CORRES': typeof Corres !== 'undefined' ? Corres.statusSum() : '',
+			'🧩 PUZZLES': typeof Puzzles !== 'undefined' ? Puzzles.statusSum() : '',
+			'⚖️ ORGANIZAÇÃO': typeof Faccao !== 'undefined' ? Faccao.statusSum() : '',
 			'📊 SUA HISTÓRIA': typeof Daily !== 'undefined' ? Daily.storySum() : '',
 		};
 		const fac = `${res ? (hos ? 'morador · hostil' : 'morador · neutro') : 'estranho'} · tráfico ${Math.round(Standing.traffic)} · comunidade ${Math.round(Standing.community)}`;
 		const panel = (title, body) => { const s = S[title] || (title.startsWith('FACÇÃO') ? fac : ''); return `<div class="px"${s ? ` data-sum="${String(s).replace(/"/g, '&quot;')}"` : ''}><div class="px-title">${title}</div><div class="body">${body}</div></div>`; };
 		el.innerHTML =
 			(typeof Daily !== 'undefined' ? panel('🔥 DESAFIOS DO DIA', Daily.statusHtml(g, bar, row)) : '')
+			+ (typeof Corres !== 'undefined' ? panel('📲 CORRES', Corres.statusHtml(g, row)) : '')
+			+ (typeof Puzzles !== 'undefined' ? panel('🧩 PUZZLES', Puzzles.statusHtml(row)) : '')
+			+ (typeof Faccao !== 'undefined' ? panel('⚖️ ORGANIZAÇÃO', row('Na família', Faccao.statusSum()) + row('Atacado', Atacado.statusSum()) + row('Bicho', BichoDraw.statusSum()) + row('Painel', 'tecla U (celular: ORG)')) : '')
 			+ panel('PERSONAGEM', bar('VIDA', pl.hp / pl.maxHp * 100, 'linear-gradient(90deg,#ff3a8a,#4a7cff)', `${Math.round(pl.hp)}/${pl.maxHp}`) + bar('COLETE', armor, 'linear-gradient(90deg,#2a7cff,#35c8ff)', `${armor}%`)
 				+ bar('FÔLEGO', (pl.stamina == null ? 1 : pl.stamina / (pl.staminaMax || 100)) * 100, 'linear-gradient(90deg,#10b981,#a3e635)', `condicionamento ${Bags.fitLevel(pl.fit)}/20`) + row('Carga', Bags.label(g))
 				+ bar('PONTARIA', Aim.quality() * 100, 'linear-gradient(90deg,#ff9a3a,#ffd23a)', `${Math.round(Aim.quality() * 100)}% — sobe com Mão firme e Olho de águia`)
@@ -885,7 +891,7 @@ class PauseMenu {
 		const pp = g._playerState().pos, [px, py] = this._w2s(pp.x, pp.z);
 		if (on(px, py, 80)) {
 			this._drawPin(ctx, px, py, '#37d65a', 1.1);
-			this._label(ctx, 'PLAYER', px, py + 17, 17);
+			this._label(ctx, 'VOCÊ', px, py + 17, 17);
 		}
 
 		// Dica do lugar sob o cursor (no toque: o último lugar tocado).

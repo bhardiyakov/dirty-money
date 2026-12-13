@@ -646,6 +646,7 @@ const CityGrid = {
                 if (!block.open) this._packLots(block, rng);
                 if (!block.open) this._addShops(block, Pixel.rng(Math.floor(this._rand(block.i + 55, block.j + 77) * 1e9)));
                 this._fillProps(block, rng);
+                if (!block.open) this._muros(block, Pixel.rng(Math.floor(this._rand(block.i + 13, block.j + 71) * 1e9)));
                 this.blocks.push(block);
                 continue;
             }
@@ -659,6 +660,7 @@ const CityGrid = {
             }
             if (!block.open) { this._fillLots(block, rng); this._addShops(block, Pixel.rng(Math.floor(this._rand(block.i + 55, block.j + 77) * 1e9))); }
             this._fillProps(block, rng);
+            if (!block.open) this._muros(block, Pixel.rng(Math.floor(this._rand(block.i + 13, block.j + 71) * 1e9)));
             if (!block.open) this._fillYard(block, Pixel.rng(Math.floor(this._rand(block.i + 91, block.j + 37) * 1e9)));
             this.blocks.push(block);
         }
@@ -1197,18 +1199,21 @@ const CityGrid = {
     // Lotes (prédios alinhados aos eixos) empacotados na pegada de um quarteirão em polígono: o maior retângulo livre (grade de 1 u)
     // de cada vez, encostado na calçada, no tamanho e altura do bioma, com uma folga entre eles. Nenhum coube: pracinha.
     LOTS: {
-        downtown:    [{ min: 12, max: 40, gap: 3, fl: [8, 14], n: 4, fac: ['office0', 'office1', 'office2', 'concrete0', 'concrete1', 'granito0', 'pastilha0', 'comercio0', 'reboco0', 'cobogo0', 'office0'], roof: ['conc0', 'conc1', 'tar0', 'metal1'] }],
-        commercial:  [{ min: 9, max: 34, gap: 3, fl: [3, 6], n: 5, fac: ['brick0', 'brick1', 'brick2', 'concrete0', 'concrete1', 'house2', 'reboco0', 'reboco2', 'pastilha1', 'comercio0', 'comercio1', 'colonial1'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] },
-                      { min: 9, max: 18, gap: 3, fl: [2, 5], n: 6, fac: ['brick0', 'brick1', 'brick2', 'concrete0', 'house2', 'reboco2', 'colonial2', 'azulejo0', 'comercio1', 'reboco0'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] }],
-        residential: [{ min: 7, max: 10, gap: 3, fl: [2, 3], n: 12, fac: ['house0', 'house1', 'house2', 'house3', 'brick2', 'modern0', 'modern1', 'colonial0', 'reboco1', 'house1', 'azulejo0'], roof: ['tile0', 'tile1', 'tar1'] },
-                      { min: 11, max: 30, gap: 3, fl: [4, 6], n: 3, fac: ['brick0', 'brick1', 'brick2', 'reboco3', 'pastilha2', 'pastilha1', 'reboco1'], roof: ['tar0', 'tar1', 'conc1', 'garden0'] }],
-        resort:      [{ min: 12, max: 30, gap: 5, fl: [6, 11], n: 3, fac: ['office0', 'office1', 'office2', 'concrete1', 'granito0', 'pastilha0'], roof: ['conc0', 'conc1', 'metal1'] },
+        // (o centro: prédios de 10–18 andares e, em metade dos quarteirões, ARRANHA-CÉUS de 22–44 — pele de vidro e granito; o topo ganha
+        // o recuo, a casa de máquinas e o mastro: WorldBuilder._crown)
+        downtown:    [{ min: 16, max: 30, gap: 4, fl: [22, 44], n: 2, fac: ['office0', 'office1', 'office2', 'granito0', 'office0', 'office1'], roof: ['conc0', 'conc1', 'metal1'] },
+                      { min: 12, max: 40, gap: 3, fl: [10, 18], n: 4, fac: ['office0', 'office1', 'office2', 'concrete0', 'concrete1', 'granito0', 'pastilha0', 'comercio0', 'reboco0', 'cobogo0', 'office0'], roof: ['conc0', 'conc1', 'tar0', 'metal1'] }],
+        commercial:  [{ min: 9, max: 34, gap: 3, fl: [4, 9], n: 5, fac: ['brick0', 'brick1', 'brick2', 'concrete0', 'concrete1', 'house2', 'reboco0', 'reboco2', 'pastilha1', 'comercio0', 'comercio1', 'colonial1'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] },
+                      { min: 9, max: 18, gap: 3, fl: [3, 7], n: 6, fac: ['brick0', 'brick1', 'brick2', 'concrete0', 'house2', 'reboco2', 'colonial2', 'azulejo0', 'comercio1', 'reboco0'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] }],
+        residential: [{ min: 7, max: 10, gap: 3, fl: [1, 2], n: 12, fac: ['house0', 'house1', 'house2', 'house3', 'brick2', 'modern0', 'modern1', 'colonial0', 'reboco1', 'house1', 'azulejo0'], roof: ['tile0', 'tile1', 'tar1'] },
+                      { min: 11, max: 30, gap: 3, fl: [6, 12], n: 3, fac: ['brick0', 'brick1', 'brick2', 'reboco3', 'pastilha2', 'pastilha1', 'reboco1'], roof: ['tar0', 'tar1', 'conc1', 'garden0'] }],
+        resort:      [{ min: 12, max: 30, gap: 5, fl: [8, 16], n: 3, fac: ['office0', 'office1', 'office2', 'concrete1', 'granito0', 'pastilha0'], roof: ['conc0', 'conc1', 'metal1'] },
                       { min: 8, max: 13, gap: 4, fl: [3, 5], n: 6, fac: ['house0', 'house1', 'house3', 'concrete1', 'modern0', 'colonial0', 'modern1'], roof: ['tile0', 'conc1', 'garden0'] }],
         industrial:  [{ min: 12, max: 40, gap: 4, fl: [3, 4], n: 3, fac: ['metal0', 'metal1', 'concrete0', 'galpao0', 'galpao0'], roof: ['metal0', 'metal1', 'tar0'] }],
         port:        [{ min: 12, max: 40, gap: 5, fl: [3, 4], n: 2, fac: ['metal0', 'metal1', 'concrete0', 'galpao0'], roof: ['metal0', 'metal1', 'tar0'] }],
         // a Lagoa (map/Lagoa.js): torres residenciais de luxo, afastadas, com jardim em volta
-        lagoa:       [{ min: 11, max: 20, gap: 5, fl: [8, 13], n: 3, fac: ['lux0', 'lux1', 'lux2', 'lux3'], roof: ['conc1', 'conc0'] },
-                      { min: 12, max: 24, gap: 6, fl: [9, 14], n: 2, fac: ['lux0', 'lux1', 'lux2', 'lux3'], roof: ['conc1', 'conc0'] }],
+        lagoa:       [{ min: 11, max: 20, gap: 5, fl: [12, 20], n: 3, fac: ['lux0', 'lux1', 'lux2', 'lux3'], roof: ['conc1', 'conc0'] },
+                      { min: 12, max: 24, gap: 6, fl: [14, 26], n: 2, fac: ['lux0', 'lux1', 'lux2', 'lux3'], roof: ['conc1', 'conc0'] }],
     },
     _packLots(block, rng) {
         const F = block.footPoly, specs = this.LOTS[block.biome];
@@ -1332,7 +1337,8 @@ const CityGrid = {
             if (rng() < 0.5) {
                 const lw = this._snap(w), ld = this._snap(d);
                 const x0 = fx0 + (w - lw) / 2, z0 = fz0 + (d - ld) / 2;
-                this._addLot(block, x0, z0, x0 + lw, z0 + ld, between(9, 14), pick(facades), pick(roofs));
+                const tower = Math.min(lw, ld) >= 16 && rng() < 0.55;                  // (arranha-céu: pele de vidro, 24–44 andares)
+                this._addLot(block, x0, z0, x0 + lw, z0 + ld, tower ? between(24, 44) : between(10, 16), tower ? pick(['office0', 'office1', 'office2', 'granito0']) : pick(facades), pick(roofs));
             } else {
                 // Dois arranha-céus lado a lado, com um beco de 3u entre eles.
                 const alongX = w >= d;
@@ -1344,31 +1350,31 @@ const CityGrid = {
                 const o = alongX ? fx0 : fz0;
                 const c0 = (alongX ? fz0 : fx0) + cOff;
                 if (alongX) {
-                    this._addLot(block, o, c0, o + a, c0 + cross, between(8, 13), pick(facades), pick(roofs));
-                    this._addLot(block, o + a + 3, c0, o + a + 3 + b, c0 + cross, between(6, 12), pick(facades), pick(roofs));
+                    this._addLot(block, o, c0, o + a, c0 + cross, between(14, 30), pick(facades), pick(roofs));
+                    this._addLot(block, o + a + 3, c0, o + a + 3 + b, c0 + cross, between(9, 18), pick(facades), pick(roofs));
                 } else {
-                    this._addLot(block, c0, o, c0 + cross, o + a, between(8, 13), pick(facades), pick(roofs));
-                    this._addLot(block, c0, o + a + 3, c0 + cross, o + a + 3 + b, between(6, 12), pick(facades), pick(roofs));
+                    this._addLot(block, c0, o, c0 + cross, o + a, between(14, 30), pick(facades), pick(roofs));
+                    this._addLot(block, c0, o + a + 3, c0 + cross, o + a + 3 + b, between(9, 18), pick(facades), pick(roofs));
                 }
             }
         } else if (block.biome === 'residential') {
             const r = rng();
-            if (r < 0.45) {
-                // 2×2 casas com quintal.
-                const s = 9, gap = 3;
-                const ox = fx0 + (w - (2 * s + gap)) / 2, oz = fz0 + (d - (2 * s + gap)) / 2;
-                const facades = ['house0', 'house1', 'house2', 'house3', 'brick2', 'modern0', 'modern1', 'colonial0', 'reboco1', 'house1'];
-                const roofs = ['tile0', 'tile1', 'tar1'];
-                for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
-                    const x0 = ox + a * (s + gap), z0 = oz + b * (s + gap);
-                    this._addLot(block, x0, z0, x0 + s, z0 + s, between(2, 3), pick(facades), pick(roofs));
+            if (r < 0.55) {
+                // RUA DE CASAS (o bairro brasileiro): duas fileiras de casas térreas e sobrados, cada uma no seu terreno murado com
+                // portão para a rua (CityGrid._muros) e telhado de 4 águas de telha cerâmica (WorldBuilder._hip).
+                const s = 8, sd = 9, gap = 3, nx = Math.max(2, Math.min(5, Math.floor((w - 2 + gap) / (s + gap)))), nz = d >= 2 * sd + gap + 2 ? 2 : 1;
+                const ox = fx0 + (w - (nx * s + (nx - 1) * gap)) / 2, oz = fz0 + (d - (nz * sd + (nz - 1) * gap)) / 2;
+                const facades = ['house0', 'house1', 'house2', 'house3', 'modern0', 'modern1', 'colonial0', 'reboco1', 'house1', 'azulejo0', 'reboco0'];
+                for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+                    const x0 = ox + a * (s + gap), z0 = oz + b * (sd + gap);
+                    this._addLot(block, x0, z0, x0 + s, z0 + sd, rng() < 0.6 ? 1 : 2, pick(facades), pick(['tile0', 'tile1']));
                 }
             } else if (r < 0.8) {
                 // Um prédio de apartamentos.
                 const lw = this._snap(w - 3), ld = this._snap(d - 3);
                 const x0 = fx0 + (w - lw) / 2, z0 = fz0 + (d - ld) / 2;
-                this._addLot(block, x0, z0, x0 + lw, z0 + ld, between(4, 6),
-                    pick(['brick0', 'brick1', 'brick2']), pick(['tar0', 'tar1', 'conc1', 'garden0']));
+                this._addLot(block, x0, z0, x0 + lw, z0 + ld, between(6, 12),
+                    pick(['brick0', 'brick1', 'brick2', 'reboco3', 'pastilha1', 'pastilha2']), pick(['tar0', 'tar1', 'conc1', 'garden0']));
             } else {
                 // Duas fileiras longas (sobrados geminados).
                 const ld = this._snap((d - 3) / 2);
@@ -1386,7 +1392,7 @@ const CityGrid = {
             const roofs = ['tar0', 'tar1', 'conc0', 'conc1'];
             if (rng() < 0.45) {
                 const lw = this._snap(w - 1), ld = this._snap(d - 1);
-                this._addLot(block, fx0 + (w - lw) / 2, fz0 + (d - ld) / 2, fx0 + (w - lw) / 2 + lw, fz0 + (d - ld) / 2 + ld, between(3, 6), pick(facades), pick(roofs));
+                this._addLot(block, fx0 + (w - lw) / 2, fz0 + (d - ld) / 2, fx0 + (w - lw) / 2 + lw, fz0 + (d - ld) / 2 + ld, between(4, 9), pick(facades), pick(roofs));
             } else {
                 const alongX = w >= d, total = alongX ? w : d, a = this._snap(total * 0.5), b = this._snap(total - a - 3), cross = this._snap(alongX ? d : w);
                 const cOff = ((alongX ? d : w) - cross) / 2, o = alongX ? fx0 : fz0, c0 = (alongX ? fz0 : fx0) + cOff;
@@ -1588,6 +1594,69 @@ const CityGrid = {
         }
     },
 
+    // ------------------------------------------------------------------ muros das casas
+    // O BAIRRO BRASILEIRO: cada casa (residencial, 1–2 andares, sem loja) fica no seu terreno com MURO de reboco colorido (capa clara,
+    // às vezes grade por cima), e na frente — o lado que dá para a rua — o PORTÃO de garagem de chapa e um vão de pedestre. Os muros
+    // de casas vizinhas se fundem num só (o 2º é recusado por sobrepor o 1º). Tudo é cerca comum (block.fences): colide, dá para pular,
+    // e o WorldBuilder desenha no lote 'trim' — algumas caixas por casa. A casa ganha lot.casa (o telhado de 4 águas: WorldBuilder._hip).
+    MURO: { h: 1.85, th: 0.3, m: 1.35, gate: 2.8, door: 1.0,
+        COLORS: [[0.93, 0.86, 0.72], [0.84, 0.9, 0.8], [0.95, 0.8, 0.7], [0.82, 0.86, 0.93], [0.96, 0.91, 0.74], [0.92, 0.91, 0.88], [0.72, 0.7, 0.66], [0.9, 0.76, 0.8]],
+        GATES: [[0.2, 0.21, 0.23], [0.16, 0.32, 0.22], [0.42, 0.22, 0.12], [0.86, 0.86, 0.83], [0.22, 0.28, 0.42]] },
+    isCasa(block, l) { return block.biome === 'residential' && l.floors <= 2 && Math.max(l.x1 - l.x0, l.z1 - l.z0) <= 12 && !(l.shops && l.shops.length); },
+    _muros(block, rng) {
+        if (block.biome !== 'residential' || !block.lots.length) return;
+        const M = this.MURO, [fx0, fz0, fx1, fz1] = block.foot, F = block.footPoly;
+        const inFoot = (x, z) => (F ? RoadPlan.inPoly(F, x, z) : x > fx0 && x < fx1 && z > fz0 && z < fz1);
+        const hit = (r, a, m) => r.x1 > a.x0 - m && r.x0 < a.x1 + m && r.z1 > a.z0 - m && r.z0 < a.z1 + m;
+        const foot = { x0: fx0, z0: fz0, x1: fx1, z1: fz1 }, near = this.obstacles.filter((o) => hit(o, foot, 1.5));
+        block.fences = block.fences || [];
+        const put = (r, o) => {
+            // (muro de vizinho: só a duplicata é recusada — o mesmo muro dos dois lados; a ponta que encosta no outro fica)
+            const ov = (q) => (Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0)) * (Math.min(r.z1, q.z1) - Math.max(r.z0, q.z0));
+            if (block.lots.some((l) => hit(r, l, 0.15)) || near.some((q) => hit(r, q, -0.02) && (!q.muro && q.kind !== 'gate' || ov(q) > 0.5 * (r.x1 - r.x0) * (r.z1 - r.z0)))) return false;
+            const f = Object.assign(r, o, { vault: true });
+            block.fences.push(f); this.obstacles.push(f); this.vaultables.push(f); near.push(f);
+            return true;
+        };
+        let n = 0;
+        for (const l of block.lots) {
+            if (!this.isCasa(block, l)) continue;
+            l.casa = true; n++;
+            const col = M.COLORS[Math.floor(rng() * M.COLORS.length)], cap = col.map((c) => Math.min(1, c * 0.9 + 0.12)), grade = rng() < 0.35;
+            const gc = M.GATES[Math.floor(rng() * M.GATES.length)];
+            const cx = (l.x0 + l.x1) / 2, cz = (l.z0 + l.z1) / 2;
+            // os 4 lados: [alongX, fixo (linha do muro), sentido para fora, início, fim] — e a distância até a rua (sonda para fora)
+            const sides = [];
+            for (const [ax, sgn] of [[true, -1], [true, 1], [false, -1], [false, 1]]) {
+                let m = M.m;
+                const edge = ax ? (sgn < 0 ? l.z0 : l.z1) : (sgn < 0 ? l.x0 : l.x1);
+                const ok = (mm) => { const p = edge + sgn * (mm + M.th); return ax ? inFoot(l.x0 - mm, p) && inFoot(l.x1 + mm, p) : inFoot(p, l.z0 - mm) && inFoot(p, l.z1 + mm); };
+                if (!ok(m)) m = 0.6;
+                if (!ok(m)) continue;
+                let street = 99;
+                for (let k = 1; k <= 12; k++) { const p = edge + sgn * k; if (!(ax ? inFoot(cx, p) : inFoot(p, cz))) { street = k; break; } }
+                sides.push({ ax, sgn, m, edge, street });
+            }
+            if (!sides.length) continue;
+            const front = sides.reduce((a, b) => (b.street < a.street ? b : a));
+            for (const S of sides) {
+                const lo = S.sgn < 0 ? S.edge - S.m - M.th : S.edge + S.m, hi = lo + M.th;
+                const a0 = (S.ax ? l.x0 : l.z0) - S.m - (S.ax ? 0 : M.th), a1 = (S.ax ? l.x1 : l.z1) + S.m + (S.ax ? 0 : M.th);
+                const seg = (s, e, o) => { if (e - s > 0.2) put(S.ax ? { x0: s, z0: lo, x1: e, z1: hi } : { x0: lo, z0: s, x1: hi, z1: e }, o); };
+                const wall = { h: M.h, kind: 'wall', color: col, cap, muro: true };
+                if (S !== front || S.street > 10) { seg(a0, a1, wall); continue; }
+                // a frente: muro | portão de garagem | muro | vão de pedestre | muro
+                const mid = (a0 + a1) / 2, g0 = a0 + 0.9, g1 = g0 + M.gate, d0 = Math.min(a1 - 1.6, g1 + 1.1), d1 = d0 + M.door;
+                seg(a0, g0, Object.assign({ grade }, wall));
+                seg(g0, g1, { h: M.h - 0.05, kind: 'gate', color: gc, ax: S.ax });
+                seg(g1, d0, Object.assign({ grade }, wall));
+                seg(d1, a1, Object.assign({ grade }, wall));
+                l.front = { ax: S.ax, sgn: S.sgn, a: (g0 + g1) / 2, mid };
+            }
+        }
+        block.muros = n;
+    },
+
     // ------------------------------------------------------------------ quintais
     // Nos quintais e vielas entre os prédios: grades e muros baixos (dá para PULAR) com vãos, e esconderijos —
     // caçambas, caixotes e latões encostados nas paredes (o jogador entra neles para despistar a polícia).
@@ -1603,7 +1672,7 @@ const CityGrid = {
         const zones = [];
         for (const l of lots) for (const s of l.shops || []) zones.push(s.side === 'S' ? { x0: s.a - 0.6, z0: l.z0 - 3.4, x1: s.a + 6.6, z1: l.z0 } : s.side === 'N' ? { x0: s.a - 0.6, z0: l.z1, x1: s.a + 6.6, z1: l.z1 + 3.4 } : s.side === 'W' ? { x0: l.x0 - 3.4, z0: s.a - 0.6, x1: l.x0, z1: s.a + 6.6 } : { x0: l.x1, z0: s.a - 0.6, x1: l.x1 + 3.4, z1: s.a + 6.6 });
         const inShop = (r) => zones.some((z) => hit(r, z, 0));
-        block.fences = [];
+        block.fences = block.fences || [];
 
         // Grades (70%) e muros (30%) ao longo da borda do quintal, com vãos de passagem.
         const edge = (alongX, fixed, inward, a0, a1) => {
@@ -1619,7 +1688,7 @@ const CityGrid = {
                 s = e + 3.5 + rng() * 2;
             }
         };
-        const fences = block.biome !== 'favela';                      // (a favela é aberta: vielas sem grades)
+        const fences = block.biome !== 'favela' && !block.muros;      // (a favela é aberta: vielas sem grades; rua de casas: já tem os muros)
         if (fences) edge(true, fz0, 1, fx0, fx1);          // sul
         if (fences) edge(true, fz1, -1, fx0, fx1);         // norte
         if (fences) edge(false, fx0, 1, fz0, fz1);         // oeste

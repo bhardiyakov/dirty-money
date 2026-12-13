@@ -84,7 +84,7 @@ const Standing = {
     homeId: 'cv',
     isResident(t) { return !!t && t.id === this.homeId; },
     setHome(id) { this.homeId = id || null; },
-    hostile(t) { return !t || !this.isResident(t) || this.traffic < this.lowTraffic || this.community < this.lowCommunity; },
+    hostile(t) { return !t || !this.isResident(t) || this.traffic < this.lowTraffic || this.community < this.lowCommunity || (typeof Faccao !== 'undefined' && Faccao.excluded != null && Economy.day - Faccao.excluded < 3); },      // (excluído da família: 3 dias de cobrança)
     alarm: 0,                           // s de alarme ligado pelos olheiros (invasão policial): fogueteiros soltam fogos, grupos marcham
     // Os moradores acobertam (comunidade ≥ 60) ou delatam (< 25) quem foge da polícia dentro da favela: muda o que ela enxerga/lembra.
     cover(x, z) {

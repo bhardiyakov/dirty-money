@@ -240,6 +240,8 @@ class CompassCamera {
 			const fl2 = Math.max(fl, this._groundAt(cx, cz) + 0.35);                  // (nunca dentro do morro, nem no meio da subida suave)
 			if (fl2 > cy) { cy = fl2; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		}
+		// (dentro de um interior: o TETO — Interiors.update põe this.ceil — segura a câmera embaixo do forro, mirando o mesmo ponto)
+		if (this.ceil != null && !this.flat && cy > this.ceil) { cy = this.ceil; cam.rotation.x = Math.atan2(Math.max(0.05, cy - (this.lift || 0)), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		cam.position.set(cx, cy, cz);
 		// O "para cima" da câmera, recalculado A CADA QUADRO pelo giro de agora. O Babylon (TargetCamera) só o refaz quando rotation.z — a
 		// inclinação das curvas (roll, balanço ao dirigir) — MUDA: descendo do carro com o roll voltando a 0, ele ficava preso no rumo e
@@ -338,6 +340,10 @@ class CompassCamera {
 		this._applyFov();
 	}
 
+	// DENTRO DE UM INTERIOR 3D (world/Interiors.js) a câmera fica TRAVADA: nada de zoom (roda, teclas, pinça) nem de subir/descer o olhar
+	// — a distância e a altura são as do cômodo (Interiors.CAM); só o giro de 360° em volta do personagem continua livre.
+	static locked() { return typeof Interiors !== 'undefined' && Interiors.is3d; }
+
 	static wrap(a) { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : (a < -Math.PI ? a + Math.PI * 2 : a); }
 
 	// O jogador gira a câmera `d` rad (+ = para a direita: o que estava à direita vem para o meio). Ver o topo (GIRO 360°).
@@ -357,7 +363,7 @@ class CompassCamera {
 	// O jogador sobe/desce o olhar (graus; + = mais de cima): a pé, a altura do olhar da FootCamera; dirigindo, um desvio do olhar padrão
 	// do veículo (carPitch, entre Config.camera.carPitch.min e max) que volta sozinho junto com o giro (lookHold s sem mexer).
 	pitchBy(d) {
-		if (!d || this.flat) return;
+		if (!d || this.flat || CompassCamera.locked()) return;
 		if (!this._carVeh) { if (typeof FootCamera !== 'undefined' && FootCamera.on) FootCamera.tilt(d); return; }
 		const P = Config.camera.carPitch || { min: -9, max: 40 };
 		this.carPitch = Math.max(P.min, Math.min(P.max, (this.carPitch || 0) + d));
@@ -605,6 +611,7 @@ class CompassCamera {
 
 	// delta > 0 afasta (zoom out) | delta < 0 aproxima (zoom in).
 	zoom(delta) {
+		if (CompassCamera.locked()) return;                                         // (dentro de um interior 3D: a distância é fixa)
 		this._userZoomed = true;
 		this.viewHalf = BABYLON.Scalar.Clamp(this.viewHalf + delta, Config.camera.minView, Config.camera.maxView);
 		this._applyFov();

@@ -447,7 +447,6 @@ const HeroBust = {
 		m.material = NpcGLB.material(scene, H, look); m._D = H;
 		m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
 		m.renderingGroupId = R.mesh.renderingGroupId;
-		if (typeof XRaySilhouette !== 'undefined' && R.xr && R.xr.length) XRaySilhouette.stencil(m, BABYLON.Constants.ALWAYS, 2, BABYLON.Constants.REPLACE);      // (a cabeça conta como o corpo para o raio-X)
 		return m;
 	},
 };
@@ -590,34 +589,13 @@ class HeroGLBRig {
 		// os níveis de RESOLUÇÃO (os NPCs: opts.lods = [triângulos no L2, no L3]); as malhas reduzidas entram na primeira vez que o nível
 		// aparece, no mesmo esqueleto e material (HeroGLB.reduced)
 		this.lodTris = opts.lods || null; this.lodMeshes = [mesh]; this.lodNow = 0;
-		this.wantXray = Config.art.xray && (opts.xray !== undefined ? opts.xray : C3.wantXray);
-		this._xrayBuild(C3);
+		this.xr = [];
 		this.W = J.map(() => new Float32Array(9));
 		this._g3 = [0, 0, 0]; this._w3 = [0, 0, 0]; this._r3 = [0, 0, 0]; this._atRest = new Uint8Array(n);
 		this._tq = [0, 0, 0, 1]; this._T = new Float32Array(9); this._Rg = Array.from({ length: 16 }, () => new Float32Array(9));
 		this._on = false;
 		this.conv.setEnabled(false);
 	}
-	// RAIO-X (render/XRaySilhouette.js): o jogador atrás de um prédio, carro ou copa de árvore aparece em silhueta dourada — as duas
-	// cópias da malha (o mesmo esqueleto), como as do boneco do gerador (Char3DActor._xrayBuild).
-	_xrayBuild(C3) {
-		this.xr = [];
-		if (typeof XRaySilhouette === 'undefined' || !this.wantXray) return;
-		const C = BABYLON.Constants, L = XRaySilhouette.DRAW_LAST, S = typeof NpcArt !== 'undefined' ? NpcArt.SILHOUETTE : { x: 1, y: 0.86, z: 0.38, w: 0.62 };
-		XRaySilhouette.stencil(this.mesh, C.ALWAYS, 2, C.REPLACE);
-		for (const [over, ai, func, ref, pass, depth] of [[false, L, C.NOTEQUAL, 2, C.REPLACE, C.GREATER], [true, L + 1, C.EQUAL, 1, C.KEEP, C.ALWAYS]]) {
-			const m = this.mesh.clone(this.mesh.name + (over ? '_xrayC' : '_xray'), this.conv);
-			const mat = new BABYLON.StandardMaterial(m.name + '_mat', this.mesh.getScene());
-			mat.disableLighting = true; mat.emissiveColor = new BABYLON.Color3(S.x, S.y, S.z); mat.diffuseColor = BABYLON.Color3.Black(); mat.specularColor = BABYLON.Color3.Black();
-			mat.alpha = S.w; mat.disableDepthWrite = true; mat.depthFunction = depth; mat.backFaceCulling = true;
-			m.material = mat; m.skeleton = this.skel; m.alphaIndex = ai; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true;
-			m.renderingGroupId = this.mesh.renderingGroupId;
-			XRaySilhouette.stencil(m, func, ref, pass);
-			m.setEnabled(false);
-			this.xr.push(m);
-		}
-	}
-	xray(on) { for (const m of this.xr) if (m.isEnabled() !== on) m.setEnabled(on); }
 	static material(scene, D) {
 		const m = new BABYLON.StandardMaterial('heroi_glb_mat', scene);
 		const tex = (im) => {

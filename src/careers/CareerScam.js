@@ -28,7 +28,7 @@ class ScamCareer extends Career {
                 labia: { name: 'Lábia', desc: '+6% de chance de a vítima cair e +10% de lucro por golpe, por nível' },
             },
         });
-        this.data = { data: 0, trace: 0, dossier: 0, service: false };
+        this.data = { data: 0, trace: 0, dossier: 0, service: false, leads: [], inq: {}, bos: [], lid: 1, mandados: 0, golpes: 0 };
         this.raid = null;
     }
 
@@ -53,6 +53,7 @@ class ScamCareer extends Career {
 
     onNewDay() {
         const d = this.data;
+        this._leadsDay();
         if (!d.service || this.rank < 2) return;
         const v = 2500 + 300 * this.skill('labia');
         this.g.inventory.clean += v;
@@ -106,10 +107,7 @@ class ScamCareer extends Career {
         html += `<div class="cr-row"><span>Chance de cair no golpe</span><b>${Math.round(this.chance * 100)}%</b></div>
             <p class="cr-dim">${here ? 'Central aberta aqui.' : 'A central só funciona em casa ou na favela.'}</p>
             <div class="cr-btns">`;
-        for (const [k, T] of Object.entries(ScamCareer.TYPES)) {
-            const lock = this.rank < T.rank;
-            html += `<button data-act="scam" data-arg="${k}" ${here && d.data >= T.data && !lock ? '' : 'disabled'}>${T.name} — ${T.data} dado(s), ${Math.round(Math.min(0.95, Math.max(0.05, this.chance + T.chance)) * 100)}% de chance, ${brl(T.min)}–${brl(T.max)}, rastreio +${T.trace}${lock ? ` (${this.ranks[T.rank].name})` : ''}</button>`;
-        }
+        html += '</div>' + this._leadsHtml(here) + '<div class="cr-btns">';
         for (const [b, n] of Object.entries(Banks.backdoor)) html += `<button data-act="transfer" data-arg="${b}" ${here ? '' : 'disabled'}>Transferência via laranjas — ${Banks.BRANDS[b].name} (porta aberta por ${n} dia(s))</button>`;
         html += `<button data-act="vpn" ${tr > 0 ? '' : 'disabled'}>Trocar VPN / proxy (${brl(250)}, −35% rastreio)</button>`;
         if (this.rank >= 2) html += `<button data-act="crypto" ${here ? '' : 'disabled'}>Lavar via cripto: ${brl(5000)} sujo → ${brl(4250)} limpo (+12% rastreio)</button>
@@ -118,11 +116,108 @@ class ScamCareer extends Career {
         return html + '</div>';
     }
 
+    // ---------------------------------------------------------------- golpes com vítima (apostila "Estelionato e suas nuances", PCMG)
+    // Cada vítima tem perfil, idade e DOMICÍLIO (o bairro). O roteiro certo para o perfil aumenta a chance (ganância não livra o
+    // golpista: fraude bilateral continua sendo estelionato). Depois do golpe, a vítima decide se REPRESENTA (Lei 13.964/19: o
+    // estelionato passou a depender da representação), menos a vítima de 70+ anos, cujo caso anda sozinho e conta PENA EM DOBRO
+    // (§ 4º). O B.O. vai para o INQUÉRITO da delegacia do domicílio da vítima (Lei 14.155/21): espalhar as vítimas pela cidade
+    // segura cada inquérito pequeno; concentrar num bairro dá MANDADO. Devolver o dinheiro antes (reparação) tira o B.O. do inquérito.
+    static get PROFILES() { return { idoso: ['👵', 'Idoso'], distraido: ['📱', 'Distraído'], desconfiado: ['🧐', 'Desconfiado'], ganancioso: ['🤑', 'Ganancioso'], solitario: ['💔', 'Solitário'], empresa: ['🏢', 'Empresa'] }; }
+    static get FIRST() { return ['Dona Lurdes', 'Seu Armando', 'Cláudia', 'Rogério', 'Fernanda', 'Seu Walter', 'Patrícia', 'Marcos', 'Dona Zilda', 'Renato', 'Simone', 'Seu Osvaldo', 'Juliana', 'Edson']; }
+    _leadsDay() {
+        const d = this.data; d.leads = d.leads || []; d.inq = d.inq || {}; d.bos = d.bos || [];
+        for (const k of Object.keys(d.inq)) { d.inq[k] = Math.max(0, d.inq[k] - 4); if (!d.inq[k]) delete d.inq[k]; }
+        d.leads = d.leads.filter((L) => L.conv);
+        for (const L of d.leads) L.conv.days++;
+        if (this.rank < 1) return;
+        const ds = Object.keys(Empire.DISTRICTS).filter((k) => k !== 'favela'), P = Object.keys(ScamCareer.PROFILES), F = ScamCareer.FIRST;
+        while (d.leads.length < (this.rank >= 2 ? 5 : 4)) {
+            const pf = P[Math.floor(Math.random() * P.length)], dist = ds[Math.floor(Math.random() * ds.length)];
+            const age = pf === 'idoso' ? 70 + Math.floor(Math.random() * 17) : pf === 'empresa' ? 0 : 22 + Math.floor(Math.random() * 45);
+            d.leads.push({ id: d.lid = (d.lid || 1) + 1, pf, dist, age, vuln: age >= 70, name: pf === 'empresa' ? ['Distribuidora', 'Autopeças', 'Clínica', 'Construtora', 'Mercado'][Math.floor(Math.random() * 5)] + ' ' + ['Real', 'Avenida', 'São Jorge', 'Atlântica', 'Primavera'][Math.floor(Math.random() * 5)] : F[Math.floor(Math.random() * F.length)], rich: (Empire.DISTRICTS[dist] || { rich: 1 }).rich });
+        }
+    }
+    _fit(L, T) { if (T.only && L.pf !== T.only) return null; if (L.pf === 'empresa' && !T.only) return null; return (T.fit && T.fit[L.pf]) || 0; }
+    _odds(L, T) { const f = this._fit(L, T); if (f === null) return 0; return Math.min(0.95, Math.max(0.05, this.chance + T.chance + f + (L.conv && L.conv.days >= (T.days || 0) ? 0.15 : 0))); }
+    _leadsHtml(here) {
+        const d = this.data; if (!d.leads || !d.leads.length) this._leadsDay();
+        const D = Empire.DISTRICTS, PR = ScamCareer.PROFILES;
+        let h = '<div class="cr-dim" style="margin-top:6px"><b>VÍTIMAS EM VISTA</b> — o roteiro certo para o perfil muda tudo. Vítima de 70+ anos não precisa representar e a pena é em dobro.</div><div class="cr-btns">';
+        for (const L of d.leads) {
+            h += `<div class="cr-row"><span>${PR[L.pf][0]} <b style="color:var(--tx)">${L.name}</b>${L.age ? `, ${L.age} anos` : ''} · ${PR[L.pf][1]} · mora em ${(D[L.dist] || { name: L.dist }).name}${L.vuln ? ' · <span style="color:#fda4af">vulnerável</span>' : ''}${L.conv ? ` · 💬 conversa há ${L.conv.days} dia(s)` : ''}</span></div>`;
+            for (const [k, T] of Object.entries(ScamCareer.TYPES)) {
+                const f = this._fit(L, T); if (f === null || (L.conv && L.conv.type !== k)) continue;
+                const lock = this.rank < T.rank, conv = T.days && !(L.conv && L.conv.days >= T.days);
+                const lbl = conv ? (L.conv ? `${T.name}: ainda conversando (${L.conv.days}/${T.days} dias)` : `${T.name}: puxar conversa`) : `${T.name} — ${Math.round(this._odds(L, T) * 100)}%`;
+                h += `<button data-act="scam" data-arg="${L.id}:${k}" ${here && d.data >= T.data && !lock && !(L.conv && conv) ? '' : 'disabled'} style="margin-left:18px">${lbl}${T.data ? ` · ${T.data} dado(s)` : ''}${lock ? ` (${this.ranks[T.rank].name})` : ''}</button>`;
+            }
+        }
+        h += '</div>';
+        const inq = Object.entries(d.inq || {}).filter((e) => e[1] > 0);
+        if (inq.length) h += '<div class="cr-dim" style="margin-top:6px"><b>INQUÉRITOS ABERTOS</b> (cada delegacia investiga quem mora no bairro dela)</div>' + inq.map(([k, v]) => `<div class="cr-bar"><span>${(D[k] || { name: k }).name}</span><i><s style="width:${Math.min(100, v)}%;background:${v > 70 ? '#ff3a2a' : '#fbbf24'}"></s></i></div>`).join('');
+        if (d.bos && d.bos.length) h += '<div class="cr-btns">' + d.bos.slice(-5).map((B) => `<button data-act="repair" data-arg="${B.id}" ${this.g.inventory.cash >= B.v ? '' : 'disabled'}>Reparar o dano de ${B.name} (${brl(B.v)}): tira o B.O. do inquérito</button>`).join('') + '</div>';
+        return h;
+    }
+    _scam(arg) {
+        const d = this.data, g = this.g, inv = g.inventory, [id, k] = arg.split(':'), T = ScamCareer.TYPES[k], L = (d.leads || []).find((x) => x.id === +id);
+        if (!T || !L) return 'Escolha uma vítima e um roteiro';
+        if (this.rank < T.rank) return `Só para ${this.ranks[T.rank].name}`;
+        if (!this.mgr.atBase()) return 'A central só funciona em casa ou na favela';
+        if (d.data < T.data) return 'Sem dados suficientes — instale chupa-cabras ou furte celulares';
+        if (this._fit(L, T) === null) return 'Esse roteiro não serve para essa vítima';
+        if (T.days && !(L.conv && L.conv.days >= T.days)) {
+            if (L.conv) return `Ainda é cedo: ${L.conv.days}/${T.days} dias de conversa`;
+            L.conv = { type: k, days: 0 };
+            return `💬 Você puxou conversa com ${L.name}. Em ${T.days} dias de papo, dá para fazer o pedido` + this._trace(2);
+        }
+        d.data -= T.data; d.golpes = (d.golpes || 0) + 1;
+        if (g.achievements) g.achievements.bump('scams');
+        d.leads = d.leads.filter((x) => x !== L);
+        const ok = Math.random() < this._odds(L, T), tent = ok && Math.random() < 0.12;
+        let v = 0;
+        if (ok && !tent) { v = Math.round((T.min + Math.random() * (T.max - T.min)) * L.rich * (1 + 0.1 * this.skill('labia')) * (g.empire ? g.empire.fx('scam') : 1) / 10) * 10; inv.addCash(v); }
+        this.addXp(ok ? 20 + v / 40 : 8);
+        AudioFX.blip(ok && !tent ? 950 : 220, 0.12, 0.15);
+        let msg = !ok ? `${T.name}: ${L.name} desconfiou e cortou o papo` : tent ? `${T.name}: o banco travou a transferência na hora — ficou na TENTATIVA` : `${T.name}: ${L.name} caiu, +${brl(v)}`;
+        if (ok) msg += this._report(L, T, tent ? Math.round(T.min * L.rich) : v, tent);
+        return msg + this._trace(T.trace);
+    }
+    _report(L, T, v, tent) {
+        const d = this.data, g = this.g, D = Empire.DISTRICTS[L.dist] || { name: L.dist };
+        const shame = T.shame && (L.pf === 'ganancioso' || L.pf === 'solitario') ? T.shame : 0;
+        const p = L.vuln ? 1 : Math.max(0.1, Math.min(0.9, (0.3 + v / 12000 - shame) * (tent ? 0.5 : 1)));
+        if (Math.random() >= p) return shame ? ` · ${L.name} ficou com vergonha e não representou` : ' · a vítima não representou: sem inquérito';
+        const w = Math.round((10 + v / 250) * (L.vuln ? 2 : 1));
+        d.bos.push({ id: d.lid = (d.lid || 1) + 1, name: L.name, dist: L.dist, v, w });
+        if (d.bos.length > 10) d.bos.shift();
+        d.inq[L.dist] = (d.inq[L.dist] || 0) + w;
+        let s = L.vuln ? ` · vítima idosa: o caso anda sem representação e a pena é em DOBRO (inquérito em ${D.name} +${w})` : ` · ${L.name} fez B.O. na delegacia de ${D.name} (+${w} no inquérito)`;
+        if (d.inq[L.dist] >= 100) {
+            d.inq[L.dist] = 25; d.data = 0; d.mandados = (d.mandados || 0) + 1;
+            d.bos = d.bos.filter((B) => B.dist !== L.dist);
+            g.wanted.addStars(2, 'cyber');
+            if (g.policeManager) g.policeManager.alertNear(g.player.position, 320);
+            s += ` · 🚨 O INQUÉRITO DE ${D.name.toUpperCase()} FECHOU: MANDADO DE PRISÃO e dados apreendidos!`;
+        }
+        return s;
+    }
+    _repair(id) {
+        const d = this.data, B = (d.bos || []).find((x) => x.id === id), inv = this.g.inventory;
+        if (!B) return null;
+        if (inv.cash < B.v) return `Faltam ${brl(B.v - inv.cash)} para devolver`;
+        inv.cash -= B.v; d.bos = d.bos.filter((x) => x !== B);
+        d.inq[B.dist] = Math.max(0, (d.inq[B.dist] || 0) - B.w);
+        return `Você devolveu ${brl(B.v)} para ${B.name}: reparação do dano, o B.O. perdeu força no inquérito`;
+    }
+
     static get TYPES() {
         return {
-            parente: { name: 'Falso parente no WhatsApp', rank: 1, data: 1, chance: 0.15, min: 150, max: 450, trace: 8 },
-            banco: { name: 'Falsa central do banco', rank: 1, data: 1, chance: 0, min: 350, max: 950, trace: 14 },
-            empresa: { name: 'Boleto / Pix falso para empresas', rank: 1, data: 2, chance: -0.15, min: 1500, max: 4000, trace: 28 },
+            parente: { name: 'Falso parente no WhatsApp', rank: 1, data: 1, chance: 0.1, min: 150, max: 450, trace: 8, fit: { idoso: 0.25, distraido: 0.1, desconfiado: -0.2 } },
+            banco: { name: 'Falsa central do banco', rank: 1, data: 1, chance: 0, min: 350, max: 950, trace: 14, fit: { idoso: 0.15, distraido: 0.15, desconfiado: -0.25 } },
+            empresa: { name: 'Boleto / Pix falso para empresas', rank: 1, data: 2, chance: -0.15, min: 1500, max: 4000, trace: 28, only: 'empresa', fit: { empresa: 0.2 } },
+            bilhete: { name: 'Bilhete premiado (na rua)', rank: 1, data: 0, chance: -0.05, min: 800, max: 3000, trace: 2, shame: 0.3, fit: { ganancioso: 0.35, idoso: 0.05, desconfiado: -0.3 } },
+            leilao: { name: 'Falso leilão / venda na internet', rank: 1, data: 0, chance: -0.05, min: 600, max: 2500, trace: 12, fit: { ganancioso: 0.2, distraido: 0.1, desconfiado: -0.15 } },
+            sentimental: { name: 'Estelionato sentimental (2 dias de conversa)', rank: 2, data: 0, chance: 0, min: 6000, max: 18000, trace: 10, days: 2, shame: 0.25, fit: { solitario: 0.4, idoso: 0.1, desconfiado: -0.3 } },
         };
     }
 
@@ -140,20 +235,8 @@ class ScamCareer extends Career {
     action(name, arg) {
         const d = this.data, inv = this.g.inventory;
         if (this.raid) return 'BATIDA EM ANDAMENTO — destrua os HDs!';
-        if (name === 'scam') {
-            const T = ScamCareer.TYPES[arg] || ScamCareer.TYPES.banco;
-            if (this.rank < T.rank) return 'Só para Golpista';
-            if (!this.mgr.atBase()) return 'A central só funciona em casa ou na favela';
-            if (d.data < T.data) return 'Sem dados suficientes — instale chupa-cabras ou furte celulares';
-            d.data -= T.data;
-            if (this.g.achievements) this.g.achievements.bump('scams');
-            const ok = Math.random() < Math.min(0.95, Math.max(0.05, this.chance + T.chance));
-            const v = ok ? Math.round((T.min + Math.random() * (T.max - T.min)) * (1 + 0.1 * this.skill('labia')) * (this.g.empire ? this.g.empire.fx('scam') : 1)) : 0;
-            if (ok) inv.addCash(v);
-            this.addXp(ok ? 20 + v / 40 : 8);
-            AudioFX.blip(ok ? 950 : 220, 0.12, 0.15);
-            return (ok ? `${T.name}: a vítima caiu, +${brl(v)}` : `${T.name}: desconfiou e desligou na sua cara`) + this._trace(T.trace);
-        }
+        if (name === 'scam') return this._scam(String(arg || ''));
+        if (name === 'repair') return this._repair(+arg);
         if (name === 'transfer') return Banks.transfer(this.g, arg);
         if (name === 'blackmail') {
             if (this.rank < 2) return 'Só para Operador de Botnet';
