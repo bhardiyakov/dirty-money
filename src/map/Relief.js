@@ -56,6 +56,12 @@ const Relief = {
 const GroundLift = {
 	CELL: 1, g: null, nx: 0, nz: 0, x0: 0, z0: 0,
 	RE: /^(world_(sidewalk|open_|blend_|road|asphalt)|calcadao)/,
+	// ESTRUTURAS onde se pisa (o pé não afunda em nada — só no mar): meio-fio, acabamentos (degraus, lombadas, decks, plataformas,
+	// canteiros baixos), lajes e pisos dos prédios, quintais, faixas. Delas só entram as faces viradas para CIMA e baixas o bastante para
+	// subir andando (STEP acima do terreno): o telhado, a copa e o que fica acima da cabeça não viram chão. Água, vegetação e lavoura,
+	// não (o mar e o lago seguem molhando o pé).
+	STRUCT: /^world_(curb|trim|xtrim|btrim|broad|bsidewalk|yard_|xroad|zebra|shop\d*@|walls_|decal)/,
+	STEP: 0.6,
 	_init() {
 		const W = Config.world; this.x0 = W.minX; this.z0 = W.minZ;
 		this.nx = Math.ceil((W.maxX - W.minX) / this.CELL); this.nz = Math.ceil((W.maxZ - W.minZ) / this.CELL);
@@ -63,14 +69,21 @@ const GroundLift = {
 	},
 	// Lê as malhas de chão (posições JÁ no relevo; triângulos): chamado pelo MeshBatch.build com o nome da malha.
 	stamp(name, P, I) {
-		if (!this.RE.test(name) || !P || !I) return;
+		const ground = this.RE.test(name), struct = !ground && this.STRUCT.test(name);
+		if ((!ground && !struct) || !P || !I) return;
 		if (!this.g) this._init();
+		const STEP = this.STEP;
 		const g = this.g, nx = this.nx, nz = this.nz, C = this.CELL, x0 = this.x0, z0 = this.z0, on = typeof Relief !== 'undefined' && Relief.on;
 		for (let t = 0; t + 2 < I.length; t += 3) {
 			const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
 			const ax = P[a], ay = P[a + 1], az = P[a + 2], bx = P[b], by = P[b + 1], bz = P[b + 2], cx = P[c], cy = P[c + 1], cz = P[c + 2];
 			const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
 			if (Math.abs(den) < 1e-9) continue;
+			if (struct) {                                                            // (estrutura: só a face de cima — |normal.y| > 0,7)
+				const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+				const nx_ = uy * vz - uz * vy, ny_ = uz * vx - ux * vz, nz_ = ux * vy - uy * vx;
+				if (Math.abs(ny_) < 0.7 * Math.hypot(nx_, ny_, nz_)) continue;
+			}
 			const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / C)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / C));
 			const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / C)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - z0) / C));
 			for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -78,6 +91,7 @@ const GroundLift = {
 				const u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den, v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den, w = 1 - u - v;
 				if (u < -0.001 || v < -0.001 || w < -0.001) continue;
 				const lift = ay * u + by * v + cy * w - (on ? Relief.ground(px, pz) : 0);
+				if (struct && (lift > STEP || lift < -0.05)) continue;                 // (alto demais para subir andando: não é chão)
 				const q = Math.max(-100, Math.min(100, Math.round(lift * 100))), k = j * nx + i;
 				if (q > g[k]) g[k] = q;
 			}

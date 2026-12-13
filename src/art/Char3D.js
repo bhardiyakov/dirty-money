@@ -667,6 +667,18 @@ const Char3D = {
 		return a._born ? z * Math.min(1, (performance.now() - a._born) / (this.BORN_S * 1000)) : z;
 	},
 	// Altura do chão acima do asfalto em (x, z): a calçada (Config.city.curbHeight) dentro de um quarteirão, fora da pista; 0 no resto.
+	// O chão debaixo da PEGADA (acima de Relief.at no centro): o mais alto entre o centro e 8 pontos a FOOT m em volta.
+	FOOT: 0.22,
+	footAt(x, z) {
+		const s0 = this.surfaceAt(x, z), R = typeof Relief !== 'undefined' && Relief.on, h0 = (R ? Relief.at(x, z) : 0) + s0, F = this.FOOT;
+		let best = h0;
+		for (let k = 0; k < 8; k++) {
+			const a = k * Math.PI / 4, px = x + Math.cos(a) * F, pz = z + Math.sin(a) * F;
+			const h = (R ? Relief.at(px, pz) : 0) + this.surfaceAt(px, pz);
+			if (h > best) best = h;
+		}
+		return s0 + Math.min(Math.max(0, best - h0), GroundLift.STEP || 0.6);
+	},
 	surfaceAt(x, z) {
 		if (typeof GroundLift !== 'undefined' && GroundLift.g) return Relief.lift(x, z);      // (lida das malhas de chão: calçada, praça, favela)
 		if (typeof CityGrid === 'undefined' || !CityGrid._blockAtPoint || typeof RoadPlan === 'undefined') return 0;
@@ -1456,7 +1468,10 @@ class Char3DActor {
 		// o meio-fio suave. (Só no chão: num viaduto, telhado, escada ou no ar a altura já vem do desenho.)
 		if (m.position.x !== this._sx || m.position.z !== this._sz) {
 			this._sx = m.position.x; this._sz = m.position.z;
-			this._surfT = up < 0.1 ? Char3D.surfaceAt(m.position.x, m.position.z) : 0;
+			// (o PÉ não afunda: a altura é a do ponto mais alto debaixo da pegada — o centro e 8 pontos a FOOT do centro —, então na beira
+			// do meio-fio, do degrau ou na encosta o pé de cima fica na superfície. Na água, nadando ou embaixo de ponte, só o centro.)
+			const wet = a._wl > 0.05 || a.under || /^(swim|dive|board)/.test(a.clip && a.clip.name || '');
+			this._surfT = up < 0.1 ? (wet ? Char3D.surfaceAt(m.position.x, m.position.z) : Char3D.footAt(m.position.x, m.position.z)) : 0;
 		}
 		const dt = Math.min(0.1, this.scene.getEngine().getDeltaTime() / 1000);
 		this._surf = this._surf === undefined ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14);
