@@ -32,6 +32,7 @@ const Daily = {
         ['near', '💨', (n) => `Passe raspando por ${n} carros (70 km/h+)`, [5, 10, 18], () => Daily.L('nearMiss')],
         ['race', '🏁', (n) => `Dispute ${n} corrida${n > 1 ? 's' : ''}`, [1, 1, 2], () => (typeof StreetRacing !== 'undefined' ? StreetRacing.stats.races : 0), (g) => (g.skills ? g.skills.level : 1) >= 3],
         ['robbery', '🏪', (n) => `Assalte ${n} loja${n > 1 ? 's' : ''}`, [1, 1, 2], () => Daily.L('robbery'), (g) => g.inventory.armed],
+        ['corre', '📲', (n) => `Faça ${n} corre${n > 1 ? 's' : ''} do quadro (J)`, [1, 2, 3], () => (typeof Corres !== 'undefined' ? Corres.done : 0)],
         ['launder', '🧼', (n) => `Lave ${brl(n)}`, [500, 2500, 8000], () => Math.floor(Laundry.xp || 0), () => Laundry.count > 0],
     ],
     CASH: [150, 400, 900], XP: [80, 150, 240],          // prêmio de cada desafio, por faixa de nível

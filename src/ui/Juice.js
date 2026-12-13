@@ -18,7 +18,7 @@ const Juice = {
     KINDS: {
         level: ['SUBIU DE NÍVEL', '#fbbf24'], mission: ['MISSÃO CUMPRIDA', '#fbbf24'], job: ['TRABALHO CONCLUÍDO', '#fbbf24'], rank: ['PROMOVIDO', '#fbbf24'],
         escape: ['VOCÊ ESCAPOU', '#34d399'], achievement: ['CONQUISTA', '#a78bfa'], goal: ['META BATIDA', '#22d3ee'], daily: ['DESAFIO DO DIA', '#fb923c'],
-        streak: ['SEQUÊNCIA', '#fb923c'],
+        streak: ['SEQUÊNCIA', '#fb923c'], corre: ['CORRE FEITO', '#34d399'], lendario: ['CORRE LENDÁRIO', '#fbbf24'], corrfail: ['DEU RUIM', '#fb7185'],
     },
     HOLD: 2.6,                // s de cada faixa na tela
     NAG: 480,                 // s de jogo sem salvar até o lembrete (e entre um lembrete e outro)

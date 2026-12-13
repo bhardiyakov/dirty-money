@@ -747,7 +747,7 @@ class Game {
 		this._dA = dA; this._dB = dB;
 		if (dA) Needs.update(this, dA);                                          // fome e cansaço (leves)
 		Phone.update(this, dt);                                                  // o celular: mensagens, compromissos, entregas
-		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
+		Hints.update(this, dt); Ledger.update(this, dt); Witnesses.update(this, dt); if (typeof StoreBurglary !== 'undefined') StoreBurglary.tick(dt, this); Calendar.update(this, dt); Personas.update(this, dt); Tutorial.update(this, dt); MobileUI.start(); Juice.update(this, dt); ScreenFx.update(this, dt); Daily.update(this, dt); Corres.update(this, dt);                         // dicas de primeira vez; livro-caixa (de onde vem o dinheiro)
 		Perf.lap('mundo vivo (celular/festas/personagens)');
 		// Assa sprites pendentes (personagens; os carros vêm prontos do atlas) com o tempo que SOBRA no quadro: orçamento de 30 FPS (com 20%
 		// de folga) menos o trabalho medido do quadro, entre 1 e 8 ms. Antes eram 9 ms fixos — num celular que já gasta 25 ms por quadro,
@@ -882,6 +882,7 @@ class Game {
 		if (this.mode === 'player' && rollKey) this._tryRoll();
 		if (this.mode === 'player' && this.input.consumePress('v')) this._tryVault();
 		if (this.input.consumePress('k') && this.mode === 'player' && !frozenUI) Traces.toggleMask(this);      // máscara (crime/Traces.js)
+		if (this.input.consumePress('j') && !frozenUI) Corres.toggle(this);                                     // quadro de CORRES (player/Corres.js)
 		if (this.mode === 'player' && this.input.consumePress('padjump') && !this.player.busy && !this.lockpick.active && !this.hiding && CityGrid.nearestVault(this.player.position.x, this.player.position.z, 1.5)) this._tryVault();      // controle: A/✕ só pula se houver grade/muro
 
 		if (this.arrest) this._updateArrest(dt);
@@ -2997,11 +2998,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 				this.tribunal.show();
 			} else if (D.t > 1.8) {
 				D.phase = 'screen'; D.t = 0;
-				D.lost = this.inventory.fine(0.5); this.inventory.ravage();                   // morrer custa metade do dinheiro e os suprimentos
+				const rookie = Rookie.on(this);                                             // (iniciante: o SUS cobre — perde 15% e guarda os suprimentos)
+				D.lost = this.inventory.fine(rookie ? 0.15 : 0.5); if (!rookie) this.inventory.ravage(); else Rookie.used('death');                   // morrer custa metade do dinheiro e os suprimentos
 				D.wake = this._wakeInfo();
 				this.endScreen.show({ title: 'FIM DA LINHA', lines: [
 					{ text: `CONTA DO HOSPITAL: ${brl(D.lost)}`, color: '#ffd23f' },
-					{ text: 'PERDEU KITS, COMIDA, ÁGUA, JOIAS E METADE DA MUNIÇÃO', color: '#ff7a6e' },
+					rookie ? { text: `PRIMEIRA VIAGEM: O SUS COBRIU — SUPRIMENTOS GUARDADOS (${Rookie.left(this)})`, color: '#86efac' } : { text: 'PERDEU KITS, COMIDA, ÁGUA, JOIAS E METADE DA MUNIÇÃO', color: '#ff7a6e' },
 					{ text: `VOCÊ ACORDA NO HOSPITAL ÀS ${D.wake.label}`, color: '#ff9ea0' },
 				] });
 				AudioFX.blip(120, 0.7, 0.25);

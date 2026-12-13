@@ -246,7 +246,7 @@ class HeatStateMachine {
         const parole = { hours: HEAT_TUNING.paroleHours, stars: HEAT_TUNING.paroleStars };
         return [
             { text: I18n.t('heat.arrest.bail', { bail: brl(report.bail) }), color: '#ffd23f' },
-            { text: I18n.t(report.lawyer ? 'heat.arrest.lawyer' : 'heat.arrest.confiscated'), color: report.lawyer ? '#86efac' : '#ff7a6e' },
+            report.rookie ? { text: `DEFENSOR PÚBLICO: PRIMEIRA PASSAGEM — ARMAS DEVOLVIDAS, FIANÇA PELA METADE (${report.rookieLeft})`, color: '#86efac' } : { text: I18n.t(report.lawyer ? 'heat.arrest.lawyer' : 'heat.arrest.confiscated'), color: report.lawyer ? '#86efac' : '#ff7a6e' },
             { text: I18n.t('heat.arrest.parole', parole), color: '#fbbf24' },
         ];
     }
@@ -442,13 +442,15 @@ class HeatStateMachine {
     _processArrest() {
         const report = this.lastArrest, inventory = this.game.inventory;
         report.lawyer = this.hasLawyer;
-        report.weaponsKept = report.lawyer && inventory.armed;
-        report.bail = this._chargeBail(this.bailFor(this._arrestStars));
+        report.rookie = !report.lawyer && typeof Rookie !== 'undefined' && Rookie.on(this.game);      // (iniciante: defensor público)
+        if (report.rookie) { Rookie.used('arrest'); report.rookieLeft = Rookie.left(this.game); }
+        report.weaponsKept = (report.lawyer || report.rookie) && inventory.armed;
+        report.bail = this._chargeBail(Math.round(this.bailFor(this._arrestStars) * (report.rookie ? 0.5 : 1)));
         this.game.wanted.bust();
         this.record.clear();
         this.anonymous.clear();
         inventory.confiscateContraband();
-        if (!report.lawyer) inventory.confiscateWeapons();
+        if (!report.lawyer && !report.rookie) inventory.confiscateWeapons();
         this.paroleUntil = this.now() + HEAT_TUNING.paroleHours;
         this._transition(HeatState.PAROLE);
     }

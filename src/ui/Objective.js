@@ -41,6 +41,8 @@ const Objective = {
 
 	// O objetivo de agora: { icon, title, text, extra, low, at: {x, z} | null, pct: 0..1 | null } ou null.
 	pick(g) {
+		const co = typeof Corres !== 'undefined' ? Corres.hud(g) : null;           // o CORRE em andamento vem primeiro (player/Corres.js)
+		if (co) return co;
 		const mi = (g.careers && g.careers.hud && g.careers.hud()) || (g.missions && g.missions.hud ? g.missions.hud() : null);
 		if (mi) {
 			const job = g.careers && g.careers.job, m = g.missions && g.missions.cur;

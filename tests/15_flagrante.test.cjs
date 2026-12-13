@@ -62,6 +62,7 @@ module.exports = {
             const g = game, H = g.heat, E = CrimeExposure, inv = g.inventory, out = {};
             let masked = false;
             Object.defineProperty(g.player, 'isMasked', { get: () => masked, configurable: true });
+            Rookie.uses = 99;                                                   // (sem a proteção de iniciante: o teste confere o castigo cheio)
             const reset = () => { g.wanted.bust(); H.record.clear(); H.anonymous.clear(); H.paroleUntil = -Infinity; H.lawyerUntil = -Infinity; H._settle(); };
             const escape = () => g.wanted._set(0, 'escape');
             reset();
