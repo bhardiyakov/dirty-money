@@ -68,7 +68,8 @@ class AutoQuality {
 	}
 
 	// Quem é esta máquina para o degrau guardado: o preset e a placa (trocou um dos dois, começa do zero).
-	_sig() { return (typeof Graphics !== 'undefined' ? Graphics.level + '|' + Graphics.gpu().renderer : '?').slice(0, 160); }
+	// ('v2': os degraus guardados antes de o voo deixar de contar podem ter vindo de um voo — começam do zero uma vez)
+	_sig() { return ('v2|' + (typeof Graphics !== 'undefined' ? Graphics.level + '|' + Graphics.gpu().renderer : '?')).slice(0, 160); }
 	// O próximo degrau depois de `from` que vale nesta máquina (os de placa de vídeo, só com uma de verdade; os pulados, nunca). 0 = acabou.
 	_next(from = this.level) {
 		const S = AutoQuality.STEPS;
@@ -122,6 +123,11 @@ class AutoQuality {
 	tick(dtReal, paused) {
 		if (this.off || paused || dtReal > 0.5) return;               // aba em segundo plano / menu: não conta
 		if (typeof Interiors !== 'undefined' && Interiors.active) return;      // (dentro de loja o mundo não é desenhado: não mede nada)
+		// VOANDO (helicóptero, avião): o mapa inteiro na tela é um pico PASSAGEIRO — e a escada nunca sobe sozinha. Antes, um voo até a
+		// ilha descia os degraus dos personagens (lodBias) e, ao pousar, todo mundo ficava com o modelo de longe, como se estivesse
+		// longe. No ar não mede; ao pousar, uns segundos de carência (a cidade de perto voltando a montar) antes de medir de novo.
+		const C = this.g.camera;
+		if (C && (C.airK || 0) > 0.05) { this.acc = 0; this.n = 0; this.nSlow = 0; this.nLate = 0; this.bad = 0; this.lateBad = 0; this.cool = Math.max(this.cool, 6); return; }
 		if (this.cool > 0) { this.cool -= dtReal; return; }
 		const ms = dtReal * 1000;
 		this.acc += ms; this.n++; if (ms > this.slow) this.nSlow++;

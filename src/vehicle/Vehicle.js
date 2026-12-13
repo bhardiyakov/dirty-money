@@ -749,7 +749,10 @@ class Vehicle {
             if (this.visual && 'tRoll' in this.visual) this.visual.tRoll = this.visual.tPitch = this.visual.tLift = 0;
         }
         if (this.visual) { this.visual.setPosition(x, z); this.visual.setHeading(heading); }      // o sprite vai junto já neste quadro
-        if (this.visual) { const t = performance.now(); this.visual._born = t; if (this.visual.body) this.visual.body._born = t; }      // (o 3D entra esmaecendo: CarArt3D.alphaOf)
+        // (o 3D entra esmaecendo — CarArt3D.alphaOf — só LONGE do foco da câmera: perto do personagem — o carro dele saindo da garagem,
+        // o guincho, o resgate — ele aparece inteiro, nunca um carro-fantasma pontilhado ao lado de quem joga)
+        const far = typeof Zones === 'undefined' || Math.hypot(x - Zones.cx, z - Zones.cz) > 40;
+        if (this.visual) { const t = far ? performance.now() : 0; this.visual._born = t; if (this.visual.body) this.visual.body._born = t; }
     }
 
     // Leva o sprite para a posição/rotação do corpo físico (chame todo frame).

@@ -95,7 +95,13 @@ const Zones = {
 		const F = Config.camera.chase.far;
 		this.sr = Math.max(114, F + 6); this.ar = Math.max(215, F + 70);
 		// (o esmaecer: os últimos ~25% do chão à vista, terminando 8 m além dele — dentro do recorte de Zones.hx/hz e antes de sr)
-		if (cam.tilted && (cam.chase || 0) > 0.5) { this.lifeB = Math.min(g.x, g.z) + 8; this.lifeA = this.lifeB - Math.max(18, this.lifeB * 0.25); }
+		// PISO (lifeA ≥ 0,85 × chase.near): com chuva/névoa (_vis) ou a câmera mirando o chão (_chReach), o chão à vista encolhia para
+		// ~24 m e o esmaecer começava a ~14 m do foco — carros e pessoas viravam fantasmas pontilhados AO LADO do personagem. Além do
+		// chão à vista a névoa ou a borda da tela já escondem: o esmaecer pode ir mais longe sem ninguém surgir no meio da tela.
+		if (cam.tilted && (cam.chase || 0) > 0.5) {
+			const A0 = (Config.camera.chase.near || 55) * 0.85;
+			this.lifeB = Math.min(g.x, g.z) + 8; this.lifeA = Math.max(A0, this.lifeB - Math.max(18, this.lifeB * 0.25)); this.lifeB = Math.max(this.lifeB, this.lifeA + 18);
+		}
 		else this.lifeA = this.lifeB = 1e9;
 		this.frame++;
 		this.count = this._cnt.slice(); this._cnt[0] = this._cnt[1] = this._cnt[2] = 0;

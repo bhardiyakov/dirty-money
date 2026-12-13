@@ -637,12 +637,29 @@ class Interior3DRoom {
 			p.setEnabled(false);
 			this.lights.push(p);
 		}
+		// LUZ DE PREENCHIMENTO DAS PESSOAS: as lâmpadas da sala só iluminam a sala (includedOnlyMeshes) e quem está dentro — o jogador, os
+		// clientes, o balconista — ficava só com o céu e o sol de fora (de noite, quase nada): bonecos escuros num salão claro. Uma luz
+		// de cima, branca e quente, que vale para todos MENOS a sala (excludedMeshes), completa o que falta (update: mais à noite).
+		const f = this.fill = new BABYLON.HemisphericLight('sala3d_preenche', new BABYLON.Vector3(0.15, 1, -0.35), this.scene);
+		f.diffuse = new BABYLON.Color3(1.0, 0.96, 0.9);
+		f.groundColor = new BABYLON.Color3(0.55, 0.52, 0.48);
+		f.specular = new BABYLON.Color3(0.12, 0.12, 0.12);
+		f.intensity = 0.6;
+		f.setEnabled(false);
+		this.lights.push(f);
+	}
+	// O quanto falta de luz nas pessoas: o alvo (~1,05 de céu + sol) menos o que o céu e o sol de fora já dão agora.
+	_fillK() {
+		const sc = this.scene, h = sc.getLightByName('hemi'), s = sc.getLightByName('sun');
+		const have = (h && h.isEnabled() ? h.intensity : 0) + (s && s.isEnabled() ? s.intensity * 0.45 : 0);
+		return Math.max(0.3, Math.min(1.0, 1.05 - have));
 	}
 
 	// ---------------------------------------------------------------- liga/desliga e a cada quadro
 	setEnabled(on) {
 		this.root.setEnabled(on);
 		if (this.levels) InteriorLevels.setRoof(this, false);
+		if (on && this.fill) { this.fill.excludedMeshes = this.meshes.slice(); this.fill.intensity = this._fillK(); }      // (a sala já tem as lâmpadas dela)
 		for (const l of this.lights) l.setEnabled(on);
 		for (const p of this.fx || []) { if (on) p.start(); else p.stop(); }
 	}
@@ -658,6 +675,7 @@ class Interior3DRoom {
 			const t = SpriteMaterial.sharedTint(), k = Math.max(0.12, Math.min(1, 0.3 * t.r + 0.59 * t.g + 0.11 * t.b));
 			this.streetMat.emissiveColor.set(k, k, k * 1.05);
 		}
+		if (this.fill && this.fill.isEnabled()) { const k = this._fillK(); this.fill.intensity += (k - this.fill.intensity) * Math.min(1, dt * 2); }
 		if (!cam) { if (this.levels) InteriorLevels.update(this, null, dt); return; }
 		const p = cam.globalPosition || cam.position, S = this.S, lx = p.x - this.o.x, lz = p.z - this.o.z, T = S.T;
 		const out = { s: lz < T + 0.2, n: lz > S.D - T - 0.2, w: lx < T + 0.2, e: lx > S.W - T - 0.2 };

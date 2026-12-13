@@ -124,10 +124,10 @@ const Config = {
 		// back = quanto atrás do veículo (m) e drop = quantos graus abaixo do centro da tela o veículo fica (a altura sai daí:
 		// back × tan(tilt + drop), nunca abaixo do teto do veículo + 1,5 m); em velocidade (até speedRef) ela recua speedBack m e abre
 		// speedFov graus; na moto/bicicleta, bikeBack m mais perto. Veículo comprido recua junto. O que chega a menos de minZ m dela é
-		// cortado. near/far = o RAIO DA VIDA (m): pessoas, trânsito e itens existem e se mexem até ele (Graphics, por nível; o trânsito nasce
+		// cortado (0,35: rente a uma parede ou a um muro, ela não abre buraco no prédio). near/far = o RAIO DA VIDA (m): pessoas, trânsito e itens existem e se mexem até ele (Graphics, por nível; o trânsito nasce
 		// além dele) — a paisagem vai mais longe (o horizonte: lod/Horizon.js). yawBoost = quanto mais rápido ela gira atrás do veículo (×).
 		chase: {
-			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 1.0,
+			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 0.35,
 			near: 55, far: 125, shadowAhead: 18, shadowHalf: 40,
 			// haze: o teto da névoa no horizonte com céu limpo (0..1 — CompassCamera.haze): o longe nunca vira um borrão da cor do céu; os
 			// prédios e morros do fim (lod/Skyline.js) aparecem esmaecidos nessa mesma névoa. Tempo fechado e nuvem sobem até 1.
