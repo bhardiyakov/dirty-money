@@ -69,7 +69,7 @@ module.exports = {
             inp.getMoveAxis = keep;
             return out;
         });
-        c.ok(lp.hurt === 'limp' && lp.ok === 'walk', `muito ferido manca (${lp.hurt}); com vida, anda (${lp.ok})`);
+        c.ok(lp.hurt === 'limp' && (lp.ok === 'walk' || lp.ok === 'walk_up'), `muito ferido manca (${lp.hurt}); com vida, anda (${lp.ok}: walk_up = o mesmo andar numa subida)`);
         c.noErrors(errors, 'animacoes');
         await close();
     },
