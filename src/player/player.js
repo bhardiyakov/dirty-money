@@ -776,7 +776,7 @@ class Player {
                 rate = Math.max(0.5, this.speed / (Config.anim.run * Config.player.stride));
                 // pique: o clipe de SPRINT (tronco mais inclinado, joelho alto, braços bombeando) — só de mãos livres e no desenho 3D
                 if (this.state === 'sprint' && w === 'none' && !this.carrying && !Bags.clipFor(this, 'run', w) && this.actor.sheet.getClip('sprint', 'none')) {
-                    clip = 'sprint'; rate = Math.max(0.5, this.speed / (Config.anim.sprint * Config.player.stride));
+                    clip = 'sprint'; rate = Math.min(Config.player.sprintRate || 9, Math.max(0.5, this.speed / (Config.anim.sprint * Config.player.stride)));
                 }                 // (ritmo pela velocidade: pés plantados — Config.anim)
             } else {
                 clip = 'walk';

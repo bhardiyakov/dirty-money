@@ -260,7 +260,9 @@ const Graphics = {
 		P.minimal = !!this.minimal;
 		// (ANIMAÇÃO por distância — de perto todo quadro; L1, L2, L3 a cada N quadros: Char3D.LOD_EVERY. Corte aceito em troca de fps: o
 		// Medium também espaça a pose de quem está a meia distância, e o aparelho fraco espaça mais)
-		P.lodEvery = P.minimal ? [1, 3, 5, 8] : P.halfFar ? [1, 2, 4, 6] : this.level === 'medium' ? [1, 2, 3, 4] : null;
+		// (pose de quem está longe a cada N quadros: a 30 FPS, 2 já é animação a 15 qps — dá para ver o "travado". Médio e acima: todo quadro
+		// até o nível 2 e o bem longe a cada 2; o aparelho fraco ainda economiza)
+		P.lodEvery = P.minimal ? [1, 3, 5, 8] : P.halfFar ? [1, 2, 3, 4] : this.level === 'medium' ? [1, 1, 2, 2] : [1, 1, 1, 2];
 		// (SOMBRA no Medium — notebook de vídeo integrado: os acabamentos miúdos — antenas, ar-condicionado, caixas-d'água — saem do mapa
 		// de sombra, que só desenha prédios, carros, árvores e gente: o mapa era quase metade vértices de acabamento)
 		P.trimShadow = this.level !== 'medium';
