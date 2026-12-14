@@ -314,7 +314,7 @@ const NpcGLB = {
 				R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
 				R.hold = true;                                                     // (até a textura pintada chegar: nada na tela — nem o boneco do gerador, nem o GLB cru)
 				const t0 = performance.now(); R.gate = (C) => !!(R.material && R.material.diffuseTexture) || !D.color || performance.now() - t0 > 4000;      // (sem textura no arquivo, ou ela não chega em 4 s: mostra assim mesmo)
-				R.half = !/[?&]glbhalf=0\b/.test(location.search); R._ph = (Math.random() * 2) | 0;      // (pose a meia taxa de longe; ?glbhalf=0 desliga)
+				R.half = !!Config.perf.halfFar && !/[?&]glbhalf=0\b/.test(location.search); R._ph = (Math.random() * 2) | 0;      // (pose a meia taxa a média distância só no aparelho fraco — halfFar: a 30 FPS a meia taxa aparece como animação travada; ?glbhalf=0 desliga)
 				this._dress(R, look);
 			} catch (e) { console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
 		});

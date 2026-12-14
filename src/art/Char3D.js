@@ -48,7 +48,7 @@ const Char3D = {
 	// o detalhe mais cedo. De longe a pose é calculada a cada 2 (L2) ou 3 (L3) quadros.
 	LOD_LEVELS: ['npc', 'mid', 'far', 'tiny'],
 	LOD_SCREEN: [0.1, 0.055, 0.028],
-	LOD_EVERY: (typeof Config !== 'undefined' && Config.perf && Config.perf.lodEvery) || [1, 1, 2, 3],      // (aparelho fraco: [1, 2, 3, 4] — Graphics.apply)
+	LOD_EVERY: (typeof Config !== 'undefined' && Config.perf && Config.perf.lodEvery) || [1, 1, 1, 2],      // (aparelho fraco: [1, 2, 3, 4] — Graphics.apply)
 	lodBias: (typeof Config !== 'undefined' && Config.perf && Config.perf.lodBias) || 1,      // (o do nível gráfico: Graphics.apply roda antes deste arquivo existir)
 	_frame: 0,
 	// LOW POLY (o padrão desde novembro/2026): o boneco em TRIÂNGULOS de face chapada (shader 'char3dPoly'; o Worker monta com G.lowBody —
@@ -1454,7 +1454,24 @@ class Char3DActor {
 		this._surf = this._surf === undefined ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14);
 		r.position.set(m.position.x, ly + up + this._surf + (this.model.lift || 0), m.position.z);
 		this.shadowMesh.position.y = 0.04 - (this.model.lift || 0);                  // (a mancha no chão, não na altura da subida)
-		r.rotation.y = a.heading || 0;
+		// GIRO SUAVE (só o desenho): o rumo do jogo muda em degraus (o jogador gira a até 18 rad/s, o NPC vira na esquina de uma vez) — o
+		// boneco persegue o rumo com uma mola amortecida (~45 ms), com começo e fim macios em vez do estalo. A lógica (tiro, colisão) segue
+		// o rumo de verdade; voltou a aparecer ou deu meia-volta de mais de 150°: vai direto.
+		const hT = a.heading || 0;
+		if (this._hd === undefined || !this.shown) { this._hd = hT; this._hv = 0; }
+		else {
+			let d = hT - this._hd; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+			if (Math.abs(d) > 2.6 && Math.abs(this._hv) < 1) { this._hd = hT; this._hv = 0; }
+			else {
+				const w = 22, n = dt > 0.02 ? Math.ceil(dt / 0.016) : 1, k = dt / n;      // (mola crítica: w = 1 / 45 ms; passos pequenos: estável)
+				for (let i = 0; i < n; i++) {
+					let e = hT - this._hd; e -= Math.round(e / (2 * Math.PI)) * 2 * Math.PI;
+					this._hv += (w * w * e - 2 * w * this._hv) * k;
+					this._hd += this._hv * k;
+				}
+			}
+		}
+		r.rotation.y = this._hd;
 		const sh = !(a._wl > 0.3) && !/^(ride_|sit|swim|dive|board)/.test(a.clip.name);      // (montado, sentado, nadando: os pés não estão no chão)
 		// sombra projetada ao SOL (na sombra de um prédio, em interiores e de noite ela some aos poucos); a mancha macia fica por baixo
 		const sun = this._sh3 && sh ? Char3D.sunK() * Math.max(0, Math.min(1, ((a.shade || 1) - 0.7) / 0.3)) : 0;

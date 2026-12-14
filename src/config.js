@@ -227,8 +227,8 @@ const Config = {
 		// Velocidades (1 u = 1 m) no ritmo de jogo (2× o real), como no GTA San Andreas: o padrão é TROTAR (20 km/h, sem gastar fôlego);
 		// o SPRINT (Shift · L3 · botão CORRER no celular) gasta fôlego e vai do trote ao pique (54 km/h) conforme o IMPULSO — cada toque
 		// soma, segurar mantém um sprint médio (InputManager.sprintTick) — e o fôlego (Bags.runSpeed: perde o pace quando ele acaba).
-		// ANDAR (10 km/h): nos interiores (fora de assalto/missão/fuga — Game._walkIndoors) e com o analógico pouco inclinado (walkTilt).
-		maxSpeed: 2.78,        // Velocidade de caminhada (m/s) = 10 km/h.
+		// ANDAR (7,2 km/h): nos interiores (fora de assalto/missão/fuga — Game._walkIndoors) e com o analógico pouco inclinado (walkTilt).
+		maxSpeed: 2.0,         // Velocidade de caminhada (m/s) = 7,2 km/h — com os pés plantados, a 10 km/h a cadência virava marcha atlética.
 		jogSpeed: 5.5,         // Trote, o passo padrão (m/s) = 20 km/h — um pouco abaixo do PM a pé (police.officerChaseSpeed): fugir pede sprint.
 		sprintSpeed: 15,       // Pique máximo correndo (m/s) = 54 km/h, com o condicionamento no máximo (nível 20).
 		sprintStart: 0.89,     // Pique no condicionamento 0 (× sprintSpeed ≈ 48 km/h); cresce até 1 no nível 20.
@@ -237,7 +237,10 @@ const Config = {
 		sprintHold: 0.6,       // ...o mínimo segurando o botão (sprint médio sem tocar)...
 		sprintDecay: 1.1,      // ...e quanto ele cai por segundo até esse mínimo (soltou: até 0, de volta ao trote).
 		walkTilt: 0.55,        // Analógico (controle/celular) inclinado menos que isto: anda em vez de trotar.
-		stride: 2,             // Passada do jogador × a normal (Config.anim): no ritmo 2×, as pernas mantêm a cadência em vez de dobrá-la.
+		// Passada do jogador × a do clipe (Config.anim). Era 2 (as pernas na metade do ritmo da velocidade): o pé de apoio PATINAVA a metade
+		// da velocidade do corpo em todo passo. 1 = o ritmo da velocidade: pé plantado no chão (no pique, o teto sprintRate).
+		stride: 1,
+		sprintRate: 1.7,       // Teto do ritmo do clipe de pique: acima disso a cadência fica frenética (no pique máximo, um pouco de deslize).
 		staminaBase: 100,      // Fôlego no condicionamento 0 (+staminaPerLvl por nível).
 		staminaPerLvl: 8,
 		staminaDrain: 6.5,       // Fôlego gasto por segundo no sprint de pique (≈ 15 s no nível 0; ≈ 55 s no nível 20 — o pique de verdade cansa); segurando, ~60% disso.
