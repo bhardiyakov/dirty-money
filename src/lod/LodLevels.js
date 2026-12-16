@@ -10,7 +10,7 @@
 //   LodLevels.POLICY[nível]               { castShadow, receiveShadows, alphaTest } — o que cada nível ainda paga
 //
 // Onde cada nível já existe no jogo (este módulo NÃO os substitui — ver docs/lod-niveis.md):
-//   prédios  LOD0–2 render/Walls3D.js e Roofs3D.js (faixas near/mid/far) · LOD3 lod/FarProxy.js (caixas) · LOD4 lod/Skyline.js (anel)
+//   prédios  LOD0–2 render/Walls3D.js e Roofs3D.js (faixas near/mid/far) · LOD3–4 lod/FarProxy.js (caixas, até o fim da névoa)
 //   detalhe  lod/DetailCuller.js (faixas fine/mid/big) · NPCs art/Char3D.js (LOD 0–3 pelo tamanho na tela)
 //   plantas  render/Trees3D.js — com esta escada, POR PLANTA (lod/ThinLodSplitter.js) e o impostor (lod/ImpostorBank.js)
 //   semáforos world/SignalProps.js — por poste, sem impostor (LOD4 = fora), e a lente acesa no mesmo raio (render/LensGrid.js)

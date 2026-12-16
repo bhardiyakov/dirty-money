@@ -129,8 +129,8 @@ const Config = {
 		chase: {
 			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 0.35,
 			near: 55, far: 125, shadowAhead: 18, shadowHalf: 40,
-			// haze: o teto da névoa no horizonte com céu limpo (0..1 — CompassCamera.haze): o longe nunca vira um borrão da cor do céu; os
-			// prédios e morros do fim (lod/Skyline.js) aparecem esmaecidos nessa mesma névoa. Tempo fechado e nuvem sobem até 1.
+			// haze: o teto da névoa no horizonte com céu limpo (0..1 — CompassCamera.haze): o longe nunca vira um borrão da cor do céu; só o
+			// mapa de verdade aparece, esmaecido (sem paisagem inventada além dele). Tempo fechado e nuvem sobem até 1.
 			haze: 0.76,
 			// Carro (CompassCamera._aimYaw): derrapando, a câmera olha slipFollow para onde o carro VAI (a velocidade) em vez do nariz; na curva,
 			// se adianta para o rumo de daqui a lookAhead s.
@@ -688,7 +688,6 @@ const Config = {
 		terrainAlt: 150, terrainMul: 0.65,     // acima de terrainAlt m o terreno em pedaços carrega em 65% do raio
 		physicsAlt: 40,                // acima disto o Havok para de ganhar colisores (o avião bate pela conta dele)
 		nightFine: 140, nightMid: 320, // no voo à noite: o miúdo e a vegetação encolhem (as luzes de longe — lod/CityLights.js — seguram a cidade)
-		skyline: true,                 // o anel de prédios e morros no fim do horizonte (lod/Skyline.js; `?silhueta=0` desliga)
 		cityLights: true,              // à noite, as janelas do mapa de longe e um ponto de luz por poste e casa (lod/CityLights.js; `?luzes=0`)
 	},
 

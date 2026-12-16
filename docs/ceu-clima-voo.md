@@ -131,8 +131,8 @@ que está bem embaixo também está longe), escalados pelo nível gráfico (0,75
   poucos, e os paredões pendentes são criados. O corpo que o jogador controla nunca é tocado.
 - **Câmera**: `_chaseFar = (far + k (260 + 2,4 alt + 1,6 v)) × _vis()`; o `maxZ` acompanha. No voo o `minZ` sobe para 4 m (o avião fica
   a 6+ m da câmera), o que triplica a precisão da profundidade lá a 1–2 km.
-- **O mapa inteiro no recorte** (dezembro/2026): voando, o `maxZ` vai até o canto mais longe do mundo (o mapa de longe é barato) e,
-  além dele, o anel de prédios e morros do `lod/Skyline.js` fecha a vista — ver `docs/camera-perspectiva.md`.
+- **O mapa inteiro no recorte** (dezembro/2026): voando, o `maxZ` vai até o canto mais longe do mundo (o mapa de longe é barato);
+  além dele, só o céu (sem paisagem inventada) — ver `docs/camera-perspectiva.md`.
 
 ### As luzes da cidade no voo (`lod/CityLights.js`)
 

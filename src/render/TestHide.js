@@ -12,12 +12,12 @@
 //   (categoria 1 prédio · 2 árvore · 4 poste)
 //   PRÉDIOS = paredes e telhados (lote e 3D), fachadas 3D, lojas (vitrine e letreiro), acabamentos (antenas, ar-condicionado,
 //   calhas, ponto de ônibus, quebra-molas: o lote "trim" é um só), sombra assada dos pedaços (é quase toda de prédio), os
-//   prédios de longe (farProxy, skyline, luzes da cidade). ÁRVORES = toda planta 3D e a vegetação em figura (veg_hi/veg_lo:
+//   prédios de longe (farProxy, luzes da cidade). ÁRVORES = toda planta 3D e a vegetação em figura (veg_hi/veg_lo:
 //   capim, arbusto, pedra pequena). POSTES = os postes de rua (StreetProps: um modelo repetido por pedaço) e o brilho das lâmpadas.
 // ============================================================================
 const TestHide = {
 	mask: 0,                                     // bits ligados = categorias escondidas (1 prédios · 2 árvores · 4 postes)
-	BUILD: /^(world_(walls_|roof_|shop|trim|xtrim|btrim|ao|mach|hide_top)|walls3d_|roof_3d_|shadow(@|$)|farProxy|skyline|cityLights)/,
+	BUILD: /^(world_(walls_|roof_|shop|trim|xtrim|btrim|ao|mach|hide_top)|walls3d_|roof_3d_|shadow(@|$)|farProxy|cityLights)/,
 	TREE: /^world_veg_(hi|lo)/,
 	LAMP: /^(lamps_|lampsG_|lampsSh_|lampGlow|pole_fall)/,
 	cat(m) {

@@ -1,7 +1,7 @@
-// HORIZONTE NÍTIDO, CÂMERA NO OMBRO, VIDA SEM PISCAR, FECHADA E LUZES DO VOO (lod/Skyline.js, lod/CityLights.js, core/Spatial.js —
+// HORIZONTE NÍTIDO, CÂMERA NO OMBRO, VIDA SEM PISCAR, FECHADA E LUZES DO VOO (lod/CityLights.js, core/Spatial.js —
 // Zones.life —, art/Char3D.js e art/CarArt3D.js — o esmaecer —, npc/NPCManager.js, vehicle/Fechada.js, core/camera.js):
-//   • o horizonte sem borrão: a pós não borra mais a linha do horizonte, a névoa para num teto (haze < 1) e o anel de prédios e morros
-//     além do recorte (Skyline) está pronto e ligado;
+//   • o horizonte sem borrão: a pós não borra mais a linha do horizonte, a névoa para num teto (haze < 1) e não há paisagem
+//     inventada além do mapa (o Skyline saiu: só os prédios de verdade);
 //   • a pé, a câmera logo atrás e um pouco acima da cabeça (~2,3 m), o personagem grande no centro de baixo e o horizonte à vista;
 //   • a vida esmaece na borda: Zones.life vai de 1 a 0 entre lifeA e lifeB (antes do anel onde o trânsito nasce); o pedestre
 //     reposicionado entra esmaecendo; andando pela cidade, quase ninguém "pipoca" na tela;
@@ -31,13 +31,13 @@ module.exports = {
 			const P = game.player.position, lf = C.lift || 0, M = cam.getTransformationMatrix(), vp = new BABYLON.Viewport(0, 0, W, H);
 			const sy = (y) => BABYLON.Vector3.Project(new BABYLON.Vector3(P.x, lf + y, P.z), BABYLON.Matrix.IdentityReadOnly, M, vp).y / H;
 			return { camY: +(e.y - lf).toFixed(2), back: +Math.hypot(e.x - P.x, e.z - P.z).toFixed(1), feet: +sy(0).toFixed(2), head: +sy(1.8).toFixed(2), hy: q.y / H, fogD: sc.fogDensity, haze: CompassCamera.hazeMax, blurH: 'horizon' in Lighting,
-				sk: { ready: Skyline.ready, on: Skyline.on, prof: Skyline.stats.profiles, R: Skyline.stats.R, maxZ: Math.round(cam.maxZ), vis: !!(Skyline.mesh && Skyline.mesh.isEnabled()) } };
+				fake: typeof Skyline !== 'undefined' || sc.meshes.some((m) => /^skyline/i.test(m.name)) };
 		});
 		// (a câmera a pé ficou mais afastada — Config.camera.chase.footBack 4,6)
 		c.ok(h.camY > 2.0 && h.camY < 3.0 && h.back < 5.2 && h.hy > 0.2 && h.hy < 0.4, `a pé, a câmera logo atrás e acima da cabeça: ${h.camY} m do chão, ${h.back} m atrás, o horizonte a ${(h.hy * 100).toFixed(0)}% do alto da tela`);
 		c.ok(h.feet > 0.82 && h.feet < 0.97 && h.head > 0.35 && h.head < 0.52, `o personagem grande no centro de baixo da tela: dos pés a ${(h.feet * 100).toFixed(0)}% à cabeça a ${(h.head * 100).toFixed(0)}% da altura`);
 		c.ok(!h.blurH && h.fogD < -1000 && h.haze < 0.95, `o horizonte sem borrão: a pós não borra a linha (horizon: ${h.blurH}), a névoa para em ${(h.haze * 100).toFixed(0)}% (densidade ${h.fogD})`);
-		c.ok(h.sk.ready && h.sk.on && h.sk.vis && h.sk.prof >= 1 && h.sk.R > h.sk.maxZ * 0.9, `prédios e morros no fim da vista (Skyline): ${h.sk.prof} perfis, anel a ${h.sk.R} m (recorte ${h.sk.maxZ} m)`);
+		c.ok(!h.fake, 'no fim da vista, só o mapa de verdade: sem o anel de prédios e morros inventados');
 
 		// ------------------------------------------------------------------ o esmaecer da vida
 		const L = await page.evaluate(() => {

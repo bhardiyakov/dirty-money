@@ -950,7 +950,6 @@ class Game {
 		// --- Céu e voo: as nuvens (e o "dentro da nuvem", que fecha a névoa) antes da luz do dia; o LOD do voo pela altitude da câmera ---
 		if (typeof CloudField !== 'undefined') CloudField.update(dt, this);
 		if (typeof AirLod !== 'undefined') AirLod.update(dt, this);
-		if (typeof Skyline !== 'undefined') Skyline.update(dt, this);      // o fim do horizonte: prédios e morros lá longe (lod/Skyline.js)
 		if (typeof CityLights !== 'undefined') CityLights.update(dt, this);      // à noite, a cidade acesa até o horizonte (lod/CityLights.js)
 		if (dA) this.dayNight.update(dA);
 		if (this.input.consumePress('t')) { this.dayNight.skip(2); this._flash(`Hora: ${this.dayNight.label}`); }
