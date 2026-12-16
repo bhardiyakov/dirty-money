@@ -13,6 +13,7 @@
 //   prédios  LOD0–2 render/Walls3D.js e Roofs3D.js (faixas near/mid/far) · LOD3 lod/FarProxy.js (caixas) · LOD4 lod/Skyline.js (anel)
 //   detalhe  lod/DetailCuller.js (faixas fine/mid/big) · NPCs art/Char3D.js (LOD 0–3 pelo tamanho na tela)
 //   plantas  render/Trees3D.js — com esta escada, POR PLANTA (lod/ThinLodSplitter.js) e o impostor (lod/ImpostorBank.js)
+//   semáforos world/SignalProps.js — por poste, sem impostor (LOD4 = fora), e a lente acesa no mesmo raio (render/LensGrid.js)
 // ============================================================================
 const LodLevels = {
     LOD0: 0, LOD1: 1, LOD2: 2, LOD3: 3, LOD4: 4, OUT: 5,
@@ -26,6 +27,19 @@ const LodLevels = {
     ],
 
     get config() { return Config.lodLevels; },
+
+    // As distâncias de Config.lodLevels são do High: o nível gráfico multiplica (como Trees3D.lodScale).
+    get scale() {
+        const level = typeof Graphics !== 'undefined' ? Graphics.level : 'high';
+        if (level === 'low') return Graphics.minimal ? 0.35 : 0.65;
+        return level === 'medium' ? 0.85 : level === 'hd' ? 1.3 : 1;
+    },
+
+    // A faixa do detalhe miúdo agora (m): a do LOD do voo/chão (lod/AirLod.js) ou a do horizonte (lod/Horizon.js).
+    get fineBand() {
+        if (typeof AirLod !== 'undefined' && AirLod._groundOn && Number.isFinite(AirLod.R.fine)) return AirLod.R.fine;
+        return typeof Horizon !== 'undefined' && Horizon.R && Horizon.R.fine > 0 ? Horizon.R.fine : Infinity;
+    },
 
     get on() {
         if (this._on === undefined) {

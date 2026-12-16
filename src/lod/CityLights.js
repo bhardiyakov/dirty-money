@@ -33,7 +33,9 @@ const CityLights = {
 		if (want !== this.on) { this.on = want; this.mesh.setEnabled(want); this.stats.on = want; }
 		if (!want) return;
 		const E = cam.globalPosition || cam.position, sc = game.scene, U = this._U;
-		const nearR = typeof AirLod !== 'undefined' && AirLod._groundOn && Number.isFinite(AirLod.R.fine) ? AirLod.R.fine : 60;
+		// (no voo as poças e os brilhos de verdade dos postes saem todos — AirLod.R.glow —: os pontos vão até o avião, sem o buraco perto)
+		const airGlowOff = typeof AirLod !== 'undefined' && AirLod.active && AirLod.R.glow < 0;
+		const nearR = airGlowOff ? 0 : typeof AirLod !== 'undefined' && AirLod._groundOn && Number.isFinite(AirLod.R.fine) ? AirLod.R.fine : 60;
 		const H = game.gameEngine && game.gameEngine.engine ? game.gameEngine.engine.getRenderHeight() : 720;
 		this.mat.setVector4('eye', U.eye.set(E.x, E.y, E.z, nearR));
 		this.mat.setVector4('P', U.P.set(n, H / (2 * Math.tan((cam.fov || 0.9) / 2)), 0.9, Math.min(2, Math.max(1, H / 540))));

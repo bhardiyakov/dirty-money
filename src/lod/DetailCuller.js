@@ -22,7 +22,10 @@ class DetailCuller {
 		['big', /_manto$/],
 		['fine', /^world_(trim|xtrim|btrim|curb|xcurb|bcurb|shop3|shopglass|shoptext|shop|decal|signs|ao|zebra|hide_top|machtop|machside|fav_)/],
 		['fine', /^(pontoOnibus|wires|signalGlow|signalsG|favGlow|lamps|signs|signf|shopGlow|world_fav|powerBoxes)/],
-		['mid', /^(world_(veg_|open_|yard_|blend_|roca_)|lampGlow|bairroGlow)/],
+		// (as POÇAS e o brilho dos postes têm faixa própria: no voo elas saem todas de uma vez — lod/AirLod.js, R.glow — e os pontos do
+		// CityLights seguram os postes do mapa inteiro; antes acendiam pedaço a pedaço na faixa da vegetação, conforme o avião avançava)
+		['glow', /^(lampGlow|bairroGlow)/],
+		['mid', /^world_(veg_|open_|yard_|blend_|roca_)/],
 		['big', /^terr_-?\d+_-?\d+_ground/],
 		['mid', /^terr_/],
 		['big', /^world_(walls_|roof_|asphalt|road|xroad|sidewalk|ground)/],

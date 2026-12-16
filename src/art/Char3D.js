@@ -1488,7 +1488,7 @@ class Char3DActor {
 		let x = B[d] * o[0] + B[d + 1] * o[1] + B[d + 2] * o[2] + B[d + 3], y = B[d + 4] * o[0] + B[d + 5] * o[1] + B[d + 6] * o[2] + B[d + 7], z = B[d + 8] * o[0] + B[d + 9] * o[1] + B[d + 10] * o[2] + B[d + 11];
 		// (no modelo GLB a mão fica onde o PULSO DELE está — o mesmo acerto do que vai na mão, HeroGLBRig._props)
 		const G = this.glb, k = G && G._on && G.wrist && G.Pc && (b === 6 ? G.wrist.R : b === 12 ? G.wrist.L : undefined);
-		if (k !== undefined && k !== false && G.Pc[k]) {
+		if (k != null && k !== false && G.Pc && G.Pc[k]) {      // (k = null quando o modelo ainda não tem Pc/pulso: o guarda-chuva à noite dava erro)
 			const g = G.Pc[k], S = G.scale * (this._sc || 1);
 			x += (-g[0] * S) / u - B[d + 3]; y += (g[2] * S) / u - B[d + 7]; z += (g[1] * S - (M.lift || 0)) / u - B[d + 11];
 		}

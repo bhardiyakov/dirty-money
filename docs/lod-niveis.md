@@ -41,6 +41,33 @@ Palmeiras, coníferas, eucalipto, bambu e cacto ficam sem manto, porque uma bolh
 
 Cada célula é decidida pelos seus dois extremos. Se os dois caem no mesmo nível, a célula inteira vai para ele com o buffer cheio, sem separar nada. Se caem em níveis diferentes, ela é separada planta a planta.
 
+- **Semáforos.** `world/SignalProps.js` usa a escada por poste, refeita só quando a câmera troca de quadrado:
+
+| Nível | Semáforos |
+|---|---|
+| LOD0 e LOD1 | Inteiro |
+| LOD2 | Sem a caixinha do pedestre |
+| LOD3 | Poste, braço e caixa |
+| LOD4 | Fora da placa. É um objeto fino, então um impostor não se paga. |
+
+  O LOD4 nunca passa da faixa do miúdo. A lente acesa (`render/LensGrid.js`) é cortada no shader com o mesmo centro e o mesmo raio do LOD4, então não sobra lente acesa no ar. Por isso a histerese dos semáforos é 0: a grade da câmera já segura a fronteira. No Centro, preset Low, os semáforos caíram de cerca de 120 mil para 6 mil triângulos.
+
+## Luzes no voo noturno
+
+A luz de chão dos postes vinha de duas fontes:
+
+- As poças de `lampGlow` e `bairroGlow`, em pedaços, dentro da faixa da vegetação.
+- O campo de luz do `render/NightLights.js`, um quadrado de até ±220 m em volta do foco.
+
+Visto do avião, isso virava um pedaço aceso da cidade que avançava junto, com poças acendendo uma a uma.
+
+No voo, com `AirLod` ligado, as duas saem por inteiro:
+
+- As poças ganharam a faixa própria `glow` no `DetailCuller`. Ela fica em −1 no voo e acompanha a faixa da vegetação no chão.
+- O campo de luz esmaece em cerca de 0,7 s.
+
+Quem segura a cidade acesa por igual são os pontos de luz de todos os postes (`lod/CityLights.js`), agora até o avião, e as janelas. No chão nada muda.
+
 ## Por que nas plantas
 
 Medição no preset Low, com `tests/bench.cjs` e a contagem de triângulos ativos por malha.

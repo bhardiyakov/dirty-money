@@ -288,7 +288,15 @@ const NightLights = {
 	// Todo quadro (Game): à noite, junta as fontes perto da câmera, posiciona a câmera de cima e manda redesenhar o campo.
 	update(game) {
 		if (!this.tex) return;
-		const wb = game.gameEngine.world, lvl = wb && wb._lampLevel || 0, P = this.P;
+		const wb = game.gameEngine.world, P = this.P;
+		// NO VOO (lod/AirLod.js ligado) o campo de luz sai, esmaecendo em ~0,7 s: ele cobre só um quadrado em volta do foco (até ±220 m) e,
+		// visto do alto, era um pedaço da cidade aceso que andava junto com o avião — o resto sem luz no chão. Lá de cima a cidade fica
+		// acesa por igual pelos pontos de luz de todos os postes (lod/CityLights.js) e pelas janelas.
+		const now = performance.now(), dt = Math.min(0.1, (now - (this._t || now)) / 1000), air = typeof AirLod !== 'undefined' && AirLod.active ? 1 : 0;
+		this._t = now;
+		if (this._air === undefined) this._air = air;
+		else this._air += Math.sign(air - this._air) * Math.min(Math.abs(air - this._air), dt / 0.7);
+		const lvl = (wb && wb._lampLevel || 0) * (1 - this._air);
 		if (lvl <= 0.01) { if (P.w !== 0) { P.w = 0; this.tex.refreshRate = 0; } this._phones(game, 0); return; }
 		if (!this._grid) this._buildGrid(wb);
 		const C = game.camera, f = C.focus, gh = C.groundHalf(), H = Math.min(220, Math.hypot(gh.x, gh.z) + 14);
