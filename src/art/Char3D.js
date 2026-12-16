@@ -76,6 +76,7 @@ const Char3D = {
 		return (m && m[1]) || this.C.modelo || 'base';
 	},
 	BONES: 16,
+	FALLS: /^(flail|tumble|lie|lie_f|getup|getup_f|dead):/,      // os clipes de cair, estar no chão e levantar (a transição mais longa)
 	// Os ossos da pose (a ordem do gerador): para achar onde está a mão, a cabeça… (Char3DActor.bonePt)
 	BONE: { root: 0, pelvis: 1, chest: 2, head: 3, uarm_R: 4, farm_R: 5, hand_R: 6, thigh_R: 7, shin_R: 8, foot_R: 9, uarm_L: 10, farm_L: 11, hand_L: 12, thigh_L: 13, shin_L: 14, foot_L: 15 },
 	FIST: [0, 0.6, -3.5],                 // (o meio do punho fechado, no espaço do osso da mão)
@@ -1350,7 +1351,12 @@ class Char3DActor {
 		if (K && K !== 'wait') this._last = K;
 		else K = this._last;                                       // (o clipe novo ainda chegando: segura a última pose)
 		// TRANSIÇÃO: trocou de clipe com o boneco à mostra — a pose de agora vira o ponto de partida e a nova entra em fadeS segundos
-		if (K !== this._curK) { if (this._curK && this.shown && this.C.fade !== 0 && !Char3D.safe) this._fadeStart(); this._curK = K; }
+		// (cair, deitar e levantar — o arremesso, a morte —: a mistura mais longa, Config.art.char3d.fadeFall — o corpo assenta no chão e
+		//  sai dele sem o tranco de uma pose de pé para uma deitada)
+		if (K !== this._curK) {
+			if (this._curK && this.shown && this.C.fade !== 0 && !Char3D.safe) this._fadeStart(Char3D.FALLS.test(K.key) || Char3D.FALLS.test(this._curK.key) ? this.C.fadeFall : undefined);
+			this._curK = K;
+		}
 		// (de longe — L2/L3 — a pose a cada 2 ou 3 quadros, cada boneco numa fase: o custo de CPU cai e ninguém nota o passo a passo)
 		const ev = this.pal && Char3D.polyOn ? Char3D.LOD_EVERY[M._lod | 0] || 1 : 1;
 		if (ev <= 1 || !this.shown || this._fadeT >= 0 || (Char3D._frame + this._ph) % ev === 0) this._pose(K, a, K.key === key || K.key.startsWith(c.name + ':'));
@@ -1396,19 +1402,21 @@ class Char3DActor {
 			if (!P.mesh.isEnabled()) P.mesh.setEnabled(true);
 		}
 		for (const [name, P] of this.props) if (P && !on.has(name) && P.mesh.isEnabled()) P.mesh.setEnabled(false);
+		if (this.actor._flinch && typeof Flinch !== 'undefined') Flinch.apply(this);      // (o tranco de um tiro/golpe, por cima — art/Flinch.js)
 		this._posed = true;                                              // (HeroGLB: os objetos da mão deste quadro ainda na mão do gerador)
 		this._poseN = (this._poseN | 0) + 1;                             // (HeroGLB: refaz o esqueleto quando este número muda)
 	}
 	// TRANSIÇÃO entre clipes: guarda a pose de agora (rotação de cada osso em quatérnio, posição e escala) e, por fadeS segundos
 	// (Config.art.char3d.fade, 0,2 s), mistura a pose do clipe novo com ela — sem o "pulo" de uma pose para a outra.
-	_fadeStart() {
+	_fadeStart(dur) {
+		this._fadeDur = dur;
 		const NB = Char3D.BONES, out = this._B, F = this._fq || (this._fq = new Float32Array(NB * 4)), T = this._ftr || (this._ftr = new Float32Array(NB * 3));
 		for (let i = 0; i < NB; i++) { C3Q.fromRows(out, i * 12, F, i * 4); for (let r = 0; r < 3; r++) T[i * 3 + r] = out[i * 12 + r * 4 + 3]; }
 		this._fsc = this._sc || 1; this._fadeT = 0;
 	}
 	_fadeApply() {
 		if (this._fadeT === undefined || this._fadeT < 0) return;
-		const dur = this.C.fade === undefined ? 0.2 : this.C.fade;
+		const dur = this._fadeDur > 0 ? this._fadeDur : this.C.fade === undefined ? 0.2 : this.C.fade;
 		this._fadeT += this.scene.getEngine().getDeltaTime() / 1000;
 		if (!(dur > 0) || this._fadeT >= dur) { this._fadeT = -1; return; }
 		const x = this._fadeT / dur, w = x * x * (3 - 2 * x), NB = Char3D.BONES, out = this._B, F = this._fq, T = this._ftr, q = C3Q._q, p = C3Q._p;

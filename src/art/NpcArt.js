@@ -1168,6 +1168,7 @@ class NpcSheet {
 	// novo (n quadros a fps): o boneco 3D (Char3DActor) pede o de verdade ao gerador pelo nome e acompanha a mesma fase.
 	static get ONLY3D() {
 		return NpcSheet._o3 || (NpcSheet._o3 = {
+			lie_f: { as: 'lie', n: 1, fps: 1, loop: true }, getup_f: { as: 'getup', n: 12, fps: 10, loop: false },          // (de bruços: Ragdoll.prone)
 			hurt_b: { as: 'hurt', n: 6, fps: 12, loop: false }, hurt_l: { as: 'hurt', n: 6, fps: 12, loop: false }, hurt_r: { as: 'hurt', n: 6, fps: 12, loop: false },
 			leap: { as: 'scared', n: 9, fps: 14, loop: false }, limp: { as: 'walk', n: 12, fps: 9, loop: true },
 			takedown: { as: 'punch', n: 12, fps: 12, loop: false },

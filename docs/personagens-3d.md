@@ -524,3 +524,46 @@ balaclava ~0,13; Flamengo e Vasco ~0,132 (o playboy e o mototaxista já estavam 
 `NpcGLB.MODELS[id].head` diz o quanto a cabeça cresce (1,16 a 1,30): o `HeroGLBRig` escala o osso da cabeça (`headK`) — o rosto, o
 capacete, o boné e os chapéus vestidos (`NpcGLBWear`) acompanham — e o corpo todo encolhe o que a cabeça somou (`fitH`), para a
 altura da pessoa não mudar. `?glbhead=0` desliga, para comparar.
+
+## Reações parciais e levantar (dezembro/2026)
+
+O primeiro passo antes de um ragdoll de verdade. Nenhum dos dois usa física.
+
+### O tranco no ponto atingido (`art/Flinch.js`)
+
+Um tiro ou golpe dá um tranco LOCAL nos ossos, por cima da animação que estiver tocando: andar, correr, mirar, brigar ou morrer. Nada
+é interrompido. O tranco é a rotação de uma cadeia de ossos em volta da junta dela, aplicada nas matrizes do boneco no fim do
+`Char3DActor._pose`, depois da transição entre clipes. Ele sobe até o pico em ~0,07 s e some amortecido em ~0,4 s.
+
+| Região | Como escolhe | O que faz |
+|---|---|---|
+| Cabeça | impacto acima de 1,5 m; socos | a cabeça vai para onde o impacto empurra; o peito acompanha um pouco |
+| Peito | 1,05 a 1,5 m; taco e cassetete | o tronco (peito, cabeça e braços) dobra em volta da cintura |
+| Ombro | peito, mais de 12 cm para o lado | o tronco gira (o ombro atingido vai para trás) e o braço daquele lado é jogado |
+| Barriga | 0,8 a 1,05 m; chute, joelhada, facada | o tronco se curva PARA O LADO de onde veio o golpe |
+| Perna | abaixo de 0,8 m | a perna atingida é jogada e o tronco tomba para aquele lado |
+
+- **Braço e perna** giram no plano do membro com o empurrão (eixo = membro × empurrão). A mão e o pé vão para onde o impacto empurra,
+  seja qual for a pose: pendurado, esticado mirando ou no meio da passada. Membro apontado na direção do empurrão não gira.
+- **Objetos na mão** (arma, celular) seguem a mão.
+- **Vários impactos somam**, até 4 ao mesmo tempo.
+- **Ligações:** `combat/Combat.js` dá o tranco com a bala (altura e lado do ponto atingido, força pelo dano da arma) e com o golpe
+  corpo a corpo (região pelo tipo de golpe). Vale para pedestres, policiais e o jogador.
+- **Custo:** só existe enquanto há impacto vivo; são algumas multiplicações 3×3 por osso girado.
+- **Configuração:** `Config.art.flinch = { on, peak, life, max, amp }`, com `amp` = o ângulo em radianos por região com força 1.
+  `?tranco=0` desliga.
+
+### Deitar e levantar de bruços (o arremesso — `combat/Ragdoll.js`)
+
+- **Clipes novos no gerador** (`NpcGenAnims.js`), só no 3D (`NpcSheet.ONLY3D`):
+  - `lie_f`: deitado de bruços, a cabeça virada de lado, um braço junto da cabeça;
+  - `getup_f`: levantar de bruços, ~1,2 s — empurra o chão, fica de quatro, senta nos calcanhares, ajoelha numa perna, apoia a mão no
+    joelho e sobe.
+- **Escolha:** arremessado de frente para onde voa (o golpe veio por trás), o corpo cai para a frente: `lie_f` e depois `getup_f`.
+  De costas para onde voa, segue o de antes: `lie` e `getup`, sentando para levantar. A cambalhota termina de costas, e quem morre
+  também (é a pose do `dead`).
+- **Transição:** trocar para um clipe de cair, deitar ou levantar (`Char3D.FALLS`), ou sair de um, mistura as poses por
+  `Config.art.char3d.fadeFall` (0,35 s), em vez dos 0,2 s das trocas comuns. O corpo assenta no chão e sai dele sem o tranco de uma
+  pose de pé para uma deitada.
+
+Teste: `tests/101_reacoes.test.cjs`.

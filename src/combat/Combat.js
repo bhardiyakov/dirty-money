@@ -435,6 +435,7 @@ class Combat {
             if (PH.heavy && (PH.broken || PH.stunned)) fall = { dx, dz, power: PC.knock * (0.9 + Math.random() * 0.25), by: s.source };
             t._postHit = PH;
         }
+        if (typeof Flinch !== 'undefined') Flinch.hit(t, { dx, dz, kind: s.kind, power: Math.min(1.2, 0.4 + dmg / 30) });      // (o tranco do golpe — art/Flinch.js)
         if (t === g.player) {
             // (luta nova: o chute de um pedestre não derruba o jogador à toa — só com a vida baixa; taco e cassetete, como sempre)
             const C = Config.melee, keep = !Combat.v2 || !M.fall || M.dmg >= 20 || s.kind === 'baton' || t.hp - dmg < t.maxHp * C.npcKnockHp;
@@ -660,6 +661,11 @@ class Combat {
                 }
                 else {
                     const wasAlive = hit.ref.alive !== false;
+                    // o TRANCO no ponto atingido (art/Flinch.js): a altura escolhe cabeça/peito/barriga/perna; o lado, o ombro ou a perna
+                    if (typeof Flinch !== 'undefined' && hit.kind !== 'heli' && hit.kind !== 'chopper') {
+                        const rp = hit.ref.position;
+                        Flinch.hit(hit.ref, { dx: b.vx, dz: b.vz, y: hy, ox: hx - rp.x, oz: hz - rp.z, power: Math.min(1.3, 0.35 + b.dmg / 40), kind: 'gun' });
+                    }
                     hit.ref.takeDamage(b.dmg, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
                     if (b.owner === 'player' && wasAlive && this.game.aim) this.game.aim.onHit(hit.ref, hit.ref.alive === false, hit.kind);      // (o marcador na mira)
                     if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper' && typeof Blood !== 'undefined') {     // sangue: respingo atrás do alvo e ferida que sangra
