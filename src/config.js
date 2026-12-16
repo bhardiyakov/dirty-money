@@ -705,6 +705,11 @@ const Config = {
 		chunk: 16, chunkMargin: 3,     // a grade da câmera: as plantas são re-separadas por nível só quando a câmera troca de quadrado de 16 m
 		                               // (e passa 3 m da borda — andar em cima da linha não re-separa a cada passo)
 		impostor: { size: 128, alphaCutOff: 0.5, flushMs: 200 },      // foto de 128 px por espécie (≈85 KB com mipmaps), corte por alfa, lote refeito no máx. 5×/s
+		// SEMÁFOROS (world/SignalProps.js), por poste: LOD0/LOD1 inteiro · LOD2 sem a caixinha do pedestre · LOD3 poste, braço e caixa ·
+		// LOD4 fora da placa (objeto fino: um impostor não se paga), junto com a lente acesa (render/LensGrid.js, cortada no mesmo raio).
+		// O LOD4 nunca passa da faixa do miúdo (DetailCuller: fine). Histerese 0: a grade da câmera já segura a fronteira (e a lente, cortada
+		// no shader, não tem histerese — com ela haveria lente acesa sem poste na volta).
+		signals: { lod1: 25, lod2: 45, lod3: 90, lod4: 160, hysteresis: 0 },
 	},
 
 	weather: {

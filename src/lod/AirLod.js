@@ -22,7 +22,7 @@ const AirLod = {
 	active: false,                     // no voo agora
 	culler: null,
 	proxy: null,
-	R: { fine: 240, mid: 520, big: Infinity, far: Infinity },
+	R: { fine: 240, mid: 520, big: Infinity, far: Infinity, glow: Infinity },
 	stats: { active: false, ground: false, hidden: 0, items: 0, proxyOn: 0, proxyReady: false, terrainMul: 1, physicsHold: false },
 	_evalT: 0,
 	_eye: null,
@@ -71,13 +71,17 @@ const AirLod = {
 			// janelas do mapa de longe e pelos pontos de luz (lod/CityLights.js) — o detalhe no mínimo, a luz no campo visual inteiro
 			const n = typeof WindowLights !== 'undefined' ? WindowLights.state[0] : 0;
 			if (n > 0.5) { R.fine = Math.min(R.fine, C.nightFine || 140); R.mid = Math.min(R.mid, C.nightMid || 320); }
+			// as poças de luz dos postes: NENHUMA no voo (−1: até a mais perto sai). Num raio, elas acendiam em sequência, pedaço a pedaço,
+			// conforme o avião avançava — metade da cidade com poça e metade sem. Os pontos do CityLights (todos os postes do mapa, numa
+			// chamada só, até o avião) seguram a luz de forma igual em toda a vista.
+			R.glow = -1;
 		}
 		else if (ground && !(k > 0.3 && !this.wanted)) {
 			// (subindo, antes de o voo ligar, as faixas crescem junto com a névoa — a câmera vê mais longe com a altitude)
 			const m = k > 0 && typeof Horizon !== 'undefined' ? Math.max(1, gc._horizon() / Math.max(1, Horizon.effective())) : 1;
-			R.fine = HR.fine * m; R.mid = HR.mid * m; R.big = HR.big * m;
+			R.fine = HR.fine * m; R.mid = HR.mid * m; R.big = HR.big * m; R.glow = R.mid;
 		}
-		else { R.fine = R.mid = R.big = Infinity; }                                // (no ar com o LOD do voo desligado: nada sai)
+		else { R.fine = R.mid = R.big = R.glow = Infinity; }                                // (no ar com o LOD do voo desligado: nada sai)
 		R.far = Infinity;
 		if (!ready) R.big = Infinity;                                              // (sem o mapa de longe ainda: as grandes ficam)
 		this.culler.update(E, R);

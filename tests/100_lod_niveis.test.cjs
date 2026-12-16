@@ -1,7 +1,9 @@
 // LOD EM 5 NÍVEIS (lod/LodLevels.js, lod/LodChunkGrid.js, lod/ThinLodSplitter.js, lod/ImpostorBank.js, render/Trees3D.js):
 //   • a escolha do nível com histerese (sobe no limite, só volta 10% antes dele) e a grade da câmera (troca de quadrado só passando a folga);
 //   • na Lagoa: as plantas além da faixa da vegetação viram IMPOSTORES (1 malha por espécie, corte por alfa, a foto com cor e com vãos);
-//   • as células separadas planta a planta: cada planta em um nível só (as contas fecham) e, com a câmera parada, nada é refeito.
+//   • as células separadas planta a planta: cada planta em um nível só (as contas fecham) e, com a câmera parada, nada é refeito;
+//   • os semáforos por poste: só os perto vão para a placa, e a lente acesa é cortada no mesmo raio;
+//   • no voo à noite: nenhuma poça de poste acendendo por pedaço e o campo de luz do chão desligado — os pontos do CityLights seguram a cidade.
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -70,6 +72,45 @@ module.exports = {
         c.ok(r.mat && r.mat.at && !r.mat.blend && !r.mat.cast && !r.mat.recv, `impostor com corte por alfa, sem mistura e sem sombra: ${JSON.stringify(r.mat)}`);
         c.ok(r.split > 0 && r.bad === 0, `células separadas planta a planta: ${r.split}, com as contas fechando (${r.bad} erradas)`);
         c.ok(r.still, 'com a câmera parada, a separação não é refeita');
+        // ------------------------------------------------------------------ semáforos no Centro
+        await page.evaluate(() => { const p = CityGrid.center(); game.player.teleport(new BABYLON.Vector3(p.x, 0, p.z)); game.camera.snapTo(game.player.position); });
+        await gameWait(page, 2, 200000);
+        const sg = await page.evaluate(() => {
+            const SP = game.gameEngine.world.signalProps;
+            if (!SP || !SP._lod) return null;
+            let total = 0, drawn = 0, far = 0;
+            const cam = game.scene.activeCamera.globalPosition, cut = LensGrid.cut.r;
+            for (const e of SP._lod) {
+                total += e.src.length >> 4;
+                drawn += e.mesh.isVisible ? e.mesh.thinInstanceCount : 0;
+                const buf = e.mesh._thinInstanceDataStorage.matrixData;
+                if (e.mesh.isVisible) for (let i = 0; i < e.mesh.thinInstanceCount; i++) if (Math.hypot(buf[i * 16 + 12] - LensGrid.cut.x, buf[i * 16 + 14] - LensGrid.cut.z) > cut + 0.01) far++;
+            }
+            return { total, drawn, far, cut: Math.round(cut) };
+        });
+        c.ok(sg && sg.drawn < sg.total * 0.5 && sg.far === 0 && sg.cut > 20,
+            `semáforos por poste: ${sg && sg.drawn} de ${sg && sg.total} peças na placa, nenhuma além do LOD4 (${sg && sg.cut} m, o mesmo corte das lentes): ${sg && sg.far}`);
+
+        // ------------------------------------------------------------------ voo à noite: as luzes do chão saem todas, os pontos seguram a cidade
+        await page.evaluate(() => {
+            game.dayNight.hour = 21.5; game.dayNight.apply();
+            const p = game.choppers.find((q) => q.isPlane && q.M.id === 'jato');
+            p.home = { x: Airport.RUNWAY.x0 + 8, z: Airport.RUNWAY.z, heading: Math.PI / 2, model: 'jato' }; p.revive(); p.rented = true;
+            game.player.teleport(new BABYLON.Vector3(p.position.x, 0, p.position.z + 4)); game.player.action = null; game._boardChopper(p);
+            const c = CityGrid.center(); window.__p = p;
+            p.position.x = c.x - 300; p.position.z = c.z; p.heading = Math.PI / 2; p.onGround = false; p.state = 'flying'; p.vy = 0; p.v = 50;
+        });
+        for (let i = 0; i < 3; i++) {
+            await page.evaluate(() => { const q = window.__p; q.y = Relief.at(q.position.x, q.position.z) + 160; q.vy = 0; q.pitch = 0; q.v = 50; });
+            await gameWait(page, 1, 100000);
+        }
+        const fl = await page.evaluate(() => {
+            const pools = game.scene.meshes.filter((m) => /^(lampGlow|bairroGlow)/.test(m.name));
+            return { air: AirLod.active, glow: AirLod.R.glow, pools: pools.length, lit: pools.filter((m) => m.layerMask !== 0 && m.isEnabled() && m.isVisible).length,
+                field: NightLights.P ? NightLights.P.w : 0, points: !!(CityLights.mesh && CityLights.on) };
+        });
+        c.ok(fl.air && fl.glow < 0 && fl.pools > 0 && fl.lit === 0, `no voo, nenhuma poça de poste acesa por pedaço: ${fl.lit} de ${fl.pools} (faixa glow ${fl.glow})`);
+        c.ok(fl.field === 0 && fl.points, `no voo, o campo de luz do chão sai (força ${fl.field}) e os pontos de luz de todos os postes seguram a cidade (${fl.points})`);
         c.ok(errors.length === 0, `sem erros (${errors.slice(0, 3).join(' | ')})`);
         await close();
     },

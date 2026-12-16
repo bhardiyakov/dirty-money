@@ -31,6 +31,7 @@ class LensGrid {
         mat.diffuseColor = new BABYLON.Color3(0, 0, 0);
         mat.specularColor = new BABYLON.Color3(0, 0, 0);
         mat.backFaceCulling = false;                      // (a cúpula é aberta atrás — encostada na caixa)
+        LensGrid._cutPlugin(mat);
         this.material = mat;
         const vd = LensGrid.template(scene);
         this.batches = [];
@@ -52,6 +53,35 @@ class LensGrid {
         this.count = 0;
         this._dirty = new Set();
         this._q = new BABYLON.Quaternion(); this._s = new BABYLON.Vector3(); this._p = new BABYLON.Vector3(); this._m = new BABYLON.Matrix();
+    }
+
+    // CORTE PELA DISTÂNCIA (o LOD4 dos semáforos — world/SignalProps.js): a lente cujo centro está a `r` m ou mais do ponto (x, z) não
+    // é desenhada (no vértice: a cúpula vai para fora do recorte). O mesmo ponto e a mesma conta da separação dos postes, para a lente
+    // sumir junto com a caixa — sem lente acesa no ar. Sem quem corte: r infinito.
+    static cut = { x: 0, z: 0, r: Infinity };
+    static setCut(x, z, r) { LensGrid.cut.x = x; LensGrid.cut.z = z; LensGrid.cut.r = r; }
+    static _cutPlugin(material) {
+        class LensCutPlugin extends BABYLON.MaterialPluginBase {
+            constructor(m) { super(m, 'LensCut', 130, { LENSCUT: false }); this._enable(true); }
+            getClassName() { return 'LensCutPlugin'; }
+            prepareDefines(defines) { defines.LENSCUT = true; }
+            getUniforms() { return { ubo: [{ name: 'lgCut', size: 4, type: 'vec4' }], vertex: 'uniform vec4 lgCut;' }; }
+            bindForSubMesh(ubo) {
+                const C = LensGrid.cut, r = Number.isFinite(C.r) ? C.r : 1e7;
+                ubo.updateFloat4('lgCut', C.x, C.z, r * r, 0);
+            }
+            getCustomCode(shaderType) {
+                if (shaderType !== 'vertex') return null;
+                return {
+                    CUSTOM_VERTEX_MAIN_END: `
+                        #if defined(LENSCUT) && defined(INSTANCES)
+                        vec2 lgD = finalWorld[3].xz - lgCut.xy;
+                        if (dot(lgD, lgD) >= lgCut.z) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+                        #endif`,
+                };
+            }
+        }
+        new LensCutPlugin(material);
     }
 
     _key(x, z) { return Math.floor(x / this.cell) + ',' + Math.floor(z / this.cell); }
