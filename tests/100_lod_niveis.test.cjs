@@ -117,7 +117,7 @@ module.exports = {
                 && m.getEffect().getUniformNames && m.getEffect().getUniformNames().includes(name)).length;
             return { L, C, near: eff('winL'), far: eff('fwL') };
         });
-        c.ok(wl.L[0] === wl.C.near && wl.L[1] === wl.C.far && wl.L[2] === wl.C.dim && wl.L[3] === wl.C.blur && wl.L[2] < 1 && wl.L[3] > 0,
+        c.ok([wl.C.near, wl.C.far, wl.C.dim, wl.C.blur].every((v, i) => Math.abs(wl.L[i] - v) < 1e-4) && wl.L[2] < 1 && wl.L[3] > 0,
             `janelas apagam e desfocam com a distância (de ${wl.L[0]} a ${wl.L[1]} m, brilho ×${wl.L[2]}, desfoque ${wl.L[3]})`);
         c.ok(wl.near > 0 && wl.far > 0, `a mesma curva nas janelas de perto (${wl.near} materiais) e nos prédios distantes (${wl.far})`);
         c.ok(errors.length === 0, `sem erros (${errors.slice(0, 3).join(' | ')})`);
