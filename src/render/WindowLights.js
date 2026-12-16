@@ -22,6 +22,15 @@ const WindowLights = {
     HOME: [[0, 0.34], [1.5, 0.22], [4, 0.12], [5.2, 0.24], [6.5, 0.3], [8, 0.15], [16.5, 0.22], [18.2, 0.5], [19.5, 0.7], [22, 0.64], [23.3, 0.48], [24, 0.34]],
     OFFICE: [[0, 0.1], [5.5, 0.08], [7, 0.35], [9, 0.6], [17.5, 0.78], [19, 0.62], [20.5, 0.4], [22.5, 0.18], [24, 0.1]],
 
+    // A queda pela distância (Config.light.windowsLod), igual para as janelas de perto e as do mapa de longe (lod/CityLights.js):
+    // [começo (m), fim (m), brilho no fim (× o de perto), borrão no fim (fração da janela)]. `?janelalod=0`: sem queda nem borrão.
+    get lod() {
+        if (this._lod) return this._lod;
+        const C = typeof Config !== 'undefined' && Config.light && Config.light.windowsLod;
+        const off = !C || (typeof location !== 'undefined' && /[?&]janelalod=0\b/.test(location.search));
+        return (this._lod = off ? new Float32Array([1e6, 2e6, 1, 0]) : new Float32Array([C.near, C.far, C.dim, C.blur]));
+    },
+
     frac(K, h) {
         let i = 0;
         while (i < K.length - 2 && h > K[i + 1][0]) i++;
@@ -56,12 +65,14 @@ const WindowLights = {
             prepareDefines(defines) { defines.WINLIGHTS = true; }
             getSamplers(samplers) { samplers.push('winSampler'); }
             getUniforms() {
-                return { ubo: [{ name: 'winP', size: 4, type: 'vec4' }, { name: 'winG', size: 4, type: 'vec4' }], fragment: 'uniform vec4 winP;\nuniform vec4 winG;' };
+                return { ubo: [{ name: 'winP', size: 4, type: 'vec4' }, { name: 'winG', size: 4, type: 'vec4' }, { name: 'winL', size: 4, type: 'vec4' }], fragment: 'uniform vec4 winP;\nuniform vec4 winG;\nuniform vec4 winL;' };
             }
             bindForSubMesh(ub) {
                 const s = S.state, g = this.grid;
                 ub.updateFloat4('winP', s[0], s[1], s[2], s[3]);
                 ub.updateFloat4('winG', g[0], g[1], g[2], g[3]);
+                const L = S.lod;
+                ub.updateFloat4('winL', L[0], L[1], L[2], L[3]);
                 ub.setTexture('winSampler', this.tex);
             }
             getCustomCode(shaderType) {
@@ -76,7 +87,14 @@ const WindowLights = {
                     CUSTOM_FRAGMENT_BEFORE_FOG: `
                         #if defined(WINLIGHTS) && defined(DIFFUSE)
                         if (winP.x > 0.002) {
+                            // PELA DISTÂNCIA (winL: começo, fim, brilho no fim, borrão no fim): mais longe, mais apagada e mais macia
+                            float wlK = smoothstep(winL.x, winL.y, length(vPositionW - vEyePosition.xyz));
                             vec3 wl = texture2D(winSampler, vDiffuseUV).rgb;
+                            if (wlK * winL.w > 0.01) {
+                                vec2 wlS = (winG.x > 0.5 ? 1.0 / winG.xy : vec2(0.06)) * (wlK * winL.w * 0.5);
+                                wl = wl * 0.4 + 0.15 * (texture2D(winSampler, vDiffuseUV + vec2(wlS.x, 0.0)).rgb + texture2D(winSampler, vDiffuseUV - vec2(wlS.x, 0.0)).rgb
+                                    + texture2D(winSampler, vDiffuseUV + vec2(0.0, wlS.y)).rgb + texture2D(winSampler, vDiffuseUV - vec2(0.0, wlS.y)).rgb);
+                            }
                             if (winG.x > 0.5) {
                                 vec2 wc = floor(vDiffuseUV * winG.xy);
                                 float h1 = wlHash(wc), h2 = wlHash(wc + vec2(17.31, 5.17));
@@ -85,7 +103,7 @@ const WindowLights = {
                                 if (h2 > 0.93 && winG.z < 0.5) tint = vec3(0.42, 0.62, 1.25) * (0.72 + 0.28 * sin(winP.z * 7.0 + h1 * 60.0) * sin(winP.z * 2.3 + h2 * 90.0));
                                 wl *= tint * (0.72 + 0.45 * fract(h1 * 13.7));
                             }
-                            color.rgb += wl * winP.x * winG.w;
+                            color.rgb += wl * winP.x * winG.w * mix(1.0, winL.z, wlK);
                         }
                         #endif`,
                 };

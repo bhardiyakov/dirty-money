@@ -68,6 +68,15 @@ No voo, com `AirLod` ligado, as duas saem por inteiro:
 
 Quem segura a cidade acesa por igual são os pontos de luz de todos os postes (`lod/CityLights.js`), agora até o avião, e as janelas. No chão nada muda.
 
+## Janelas: brilho e desfoque pela distância
+
+As janelas acesas seguem uma curva própria em metros, igual em qualquer nível gráfico (não usa `LodLevels.scale`). Até `near` (45 m) a janela brilha inteira e nítida. De lá até `far` (1100 m) ela cai suavemente até `dim` (×0,32 do brilho) e ganha desfoque até `blur` (0,42). Assim as camadas de distância se separam: a quadra da frente brilha, a do meio fica mais suave e o fundo vira um brilho morno.
+
+- **Prédios de perto** (`WindowLights`, uniforme `winL`): a textura das janelas é lida com 5 amostras em cruz, que se abrem com a distância. Perto de `near` sai uma amostra só (custo zero).
+- **Prédios distantes** (`FarWindows` em `CityLights`, uniforme `fwL`): as bordas das janelas procedurais deixam de ser `step` e viram `smoothstep`, com largura que cresce com a distância. O brilho cai com a mesma curva, então a troca do prédio de perto para a caixa distante não salta.
+
+Configurado em `Config.light.windowsLod`. `?janelalod=0` desliga para comparar.
+
 ## Por que nas plantas
 
 Medição no preset Low, com `tests/bench.cjs` e a contagem de triângulos ativos por malha.
