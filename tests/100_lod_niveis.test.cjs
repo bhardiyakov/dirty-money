@@ -111,6 +111,15 @@ module.exports = {
         });
         c.ok(fl.air && fl.glow < 0 && fl.pools > 0 && fl.lit === 0, `no voo, nenhuma poça de poste acesa por pedaço: ${fl.lit} de ${fl.pools} (faixa glow ${fl.glow})`);
         c.ok(fl.field === 0 && fl.points, `no voo, o campo de luz do chão sai (força ${fl.field}) e os pontos de luz de todos os postes seguram a cidade (${fl.points})`);
+        const wl = await page.evaluate(() => {
+            const L = Array.from(WindowLights.lod), C = Config.light.windowsLod;
+            const eff = (name) => game.scene.materials.filter((m) => m.getEffect && m.getEffect() && m.getEffect().isReady()
+                && m.getEffect().getUniformNames && m.getEffect().getUniformNames().includes(name)).length;
+            return { L, C, near: eff('winL'), far: eff('fwL') };
+        });
+        c.ok([wl.C.near, wl.C.far, wl.C.dim, wl.C.blur].every((v, i) => Math.abs(wl.L[i] - v) < 1e-4) && wl.L[2] < 1 && wl.L[3] > 0,
+            `janelas apagam e desfocam com a distância (de ${wl.L[0]} a ${wl.L[1]} m, brilho ×${wl.L[2]}, desfoque ${wl.L[3]})`);
+        c.ok(wl.near > 0 && wl.far > 0, `a mesma curva nas janelas de perto (${wl.near} materiais) e nos prédios distantes (${wl.far})`);
         c.ok(errors.length === 0, `sem erros (${errors.slice(0, 3).join(' | ')})`);
         await close();
     },

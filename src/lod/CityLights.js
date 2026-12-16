@@ -155,12 +155,14 @@ const CityLights = {
 			getClassName() { return 'FarWindowsPlugin'; }
 			prepareDefines(defines) { defines.FARWIN = true; }
 			getUniforms() {
-				return { ubo: [{ name: 'fwP', size: 4, type: 'vec4' }], fragment: 'uniform vec4 fwP;' };
+				return { ubo: [{ name: 'fwP', size: 4, type: 'vec4' }, { name: 'fwL', size: 4, type: 'vec4' }], fragment: 'uniform vec4 fwP;\nuniform vec4 fwL;' };
 			}
 			bindForSubMesh(ub) {
 				const s = typeof WindowLights !== 'undefined' ? WindowLights.state : [0, 0, 0, 0], sc = this._material.getScene(), cam = sc.activeCamera;
 				const H = sc.getEngine().getRenderHeight();
 				ub.updateFloat4('fwP', s[0], s[1], s[3], cam ? 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H) : 0.001);
+				const L = typeof WindowLights !== 'undefined' ? WindowLights.lod : [1e6, 2e6, 1, 0];      // (a mesma queda das janelas de perto)
+				ub.updateFloat4('fwL', L[0], L[1], L[2], L[3]);
 			}
 			getCustomCode(shaderType) {
 				if (shaderType !== 'fragment') return null;
@@ -178,11 +180,14 @@ const CityLights = {
 							vec2 cl = floor(fp / vec2(3.4, 3.1)), fr = fract(fp / vec2(3.4, 3.1));
 							float bld = fwHash(floor(vPositionW.xz / 24.0) + vec2(3.0, 9.0));
 							float frac = bld < 0.3 ? fwP.z : fwP.y;
-							float lit = step(fwHash(cl), frac) * step(0.2, fr.x) * step(fr.x, 0.8) * step(0.25, fr.y) * step(fr.y, 0.75);
+							// pela distância (fwL, a conta das janelas de perto): a borda da janela amacia e o brilho cai
+							float fwD = length(vPositionW - vEyePosition.xyz), fwK = smoothstep(fwL.x, fwL.y, fwD), e = 0.015 + 0.3 * fwK * fwL.w;
+							float lit = step(fwHash(cl), frac) * smoothstep(0.2 - e, 0.2 + e, fr.x) * (1.0 - smoothstep(0.8 - e, 0.8 + e, fr.x))
+								* smoothstep(0.25 - e, 0.25 + e, fr.y) * (1.0 - smoothstep(0.75 - e, 0.75 + e, fr.y));
 							float h2 = fwHash(cl + vec2(17.3, 5.1));
 							vec3 wc = h2 < 0.55 ? vec3(1.0, 0.82, 0.55) : (h2 < 0.8 ? vec3(0.95, 0.93, 0.86) : vec3(0.72, 0.82, 1.0));
-							float px = length(vPositionW - vEyePosition.xyz) * fwP.w;
-							color.rgb += wc * mix(lit, frac * 0.36, smoothstep(0.9, 2.4, px)) * fwP.x * 1.3;
+							float px = fwD * fwP.w;
+							color.rgb += wc * mix(lit, frac * 0.36, smoothstep(0.9, 2.4, px)) * fwP.x * 1.3 * mix(1.0, fwL.z, fwK);
 						}
 						#endif`,
 				};

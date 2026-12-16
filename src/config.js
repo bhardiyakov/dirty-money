@@ -219,6 +219,11 @@ const Config = {
 		nightGain: 1.0,
 		// A luz dos postes no chão (NightLights.STREET): 'antes' (disco de 7,5 u) | 'a' (oval mais largo) | 'b' (o padrão: oval ao longo da rua, mais largo e forte).
 		street: 'b',
+		// JANELAS ACESAS PELA DISTÂNCIA (render/WindowLights.js de perto e o mapa de longe — lod/CityLights.js, FarWindows —, a MESMA conta
+		// nos dois: as camadas batem na troca): de `near` a `far` metros do olho o brilho cai até `dim` × o de perto e a borda da janela
+		// borra até `blur` (fração da janela) — as camadas de distância se separam (perto nítido e forte, longe macio e apagado). Em metros,
+		// igual em todos os níveis gráficos. `?janelalod=0` desliga (o brilho e o recorte de antes, iguais em qualquer distância).
+		windowsLod: { near: 45, far: 1100, dim: 0.32, blur: 0.42 },
 		// SOMBRA DE CONTATO assada no chão em volta do pé dos prédios (WorldBuilder._contactAO): o prédio "senta" no chão, custo ~zero.
 		contactAO: true,
 	},
