@@ -114,7 +114,7 @@ class CompassCamera {
 		return Math.max(this._chaseFar(), (F + k * (260 + (this.airAlt || 0) * 2.4 + (this.airSpd || 0) * 1.6)) * this._vis());
 	}
 	// O TETO DA NÉVOA no horizonte (0..1): com céu limpo ela não chega a cobrir tudo (Config.camera.chase.haze) — o longe fica à mostra
-	// como silhueta esmaecida e, depois do recorte, o anel de prédios e morros (lod/Skyline.js) continua na mesma névoa. Com o tempo
+	// como silhueta esmaecida (só o mapa de verdade: depois do recorte, o céu). Com o tempo
 	// fechado (Weather) ou dentro de uma nuvem, o teto sobe até 1 (o branco fecha tudo, como antes).
 	haze() {
 		const base = Math.max(0, Math.min(1, Config.camera.chase.haze !== undefined ? Config.camera.chase.haze : 0.76));
@@ -184,7 +184,7 @@ class CompassCamera {
 		// (o céu — SkyDome — é desenhado no fundo de qualquer jeito)
 		cam.maxZ = this._horizon() * 1.03 + 15 + (this.airAlt || 0) * (this.airK || 0);
 		// no voo, o MAPA INTEIRO dentro do recorte: o mapa de longe (lod/FarProxy.js) é barato e as luzes da noite (lod/CityLights.js) vão
-		// até a borda dele; além, o anel de prédios e morros (lod/Skyline.js)
+		// até a borda dele
 		if (this.airK > 0) {
 			const W = Config.world, p = cam.position, fx = Math.max(Math.abs(p.x - W.minX), Math.abs(p.x - W.maxX)), fz = Math.max(Math.abs(p.z - W.minZ), Math.abs(p.z - W.maxZ));
 			cam.maxZ = Math.max(cam.maxZ, (Math.hypot(fx, fz, p.y) + 80) * Math.min(1, this.airK * 1.5));
@@ -699,7 +699,7 @@ CompassCamera.BJS_FOG = BABYLON.Effect.IncludesShadersStore.fogFragmentDeclarati
 BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration = CompassCamera.EDGE_FOG;
 
 CompassCamera.tiltDeg = 12;      // quantos graus abaixo do horizonte a câmera olha agora: os desenhos em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)
-CompassCamera.hazeMax = 1;       // o teto da névoa agora (CompassCamera.haze — os shaders próprios: NpcArt, CarArt3D, SkyDome, Skyline)
+CompassCamera.hazeMax = 1;       // o teto da névoa agora (CompassCamera.haze — os shaders próprios: NpcArt, CarArt3D, SkyDome)
 CompassCamera.chase = 0;         // 1 = a câmera de 3ª pessoa (a névoa de distância e o céu da cor do horizonte — DayNight, SkyDome); 0 = a de cima
 CompassCamera.yaw = 0;      // giro atual da câmera (rad): lido pelo minimapa e por quem desenha virado para ela
 CompassCamera.tilted = false;      // a câmera de 3ª pessoa agora (false = a de cima dos interiores pintados): os desenhos 2,5D ficam em pé (SpriteActor)

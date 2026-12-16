@@ -1,8 +1,8 @@
 // ============================================================================
 // Trails — o RASTRO do GTA San Andreas em VELOCIDADE MUITO ALTA ("trails"): cada quadro novo misturado por cima do anterior. Só aparece
 // dirigindo/voando rápido (de speedFrom até speedTo m/s a força sobe de 0 até `keep`); andando ou devagar, a imagem fica nítida.
-// O HORIZONTE fica nítido (antes uma faixa logo abaixo dele era desfocada — o longe "sumia" num borrão): lá longe agora há prédios e
-// morros (lod/Skyline.js). A força do rastro vale para 30 quadros/s e é corrigida pelo tempo do quadro. Com a gradação ligada
+// O HORIZONTE fica nítido (antes uma faixa logo abaixo dele era desfocada — o longe "sumia" num borrão): lá longe há os prédios de
+// verdade (lod/FarProxy.js). A força do rastro vale para 30 quadros/s e é corrigida pelo tempo do quadro. Com a gradação ligada
 // (render/Lighting.js) as duas passadas do rastro só entram na cadeia em velocidade. Fica antes do CRT (render/CrtFilter.js) na cadeia.
 //   Config.art.trails = { on, keep, speedFrom, speedTo }      `?blur=0` desliga.
 // ============================================================================

@@ -133,24 +133,18 @@ triângulos; na cidade plana, não mudou.
 
 `?lod=0` desliga o LOD do chão (tudo no detalhe cheio até o horizonte, para comparar).
 
-## O horizonte sem borrão: a silhueta de prédios e morros (`lod/Skyline.js`)
+## O horizonte sem borrão
 
-O fim da vista não é mais um borrão azul:
+O fim da vista não é um borrão azul, e só mostra o mapa de verdade:
 
 - **Sem desfoque.** A pós (`render/Lighting.js`) não borra mais a faixa do horizonte (o *tilt-shift* saiu) e o rastro (`render/Trails.js`)
   é só o da velocidade.
 - **A névoa tem teto.** Com céu limpo ela para em `Config.camera.chase.haze` (76%) no fim do horizonte: o longe fica esmaecido, mas
   com a cor dele. O teto vai na densidade da névoa (`−1000 − (1 − haze) × 100`; o `EDGE_FOG` do `camera.js` lê) e em
   `CompassCamera.hazeMax` para os shaders próprios (pessoas, carros, céu). Tempo fechado e nuvem sobem o teto até 1.
-- **O anel.** Além do recorte (`maxZ`) há sempre alguma coisa: um anel opaco a 98,5% do `maxZ` com o **perfil de verdade** do que está
-  além — por coluna (720 no High), a altura e a distância do mais alto de cada direção, achados marchando pelo mapa:
-  - perto: a grade de 16 m com o relevo, os prédios (`CityGrid`) e os marcos (o Cristo, o Pão de Açúcar);
-  - longe e fora do mapa: uma grade de 40 m inventada — serras atrás das montanhas, morros e, do outro lado da água, **uma cidade**
-    (quadras de 60 m, prédios de 8 a 95 m).
-  - O shader pinta o chão (o mapa de 8 m na cor do bioma e das quadras), as fachadas com janelas (acesas à noite, como as da cidade),
-    a pedra dos marcos e a mata dos morros, com favelas acesas no pé; a névoa e o teto valem nele também.
-- **Barato.** As grades saem em fatias de 2,5 ms (~80 ms ao todo); o perfil é refeito em fatias de 1,5 ms quando o olho anda 18 m
-  (ou sobe 12 m) e o novo entra misturado em 0,5 s. Um desenho só. `?silhueta=0` desliga (`Config.lod.skyline`).
+- **Sem paisagem inventada.** Antes, um anel (`lod/Skyline.js`) pintava além do recorte serras, morros e uma cidade que não existiam
+  no mapa. Ele saiu (dezembro/2026): os prédios de verdade (perto, `Walls3D`/`Roofs3D`; longe, as caixas do `lod/FarProxy.js`) e os
+  marcos reais vão até o fim da névoa, e depois do recorte fica o céu.
 
 ## A vida sem piscar (`Zones.life`) e a fechada (`vehicle/Fechada.js`)
 

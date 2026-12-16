@@ -24,7 +24,7 @@ Os módulos são:
 
 Os sistemas que já existiam não foram substituídos. Eles já cobrem os níveis assim:
 
-- **Prédios.** LOD0 a LOD2 vêm de `render/Walls3D.js` e `render/Roofs3D.js` (faixas near/mid/far, com histerese de 10%). LOD3 é `lod/FarProxy.js`, que desenha caixas e relevo em pedaços de 512 m. LOD4 é `lod/Skyline.js`, o anel de silhueta no `maxZ`.
+- **Prédios.** LOD0 a LOD2 vêm de `render/Walls3D.js` e `render/Roofs3D.js` (faixas near/mid/far, com histerese de 10%). LOD3 e LOD4 são `lod/FarProxy.js`, que desenha caixas e relevo em pedaços de 512 m até o fim da névoa. Não há anel de silhueta além do mapa: o `lod/Skyline.js` (serras e cidade inventadas) saiu.
 - **Detalhe e chão.** `lod/DetailCuller.js` usa as faixas fine, mid e big, que escalam com o horizonte do aparelho (`lod/Horizon.js`).
 - **NPCs.** `art/Char3D.js` usa LOD 0 a 3 pelo tamanho do personagem na tela.
 - **Plantas.** `render/Trees3D.js` usa esta escada, planta a planta:

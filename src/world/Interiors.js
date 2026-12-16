@@ -694,7 +694,6 @@ const Interiors = {
 		if (T) T.update(dt, a.ret);
 		if (game.gangs && game.aiReady && !a._gangsDone) a._gangsDone = game.gangs.prime(a.ret);      // (os traficantes da vizinhança, um grupo por quadro)
 		if (typeof AirLod !== 'undefined') AirLod.prepare(dt, game);               // o mapa de longe e a lista do detalhe
-		if (typeof Skyline !== 'undefined') Skyline.update(dt, game);              // as grades e o 1º perfil do horizonte (a malha fica desligada)
 		if (typeof CityLights !== 'undefined') CityLights.update(dt, game);        // os pontos de luz da noite (idem)
 	},
 

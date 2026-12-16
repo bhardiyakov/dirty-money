@@ -191,7 +191,7 @@ const Lighting = {
 	// converte a imagem entre linear e sRGB e não voltava à original: clareava ou escurecia.)
 	//   • DESFOQUE LEVE: um pouco em toda a tela, por igual (`soften`: tira o serrilhado duro e o "brilho de jogo antigo"). O longe e o
 	//     horizonte ficam NÍTIDOS: o desfoque do alto da tela (a profundidade de campo da câmera alta de antes) e o do horizonte saíram —
-	//     lá longe agora há prédios e morros de verdade (lod/Skyline.js), não um borrão
+	//     lá longe há os prédios de verdade (lod/FarProxy.js), não um borrão
 	//   • BRILHO SUAVE (`bloom`): o que é claro vaza um pouco em volta (luz difusa do ar, não um halo)
 	//   • COR DE FILME: saturação abaixo de 1 (cores menos vivas), os pretos levantados (`lift`) e o alto em curva suave (`roll`: não
 	//     estoura), um toque quente (`warm`) e a vinheta discreta nas bordas (`vig`)
