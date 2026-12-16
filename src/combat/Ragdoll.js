@@ -46,6 +46,10 @@ class Ragdoll {
         this.spin = spinMag * (Math.random() < 0.5 ? -1 : 1);
         this.tumbling = bail || p >= 11;                         // cambalhota (vs braços soltos)
         if (this.tumbling) this.heading = Math.atan2(this.dx, this.dz);          // (o clipe rola para a FRENTE: de frente para onde voa)
+        // DE BRUÇOS ou DE COSTAS: de frente para onde voa (o golpe veio por trás), o corpo cai para a frente e fica de bruços — deita
+        // com o 'lie_f' e levanta com o 'getup_f' (empurra o chão, de quatro, ajoelha); de costas para onde voa, 'lie' e 'getup' (senta
+        // e levanta). A cambalhota termina de costas. Quem morre fica de costas (a pose do 'dead' que vem depois).
+        { let a = this.heading - Math.atan2(this.dx, this.dz); a = Math.atan2(Math.sin(a), Math.cos(a)); this.prone = !this.tumbling && !bail && !this.lethal && Math.abs(a) < Math.PI / 2; }
         this.air = 0;                                            // tempo no ar desde a decolagem/o último quique (a pose usa airPh)
 
         this.phase = 'air';
@@ -122,7 +126,7 @@ class Ragdoll {
             if (this.t >= this.rest) {
                 if (this.lethal) { this._finish(true); return; }
                 this.phase = 'rise';
-                a.play('getup', 'none', { restart: true });
+                if (!(this.prone && a.play('getup_f', 'none', { restart: true }))) a.play('getup', 'none', { restart: true });
                 if (this.kind === 'bail') a.setPhase(0.5);            // (cambalhota termina agachado: pula a 1ª metade)
             }
         } else if (this.phase === 'rise') {
@@ -157,7 +161,8 @@ class Ragdoll {
             return;
         }
         this.phase = 'slide';
-        a.play('lie', 'none', { restart: true });
+        if (this.lethal) this.prone = false;                     // (prensado e morto no ar: termina de costas, como o 'dead')
+        if (!(this.prone && a.play('lie_f', 'none', { restart: true }))) { this.prone = false; a.play('lie', 'none', { restart: true }); }
     }
 
     _finish(dead) {
