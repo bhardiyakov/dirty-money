@@ -567,3 +567,42 @@ Um tiro ou golpe dá um tranco LOCAL nos ossos, por cima da animação que estiv
   pose de pé para uma deitada.
 
 Teste: `tests/101_reacoes.test.cjs`.
+
+## Ragdoll físico no atropelamento (dezembro/2026, protótipo)
+
+`src/combat/PhysRagdoll.js`. Quando alguém é arremessado (`Ragdoll` do tipo `'hit'`: atropelamento, golpe forte), o corpo vira
+**10 peças Havok**: bacia, tronco, cabeça, braços, antebraços, coxas e canelas. As peças são cápsulas e uma esfera, com ~70 kg no total,
+presas por `Physics6DoFConstraint` com limites de articulação.
+
+- **Juntas.** Os joelhos e os cotovelos são dobradiças: dobram só para o lado natural, até ~130°.
+  O ombro, o quadril, a cintura e o pescoço têm cones de giro limitados.
+- **Arremesso.** A velocidade inicial vem do impacto, e as pernas saem mais rápido, como quem é varrido pelo para-choque.
+  O corpo só passa a colidir com carros depois de `carDelay`, para não ficar preso no carro que bateu.
+- **Chão.** O mundo não tem colisão de relevo. Por isso cada corpo leva um retalho de chão de 12 × 12 m, uma malha estática na
+  altura de `Relief.floor`, que é refeito quando o corpo sai do lugar. Ele rola em ladeira e para na calçada.
+  Prédios (`ColliderStreamer`) e carros também colidem. Os muros, grades e sólidos do `MapGeo` em volta (nem todos têm colisor
+  Havok) entram no retalho como caixas estáticas. Sem isso o corpo atravessava muro.
+- **Prensado.** Se a bacia vinha acima de `Config.posture.splat` e perdeu mais da metade da velocidade colada num muro ou num carro,
+  o `Ragdoll` dá o dano e o estalo de sempre (`onWall`). Caído no chão, ele já conta como alvo baixo (`Posture.prone`).
+- **Ossos.** A cada quadro, `Char3D._pose` escreve a pose das peças nos 16 ossos do boneco, sempre como rotações puras.
+  O clipe e a reação parcial ficam desligados enquanto isso.
+- **Fim.** O corpo é descartado quando assenta, depois de `stillTime` parado, ou ao passar de `maxTime`.
+  - A pose final fica guardada (`actor._ragPose`) enquanto o clipe for de deitar ou de morto.
+  - O lado do peito decide se ele está de bruços (`lie_f` / `getup_f`) ou de costas (`lie` / `getup`).
+  - A mistura de `fadeFall` leva da pose física até a animação de levantar.
+  - Se morreu, fica no chão na pose em que caiu.
+- **Orçamento.**
+  - No máximo `max` corpos (6), ou `maxLow` (2) no celular e em gráfico baixo.
+  - Só a até `radius` m (45) da câmera, só com o boneco 3D à mostra e só em terra.
+  - Fora disso, ele volta ao arremesso antigo (a trajetória calculada em `Ragdoll`).
+
+`Config.ragdoll.phys`; `?ragfisica=0` desliga. Teste: `tests/102_ragdoll_fisico.test.cjs`, que cobre:
+- as fases;
+- as juntas sem hiperextensão;
+- os ossos como rotações puras;
+- nenhuma peça dentro do chão;
+- o pedestre morto;
+- o orçamento;
+- o desligar.
+
+Próximo passo, se aprovado: usar o mesmo corpo físico nas mortes por tiro, explosão e queda.

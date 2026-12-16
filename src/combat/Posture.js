@@ -37,5 +37,5 @@ const Posture = {
 		if (t._poiseIdle > C.regenDelay && t._poise < M) t._poise = Math.min(M, t._poise + C.regen * dt);
 	},
 	stunned(t) { const S = this._fight(t); return !!(S && S.stun > 0); },
-	prone(t) { const r = t && t.rag; return !!(r && (r.phase === 'slide' || r.phase === 'rest')); },
+	prone(t) { const r = t && t.rag; return !!(r && (r.phase === 'slide' || r.phase === 'rest' || (r.phys && r.phys.grounded))); },
 };

@@ -1,0 +1,361 @@
+// ============================================================================
+// PhysRagdoll — o ARREMESSO COM FÍSICA DE VERDADE (Havok): no lugar do voo encenado do Ragdoll (arco + clipes prontos), o corpo vira
+// 11 pedaços físicos ligados por juntas com limites, que caem, batem no chão, no meio-fio, na parede e no carro, e param do jeito que
+// pararam. Cada queda sai diferente.
+//
+//   • OS PEDAÇOS saem da POSE DO MOMENTO (as matrizes do boneco 3D — Char3DActor._B): bacia (de quadril a quadril), tronco (cintura ao
+//     pescoço), cabeça (esfera), braço e antebraço com a mão, coxa e canela com o pé — cápsulas com a massa de cada parte (~70 kg).
+//   • AS JUNTAS (6 graus de liberdade, posição travada): cintura, pescoço, ombros e quadris giram com limites; cotovelos e joelhos só
+//     dobram num eixo. Os limites valem a partir da pose do impacto.
+//   • A VELOCIDADE de saída é a do Ragdoll (a força do impacto); as pernas saem mais rápido que o tronco (o carro pega as pernas: o corpo
+//     gira por cima do capô). Os primeiros instantes não batem nos carros (o corpo nasce encostado neles).
+//   • O CHÃO: o plano do mundo é plano, o relevo não está no Havok — um pedaço de chão (12 × 12 m, 1 m por célula, na altura de
+//     Relief.floor) nasce debaixo de quem cai e o acompanha. Os prédios e muros vêm do ColliderStreamer; os carros já são corpos.
+//   • DE VOLTA AOS OSSOS: a cada quadro, cada osso segue o pedaço dele (Char3DActor._pose → PhysRagdoll.write). O ator (posição, rumo)
+//     fica parado enquanto o corpo voa; quando o corpo PARA (tudo quase sem velocidade por 0,4 s, ou 5 s no máximo), a pose final fica
+//     CONGELADA no mundo (actor._ragPose): o morto fica exatamente como caiu; quem vive levanta dela (o Ragdoll toca o 'getup' ou o
+//     'getup_f' — de bruços se o peito ficou para baixo — e a troca mistura as poses: Config.art.char3d.fadeFall).
+//   • ORÇAMENTO: até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), só a até `radius` m da câmera e só com o boneco 3D
+//     à mostra; fora disso, o arremesso encenado de sempre.
+//   Config.ragdoll.phys = { on, max, maxLow, radius, settle, maxTime, … }      `?ragfisica=0` desliga.
+// ============================================================================
+
+const PhysRagdoll = {
+	get C() { return (typeof Config !== 'undefined' && Config.ragdoll && Config.ragdoll.phys) || {}; },
+	get on() {
+		if (this._q === undefined) this._q = /[?&]ragfisica=0\b/.test(typeof location !== 'undefined' ? location.search : '');
+		return !this._q && this.C.on !== false;
+	},
+	RAG: 64,                        // bit de colisão dos pedaços (os carros usam 1 e 2, os barcos 4, as muretas 8, o chão do mar 16)
+	live: new Set(),
+	stats: { started: 0, ended: 0, skipped: 0, maxLive: 0, lastWhy: '' },
+
+	// O boneco 3D deste ator (jogador ou NPC), se está à mostra com pose.
+	char3dOf(actor) {
+		const g = typeof Char3D !== 'undefined' && Char3D._game;
+		if (g && g.player && g.player.actor === actor) { const C = g.player.char3d; return C && C.shown && C._poseN && C.model ? C : null; }
+		return typeof Char3D !== 'undefined' && Char3D.shownOf ? Char3D.shownOf(actor) : null;
+	},
+
+	// Tenta começar o arremesso físico do Ragdoll `rag` (com a direção e a velocidade já calculadas). null = segue o encenado.
+	start(rag) {
+		const why = (w) => { this.stats.skipped++; this.stats.lastWhy = w; return null; };
+		if (!this.on) return why('desligado');
+		const g = typeof Char3D !== 'undefined' && Char3D._game, scene = g && g.scene;
+		if (!g || !g.physics || !g.physics.ready || !scene || !scene.getPhysicsEngine || !scene.getPhysicsEngine()) return why('sem Havok');
+		// (corpos órfãos — o dono sumiu do mundo no meio do voo e ninguém mais chama o update —: fora, para não ocupar vaga nem simular à toa)
+		const now = performance.now();
+		for (const L of [...this.live]) if (now - L.lastT > 1500) L.dispose();
+		const C = this.C, low = (typeof Graphics !== 'undefined' && (Graphics.minimal || Graphics.level === 'low')) || (typeof TouchControls !== 'undefined' && TouchControls.active);
+		if (this.live.size >= (low ? C.maxLow || 2 : C.max || 6)) return why('orçamento');
+		const a = rag.av.actor, C3 = this.char3dOf(a);
+		if (!C3) return why('sem boneco 3D');
+		const cam = scene.activeCamera, p = rag.av.pos;
+		if (cam && Math.hypot(cam.globalPosition.x - p.x, cam.globalPosition.z - p.z) > (C.radius || 45)) return why('longe');
+		if (typeof MapGeo !== 'undefined' && MapGeo.isLand && !MapGeo.isLand(p.x, p.z)) return why('na água');
+		let inst = null;
+		try { inst = new PhysRagdollInst(scene, C3, rag); }
+		catch (e) { console.warn('[RAGDOLL] física falhou, segue o encenado:', e && e.message); if (inst) inst.dispose(); return why('erro'); }
+		this.live.add(inst);
+		this.stats.started++; this.stats.maxLive = Math.max(this.stats.maxLive, this.live.size);
+		return inst;
+	},
+
+	// Char3DActor._pose (no fim): os ossos seguem os pedaços (voando) ou a pose congelada (no chão, morto ou antes de levantar).
+	write(C3) {
+		const a = C3.actor;
+		if (a._ragInst) { a._ragInst.write(C3); return true; }
+		const P = a._ragPose;
+		if (!P) return false;
+		const n = a.clip && a.clip.name;
+		if (!PhysRagdoll.HOLD.test(n || '')) { a._ragPose = null; return false; }          // (levantou, nasceu de novo: a pose sai)
+		PhysRagdoll.pointsToBones(C3, P);
+		return true;
+	},
+	HOLD: /^(flail|tumble|lie|lie_f|dead)$/,
+
+	// Os 4 pontos de cada osso (a origem e as pontas dos 3 eixos, ×AX unidades), no MUNDO → as linhas 3×4 de C3._B (espaço do corpo).
+	AX: 10,
+	pointsToBones(C3, W) {
+		const B = C3._B, inv = this._inv || (this._inv = new BABYLON.Matrix()), v = this._v || (this._v = new BABYLON.Vector3()), o = this._o || (this._o = new BABYLON.Vector3());
+		// (o nó do boneco já no lugar DESTE quadro — o _place roda depois do _pose: sem ele, os ossos sairiam um quadro atrasados em
+		//  relação ao ator que anda junto com a bacia)
+		if (C3._place && C3.actor) C3._place(C3.actor);
+		C3.root.computeWorldMatrix(true).invertToRef(inv);
+		const u = C3.model.unit * (C3._sc || 1), k = 1 / (u * this.AX);
+		for (let b = 0; b < 16; b++) {
+			const s = b * 12;           // 4 pontos × 3
+			o.set(W[s], W[s + 1], W[s + 2]); BABYLON.Vector3.TransformCoordinatesToRef(o, inv, o);
+			const d = b * 12;
+			B[d + 3] = o.x / u; B[d + 7] = o.z / u; B[d + 11] = o.y / u;            // (do nó para o corpo: x, y ↔ z, ÷ unidade)
+			for (let i = 0; i < 3; i++) {
+				const q = s + 3 + i * 3;
+				v.set(W[q], W[q + 1], W[q + 2]); BABYLON.Vector3.TransformCoordinatesToRef(v, inv, v);
+				B[d + i] = (v.x - o.x) * k; B[d + 4 + i] = (v.z - o.z) * k; B[d + 8 + i] = (v.y - o.y) * k;
+			}
+		}
+		// (o que estava na mão some enquanto o corpo é da física: a arma não fica boiando)
+		if (C3.props) for (const [, P] of C3.props) if (P && P.mesh && P.mesh.isEnabled()) P.mesh.setEnabled(false);
+	},
+	// As linhas de C3._B (a pose de agora) → os 4 pontos de cada osso no mundo.
+	bonesToPoints(C3, W) {
+		const B = C3._B, AX = this.AX, p = this._p || (this._p = new BABYLON.Vector3());
+		for (let b = 0; b < 16; b++) {
+			const d = b * 12, s = b * 12, x = B[d + 3], y = B[d + 7], z = B[d + 11];
+			C3.bodyPt(x, y, z, p); W[s] = p.x; W[s + 1] = p.y; W[s + 2] = p.z;
+			for (let i = 0; i < 3; i++) {
+				C3.bodyPt(x + B[d + i] * AX, y + B[d + 4 + i] * AX, z + B[d + 8 + i] * AX, p);
+				W[s + 3 + i * 3] = p.x; W[s + 4 + i * 3] = p.y; W[s + 5 + i * 3] = p.z;
+			}
+		}
+		return W;
+	},
+};
+
+// Os pedaços: [nome, osso de onde sai, osso onde chega (ou null), raio (m), massa (kg), prolongar além do fim (m)]. Os ossos (Char3D.BONE):
+// 0 raiz, 1 bacia, 2 peito (cintura), 3 cabeça (pescoço), 4–6 braço/antebraço/mão D, 7–9 coxa/canela/pé D, 10–12 e 13–15 os da esquerda.
+PhysRagdoll.PARTS = [
+	['pelvis', 7, 13, 0.11, 11, 0],
+	['torso', 2, 3, 0.14, 22, 0],
+	['head', 3, null, 0.11, 5, 0],
+	['uarmR', 4, 5, 0.05, 2.2, 0], ['farmR', 5, 6, 0.045, 1.8, 0.09],
+	['uarmL', 10, 11, 0.05, 2.2, 0], ['farmL', 11, 12, 0.045, 1.8, 0.09],
+	['thighR', 7, 8, 0.075, 8, 0], ['shinR', 8, 9, 0.055, 4.5, 0.07],
+	['thighL', 13, 14, 0.075, 8, 0], ['shinL', 14, 15, 0.055, 4.5, 0.07],
+];
+// Cada osso segue um pedaço (o índice em PARTS).
+PhysRagdoll.BONE_PART = [0, 0, 1, 2, 3, 4, 4, 7, 8, 8, 5, 6, 6, 9, 10, 10];
+// As juntas: [pedaço A, pedaço B, osso da junta, limites (rad) [eixo lateral, eixo da frente, eixo do membro] ([min, max] ou 0 = travado)].
+// O eixo lateral dobra (flexão), o da frente abre (para o lado), o do membro torce.
+PhysRagdoll.JOINTS = [
+	[0, 1, 2, [[-0.5, 0.8], [-0.35, 0.35], [-0.35, 0.35]]],          // cintura
+	[1, 2, 3, [[-0.6, 0.6], [-0.4, 0.4], [-0.7, 0.7]]],              // pescoço
+	[1, 3, 4, [[-1.6, 1.6], [-1.4, 1.4], [-0.9, 0.9]]],              // ombro D
+	[3, 4, 5, ['elbow', 0, 0]],                                      // cotovelo D
+	[1, 5, 10, [[-1.6, 1.6], [-1.4, 1.4], [-0.9, 0.9]]],             // ombro E
+	[5, 6, 11, ['elbow', 0, 0]],                                     // cotovelo E
+	[0, 7, 7, [[-1.5, 0.6], [-0.7, 0.5], [-0.5, 0.5]]],              // quadril D
+	[7, 8, 8, ['knee', 0, 0]],                                       // joelho D
+	[0, 9, 13, [[-1.5, 0.6], [-0.7, 0.5], [-0.5, 0.5]]],             // quadril E
+	[9, 10, 14, ['knee', 0, 0]],                                     // joelho E
+];
+
+class PhysRagdollInst {
+	constructor(scene, C3, rag) {
+		this.scene = scene; this.C3 = C3; this.rag = rag; this.actor = C3.actor;
+		this.t = 0; this.still = 0; this.grounded = false; this.done = false; this.lastT = performance.now();
+		const C = PhysRagdoll.C, B = C3._B, V3 = BABYLON.Vector3, Q = BABYLON.Quaternion;
+		const J = (b, out) => C3.bodyPt(B[b * 12 + 3], B[b * 12 + 7], B[b * 12 + 11], out || new V3());
+		// os eixos do corpo no mundo (lateral, frente, cima) — o quadro das juntas
+		const o = J(1), side = C3.bodyPt(B[15] + 1, B[19], B[23]).subtract(o).normalize(), fwd = C3.bodyPt(B[15], B[19] + 1, B[23]).subtract(o).normalize();
+		this.parts = [];
+		this.nodes = [];
+		for (const [name, b0, b1, r, mass, ext] of PhysRagdoll.PARTS) {
+			const A = J(b0);
+			let Bp;
+			if (b1 === null) Bp = A.add(J(3).subtract(J(2)).normalize().scale(0.13));          // (a cabeça: o centro acima do pescoço)
+			else Bp = J(b1);
+			if (ext > 0) Bp = Bp.add(Bp.subtract(A).normalize().scale(ext));
+			const node = new BABYLON.TransformNode('rag_' + name, scene);
+			const mid = b1 === null ? Bp : A.add(Bp).scale(0.5), dir = Bp.subtract(A), len = dir.length();
+			node.position.copyFrom(mid);
+			node.rotationQuaternion = new Q();
+			if (b1 !== null && len > 1e-4) Q.FromUnitVectorsToRef(V3.Up(), dir.scale(1 / len), node.rotationQuaternion);
+			node.computeWorldMatrix(true);
+			const body = new BABYLON.PhysicsBody(node, BABYLON.PhysicsMotionType.DYNAMIC, false, scene);
+			const half = Math.max(0.01, len / 2 - r * 0.5);
+			const shape = b1 === null ? new BABYLON.PhysicsShapeSphere(V3.Zero(), r, scene) : new BABYLON.PhysicsShapeCapsule(new V3(0, -half, 0), new V3(0, half, 0), r, scene);
+			shape.material = { friction: C.friction || 0.8, restitution: C.restitution || 0.05 };
+			shape.filterMembershipMask = PhysRagdoll.RAG;
+			shape.filterCollideMask = ~(1 | 2);                                                   // (no começo, sem os carros: nasce encostado)
+			body.shape = shape;
+			body.setMassProperties({ mass });
+			body.setLinearDamping(C.linDamp || 0.05);
+			body.setAngularDamping(C.angDamp || 0.8);
+			this.parts.push({ name, node, body, shape, p0: node.position.clone(), q0: node.rotationQuaternion.clone() });
+			this.nodes.push(node);
+		}
+		// as juntas (no quadro do corpo: lateral, frente; cada lado com o quadro levado ao espaço do pedaço)
+		this.joints = [];
+		const AXIS = BABYLON.PhysicsConstraintAxis, K = C.kneeSign || 1;
+		for (const [ia, ib, bj, lim] of PhysRagdoll.JOINTS) {
+			const A = this.parts[ia], Bq = this.parts[ib], P = J(bj);
+			const loc = (part, w, dir) => {
+				const inv = part.node.getWorldMatrix().clone().invert();
+				return dir ? V3.TransformNormal(w, inv).normalize() : V3.TransformCoordinates(w, inv);
+			};
+			const L = [{ axis: AXIS.LINEAR_X, minLimit: 0, maxLimit: 0 }, { axis: AXIS.LINEAR_Y, minLimit: 0, maxLimit: 0 }, { axis: AXIS.LINEAR_Z, minLimit: 0, maxLimit: 0 }];
+			if (lim[0] === 'elbow' || lim[0] === 'knee') {
+				// dobra só num eixo, para um lado (o joelho para trás, o cotovelo para a frente) — a partir da pose do impacto
+				const s = lim[0] === 'knee' ? K : -K;
+				L.push({ axis: AXIS.ANGULAR_X, minLimit: s > 0 ? -0.15 : -2.3, maxLimit: s > 0 ? 2.3 : 0.15 }, { axis: AXIS.ANGULAR_Y, minLimit: 0, maxLimit: 0 }, { axis: AXIS.ANGULAR_Z, minLimit: -0.12, maxLimit: 0.12 });
+			} else {
+				const ax = [AXIS.ANGULAR_X, AXIS.ANGULAR_Y, AXIS.ANGULAR_Z];
+				for (let i = 0; i < 3; i++) L.push({ axis: ax[i], minLimit: lim[i][0], maxLimit: lim[i][1] });
+			}
+			const cn = new BABYLON.Physics6DoFConstraint({
+				pivotA: loc(A, P), pivotB: loc(Bq, P), axisA: loc(A, side, true), axisB: loc(Bq, side, true), perpAxisA: loc(A, fwd, true), perpAxisB: loc(Bq, fwd, true),
+			}, L, scene);
+			A.body.addConstraint(Bq.body, cn);
+			this.joints.push(cn);
+		}
+		// a velocidade de saída (a do Ragdoll), mais nas pernas
+		const vx = rag.vx, vz = rag.vz, vy = rag.vy * (C.lift || 0.6), lv = new V3();
+		for (const P of this.parts) {
+			const legs = /^(thigh|shin)/.test(P.name), up = P.name === 'head' || P.name === 'torso';
+			const k = legs ? (C.legK || 1.3) : up ? 0.85 : 1;
+			lv.set(vx * k, vy * (legs ? 1.25 : 1), vz * k);
+			P.body.setLinearVelocity(lv);
+			P.body.setAngularVelocity(new V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2));
+		}
+		// os 4 pontos de cada osso no começo, no espaço do pedaço dele (para seguir o pedaço depois)
+		const W0 = PhysRagdoll.bonesToPoints(C3, new Float32Array(16 * 12));
+		this.local = new Float32Array(16 * 12);
+		const pv = new V3();
+		for (let b = 0; b < 16; b++) {
+			const P = this.parts[PhysRagdoll.BONE_PART[b]], inv = P.node.getWorldMatrix().clone().invert();
+			for (let i = 0; i < 4; i++) {
+				const s = b * 12 + i * 3;
+				pv.set(W0[s], W0[s + 1], W0[s + 2]); V3.TransformCoordinatesToRef(pv, inv, pv);
+				this.local[s] = pv.x; this.local[s + 1] = pv.y; this.local[s + 2] = pv.z;
+			}
+		}
+		this.W = new Float32Array(16 * 12);
+		this._ground(rag.av.pos.x, rag.av.pos.z);
+		this.actor._ragInst = this;
+	}
+
+	// O pedaço de chão do relevo debaixo do corpo (Relief.floor: calçada, meio-fio, encosta), refeito quando a bacia sai de perto do meio.
+	_ground(cx, cz) {
+		if (this.gBody) { this.gBody.dispose(); this.gShape.dispose(); this.gMesh.dispose(); }
+		const N = 12, S = 12, scene = this.scene;
+		const m = BABYLON.MeshBuilder.CreateGround('ragGround', { width: S, height: S, subdivisions: N, updatable: true }, scene);
+		m.position.set(Math.round(cx), 0, Math.round(cz));
+		const pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+		const at = typeof Relief !== 'undefined' ? (x, z) => (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : () => 0;
+		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = at(m.position.x + pos[i], m.position.z + pos[i + 2]);
+		m.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos);
+		m.isVisible = false; m.isPickable = false; m.layerMask = 0;
+		m.computeWorldMatrix(true);
+		const body = new BABYLON.PhysicsBody(m, BABYLON.PhysicsMotionType.STATIC, false, scene), shape = new BABYLON.PhysicsShapeMesh(m, scene);
+		shape.material = { friction: PhysRagdoll.C.friction || 0.8, restitution: 0.02 };
+		body.shape = shape;
+		body._dmStatic = true;
+		this.gMesh = m; this.gBody = body; this.gShape = shape; this.gx = m.position.x; this.gz = m.position.z;
+		this._walls(m.position.x, m.position.z);
+	}
+
+	// Os muros, grades e prédios do MapGeo (CityGrid.obstaclesAround / Interiors.obstacles) em volta do retalho: caixas estáticas.
+	// Nem todo sólido do mapa tem colisor Havok (ColliderStreamer só leva prédios, píeres e muretas): sem isso o corpo atravessava muro.
+	_walls(cx, cz) {
+		for (const W of this.wBodies || []) { try { W.body.dispose(); W.shape.dispose(); W.node.dispose(); } catch (e) { /* (já foi) */ } }
+		this.wBodies = [];
+		const R = 7, seen = new Set(), scene = this.scene;
+		const src = typeof Interiors !== 'undefined' && Interiors.active ? Interiors.obstacles : typeof CityGrid !== 'undefined' ? CityGrid.obstaclesAround(cx, cz, R) : [];
+		const at = typeof Relief !== 'undefined' ? (x, z) => (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : () => 0;
+		for (const o of src) {
+			if (seen.has(o) || o.cliff || o.bridgeRail || this.wBodies.length >= 32) continue;
+			seen.add(o);
+			if (Math.max(o.x0 - cx, cx - o.x1, 0) > R || Math.max(o.z0 - cz, cz - o.z1, 0) > R) continue;
+			const x = Math.max(o.x0, Math.min(cx, o.x1)), z = Math.max(o.z0, Math.min(cz, o.z1));
+			const lo = Math.min(at(o.x0, o.z0), at(o.x1, o.z1), at(x, z)) - 0.5, hi = Math.max(at(o.x0, o.z0), at(o.x1, o.z1), at(x, z)) + Math.max(1, o.h || 3);
+			const node = new BABYLON.TransformNode('ragWall', scene);
+			node.position.set((o.x0 + o.x1) / 2, (lo + hi) / 2, (o.z0 + o.z1) / 2);
+			node.computeWorldMatrix(true);
+			const body = new BABYLON.PhysicsBody(node, BABYLON.PhysicsMotionType.STATIC, false, scene);
+			const shape = new BABYLON.PhysicsShapeBox(BABYLON.Vector3.Zero(), BABYLON.Quaternion.Identity(), new BABYLON.Vector3(o.x1 - o.x0, hi - lo, o.z1 - o.z0), scene);
+			shape.material = { friction: 0.5, restitution: 0.1 };
+			body.shape = shape; body._dmStatic = true;
+			this.wBodies.push({ node, body, shape });
+		}
+	}
+
+	// A cada quadro (Ragdoll.update): o tempo, o chão, se parou. Devolve true quando terminou.
+	update(dt) {
+		if (this.done) return true;
+		this.t += dt; this.lastT = performance.now();
+		const C = PhysRagdoll.C, pel = this.parts[0].node.position;
+		if (this.t > (C.carDelay || 0.15) && !this._cars) { this._cars = true; for (const P of this.parts) P.shape.filterCollideMask = ~0; }
+		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) this._ground(pel.x, pel.z);
+		// tocou o chão (o som da queda): a bacia ou o tronco perto do relevo
+		if (!this.grounded) {
+			const g = typeof Relief !== 'undefined' ? (Relief.floor ? Relief.floor(pel.x, pel.z) : Relief.at(pel.x, pel.z)) : 0;
+			if (this.t > 0.12 && pel.y - g < 0.3) this.grounded = true;
+		}
+		// PRENSADO (Config.posture.splat): a bacia vinha rápida na horizontal e perdeu mais da metade da velocidade de um quadro para o
+		// outro, colada num prédio ou num carro — o Ragdoll dá o dano e o estalo (onWall).
+		const pv = this._pvel || (this._pvel = new BABYLON.Vector3());
+		this.parts[0].body.getLinearVelocityToRef(pv);
+		const hs = Math.hypot(pv.x, pv.z), S = typeof Config !== 'undefined' && Config.posture;
+		if (S && !this.wallHit && this._hs > S.splat && hs < this._hs * 0.5) {
+			const q = this._wq || (this._wq = new BABYLON.Vector3());
+			q.set(pel.x, 0, pel.z);
+			const car = typeof Ragdoll !== 'undefined' && Ragdoll.carAt && Ragdoll.carAt(pel.x, pel.z, 0.8);
+			if (car || (typeof MapGeo !== 'undefined' && MapGeo.resolveCircle(q, 0.75))) this.wallHit = this._hs;
+		}
+		this._hs = hs;
+		let maxV = 0;
+		const lv = this._lv || (this._lv = new BABYLON.Vector3()), av = this._av || (this._av = new BABYLON.Vector3());
+		for (const P of this.parts) {
+			P.body.getLinearVelocityToRef(lv); P.body.getAngularVelocityToRef(av);
+			maxV = Math.max(maxV, lv.length(), av.length() * 0.15);
+		}
+		this.still = maxV < (C.settle || 0.35) ? this.still + dt : 0;
+		// (caiu para fora do mundo — atravessou algo —: para onde está)
+		const fell = pel.y < (typeof Relief !== 'undefined' ? Relief.at(pel.x, pel.z) : 0) - 2;
+		if ((this.grounded && this.still > (C.stillTime || 0.4)) || this.t > (C.maxTime || 5) || fell) this.done = true;
+		return this.done;
+	}
+
+	pelvis() { return this.parts[0].node.position; }
+
+	// Char3DActor._pose: os ossos seguem os pedaços.
+	write(C3) {
+		const W = this.W, L = this.local, pv = this._pv || (this._pv = new BABYLON.Vector3());
+		for (let b = 0; b < 16; b++) {
+			const P = this.parts[PhysRagdoll.BONE_PART[b]], M = P.node.computeWorldMatrix(true);
+			for (let i = 0; i < 4; i++) {
+				const s = b * 12 + i * 3;
+				pv.set(L[s], L[s + 1], L[s + 2]); BABYLON.Vector3.TransformCoordinatesToRef(pv, M, pv);
+				W[s] = pv.x; W[s + 1] = pv.y; W[s + 2] = pv.z;
+			}
+		}
+		PhysRagdoll.pointsToBones(C3, W);
+	}
+
+	// Terminou: a pose final (no mundo), de bruços ou de costas, e onde fica o ator (o rumo e a posição para a pose de deitado bater
+	// com a bacia — a do 1º quadro do 'lie'/'lie_f' do gerador). Depois some com os corpos.
+	finish() {
+		const C3 = this.C3, a = this.actor;
+		this.write(C3);                                                       // (a última pose)
+		const W = this.W.slice();
+		const pel = new BABYLON.Vector3(W[12], W[13], W[14]), head = new BABYLON.Vector3(W[36], W[37], W[38]);
+		// o peito para baixo? a "frente" do osso do peito (o eixo y do corpo) no mundo
+		const s = 2 * 12, fy = W[s + 3 + 3 + 1] - W[s + 1];
+		const prone = fy < 0;
+		const hx = head.x - pel.x, hz = head.z - pel.z;
+		const heading = prone ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
+		// a bacia no 'lie'/'lie_f' (espaço do corpo, unidades): do clipe, se já chegou; senão o do gerador (±9 u à frente/atrás)
+		let ox = 0, oy = prone ? 9 : -9;
+		const M = C3.model, K = M && M.clips && M.clips.get((prone ? 'lie_f' : 'lie') + ':none');
+		if (K && typeof K === 'object' && K.B) { ox = K.B[12 + 3]; oy = K.B[12 + 7]; }
+		const u = M.unit * (C3._sc || 1), fx = Math.sin(heading), fz = Math.cos(heading), rx = Math.cos(heading), rz = -Math.sin(heading);
+		const x = pel.x - (ox * rx + oy * fx) * u, z = pel.z - (ox * rz + oy * fz) * u;
+		a._ragInst = null;
+		a._ragPose = W;
+		this.dispose();
+		return { prone, heading, x, z };
+	}
+
+	dispose() {
+		this.done = true;
+		for (const cn of this.joints || []) { try { cn.dispose(); } catch (e) { /* (já foi) */ } }
+		for (const P of this.parts || []) { try { P.body.dispose(); P.shape.dispose(); P.node.dispose(); } catch (e) { /* idem */ } }
+		if (this.gBody) { try { this.gBody.dispose(); this.gShape.dispose(); this.gMesh.dispose(); } catch (e) { /* idem */ } }
+		for (const W of this.wBodies || []) { try { W.body.dispose(); W.shape.dispose(); W.node.dispose(); } catch (e) { /* idem */ } }
+		this.parts = []; this.joints = []; this.gBody = null; this.wBodies = [];
+		if (this.actor && this.actor._ragInst === this) this.actor._ragInst = null;
+		PhysRagdoll.live.delete(this);
+		PhysRagdoll.stats.ended++;
+	}
+}

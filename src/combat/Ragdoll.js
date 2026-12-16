@@ -58,6 +58,10 @@ class Ragdoll {
         this.done = false;
         this.landed = false;                                     // já tocou o chão pela 1ª vez
         this._start();
+        // COM FÍSICA DE VERDADE (combat/PhysRagdoll.js): o atropelamento e o golpe forte (não a cambalhota de quem pula do veículo) — o corpo
+        // cai em pedaços com juntas; quando para, a pose fica e ele levanta dela (ou fica ali, morto). Sem boneco 3D, longe ou sem vaga: o
+        // arremesso encenado abaixo.
+        this.phys = this.kind === 'hit' && typeof PhysRagdoll !== 'undefined' ? PhysRagdoll.start(this) : null;
     }
 
     _start() {
@@ -99,6 +103,20 @@ class Ragdoll {
         const a = this.av.actor;
         this.t += dt;
 
+        if (this.phys) {
+            if (!this.landed && this.phys.grounded) { this.landed = true; if (this.onLand) this.onLand(this.power); }
+            if (this.phys.update(dt)) { this._physEnd(); return; }
+            const S = Config.posture;
+            if (this.phys.wallHit && !this.splatted && !this.lethal && S) {
+                this.splatted = true; this.rest += S.splatRest;
+                if (this.onWall) this.onWall(this.phys.wallHit);
+            }
+            // (o ator — e a câmera, e quem procura ele no mapa — acompanha a bacia; o rumo fica)
+            const pel = this.phys.pelvis();
+            this.av.pos.x = pel.x; this.av.pos.z = pel.z;
+            this._applyVisual();
+            return;
+        }
         if (this.phase === 'air') {
             this.air += dt;
             this.h += this.vy * dt;
@@ -139,6 +157,22 @@ class Ragdoll {
         this._applyVisual();
     }
 
+    // O corpo físico parou: a pose fica onde caiu (actor._ragPose), o ator vai para onde a pose de deitado bate com a bacia, de bruços
+    // ou de costas, e segue o de sempre — caído um tempo e levanta (ou termina morto).
+    _physEnd() {
+        const r = this.phys.finish(), a = this.av.actor;
+        this.phys = null;
+        this.prone = r.prone; this.heading = r.heading;
+        this.av.pos.x = r.x; this.av.pos.z = r.z;
+        if (!this.landed) { this.landed = true; if (this.onLand) this.onLand(this.power); }
+        this.h = 0; this.vx = this.vz = 0; this.spin = 0;
+        if (!(this.prone && a.play('lie_f', 'none', { restart: true }))) { this.prone = false; a.play('lie', 'none', { restart: true }); }
+        this.phase = 'rest'; this.t = 0;
+        this._applyVisual();
+        const C3 = typeof PhysRagdoll !== 'undefined' && PhysRagdoll.char3dOf(a);
+        if (C3) { C3._hd = this.heading; C3._hv = 0; }                     // (o boneco vai direto ao rumo novo, sem a mola do giro)
+    }
+
     // Tocou o chão: quica (se forte) ou passa a deslizar/levantar.
     _land() {
         const a = this.av.actor;
@@ -167,6 +201,7 @@ class Ragdoll {
 
     _finish(dead) {
         this.done = true;
+        if (this.phys) { this.phys.dispose(); this.phys = null; }        // (terminou no meio do voo físico: solta o corpo Havok)
         const a = this.av.actor;
         a.mesh.position.y = 0.5;
         if (this.av.onEnd) this.av.onEnd(dead, this);
