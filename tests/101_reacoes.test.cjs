@@ -64,9 +64,14 @@ module.exports = {
             // o atirador logo à frente do pedestre, mirando nele
             const sx = n.x + Math.sin(ang) * 4, sz = n.z + Math.cos(ang) * 4;
             npc.hp = 999;
+            // (parado: andando, a bala às vezes passava pelo lugar onde ele estava — até 3 tiros)
+            if (npc.index >= 0) { npc.fsm.setState({ name: 'HOLD', update() {} }); npc.nav.crowd.agentGoto(npc.index, npc.nav.closestPoint(npc.position)); }
             const h0 = Flinch.stats.hits, a0 = Flinch.stats.applied;
-            game.combat.fire({ x: sx, z: sz, angle: ang + Math.PI, owner: 'player', ref: game.player, at: npc }, 'pistol');
-            for (let i = 0; i < 40 && Flinch.stats.hits === h0; i++) await new Promise((r) => setTimeout(r, 50));
+            for (let k = 0; k < 3 && Flinch.stats.hits === h0; k++) {
+                const m = npc.position, a2 = Math.atan2(m.x - sx, m.z - sz);
+                game.combat.fire({ x: sx, z: sz, angle: a2, owner: 'player', ref: game.player, at: npc }, 'pistol');
+                for (let i = 0; i < 20 && Flinch.stats.hits === h0; i++) await new Promise((r) => setTimeout(r, 50));
+            }
             for (let i = 0; i < 20 && Flinch.stats.applied === a0; i++) await new Promise((r) => setTimeout(r, 50));
             return { hit: Flinch.stats.hits - h0, applied: Flinch.stats.applied - a0, alive: npc.alive };
         });

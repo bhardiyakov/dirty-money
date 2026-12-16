@@ -602,7 +602,23 @@ presas por `Physics6DoFConstraint` com limites de articulação.
 - os ossos como rotações puras;
 - nenhuma peça dentro do chão;
 - o pedestre morto;
+- o pedestre e o jogador mortos a tiro, que desabam;
+- o empurrão de cada causa;
 - o orçamento;
 - o desligar.
 
-Próximo passo, se aprovado: usar o mesmo corpo físico nas mortes por tiro, explosão e queda.
+### Mortes com o corpo físico (fase 3)
+
+- **Tiro, facada, fogo (sem arremesso).** Quem morre ali mesmo **desaba** pela física: `Ragdoll` do tipo `'collapse'`.
+  - Não há voo encenado. O corpo começa na pose em que estava e leva o empurrão de `PhysRagdoll.collapseImpact`, para longe de quem acertou.
+  - Os valores ficam em `Config.ragdoll.phys.collapse`: bala 2,2 m/s, golpe 1,4, borda da explosão 3, sem direção 0,6.
+  - A bacia afunda e as canelas recuam (`buckle`), então o joelho dobra e a gravidade faz o resto.
+  - Assentado, ele fica de bruços ou de costas, com a poça e a pose da queda.
+  - Vale para pedestres (`NPC.die`), policiais (`PoliceOfficer.die`) e o jogador (`Game._startDeath`).
+  - No jogador, a tela "FIM DA LINHA" espera o corpo assentar, como no atropelamento.
+- **Antes de desabar.** Quem morre pergunta antes (`PhysRagdoll.can`). Fora da câmera, longe, sem vaga, na água ou de carro, cai com o
+  clipe `dead` de sempre: o arremesso encenado não sabe só desabar.
+- **Explosão.** O impacto leva `blast`: o corpo inteiro sobe junto (`blastLift` × a subida), em vez de as pernas saírem na frente.
+  Na borda da explosão, quem morre sem ser arremessado desaba na direção da onda.
+- **Queda.** A queda livre sem paraquedas já usava o arremesso letal, e agora ele é físico.
+  A cambalhota de quem pula do veículo continua encenada, porque é um rolamento controlado, não um corpo largado.

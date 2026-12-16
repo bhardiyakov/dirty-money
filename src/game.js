@@ -2972,7 +2972,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 	// parado atrás do blur) até qualquer tecla/botão; só então vêm a conta e o despertar no HOSPITAL, 12h+ depois.
 	_startDeath() {
 		HangProbe.arm('morte (queda e tela)', 600);
-		const pl = this.player;
+		const pl = this.player, onFoot = this.mode === 'player' && !this.player.swimming;
 		this.bustTimer = 0;
 		this._closeInventory();
 		this.lockpick.cancel();
@@ -2983,6 +2983,15 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		pl.velocity.setAll(0);
 		pl.frozen = true;                                                  // sem controle; o corpo fica no chão
 		pl.setVisible(true);
+		// DESABA com o corpo físico (morreu a pé, sem arremesso: tiro, facada, fogo), quando cabe: a tela de morte espera ele assentar
+		// (o mesmo caminho do atropelado — game.update chama de novo quando o Ragdoll termina).
+		if (!pl.rag && !pl._collapsed && onFoot && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(pl.actor, pl.position)) {
+			const I = PhysRagdoll.collapseImpact(pl.position, pl._killFrom, null, 'gun', pl.root.rotation.y);
+			pl._collapsed = true;
+			pl.ragdoll({ dx: I.dx, dz: I.dz, power: I.power, kind: 'collapse', lethal: true });
+			if (pl.rag && pl.rag.phys) { this.death = null; pl.frozen = false; return; }
+		}
+		pl._collapsed = false;
 		pl.actor.play('dead', 'none', { restart: true });
 		this.reloading = 0;
 		const court = Standing.isResident(Standing.territoryAt(this.player.position.x, this.player.position.z)) && !!SafeHouse.spawnWorld();      // morador caído no território da própria facção: tribunal (estranho não é julgado)

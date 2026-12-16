@@ -300,7 +300,7 @@ class CarDamage {
 				pl.takeDamage(95 * k * bl);
 				if (g.mode !== 'car') {
 					const l = d || 1;
-					if (k > 0.3 && pl.ragdoll && !pl.rag) pl.ragdoll({ dx: (pp.x - x) / l, dz: (pp.z - z) / l, power: 5 + 9 * k, kind: 'hit', lethal: !pl.alive || pl.hp <= 0 });   // jogado longe
+					if (k > 0.3 && pl.ragdoll && !pl.rag) pl.ragdoll({ dx: (pp.x - x) / l, dz: (pp.z - z) / l, power: 5 + 9 * k, kind: 'hit', blast: true, lethal: !pl.alive || pl.hp <= 0 });   // jogado longe
 					else { pl.velocity.x += (pp.x - x) / l * 9 * k; pl.velocity.z += (pp.z - z) / l * 9 * k; }
 				}
 			}
@@ -308,7 +308,7 @@ class CarDamage {
 		// pessoas: dano e o ARREMESSO para longe do centro (ragdoll — quem sobrevive é jogado no chão)
 		const push = (e, dmg) => {
 			const dx = e.position.x - x, dz = e.position.z - z, d = hypot(dx, dz) || 1, k = fall(d);
-			if (k > 0) e.takeDamage(dmg(k) * bl, from, src, k > 0.25 ? { dx: dx / d, dz: dz / d, power: 5 + 9 * k } : undefined);
+			if (k > 0) e.takeDamage(dmg(k) * bl, from, src, k > 0.25 ? { dx: dx / d, dz: dz / d, power: 5 + 9 * k, blast: true } : { dx: dx / d, dz: dz / d, power: 0, blast: true });
 		};
 		if (g.npcManager) for (const n of g.npcManager.npcs) if (n.alive) push(n, (k) => 230 * k + 20);
 		if (g.policeManager) for (const o of g.policeManager.officers) if (o.alive) push(o, (k) => 190 * k + 15);

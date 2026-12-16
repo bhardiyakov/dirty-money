@@ -310,7 +310,7 @@ class NPC {
 		this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
 		this.rag = new Ragdoll(
 			{ actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-			{ dx: impact.dx, dz: impact.dz, power: impact.power, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); }, onWall: (sp) => this._wallSplat(sp, impact) });
+			{ dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); }, onWall: (sp) => this._wallSplat(sp, impact) });
 		this.heading = this.rag.heading;
 	}
 
@@ -368,7 +368,10 @@ class NPC {
 		this._clearActivity();
 		this.waiting = null; this.crossing = null;
 		const down = this._survives(kind, impact);
-		if (impact && impact.power >= Config.ragdoll.minPower) {
+		// DESABA com o corpo físico (sem arremesso: tiro, facada, fogo, a borda da explosão) quando cabe — PhysRagdoll.collapseImpact
+		if (!(impact && impact.power >= Config.ragdoll.minPower) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position))
+			impact = PhysRagdoll.collapseImpact(this.position, from, impact, kind, this.heading);
+		if (impact && (impact.power >= Config.ragdoll.minPower || impact.kind === 'collapse')) {
 			this._killSource = source;
 			this._downPending = down;                           // (arremessado: decide ao pousar — _ragEnd)
 			this.ragdoll(from, impact, true);

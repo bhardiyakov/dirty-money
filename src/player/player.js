@@ -60,6 +60,7 @@ class Player {
     takeDamage(amount, quiet = false) {
         if (this.hp <= 0 || this.invulnerable) return;       // (rendido: ninguém atira)
         if (quiet && typeof quiet === 'object') { this._hitFrom = quiet; quiet = false; }
+        this._killFrom = this._hitFrom || null;                // (de onde veio o último golpe: se matar, o corpo desaba para o outro lado — Game._startDeath)
         amount *= 1 - (SkillTree.m.dmgTaken || 0) - Outfit.m.dmgTaken;      // habilidade Sangue frio | roupa (jaqueta de couro, coturno)
         if (this.armor > 0) {                                 // colete: absorve 75% do dano até acabar (Colete ajustado: mais)
             const a = Math.min(this.armor, amount * (0.75 + (SkillTree.m.vest || 0)));

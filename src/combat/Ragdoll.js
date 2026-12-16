@@ -17,10 +17,14 @@
 // ============================================================================
 
 class Ragdoll {
-    // opts: { dx, dz (direção do arremesso), power (m/s), kind: 'hit'|'bail'|'eject', lethal, onLand(power), clip }
+    // opts: { dx, dz (direção do arremesso), power (m/s), kind: 'hit'|'bail'|'eject'|'collapse', lethal, blast, onLand(power), clip }
+    //   'collapse': morreu ali mesmo (tiro, facada, fogo) — só com o corpo físico (PhysRagdoll.can antes): DESABA de onde está, com o
+    //   empurrão da bala (power ~1–3 m/s), sem voo. blast: arremessado por explosão (o corpo sobe mais, por inteiro).
     constructor(av, opts) {
         this.av = av;
         this.kind = opts.kind || 'hit';
+        this.blast = !!opts.blast;
+        if (this.kind === 'collapse') { this._collapse(opts); return; }
         this.lethal = !!opts.lethal;
         this.onLand = opts.onLand || null;
         this.onWall = opts.onWall || null;          // PRENSADO: (velocidade) — bateu numa parede ou num carro voando/deslizando rápido (Config.posture.splat)
@@ -62,6 +66,23 @@ class Ragdoll {
         // cai em pedaços com juntas; quando para, a pose fica e ele levanta dela (ou fica ali, morto). Sem boneco 3D, longe ou sem vaga: o
         // arremesso encenado abaixo.
         this.phys = this.kind === 'hit' && typeof PhysRagdoll !== 'undefined' ? PhysRagdoll.start(this) : null;
+    }
+
+    _collapse(opts) {
+        const a = this.av.actor, l = hypot(opts.dx, opts.dz) || 1, p = this.power = Math.max(0, opts.power || 0);
+        this.lethal = opts.lethal !== false;
+        this.onLand = opts.onLand || null; this.onWall = null;
+        this.dx = opts.dx / l; this.dz = opts.dz / l;
+        this.vx = this.dx * p; this.vz = this.dz * p; this.vy = 0; this.h = 0; this.spin = 0;
+        this.heading = a.heading || 0;                            // (cai de onde está virado: a física decide de bruços ou de costas)
+        this.tumbling = false; this.prone = false; this.bounces = 0; this.air = 0;
+        this.t = 0; this.rest = 0.9; this.done = false; this.landed = false;
+        this.phase = 'air';
+        this.phys = typeof PhysRagdoll !== 'undefined' ? PhysRagdoll.start(this) : null;
+        if (!this.phys) {                                         // (sem vaga — quem chamou devia ter perguntado —: cai com o clipe)
+            a.play('dead', 'none', { restart: true });
+            this.landed = true; this.phase = 'rest';
+        }
     }
 
     _start() {

@@ -3,6 +3,7 @@
 //   • joelhos e cotovelos só dobram para o lado certo (sem hiperextensão) e os ossos continuam rotações puras;
 //   • enquanto está deitado a pose da física fica nos ossos; ao levantar ela é largada;
 //   • num pedestre atropelado com morte, o corpo assenta e fica com a pose física no clipe 'dead';
+//   • morto a tiro (sem arremesso), o pedestre e o jogador DESABAM pela física (Ragdoll 'collapse'); a tela de morte espera assentar;
 //   • o orçamento (Config.ragdoll.phys.max) é respeitado e `?ragfisica=0` volta ao arremesso antigo.
 const { boot, gameWait } = require('./lib.cjs');
 
@@ -90,6 +91,47 @@ module.exports = {
             c.ok(end && !end.inst && end.pose && /^(dead|lie|lie_f)$/.test(end.clip), `morto, fica no chão na pose em que a física assentou (${end && end.clip})`);
         }
 
+        // ------------------------------------------------------------------ morto a tiro: DESABA (Ragdoll 'collapse')
+        // (o pedestre na frente da câmera — fora dela não há pose para seguir e ele cai com o clipe 'dead' de sempre)
+        await page.evaluate(() => {
+            const P = game.player, Q = P.position, f = game.scene.activeCamera.getDirection(BABYLON.Axis.Z), l = Math.hypot(f.x, f.z) || 1;
+            const n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && m.index >= 0)
+                .sort((a, b) => Math.hypot(a.position.x - Q.x, a.position.z - Q.z) - Math.hypot(b.position.x - Q.x, b.position.z - Q.z))[0];
+            if (!n) return;
+            const q = n.nav.closestPoint(new BABYLON.Vector3(Q.x + f.x / l * 4, 0, Q.z + f.z / l * 4));
+            n.nav.crowd.agentTeleport(n.index, q); n.fsm.setState({ name: 'HOLD', update() {} });
+            P.teleport(new BABYLON.Vector3(q.x - f.x / l * 3, 0, q.z - f.z / l * 3));
+            window.__g = n;
+        });
+        await gameWait(page, 1, 400000);
+        for (let i = 0; i < 12 && await page.evaluate(() => !!window.__g && !!PhysRagdoll.why(window.__g.actor, window.__g.position)); i++) await gameWait(page, 0.25, 100000);
+        const g0 = await page.evaluate(() => {
+            const n = window.__g; if (!n) return { none: true };
+            const why = PhysRagdoll.why(n.actor, n.position);
+            if (why) return { why };
+            const P = game.player.position;
+            n.takeDamage(999, { x: P.x, z: P.z }, 'player', undefined, 'gun');
+            return { kind: n.rag && n.rag.kind, phys: !!(n.rag && n.rag.phys), alive: n.alive };
+        });
+        if (g0.none || g0.why) c.note(`morto a tiro: sem pedestre 3D na frente da câmera (${g0.why || 'nenhum'}) — pulado`);
+        else {
+            c.ok(g0.kind === 'collapse' && g0.phys && !g0.alive, `morto a tiro, sem arremesso: desaba com o corpo físico (${g0.kind})`);
+            let end = null;
+            for (let i = 0; i < 30 && !end; i++) {
+                await gameWait(page, 0.25, 100000);
+                end = await page.evaluate(() => { const n = window.__g; return n.rag ? null : { clip: n.actor.clip && n.actor.clip.name, pose: !!n.actor._ragPose }; });
+            }
+            c.ok(end && end.pose && end.clip === 'dead', `caiu e ficou: clipe '${end && end.clip}' com a pose da queda`);
+        }
+        // o empurrão de quem desaba: a bala empurra mais que a faca, para longe de quem acertou; a borda da explosão leva a direção dela
+        const ci = await page.evaluate(() => {
+            const p = { x: 0, z: 0 }, gun = PhysRagdoll.collapseImpact(p, { x: -1, z: 0 }, null, 'gun', 0), stab = PhysRagdoll.collapseImpact(p, { x: -1, z: 0 }, null, 'stab', 0);
+            const bl = PhysRagdoll.collapseImpact(p, null, { dx: 0, dz: 2, power: 0, blast: true }, null, 0), none = PhysRagdoll.collapseImpact(p, null, null, null, Math.PI / 2);
+            return { gun, stab, bl, none };
+        });
+        c.ok(ci.gun.dx > 0.99 && ci.gun.power > ci.stab.power && ci.bl.dz > 0.99 && ci.bl.blast && ci.none.dx > 0.99 && ci.none.power < ci.stab.power,
+            `o empurrão: bala ${ci.gun.power}, golpe ${ci.stab.power}, explosão ${ci.bl.power}, sem direção ${ci.none.power} (para a frente)`);
+
         // ------------------------------------------------------------------ o orçamento e o desligar
         const b = await page.evaluate(() => {
             const C = Config.ragdoll.phys, max = C.max, maxLow = C.maxLow, rad = C.radius, P = game.player.position, s = PhysRagdoll.stats.skipped;
@@ -102,6 +144,22 @@ module.exports = {
         });
         if (b.n < 2) c.note(`só ${b.n} pedestre(s) 3D por perto: orçamento não testado`);
         else c.ok(b.live <= 2 && b.phys <= 1 && b.skipped >= b.n - 1, `orçamento: com max=1, ${b.phys} de ${b.n} viram física (os outros voam pelo arremesso antigo)`);
+
+        // ------------------------------------------------------------------ o jogador morto a tiro: desaba e só então "FIM DA LINHA"
+        for (let i = 0; i < 40 && await page.evaluate(() => PhysRagdoll.live.size > 0); i++) await gameWait(page, 0.25, 100000);      // (os corpos do orçamento assentam: vaga livre)
+        await page.evaluate(() => {
+            const P = game.player; P.invulnerable = false; P.armor = 0; P.hp = 5; PhysRagdoll.stats.lastWhy = '';
+            P.takeDamage(999, { x: P.position.x - 3, z: P.position.z });
+        });
+        await gameWait(page, 0.1, 100000);                                   // (Game._startDeath vem no quadro seguinte)
+        const pd0 = await page.evaluate(() => { const P = game.player; return { kind: P.rag && P.rag.kind, phys: !!(P.rag && P.rag.phys), death: !!game.death, why: PhysRagdoll.stats.lastWhy || PhysRagdoll.why(P.actor, P.position) }; });
+        c.ok(pd0.kind === 'collapse' && pd0.phys && !pd0.death, `o jogador morto a tiro desaba pela física antes da tela de morte (${pd0.kind || pd0.why})`);
+        let pd = null;
+        for (let i = 0; i < 30 && !pd; i++) {
+            await gameWait(page, 0.25, 100000);
+            pd = await page.evaluate(() => (game.death ? { clip: game.player.actor.clip && game.player.actor.clip.name, pose: !!game.player.actor._ragPose } : null));
+        }
+        c.ok(pd && pd.clip === 'dead' && pd.pose, `assentou: a tela de morte vem com o corpo na pose da queda (${pd && pd.clip})`);
         c.ok(errors.length === 0, `sem erros de página (${errors.slice(0, 2).join(' | ')})`);
         await close();
 
