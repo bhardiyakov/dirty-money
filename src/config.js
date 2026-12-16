@@ -687,6 +687,26 @@ const Config = {
 		cityLights: true,              // à noite, as janelas do mapa de longe e um ponto de luz por poste e casa (lod/CityLights.js; `?luzes=0`)
 	},
 
+	// LOD EM 5 NÍVEIS POR PLANTA (lod/LodLevels.js, lod/LodChunkGrid.js, lod/ThinLodSplitter.js, lod/ImpostorBank.js; usado pelo
+	// render/Trees3D.js). `?lodnivel=0` desliga (volta à troca de antes: perto/longe por planta e o manto pela célula inteira).
+	//   LOD0 modelo cheio, projeta e recebe sombra    LOD1/LOD2 a gêmea de longe (LOD2 = mesma malha: a planta não tem um 3º modelo)
+	//   LOD3 o manto de copas (≈20 triângulos), sem sombra    LOD4 impostor (2 quads cruzados com a foto da espécie, corte por alfa)
+	//   além do raio ativo (a névoa da câmera, camera.maxZ): fora da placa (thinInstanceCount = 0)
+	// Distâncias (m, ENTRADA no nível) do High; o nível gráfico multiplica (Trees3D.lodScale: Low 0,65 · Medium 0,85 · HD 1,3). O LOD1 é o
+	// Trees3D.LOD.far e o LOD3 o Trees3D.mantoDist de sempre (no Low/celular o manto já entra a 38 m).
+	lodLevels: {
+		on: true,
+		lod2: 90,                      // gêmea de longe (sem modelo próprio: o nível existe para a política de sombra de quem tiver)
+		lod3: 110,                     // manto POR PLANTA no mínimo a esta distância (Low ≈ 72 m: o manto da célula inteira, a 38 m, era
+		                               // pensado para células já longe — planta a planta, uma bolha sem tronco a 40 m aparecia)
+		lod4: 180,                     // impostor (Low ≈ 117 m, High 180, HD 234) — até a névoa: a mata não some mais na faixa da vegetação
+		hysteresis: 0.1,               // volta ao nível mais fino só 10% antes do limite (sem piscar na fronteira); vale também para o
+		                               // raio ativo (a névoa, camera.maxZ: sai além dela, volta 10% para dentro)
+		chunk: 16, chunkMargin: 3,     // a grade da câmera: as plantas são re-separadas por nível só quando a câmera troca de quadrado de 16 m
+		                               // (e passa 3 m da borda — andar em cima da linha não re-separa a cada passo)
+		impostor: { size: 128, alphaCutOff: 0.5, flushMs: 200 },      // foto de 128 px por espécie (≈85 KB com mipmaps), corte por alfa, lote refeito no máx. 5×/s
+	},
+
 	weather: {
 		start: 'clear',
 		rainDayChance: 0.3,

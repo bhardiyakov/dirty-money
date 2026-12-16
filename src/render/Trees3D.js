@@ -159,7 +159,7 @@ const Trees3D = {
             const cellKey = key.slice(key.indexOf('@'));
             const manto = far ? this._manto(scene, far, model, mats, -1, cellKey, bakes) : !cover && this.lodOn && this.mantoNear ? this._manto(scene, mesh, model, mats, lod, cellKey, bakes) : null;
             if (manto && !manto._bakeProxy) out.push(manto);
-            if (this.lodOn) this._lodAdd(scene, mesh, far, cover, manto);
+            if (this.lodOn) this._lodAdd(scene, mesh, far, cover, manto, { model, srcLod: far ? -1 : lod, mats });
         }
         for (const [cellKey, c] of bakes) out.push(this._mantoBake(scene, `${name}_bake${cellKey}_manto`, c));
         return out;
@@ -172,6 +172,7 @@ const Trees3D = {
     // no Mínimo (filtro de instâncias pela névoa) também.
     get bakeManto() { return this._bakeSet !== undefined ? this._bakeSet : !(typeof Config !== 'undefined' && Config.perf && Config.perf.minimal) && !(typeof location !== 'undefined' && /[?&]mantoassado=0\b/.test(location.search)); },
     _manto(scene, src, model, mats, srcLod, cellKey, bakes) {
+        if (this.MANTO_POOR.has(model) && typeof LodLevels !== 'undefined' && LodLevels.on) return null;      // (LOD de 5 níveis: sem manto — _ladderOn)
         const Mv = this._model(scene, model, -2);
         if (!this.bakeManto || Mv === this._model(scene, model, -1)) return this._farMesh(scene, src, model, mats, srcLod, -2);
         if (Mv.indices.length > this._model(scene, model, srcLod).indices.length * 0.75) return null;      // (como no _farMesh: só se for bem mais leve)
@@ -258,7 +259,7 @@ const Trees3D = {
     // Registra a planta (e a de longe) no laço do detalhe, que roda 5 vezes por segundo antes do desenho: perto = o modelo cheio; além de
     // LOD.far (× lodScale; folga de 10% na volta) = o de longe; a rasteira (cascalho, samambaia, capim…) só até LOD.cover.
     // (isVisible, não setEnabled: as lojas desligam e religam as malhas da cidade com setEnabled.)
-    _lodAdd(scene, near, far, cover, manto = null) {
+    _lodAdd(scene, near, far, cover, manto = null, source = null) {
         if (!this._lod) {
             this._lod = []; this._lodScene = scene;
             // (EM FATIAS: um sexto da lista por quadro — cada planta é revista a cada ~200 ms como antes, mas sem o pico de rever as ~4.000
@@ -266,7 +267,9 @@ const Trees3D = {
             scene.onBeforeRenderObservable.add(() => this._lodTick(scene, 6));
         }
         if (this._lod.length > 4000) this._lod = this._lod.filter((e) => !e.m.isDisposed());
-        this._lod.push({ m: near, far, cover, manto, isFar: false, st: 0 });
+        const e = { m: near, far, cover, manto, isFar: false, st: 0 };
+        if (source && (far || manto)) this._ladderAdd(scene, e, source);
+        this._lod.push(e);
     },
     _lodTick(scene, slices = 1) {
         const cam = scene.activeCamera;
@@ -285,9 +288,10 @@ const Trees3D = {
         const CULL = typeof Config !== 'undefined' && Config.perf.minimal && on, R = CULL ? (scene.fogMode && scene.fogEnd > 0 ? scene.fogEnd : (Config.camera.chase.far || 45)) + 15 : 0;
         let dead = 0;
         const px = P.x, py = P.y, pz = P.z;
+        const ladder = this._ladderOn(CULL) ? this._ladderFrame(cam, px, pz, FAR, MANTO, k) : null;
         for (let i = i0; i < i1; i++) {
             const e = L[i], m = e.m;
-            if (m.isDisposed()) { dead++; continue; }
+            if (m.isDisposed()) { dead++; if (e._impSlot !== undefined) this._bank.remove(e); continue; }
             // (a planta não anda: o centro e o raio da caixa ficam guardados na 1ª volta — antes cada volta lia a caixa de ~4.000 malhas e
             // o laço custava ~15 ms de uma vez, a cada 200 ms: um engasgo no aparelho fraco)
             if (e.cx === undefined) { const S = m.getBoundingInfo().boundingSphere, c = S.centerWorld; e.cx = c.x; e.cy = c.y; e.cz = c.z; e.r = S.radiusWorld; }
@@ -300,6 +304,10 @@ const Trees3D = {
                 continue;
             }
             if (!e.far && !e.manto) { if (CULL) this._cullInst(m, d, px, pz, R); continue; }
+            // LOD EM 5 NÍVEIS (lod/LodLevels.js): a célula inteira num nível só ou separada planta a planta — com o manto por planta e o
+            // impostor (LOD4). Sem ele (`?lodnivel=0`, Mínimo, `?plantalod=0`): a troca de sempre, logo abaixo.
+            if (ladder && e.src) { this._ladderEntry(scene, e, m, d, px, pz, ladder); continue; }
+            if (e.lstate !== undefined) this._ladderLeave(e);
             // (manto assado: a decisão do manto é pela CÉLULA inteira — a caixa da malha assada, que contém todas as espécies dela —, para
             // todas trocarem juntas: uma espécie espalhada lá longe não acende as bolhas de quem está perto)
             const dm = e.manto && e.manto._bakeProxy ? e.manto.dist(px, py, pz) : d;
@@ -320,6 +328,7 @@ const Trees3D = {
             else if (st < 2) this._unfill(st === 0 ? m : e.far);      // (saiu do misto: a lista cheia de volta, sem cópia filtrada à toa)
         }
         if (dead > 200 / slices) { this._lod = this._lod.filter((e) => !e.m.isDisposed()); this._lodI = 0; }
+        if (this._bank) this._bank.flush(performance.now());
         // (outras malhas de instâncias no mesmo filtro — os postes de cada pedaço do mapa: cullAdd)
         if (CULL && this._extra && this._extra.length) {
             const X = this._extra, per2 = Math.ceil(X.length / slices);
@@ -333,6 +342,125 @@ const Trees3D = {
                 this._cullInst(m, Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - m._tcr), px, pz, R);
             }
         }
+    },
+    // ------------------------------------------------------------------ LOD EM 5 NÍVEIS (lod/LodLevels.js; Config.lodLevels)
+    // Níveis da planta: LOD0 o modelo cheio (m) · LOD1 e LOD2 a gêmea de longe (far: a planta não tem um 3º modelo) · LOD3 o manto de
+    // copas (o assado da célula quando ela inteira está nele; o instanciado — _ladderMantoInst — quando a célula é separada planta a
+    // planta) · LOD4 o impostor da espécie (lod/ImpostorBank.js: 1 desenho por espécie no mundo todo; sem copa — pedra, planta rígida —
+    // nada) · OUT além da névoa (camera.maxZ): nada.
+    // A CÉLULA (64–256 m) é decidida pelos dois extremos dela (a beirada mais perto e a mais longe): os dois no mesmo nível → a célula
+    // inteira nele, sem separar nada (o caso de longe: 1 malha, o buffer cheio). Níveis diferentes → separada por planta (ThinLodSplitter),
+    // refeita só quando a câmera troca de quadrado na grade do LOD (lod/LodChunkGrid.js: 16 m com folga de 3 m) — antes o manto era
+    // decidido pela célula inteira, e com a câmera dentro dela (o caso comum na mata) nenhuma planta ia para o manto: na mata do Low,
+    // ~2.400 plantas na gêmea de longe (~150 mil triângulos) até o fim da névoa.
+    // Espécies em que o manto (uma bolha de copa, sem tronco) não lembra a planta — palmeiras, coníferas, eucalipto, bambu, cacto: com o
+    // LOD de 5 níveis ficam sem manto (_manto) e seguem na gêmea de longe até o impostor (que tem a silhueta de verdade, com o tronco).
+    MANTO_POOR: new Set(['palm', 'imperial', 'banana', 'eucalyptus', 'araucaria', 'pine', 'cypress', 'bamboo', 'cactus']),
+    _ladderOn(minimalCull) {
+        return typeof LodLevels !== 'undefined' && LodLevels.on && this.lodOn && this.perPlant && !minimalCull;
+    },
+    // Uma vez por volta do laço: a grade da câmera e as distâncias de entrada dos níveis (do nível gráfico de agora).
+    _ladderFrame(cam, px, pz, FAR, MANTO, k) {
+        const C = Config.lodLevels;
+        if (!this._lodGrid) { this._lodGrid = new LodChunkGrid(C.chunk, C.chunkMargin); this._bands = new Float32Array(LodLevels.OUT + 1); }
+        this._lodGrid.update(px, pz);
+        const active = cam.maxZ > 0 ? cam.maxZ : Infinity;
+        // (o impostor entra no máximo onde a faixa da vegetação acaba — lod/DetailCuller.js esconde as malhas das plantas dali em diante)
+        const vegBand = typeof Horizon !== 'undefined' && Horizon.R && Horizon.R.mid > 0 ? Horizon.R.mid : Infinity;
+        const lod3 = Math.max(MANTO, C.lod3 * k);
+        LodLevels.bandsInto(this._bands, FAR, Math.min(C.lod2 * k, lod3), lod3, Math.min(C.lod4 * k, vegBand), active);
+        // (o nível gráfico ou a névoa mudaram: as faixas são outras — as células separadas refazem a separação já)
+        const sig = this._bands[1] + this._bands[3] * 7 + this._bands[4] * 13 + Math.round(this._bands[5]) * 17;
+        if (sig !== this._bandSig) { this._bandSig = sig; this._lodGrid.invalidate(); this._lodGrid.update(px, pz); }
+        return this._ladderCtx || (this._ladderCtx = { bands: this._bands, grid: this._lodGrid, h: C.hysteresis });
+    },
+    // Registro de uma entrada no LOD de 5 níveis: as matrizes dela (a lista completa, que não muda) e a espécie do impostor (só quem tem
+    // copa: o manto é bem mais leve que a gêmea de longe).
+    _ladderAdd(scene, e, source) {
+        e.src = source.mats;
+        e.model = source.model;
+        e.srcLod = source.srcLod;
+        const canopy = this._model(scene, source.model, -2) !== this._model(scene, source.model, -1);
+        e.impKey = canopy && !this.RIGID.has(source.model) ? source.model : null;
+        if (e.impKey && LodLevels.on) {
+            const C = Config.lodLevels.impostor;
+            if (!this._bank) this._bank = new ImpostorBank(scene, { size: C.size, alphaCutOff: C.alphaCutOff, flushMs: C.flushMs });
+            if (!this._bank.has(e.impKey)) this._bank.define(e.impKey, this._model(scene, source.model, -1));
+        }
+    },
+    _ladderEntry(scene, e, m, d, px, pz, L) {
+        const lo = LodLevels.pick(d, e.lvLo || 0, L.bands, L.h), hi = LodLevels.pick(d + 2 * e.r, e.lvHi || 0, L.bands, L.h);
+        e.lvLo = lo; e.lvHi = hi;
+        if (lo === hi) this._ladderWhole(e, m, lo);
+        else this._ladderSplit(scene, e, m, px, pz, L);
+    },
+    // A célula inteira num nível: só a malha dele acesa, com a lista cheia; LOD4 = todas as plantas no impostor.
+    _ladderWhole(e, m, level) {
+        if (e.lstate === level) return;
+        e.lstate = level; e.sx = undefined;
+        if (e.split) e.split.setAll(level);
+        const target = level === 0 ? m : level <= 2 ? e.far || m : level === 3 ? e.manto || e.far || m : null;
+        this._ladderShow(m, target); this._ladderShow(e.far, target); this._ladderShow(e.manto, target); this._ladderShow(e.mantoInst, null);
+        e.st = level === 0 ? 0 : level === 3 ? 2 : 1; e.isFar = level > 0;
+        if (level === LodLevels.LOD4 && e.impKey) this._bank.set(e, e.impKey, e.src, e.src.length >> 4);
+        else if (e._impSlot !== undefined) this._bank.remove(e);
+    },
+    _ladderShow(mesh, target) {
+        if (!mesh) return;
+        const on = mesh === target;
+        if (on && !mesh._bakeProxy) this._unfill(mesh);
+        mesh.isVisible = on;
+    },
+    // A célula separada planta a planta (refeita quando a câmera troca de quadrado na grade do LOD): cada nível no seu buffer.
+    _ladderSplit(scene, e, m, px, pz, L) {
+        if (e.lstate === 'split' && e.lstamp === L.grid.stamp) return;
+        e.lstate = 'split'; e.lstamp = L.grid.stamp; e.st = 3; e.isFar = false;
+        if (!e.split) e.split = new ThinLodSplitter(e.src);
+        const inst = this._ladderMantoInst(scene, e);
+        if (!e.outs) {
+            e.outs = [this._tiBuffer(m), e.far ? this._tiBuffer(e.far) : null, inst ? this._tiBuffer(inst) : null, e.impKey ? new Float32Array(e.src.length) : null];
+            const far = e.far ? 1 : 0, manto = inst ? 2 : far;
+            e.route = new Int8Array([0, far, far, manto, e.impKey ? 3 : -1, -1]);
+        }
+        const counts = e.split.split(px, pz, L.bands, L.h, e.route, e.outs);
+        this._tiUpload(m, e.outs[0], counts[0]);
+        if (e.far) this._tiUpload(e.far, e.outs[1], counts[1]);
+        if (inst) this._tiUpload(inst, e.outs[2], counts[2]);
+        if (e.manto && e.manto !== inst) e.manto.isVisible = false;      // (o manto assado da célula: só com ela inteira no LOD3)
+        if (e.impKey && counts[3] > 0) this._bank.set(e, e.impKey, e.outs[3], counts[3]);
+        else if (e._impSlot !== undefined) this._bank.remove(e);
+    },
+    // O manto INSTANCIADO de uma espécie numa célula (para separar planta a planta): o próprio manto, quando ele não é assado; senão um
+    // novo, criado na 1ª separação (só as células que a câmera atravessa ganham um) e descartado junto com a malha da planta.
+    // Política do LOD3: não projeta nem recebe sombra.
+    _ladderMantoInst(scene, e) {
+        if (e.manto && !e.manto._bakeProxy) return e.manto;
+        if (e.mantoInst !== undefined) return e.mantoInst;
+        const inst = e.manto ? this._farMesh(scene, e.m, e.model, e.src, e.srcLod, -2) : null;
+        if (inst) {
+            inst.receiveShadows = LodLevels.POLICY[LodLevels.LOD3].receiveShadows;
+            inst._cullGrid = true;      // (parado: o RenderCuller o põe na grade dele mesmo criado depois da carga)
+            e.m.onDisposeObservable.addOnce(() => inst.dispose());
+        }
+        return (e.mantoInst = inst);
+    },
+    // Saiu do LOD de 5 níveis (desligado na hora): tudo de volta ao estado de partida da troca de sempre.
+    _ladderLeave(e) {
+        if (e._impSlot !== undefined) this._bank.remove(e);
+        if (e.mantoInst) e.mantoInst.isVisible = false;
+        e.lstate = undefined; e.lvLo = 0; e.lvHi = 0; e.st = -1; e.sx = undefined;
+        if (e.split) e.split.setAll(ThinLodSplitter.UNSET);
+    },
+    // O buffer filtrado de uma malha (o mesmo do _fill / _cullInst: m._tiDst, com espaço para a lista inteira).
+    _tiBuffer(mesh) {
+        const src = mesh._tiSrc || (mesh._tiSrc = mesh._thinInstanceDataStorage.matrixData);
+        return mesh._tiDst || (mesh._tiDst = new Float32Array(src.length));
+    },
+    _tiUpload(mesh, data, count) {
+        if (!mesh._tiOn) { mesh._tiOn = true; mesh.thinInstanceSetBuffer('matrix', data, 16, false); }
+        else if (count) mesh.thinInstancePartialBufferUpdate('matrix', data.subarray(0, count << 4), 0);
+        mesh.thinInstanceCount = count; mesh._tiX = undefined; mesh._tiFull = false;
+        mesh.isVisible = count > 0;
     },
     // (Ajustes de teste: `?plantaporplanta=0` volta à troca pelo pedaço inteiro, para comparar)
     get perPlant() { if (this._pp === undefined) this._pp = !(typeof location !== 'undefined' && /[?&]plantaporplanta=0/.test(location.search)); return this._pp; },
