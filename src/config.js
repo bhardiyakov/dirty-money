@@ -652,6 +652,10 @@ const Config = {
 	},
 	ragdoll: {
 		minPower: 3.5,
+		// O ARREMESSO COM FÍSICA (combat/PhysRagdoll.js — o Havok): até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), a até
+		// `radius` m da câmera. Parou (tudo abaixo de `settle` m/s por `stillTime` s, ou `maxTime` s): a pose fica. kneeSign = para que lado
+		// o joelho dobra (±1). `?ragfisica=0` desliga (o arremesso encenado de sempre).
+		phys: { on: true, max: 6, maxLow: 2, radius: 45, settle: 0.35, stillTime: 0.4, maxTime: 5, carDelay: 0.15, lift: 0.6, legK: 1.3, friction: 0.8, restitution: 0.05, linDamp: 0.05, angDamp: 0.8, kneeSign: 1 },
 	},
 
 	// Pular de um veículo em movimento: acima de minSpeed (m/s) o jogador sai rolando (cambalhota) e se machuca:

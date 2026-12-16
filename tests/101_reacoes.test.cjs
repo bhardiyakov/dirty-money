@@ -48,6 +48,14 @@ module.exports = {
         c.ok(f.regions === 'head,chest,belly,leg,head,belly', `a região pela altura do impacto e pelo golpe: ${f.regions}`);
 
         // ------------------------------------------------------------------ uma bala de verdade num pedestre
+        // (os pedestres 3D ficam a ~75 m do centro, onde o boneco atualiza devagar: o jogador vai até perto do mais próximo)
+        await page.evaluate(() => {
+            const P = game.player.position;
+            const n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && Char3D.shownOf(m.actor))
+                .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
+            if (n) game.player.teleport(new BABYLON.Vector3(n.position.x + 5, 0, n.position.z + 5));
+        });
+        await gameWait(page, 1, 400000);
         const shot = await page.evaluate(async () => {
             const P = game.player.position;
             const npc = game.npcManager.npcs.filter((n) => n.alive && !n.rag && Char3D.shownOf(n.actor)).sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
@@ -67,6 +75,8 @@ module.exports = {
         c.ok(shot.none || (shot.hit >= 1 && shot.applied >= 1), shot.none ? 'sem pedestre 3D por perto (pulado)' : `a bala no pedestre deu o tranco nele (${shot.hit} impacto, ${shot.applied} quadros aplicados)`);
 
         // ------------------------------------------------------------------ arremessado: de bruços e de costas
+        // (o arremesso calculado: com o corpo físico — tests/102_ragdoll_fisico — quem decide o lado é a queda)
+        await page.evaluate(() => { Config.ragdoll.phys.on = false; });
         const seq = async (rnd) => page.evaluate(async (rnd) => {
             const P = game.player, h = P.actor.heading || 0, r = Math.random;
             Math.random = () => rnd; P.ragdoll({ dx: Math.sin(h), dz: Math.cos(h), power: 6 }); Math.random = r;
