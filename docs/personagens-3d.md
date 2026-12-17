@@ -622,3 +622,27 @@ presas por `Physics6DoFConstraint` com limites de articulação.
   Na borda da explosão, quem morre sem ser arremessado desaba na direção da onda.
 - **Queda.** A queda livre sem paraquedas já usava o arremesso letal, e agora ele é físico.
   A cambalhota de quem pula do veículo continua encenada, porque é um rolamento controlado, não um corpo largado.
+
+## Fluidez das transições (dezembro/2026)
+
+Medida em `tests/103_fluidez.test.cjs`:
+- o jogo anda em passo fixo de 1/60 s (`Perf.fixedDt`);
+- a cada quadro, grava a posição da bacia, da cabeça, das mãos e dos pés do jogador;
+- o **desvio** de um quadro é quanto a articulação fugiu do movimento que vinha (aceleração × 1/60², em cm). Um estalo é um pico.
+
+O que a medição achou e o que mudou:
+
+| Problema | Antes | Depois | Correção |
+|---|---|---|---|
+| Começar a levantar do corpo físico | 87 cm num quadro | < 5 cm | A pose física é largada pelo clipe que o **boneco** mostra (`C3._curK`), não pelo do ator. Enquanto o `getup` chegava do gerador, o boneco mostrava o `lie_f` cru por um quadro. Os clipes do chão também são pedidos ao gerador logo que o corpo físico começa. |
+| Parar de correr (sprint → trote → parado) | 12,8 cm | 4,9 cm | **Inércia** na mistura (`_fadeStart`): a pose de partida segue com a velocidade que cada osso tinha e perde o embalo em `fadeTau` (0,05 s), em vez de congelar. Congelada, o pé que vinha a 7 m/s parava de uma vez no quadro da troca. |
+| Corrida ↔ sprint | 8,5 cm | dentro do próprio sprint | `sprint` e `baton_walk` entraram em `SpriteActor.GAIT`: a fase da passada passa de um clipe para o outro (as fases batem: pé D à frente em ~0,95, o E em ~0,45). O clipe ainda chegando do gerador segue andando na mesma fase em vez de congelar. |
+| "Dente" a cada quadro-chave (andar, correr, soco, reação) | alterna 3,1 / 1,3 / 2,4… | contínuo | **Catmull-Rom** entre os quadros do clipe (`C3Q.cubic`, nos quatérnios e nas posições), no lugar da mistura linear. |
+| Relógio das misturas | o real do motor | o do jogo | `Char3D.dt()` / `Char3D.time` (`Game._dt`): câmera lenta, GunFeel e passo fixo valem para a mistura, a mola do giro e o tranco (`Flinch.now()`). |
+
+`Config.art.char3d`: `cubic`, `inertia` e `fadeTau`.
+
+O que sobra acima de 5 cm é movimento de verdade:
+- o pé batendo no chão no sprint;
+- o soco;
+- o impacto do carro no corpo físico.
