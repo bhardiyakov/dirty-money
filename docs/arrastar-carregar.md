@@ -137,3 +137,7 @@ Os clipes são do gerador, só no 3D. No 2,5D, `NpcArt.ONLY3D` faz cada um cair 
 O `standAct` ganhou `o.start = false`: o 1º quadro não é o repouso. Assim, `carry_dump` e `carry_throw` saem da pose de carregar.
 
 Depois de mexer nos clipes: `node tools/asset_baker/bake.cjs --data`.
+
+## Tônus (rigidez residual)
+
+O corpo segurado tem limites por junta, mola-amortecedor e atrito conforme o estado (desacordado ou morto). Ver `docs/ragdoll-tonus.md`; os valores ficam em `Config.ragdoll.phys.tone`.

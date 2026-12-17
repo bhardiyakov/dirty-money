@@ -244,10 +244,12 @@ const Stealth = {
 	// O ragdoll físico segurado (ou null: o arrasto antigo). Pode chegar depois (o boneco 3D ainda aparecendo): _dragTick tenta de novo.
 	_hold(D) {
 		if (D.inst || typeof PhysRagdoll === 'undefined') return D.inst;
-		D.inst = PhysRagdoll.hold(D.b.actor, D.b.transform.position);
+		D.inst = PhysRagdoll.hold(D.b.actor, D.b.transform.position, this._tonus(D.b));
 		if (D.inst) { D.b.actor._ragPose = null; D.b.actor.mesh.position.y = 0.5; this.held = (this.held || 0) + 1; }
 		return D.inst;
 	},
+	// O tônus do corpo segurado (Config.ragdoll.phys.tone.profiles): apagado ou agonizando ainda tem músculo; morto, não.
+	_tonus(b) { return b.ko || b.downed ? 'unconscious' : 'dead'; },
 	// Os clipes e o momento (fração do clipe) de cada coisa: pins = os pinos entram; place = até aqui o jogador encaixa no corpo; free =
 	// solta (carry_drop: no chão; carry_throw: arremessa); hide = some dentro (lixeira, porta-malas).
 	DRAG_EV: {
@@ -513,6 +515,7 @@ const Stealth = {
 		if (I && I.done) { D.inst = null; }
 		if (D.anim) { this._animTick(g, D, dt); if (this.drag !== D) return; }
 		if (!D.inst) { if (D.retry <= 0) this._dragTickOld(g, D); return; }
+		D.inst.setProfile(this._tonus(b));                                                       // (morreu nas mãos: amolece)
 		this._pinTargets(g, D);
 		D.inst.update(dt);
 		// o ator (o lugar do corpo para o resto do jogo: quem acha, a câmera, o corte por distância) vai com a bacia
