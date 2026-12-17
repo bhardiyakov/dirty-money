@@ -235,13 +235,14 @@ const Speedway = {
         this._track(); this._kerbs(); this._barriers(); this._grid(); this._gantry(); this._pits(); this._stands(); this._covered();
         this._footbridge(); this._marshals(); this._towers(); this._paddock();
         MeshBatch.anchor = null;
-        const mat = (name, tex, emit = 0) => {
+        // (one shared material per part — render/MaterialStore.js: the 64 m pieces of the track used to build one each)
+        const mat = (name, tex, emit = 0) => MaterialStore.get(sc, 'speedway_' + name, () => {
             const m = new BABYLON.StandardMaterial('speedway_' + name, sc);
             m.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
             if (tex) m.diffuseTexture = tex;
             if (emit) m.emissiveColor = new BABYLON.Color3(emit, emit, emit);
             return m;
-        };
+        });
         const tex = { crowd: this.polyCrowd ? null : this._crowdTex(sc), ads: this._adsTex(sc), checker: this._checkerTex(sc), logo: this._logoTex(sc), signs: RoadArt.signTex || (RoadArt.signs(sc), RoadArt.signTex) };
         this.meshes = [];
         const parts = [];

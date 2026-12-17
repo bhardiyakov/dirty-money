@@ -18,7 +18,11 @@
 
 class DetailCuller {
 	static RULES = [
-		['far', /^(cristoRedentor|corcovadoHill|paoDeAcucar|speedway_)/],
+		['far', /^(cristoRedentor|corcovadoHill|paoDeAcucar)/],
+		// (the speedway is ~140k triangles in 64 m pieces: track and stands live in the mid ring, its small parts in the near one —
+		// past the mid ring the FarProxy relief stands in for it; it used to be drawn up to the horizon)
+		['mid', /^speedway_(crowd|ads|checker|logo|signs)/],
+		['big', /^speedway_/],
 		['big', /_manto$/],
 		['fine', /^world_(trim|xtrim|btrim|curb|xcurb|bcurb|shop3|shopglass|shoptext|shop|decal|signs|ao|zebra|hide_top|machtop|machside|fav_)/],
 		['fine', /^(pontoOnibus|wires|signalGlow|signalsG|favGlow|lamps|signs|signf|shopGlow|world_fav|powerBoxes)/],

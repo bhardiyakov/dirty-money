@@ -234,10 +234,15 @@ class TrafficManager {
         // Zonas (ver core/Spatial.js): carro comum na tela roda a IA todo quadro; perto da tela, a cada 2; longe ("dormindo"), a cada 5,
         // com o dt somado. A física do Havok continua andando todo quadro com a velocidade que a IA deixou. Fora da bolha: dorme (abaixo).
         let asleepN = 0;
+        // Vehicle budget (vehicle/VehicleBudget.js): only the closest N inside the sim radius keep a live rigid body.
+        if (typeof VehicleBudget !== 'undefined') VehicleBudget.plan(this.vm.vehicles, pp.x, pp.z, dt);
         for (const car of this.vm.vehicles) {
             const calm = !car.controlled && !car.hold && !car.wrecked && !(car.burning > 0) && !car.tumble && car.mode !== 'abandoned' && !car.ignoreSignals;
             // Fora da BOLHA ACORDADA (2× a visão máxima): dorme — sem IA, sem física, sem sprite. Acorda ao entrar nela (fora da tela).
-            if (calm && Zones.asleep(car.position.x, car.position.z)) { if (car._asleep) car.sleepTick(); else car.sleep(); asleepN++; continue; }
+            if (calm && Zones.asleep(car.position.x, car.position.z)) { car._budgetSleep = false; if (car._asleep) car.sleepTick(); else car.sleep(); asleepN++; continue; }
+            // Over budget and out of sight: no rigid-body simulation (the body goes inactive), and it is not recycled for this.
+            if (calm && typeof VehicleBudget !== 'undefined' && VehicleBudget.overBudget(car)) { car._budgetSleep = true; if (car._asleep) car.sleepTick(); else car.sleep(); continue; }
+            car._budgetSleep = false;
             if (car._asleep) car.wake();
             if (calm) {
                 const tier = Zones.tier(car.position.x, car.position.z);
@@ -367,7 +372,7 @@ class TrafficManager {
         const far = Zones.ar + 10, far2 = far * far;                         // saiu da bolha acordada (e um pouco mais): recicla
         for (const car of this.vm.vehicles) {
             if (car.controlled || car.hold || car.keep || car.cutoff || car.wrecked || car.burning > 0 || car.mode === 'abandoned') continue;      // (keep: seus carros e os de vitrine; cutoff: o da fechada)
-            if (!car._asleep) {                                                 // adormecido = saiu da bolha (fica parado na borda): recicla já
+            if (!car._asleep || car._budgetSleep) {                             // adormecido = saiu da bolha (fica parado na borda): recicla já (budget sleep: only by distance)
                 const dx = car.position.x - pp.x, dz = car.position.z - pp.z;
                 if (dx * dx + dz * dz < far2) continue;
             }

@@ -172,16 +172,14 @@ class Vehicle {
         this.visual = nv;
     }
 
-    // Material do corpo 3D por pintura (cache por cena).
+    // Shared 3D body material per paint (render/MaterialStore.js: one per scene and paint row).
     static _paintMaterial(scene, row) {
-        const cache = scene._carPaintMats || (scene._carPaintMats = {});
-        if (!cache[row]) {
-            const m = new BABYLON.StandardMaterial(`carPaint${row}`, scene);
+        return MaterialStore.get(scene, `carPaint${row}`, (sc) => {
+            const m = new BABYLON.StandardMaterial(`carPaint${row}`, sc);
             m.diffuseColor = BABYLON.Color3.FromHexString(CarSheet.PAINTS[row].paint);
             m.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
-            cache[row] = m;
-        }
-        return cache[row];
+            return m;
+        });
     }
 
     // Camada fora da máscara da câmera (0x0FFFFFFF): malhas só de sombra/física não viram chamada de desenho na tela.
@@ -189,22 +187,20 @@ class Vehicle {
 
     // Material "fantasma": sem cor e sem profundidade na tela; a malha continua projetando sombra.
     static _ghostMaterial(scene) {
-        if (!scene._carGhostMat) {
-            const m = new BABYLON.StandardMaterial('carGhost', scene);
+        return MaterialStore.get(scene, 'carGhost', (sc) => {
+            const m = new BABYLON.StandardMaterial('carGhost', sc);
             m.disableColorWrite = true;
             m.disableDepthWrite = true;
-            scene._carGhostMat = m;
-        }
-        return scene._carGhostMat;
+            return m;
+        });
     }
 
     static _cabinMaterial(scene) {
-        if (!scene._carCabinMat) {
-            const m = new BABYLON.StandardMaterial('carCabinMat', scene);
+        return MaterialStore.get(scene, 'carCabinMat', (sc) => {
+            const m = new BABYLON.StandardMaterial('carCabinMat', sc);
             m.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.15);
-            scene._carCabinMat = m;
-        }
-        return scene._carCabinMat;
+            return m;
+        });
     }
 
     setControlled(v) {

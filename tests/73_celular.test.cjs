@@ -30,7 +30,7 @@ module.exports = {
         c.ok(!p.shadows && !p.bloom && p.samples <= 2 && !p.mirror && p.pom === 0 && !p.trails && !p.bump, `sem sombras, brilho, espelho, paralaxe, borrão nem relevo do chão; MSAA ${p.samples}×`);
         c.ok(p.half && p.vram === 64 && p.n3d === 4, `atlas 2,5D em meia resolução (${p.vram} MB) e bonecos 3D só os ${p.n3d} mais perto`);
         c.ok(!p.cover && p.coverVis === 0 && p.cell === 256 && p.trim === 128, `menos malhas: vegetação em células de ${p.cell} u, acabamentos de ${p.trim} u, sem rasteiras`);
-        c.ok(p.life === 'baixa' && p.mmHz === 10 && p.chaseFar === 75 && p.hz > p.chaseFar && p.hz <= 300, `vida da cidade ${p.life} (até ${p.chaseFar} m), minimapa a ${p.mmHz} Hz, horizonte ${p.hz} m`);
+        c.ok(p.life === 'baixa' && p.mmHz === 10 && p.chaseFar === 75 && p.hz >= 1600, `vida da cidade ${p.life} (até ${p.chaseFar} m), minimapa a ${p.mmHz} Hz, horizonte ${p.hz} m`);
 
         // 2) memória e desenhos
         const m = await page.evaluate(() => { const s = RenderStats.sample(); return { geo: s.geoMB, tex: s.texMB, npc: s.npcMB, draws: s.drawCalls, meshes: game.scene.meshes.length }; });

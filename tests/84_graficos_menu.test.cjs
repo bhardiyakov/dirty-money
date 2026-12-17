@@ -40,7 +40,7 @@ module.exports = {
 			const w0 = eng.getRenderWidth();
 			GraphicsMenu.set('scale', 0.5, g);
 			const w1 = eng.getRenderWidth();
-			GraphicsMenu.set('dist', 150, g);
+			GraphicsMenu.set('dist', 2000, g);
 			GraphicsMenu.set('bloom', true, g); const b1 = !!Lighting.bloomFx;
 			GraphicsMenu.set('bloom', false, g); const b0 = !Lighting.bloomFx;
 			GraphicsMenu.set('cover', false, g);
@@ -54,7 +54,7 @@ module.exports = {
 		await gameWait(page, 0.6, 60000);
 		const after = await page.evaluate(() => { const el = document.getElementById('fpsMeter'); return { fog: Math.round(game.scene.fogEnd), meter: el && el.style.display !== 'none' ? el.textContent : '' }; });
 		c.ok(live.w1 < live.w0, `resolução 50%: a placa desenha ${live.w1} px de largura (eram ${live.w0})`);
-		c.ok(live.hz === 150 && after.fog >= 140 && after.fog <= 156 && live.far === live.life0, `distância de visão 150 m: a névoa (o horizonte) fecha em ${after.fog} m; o raio da vida fica o do nível (${live.far} m)`);
+		c.ok(live.hz === 2000 && after.fog >= 1500 && after.fog <= 2060 && live.far === live.life0, `distância de visão 2 km (nunca abaixo de 1,6 km): a névoa (o horizonte) fecha em ${after.fog} m; o raio da vida fica o do nível (${live.far} m)`);
 		c.ok(live.b1 && live.b0, 'brilho das luzes liga e desliga na hora');
 		c.ok(live.cover === false && live.bias === 2.2 && live.aq === true, `vegetação rasteira desligada, detalhe das pessoas no mínimo (${live.bias}), qualidade automática parada`);
 		c.ok(/FPS/.test(after.meter), `contador na tela: "${after.meter}"`);
@@ -75,7 +75,7 @@ module.exports = {
 		await page.waitForFunction(() => window.game && window.game._loadingHidden, null, { timeout: 300000 });
 		await leave(page);
 		const re = await page.evaluate(() => ({ scale: Config.perf.renderScale, hz: Horizon.fixed ? Horizon.far : 0, pom: !Config.perf.noPom, cover: Trees3D.coverOn, bias: Char3D.lodBias, aq: game.autoQuality.off, meter: !!document.getElementById('fpsMeter') }));
-		c.ok(re.scale === 0.5 && re.hz === 150 && re.pom && re.cover === false && re.bias === 2.2 && re.aq && re.meter, `reabrindo: os ajustes valem desde a carga (resolução ${re.scale}, visão ${re.hz} m, relevo das fachadas ${re.pom ? 'ligado' : 'desligado'})`);
+		c.ok(re.scale === 0.5 && re.hz === 2000 && re.pom && re.cover === false && re.bias === 2.2 && re.aq && re.meter, `reabrindo: os ajustes valem desde a carga (resolução ${re.scale}, visão ${re.hz} m, relevo das fachadas ${re.pom ? 'ligado' : 'desligado'})`);
 
 		// ------------------------------------------------------------------ restaurar
 		const rs = await page.evaluate(() => {

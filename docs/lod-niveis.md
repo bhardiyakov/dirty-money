@@ -2,6 +2,8 @@
 
 Este documento descreve como os níveis de detalhe LOD0 a LOD4 se distribuem pelo jogo. Os parâmetros ficam em `Config.lodLevels`, em `src/config.js`. Para comparar com o comportamento anterior, use `?lodnivel=0`.
 
+As faixas de distância desses níveis seguem os 3 anéis de streaming (perto / meio / longe, visão mínima de 1,6 km): veja `docs/streaming-1600m.md`.
+
 ## A escada
 
 | Nível | O que é | Sombra | Onde |
