@@ -202,7 +202,9 @@ module.exports = {
             p.teleport(new BABYLON.Vector3(n.position.x + 1, 0, n.position.z));
             p.setCrouch(true);                                                       // (agachado: arrasta pelo chão)
             const near = Stealth.bodyNear(g) === n;
+            Config.ragdoll.phys.on = false;                                          // (o arrasto sem o corpo físico — a corda; o físico: 107_arrastar_carregar)
             Stealth.interact(g);
+            if (Stealth.drag) Stealth.drag.anim = null; p.action = null;            // (sem esperar o clipe de agarrar)
             const grabbed = Stealth.drag && Stealth.drag.b === n;
             const b0 = { x: n.position.x, z: n.position.z };
             // anda para longe do corpo (o eixo de movimento simulado), em linha com mais espaço livre
@@ -222,6 +224,7 @@ module.exports = {
             const out = { near, grabbed, moved: +Math.hypot(n.position.x - b0.x, n.position.z - b0.z).toFixed(2), gap: +Math.hypot(n.position.x - p.position.x, n.position.z - p.position.z).toFixed(2), vmax: +vmax.toFixed(2), jog: Config.player.jogSpeed, rope: Config.stealth.rope };
             Stealth.interact(g);
             out.dropped = !Stealth.drag && !p.dragging;
+            Config.ragdoll.phys.on = true;
             // um pedestre de frente para o corpo, a 6 m, sem parede: acha
             n._found = false;
             const w = g.npcManager.npcs.find((m) => m !== n && m.alive && !m.rag && !m.free && m.index >= 0);

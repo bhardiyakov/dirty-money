@@ -99,6 +99,8 @@ module.exports = {
         const st = await page.evaluate(() => {
             const g = game, p = g.player, P = p.position, CE = CrimeExposure, keepE = CE.evaluate, out = {};
             CE.evaluate = () => 0;                                                   // (ninguém olhando: só a mecânica)
+            Config.ragdoll.phys.on = false;                                          // (sem o corpo físico: na hora — o físico: 107_arrastar_carregar)
+            const skip = () => { if (Stealth.drag) Stealth.drag.anim = null; p.action = null; };      // (sem esperar os clipes de pegar)
             g.wanted._set(0, 'escape'); g.heat.record.clear(); g.heat._settle();
             const L = g.npcManager.npcs.filter((n) => n.alive && !n.rag && !n.free && n.index >= 0 && !n.fleeing && !n._rage && !n.mugger && !n.witness)
                 .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z));
@@ -114,16 +116,16 @@ module.exports = {
             out.knife = { dead: !v.alive && !v.ko && v.fsm.name === 'DEAD', stars: g.wanted.level, rec: g.heat.record.count };
             // no ombro (de pé)
             p.action = null; p.teleport(new BABYLON.Vector3(v.position.x + 0.8, 0, v.position.z)); p.setCrouch(false);
-            Stealth.interact(g);
+            Stealth.interact(g); skip();
             Stealth.update(g, 1 / 30);
             const D = Stealth.drag;
             out.carry = { mode: D && D.mode, carrying: !!p.carrying, y: +(v.actor.mesh.position.y - 0.5).toFixed(2), off: +Math.hypot(v.position.x - P.x, v.position.z - P.z).toFixed(2) };
             g._update(1 / 30);
             out.carryClip = p.actor.clip && p.actor.clip.name;
-            // Q: agacha e arrasta
-            p.setCrouch(true); Stealth.update(g, 1 / 30);
+            // Q: arrasta pelos pés (e de volta ao ombro)
+            Stealth.toggleMode(g); Stealth.update(g, 1 / 30);
             out.dragMode = Stealth.drag && Stealth.drag.mode; out.dragY = +(v.actor.mesh.position.y - 0.5).toFixed(2);
-            p.setCrouch(false); Stealth.update(g, 1 / 30);
+            Stealth.toggleMode(g); Stealth.update(g, 1 / 30);
             // porta-malas: um carro parado, você atrás dele
             const car = g.vehicleManager.vehicles.find((q) => !q.isBike && !q.isBoat && !q.spec.boat && !q.isChopper && !q.destroyed && !q.role && !q.controlled && q.halfLen && (q.mode === 'parked' || q.speed < 0.5));
             if (car) {
@@ -146,7 +148,7 @@ module.exports = {
                     for (let i = 0; i < 24; i++) g._update(1 / 30);
                     p.action = null; p.teleport(new BABYLON.Vector3(k.position.x + 0.8, 0, k.position.z)); p.setCrouch(false);
                     if (Stealth.drag) Stealth.drop(g, true);
-                    Stealth.grab(g, k);                                                  // (ele mesmo — não outro corpo que esteja perto)
+                    Stealth.grab(g, k); skip();                                          // (ele mesmo — não outro corpo que esteja perto)
                     car.fwdToRef(f);                                                    // (o carro pode ter sido movido pelo trânsito nesse meio-tempo)
                     car.phys.setLinearVelocity(BABYLON.Vector3.Zero()); Vehicle.physFrame++;
                     p.root.position.x = car.position.x - f.x * (car.halfLen + 0.9); p.root.position.z = car.position.z - f.z * (car.halfLen + 0.9);
@@ -183,13 +185,14 @@ module.exports = {
                 out.sink = { bid: b.id, sunk: (Stealth.sunk || 0) === s0 + 1, gone: !Stealth.bodies.has(b) && !(Math.hypot(b.position.x - deep.x, b.position.z - deep.z) < 1 && !b.alive) };
             } else out.sink = { skip: !deep ? 'sem água funda' : 'sem corpo' };
             CE.evaluate = keepE;
+            Config.ragdoll.phys.on = true;
             return out;
         });
         c.ok(/faca/.test(st.prompt || ''), `faca na mão, por trás: "${(st.prompt || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 40)}"`);
         c.ok(st.knife.dead && st.knife.stars === 0 && st.knife.rec === 0, `faca por trás: morte silenciosa — sem ninguém olhando, nem estrela nem ficha (${JSON.stringify(st.knife)})`);
         c.ok(st.carry.mode === 'carry' && st.carry.carrying && st.carry.y > 1 && st.carry.off < 0.3, `de pé, o corpo vai no ombro (${JSON.stringify(st.carry)})`);
         c.ok(st.carryClip === 'carry' || st.carryClip === 'carry_idle', `o personagem segura o peso (clipe ${st.carryClip})`);
-        c.ok(st.dragMode === 'drag' && st.dragY === 0, 'Q: agachado, arrasta pelo chão');
+        c.ok(st.dragMode === 'drag' && st.dragY === 0, 'Q: arrasta pelos pés, pelo chão');
         if (c.ok(!!st.stowed, 'achou um carro parado')) {
             c.ok(/porta-malas/.test(st.trunkPrompt || ''), 'atrás do carro: "pôr o corpo no porta-malas"');
             c.ok(st.stowed.inTrunk && st.stowed.hidden && !st.stowed.holding, 'no porta-malas: some da vista');

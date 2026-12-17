@@ -484,7 +484,8 @@ class NPC {
 		this.actor.setPosition(this.transform.position.x, this.transform.position.z);
 		this.actor.update(dt);
 		if (D.mode === 'ko') {
-			if (D.t <= 0 && !this._carried) {
+			if (D.t <= 0 && !this._carried && !this._inTrunk && !this.actor._ragInst) {      // (nas mãos, no porta-malas, assentando: espera)
+				if (this._inBin && typeof Stealth !== 'undefined') Stealth.wakeInBin(this);      // (acordou na lixeira: sai)
 				D.rise = 3;                                             // (no máximo: sem o clipe, acorda mesmo assim)
 				this.actor._writhe = null;
 				if (!(this._lieProne && this.actor.play('getup_f', 'none', { restart: true }))) this.actor.play('getup', 'none', { restart: true });
@@ -493,7 +494,7 @@ class NPC {
 		}
 		const W = this.actor._writhe;
 		if (W) W.k = (Config.injury.writhe || 1) * (D.stable ? 0.35 : 0.35 + 0.65 * Math.min(1, D.t / Math.max(1, D.total * 0.5)));      // (morrendo: cada vez mais fraco)
-		if ((D.poolT -= dt) <= 0) { D.poolT = 14; if (typeof Blood !== 'undefined' && Blood.mesh) Blood._pool(this.actor); }      // (a poça se renova enquanto sangra)
+		if ((D.poolT -= dt) <= 0 && !this._carried && !this._inBin && !this._inTrunk && !this.actor._ragInst) { D.poolT = 14; if (typeof Blood !== 'undefined' && Blood.mesh) Blood._pool(this.actor); }      // (a poça se renova enquanto sangra)
 		if ((D.groanT -= dt) <= 0) {
 			D.groanT = 6 + Math.random() * 8;
 			if (typeof Bubbles !== 'undefined' && D.t > 8) Bubbles.say(this, D.stable ? 'ufa…' : ['tô sangrando…', 'socorro…', 'ai…', 'alguém me ajuda…', 'aaai… minha perna…'][Math.floor(Math.random() * 5)], { ms: 1600, key: 'down' + this.id });
@@ -539,7 +540,7 @@ class NPC {
 		if (dying) this._downKill = source || 'player';
 		const W = this.actor._writhe;
 		if (W) W.kick = 1;                                       // (o espasmo de quem levou: mesmo sem o corpo físico)
-		if (!this.rag && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position)) {
+		if (!this.rag && !this.actor._ragInst && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position)) {      // (segurado/assentando — Stealth —: o corpo já é físico)
 			const part = kind === 'gun' ? (sh && sh.region === 'leg' ? 'legs' : 'torso') : 'torso';
 			this.rag = new Ragdoll(
 				{ actor: this.actor, pos: this.transform.position, onEnd: () => this._joltEnd() },
@@ -594,7 +595,7 @@ class NPC {
 	// Volta à vida como "outro" pedestre em outro lugar, longe do jogador.
 	respawn() {
 		this._dodge = null;
-		if (this.ko || this._inTrunk || Stealth.bodies.has(this)) { this.ko = null; Stealth.forget(this); }      // (voltou como outra pessoa: sai do porta-malas, do ombro)
+		if (this.ko || this._inTrunk || this._inBin || this.persist || Stealth.bodies.has(this)) { this.ko = null; Stealth.forget(this); }      // (voltou como outra pessoa: sai do porta-malas, do ombro)
 		this.mugger = false;                                    // (era o assaltante de um StreetCrime)
 		if (this.downed) { this.downed = null; if (typeof Rescue !== 'undefined') Rescue.remove(this); }
 		this.actor._writhe = null; this._gunHits = null; this._knock = null; this._downKill = null;
@@ -886,7 +887,7 @@ class NPC {
 		if (!this.alive) {                         // corpo no chão: só espera sumir e reaparecer
 			if (this.ko) { Stealth.koTick(this, dt); return; }      // (derrubado por trás: desacordado, sem sangue — crime/Stealth.js)
 			if (this.downed) { this._downTick(dt); return; }      // (desacordado, sangrando: só morre se ninguém socorrer)
-			this.deadTimer -= dt;
+			if (!this.persist) this.deadTimer -= dt;      // (corpo "escolhido" — carregado/escondido pelo jogador, Stealth.keep —: não some)
 			this.actor.setPosition(this.transform.position.x, this.transform.position.z);
 			this.actor.update(dt);
 			if (this.deadTimer <= 0) this.respawn();
