@@ -161,8 +161,13 @@ module.exports = {
             if (!I) return null;
             const pel = I.pelvis(), gy = Relief.floor(p.position.x, p.position.z);
             const nb = (P) => (P.shape.filterCollideMask & 128) === 0;
+            const h = p.root.rotation.y, fx = Math.sin(h), fz = Math.cos(h), fw = (v) => (v.x - p.position.x) * fx + (v.z - p.position.z) * fz;
+            I.write(I.C3);
+            const W = I.W, bf = { x: W[30] - W[24], y: W[31] - W[25], z: W[32] - W[26] }, bl = Math.hypot(bf.x, bf.y, bf.z) || 1, w = I.pins.get('pel');
+            const pose = { weld: !!(w && w.weld), head: +fw(I.parts[2].node.position).toFixed(2), headDrop: +(pel.y - I.parts[2].node.position.y).toFixed(2), knee: +fw(I.bonePt(8)).toFixed(2),
+                kneeDrop: +(pel.y - I.bonePt(8).y).toFixed(2), belly: +((bf.x * fx + bf.z * fz) / bl).toFixed(2) };
             return { pins: [...I.pins.keys()], y: +(pel.y - gy).toFixed(2), off: +Math.hypot(pel.x - p.position.x, pel.z - p.position.z).toFixed(2), clip: p.actor.clip && p.actor.clip.name, block: !!I.block,
-                profile: I.profile, motors: I.jinfo.filter((J) => J.motor).length, noBlock: I.parts.filter(nb).map((P) => P.name).join(',') };
+                profile: I.profile, motors: I.jinfo.filter((J) => J.motor).length, noBlock: I.parts.filter(nb).map((P) => P.name).join(','), pose };
         });
         if (c.ok(!!k1, 'no ombro com o corpo físico')) {
             c.ok(k1.pins.includes('pel') && k1.pins.includes('kR'), `a bacia no ombro e os joelhos à frente (${k1.pins.join(', ')})`);
@@ -171,7 +176,12 @@ module.exports = {
             // o tônus (Config.ragdoll.phys.tone): morto = perfil 'dead', o angular drive ligado nas 10 juntas; a bacia e as coxas (apoiadas
             // no ombro) fora da cápsula — sem a briga pino × cápsula
             c.ok(k1.profile === 'dead' && k1.motors === 10, `tônus do morto: perfil ${k1.profile}, motor em ${k1.motors}/10 juntas`);
-            c.ok(k1.noBlock === 'pelvis,thighR,thighL', `bacia e coxas não colidem com a cápsula (${k1.noBlock})`);
+            c.ok(k1.noBlock === 'pelvis,torso,thighR,thighL', `bacia, tronco e coxas (presos) não colidem com a cápsula (${k1.noBlock})`);
+            // a POSE FIXA do ombro: o tronco soldado; a barriga no ombro (virada para a frente), a cabeça descendo pelas costas, as pernas à frente
+            const P = k1.pose;
+            c.ok(P.weld && P.belly > 0.5, `tronco soldado, a barriga virada para a frente/para o ombro (${P.belly})`);
+            c.ok(P.head < -0.1 && P.headDrop > 0.4, `a cabeça atrás, nas costas do jogador (${P.head} m), ${P.headDrop} m abaixo da bacia`);
+            c.ok(P.knee > 0.05 && P.kneeDrop > 0.15, `as pernas à frente (joelho a ${P.knee} m, ${P.kneeDrop} m abaixo da bacia)`);
         }
         await walk(await freeDir(false), 1.5);
         const k2 = await page.evaluate(() => {

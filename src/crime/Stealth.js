@@ -264,6 +264,11 @@ const Stealth = {
 		const c = p.actor.sheet && p.actor.sheet.getClip && p.actor.sheet.getClip(name, 'none');
 		const dur = c && c.frames && c.fps ? c.frames / c.fps : E.dur;
 		p.action = null;
+		const I = this.drag.inst, w = I && I.pins.get('pel');
+		if (w && w.weld && /^carry_(drop|dump|throw)$/.test(name)) {
+			I.swingAng = 0; I.sway('knee', null); I.sway('neck', null);
+			I.pin('pel', 1, 0.3);
+		}
 		const played = p.playAction(name, { lock: 0 });
 		this.drag.anim = Object.assign({ name, t: 0, dur, E, played }, o);
 		this.drag.stuck = 0;
@@ -516,6 +521,7 @@ const Stealth = {
 		if (D.anim) { this._animTick(g, D, dt); if (this.drag !== D) return; }
 		if (!D.inst) { if (D.retry <= 0) this._dragTickOld(g, D); return; }
 		D.inst.setProfile(this._tonus(b));                                                       // (morreu nas mãos: amolece)
+		D.dt = dt;
 		this._pinTargets(g, D);
 		D.inst.update(dt);
 		// o ator (o lugar do corpo para o resto do jogo: quem acha, a câmera, o corte por distância) vai com a bacia
@@ -525,10 +531,9 @@ const Stealth = {
 		p.dragFace = D.mode === 'drag' && !D.anim ? Math.atan2(pel.x - p.position.x, pel.z - p.position.z) : null;
 		this._trailTick(g, D, dt);
 		// enroscou (o corpo preso num muro, o pé longe da mão): solta
-		const pin = D.inst.pins.get(D.mode === 'drag' ? 'fR' : 'pel');
+		const key = D.mode === 'drag' ? 'fR' : 'pel', pin = D.inst.pins.get(key);
 		if (pin && pin.k >= 1) {
-			const w = D.inst.bonePt(pin.b, this._v1 || (this._v1 = new BABYLON.Vector3()));
-			D.stuck = BABYLON.Vector3.Distance(w, pin.target) > 0.75 ? D.stuck + dt : 0;
+			D.stuck = D.inst.pinErr(key) > 0.75 ? D.stuck + dt : 0;
 			if (D.stuck > 0.6) { this.drop(g, true); g._flash('O corpo enroscou — soltou'); }
 		}
 	},
@@ -549,6 +554,8 @@ const Stealth = {
 	_pinTargets(g, D) {
 		const I = D.inst, p = g.player, V = this._pv3 || (this._pv3 = [new BABYLON.Vector3(), new BABYLON.Vector3(), new BABYLON.Vector3()]);
 		if (I.pins.has('fR')) { I.movePin('fR', this._handPt(p, D.swap ? 'L' : 'R', V[0])); I.movePin('fL', this._handPt(p, D.swap ? 'R' : 'L', V[1])); }
+		const wp = I.pins.get('pel');
+		if (wp && wp.weld) { this._carryPose(g, D, wp); return; }
 		if (I.pins.has('pel')) {
 			const sh = this._shoulderPt(p, V[0]), A = D.anim, h = p.root.rotation.y, fx = Math.sin(h), fz = Math.cos(h);
 			// pondo no chão / jogando dentro: a bacia desce até o chão à frente / sobe por cima da borda
@@ -573,6 +580,43 @@ const Stealth = {
 			I.blocker(V[2].set(p.position.x, this._gy(p), p.position.z));
 		}
 	},
+	_carryCfg() { return (Config.ragdoll.phys.tone && Config.ragdoll.phys.tone.carry) || {}; },
+	// NO OMBRO — a pose FIXA (Config.ragdoll.phys.tone.carry): a barriga dele em cima do seu ombro direito, o tronco e a cabeça descendo
+	// pelas suas costas (tilt), a bacia/bunda para a frente e para cima, as coxas à sua frente (legTilt; os joelhos presos), o braço
+	// direito por cima delas. O tronco é SOLDADO (posição e rotação): o corpo não gira em volta do ombro. Solto: a cabeça, as canelas e
+	// os braços — com o balanço no ritmo dos passos (swing).
+	_carryPose(g, D, wp) {
+		const I = D.inst, p = g.player, CC = this._carryCfg(), V3 = BABYLON.Vector3, dt = D.dt || 1 / 60;
+		const V = this._cpv || (this._cpv = { sh: new V3(), U: new V3(), F: new V3(), pos: new V3(), q: new BABYLON.Quaternion(), hip: new V3(), k: new V3() });
+		const h = p.root.rotation.y, fx = Math.sin(h), fz = Math.cos(h);
+		// o apoio: o alto do ombro, relativo ao jogador e filtrado (a animação do ombro tremia o corpo inteiro); sem atraso ao andar
+		const sh = this._shoulderPt(p, V.sh);
+		sh.y += CC.lift || 0;
+		const rel = sh.subtractInPlace(p.position), a = 1 - Math.exp(-dt / Math.max(1e-3, CC.smooth || 0.06));
+		if (!D.rel) D.rel = rel.clone(); else V3.LerpToRef(D.rel, rel, a, D.rel);
+		const anchor = V.sh.copyFrom(D.rel).addInPlace(p.position);
+		// a bacia→pescoço desce pelas costas; a barriga para a frente (contra o ombro e as costas), um pouco para baixo
+		const t = CC.tilt == null ? 0.55 : CC.tilt;
+		V.U.set(-fx * Math.sin(t), -Math.cos(t), -fz * Math.sin(t));
+		V.F.set(fx * Math.cos(t), -Math.sin(t), fz * Math.cos(t));
+		I.poseOf(1, anchor, V.U, V.F, V.pos, V.q);
+		I.movePin('pel', V.pos, V.q);
+		// os joelhos: dos quadris (na pose rígida) uma coxa à frente e para baixo
+		const L = D.thigh || 0.4, b = CC.legTilt == null ? 0.6 : CC.legTilt;
+		for (const [k, bone] of [['kR', 7], ['kL', 13]]) {
+			if (!I.pins.has(k)) continue;
+			I.posePt(bone, anchor, V.U, V.F, V.hip);
+			V.k.set(V.hip.x + fx * Math.sin(b) * L, V.hip.y - Math.cos(b) * L, V.hip.z + fz * Math.sin(b) * L);
+			I.movePin(k, V.k);
+		}
+		I.blocker(V.k.set(p.position.x, this._gy(p), p.position.z));
+		// o BALANÇO: o pêndulo das canelas e da cabeça no ritmo dos passos (parado, assenta)
+		const W = CC.swing || {}, sp = Math.hypot(p.velocity ? p.velocity.x : 0, p.velocity ? p.velocity.z : 0) || Math.abs(p.speed || 0);
+		D.walked = (D.walked || 0) + sp * dt;
+		const ph = D.walked * (W.rate || 0.75) * Math.PI * 2, e = Math.min(1, sp / 2.5);
+		I.sway('knee', (W.legs || 0) * e * (0.5 + 0.5 * Math.sin(ph)), CC.kneeBend == null ? 0.15 : CC.kneeBend);
+		I.sway('neck', (W.head || 0) * e * Math.sin(ph + Math.PI / 2));
+	},
 	// O clipe da vez: o jogador encaixa no corpo, os pinos entram, solta, esconde. Acabou o clipe: o próximo passo (then).
 	_animTick(g, D, dt) {
 		const A = D.anim, p = g.player, I = D.inst, E = A.E;
@@ -593,7 +637,13 @@ const Stealth = {
 				I.pin('fR', 9, A.dur * 0.3); I.pin('fL', 15, A.dur * 0.3);
 			}
 			if (A.name === 'carry_pick') {
-				if (u >= E.pins && !I.pins.has('pel')) { I.pin('pel', 1, A.dur * 0.47); D.thigh = BABYLON.Vector3.Distance(I.bonePt(7), I.bonePt(8)); }
+				if (u >= E.pins && !I.pins.has('pel')) {
+					// o TRONCO soldado na pose do ombro (posição e rotação — _carryPose); a cabeça e as canelas soltas, com o balanço
+					I.weld('pel', 1, A.dur * 0.47);
+					D.thigh = BABYLON.Vector3.Distance(I.bonePt(7), I.bonePt(8)); D.rel = null; D.walked = 0;
+					const W = this._carryCfg().swing || {};
+					I.swingAng = W.ang || 0; I._tone();
+				}
 				if (u >= E.knees && !I.pins.has('kR')) { I.pin('kR', 8, A.dur * 0.3); I.pin('kL', 14, A.dur * 0.3); }
 			}
 			if (A.name === 'carry_drop' && u >= E.free && I.pins.size) {
