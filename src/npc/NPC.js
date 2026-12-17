@@ -315,7 +315,7 @@ class NPC {
 		const sh = this._shot;
 		if (!sh || this.rag || !this.alive || this._rage || this.fsm.name === 'SWIM' || this.free) return false;
 		const v = this._runVel(), S = Config.art.flinch && Config.art.flinch.stagger, running = !!(v && S && v.s >= (S.minRun || 3.2));
-		if (sh.y < 0.8 && Config.npc.legShotFall !== false) {
+		if ((sh.region ? sh.region === 'leg' : sh.y < 0.8) && Config.npc.legShotFall !== false) {
 			const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l, p = this.position;
 			const rx = Math.cos(this.heading || 0), rz = -Math.sin(this.heading || 0), side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L';
 			if (from) this.threat.set(from.x, 0, from.z);
@@ -430,7 +430,7 @@ class NPC {
 	// do zero — explosão e rajada (muito abaixo de zero) matam.
 	_survives(kind, impact) {
 		const I = Config.injury;
-		if (!I || I.on === false || this.hp < -I.overkill || this.mugger) return false;
+		if (!I || I.on === false || this.hp < -I.overkill || this.mugger || (this._shot && this._shot.head)) return false;      // (na cabeça: morre)
 		const k = kind === 'gun' ? 'gun' : kind === 'stab' ? 'stab' : kind ? 'melee' : impact ? 'hit' : 'env';
 		return Math.random() < (I.down[k] !== undefined ? I.down[k] : 0.5);
 	}

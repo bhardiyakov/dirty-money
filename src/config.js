@@ -658,6 +658,22 @@ const Config = {
 		ambSpeed: 15,          // cruzeiro da ambulância com a sirene (m/s)
 		treat: 9,              // segundos atendendo no chão antes de levar na maca
 	},
+	// COMBATE ARCADE (combat/Combat.js — Gunplay; docs/combate-arcade.md): onde a bala pega muda o dano, e todo mundo aguenta mais
+	// tiros no corpo (só bala: soco, faca, carro e explosão continuam iguais).
+	//   region — pela altura do ponto atingido no corpo (fração da altura): cabeça (≥ headY) MATA na hora (NPCs, policiais, bandidos;
+	//            o jogador leva × playerHead); peito × 1; barriga × belly; perna (< legY) × leg; de raspão (a bala passou a mais de
+	//            `graze` m do eixo do corpo: braço, ombro) × graze.
+	//   tough  — por quem leva: o dano da bala ÷ isto (= a vida contra bala multiplicada). npc: pedestre · officer: polícia ·
+	//            gang: bandidos (os mesmos bonecos da polícia) · lookout/roof: olheiros e fogueteiros da favela · player: o jogador.
+	//   playerLeg — o tiro na perna derruba o jogador (Ragdoll 'trip'); depois de levantar, `cooldown` s sem cair de novo.
+	gunplay: {
+		on: true,
+		headY: 0.82, bellyY: 0.57, legY: 0.43, graze: 0.3,
+		region: { chest: 1, belly: 0.85, leg: 0.6, graze: 0.7 }, playerHead: 2,
+		tough: { npc: 3, officer: 2, gang: 2, lookout: 2, roof: 2, player: 2.4 },
+		playerLeg: { fall: true, cooldown: 5 },
+	},
+
 	ragdoll: {
 		minPower: 3.5,
 		// O ARREMESSO COM FÍSICA (combat/PhysRagdoll.js — o Havok): até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), a até
