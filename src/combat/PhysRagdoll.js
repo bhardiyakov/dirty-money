@@ -38,21 +38,42 @@ const PhysRagdoll = {
 	},
 
 	// Tenta começar o arremesso físico do Ragdoll `rag` (com a direção e a velocidade já calculadas). null = segue o encenado.
-	start(rag) {
-		const why = (w) => { this.stats.skipped++; this.stats.lastWhy = w; return null; };
-		if (!this.on) return why('desligado');
+	// Cabe um corpo físico para este ator ali? Devolve null se cabe, ou o motivo de não caber (o mesmo crivo do start). Quem morre de
+	// tiro pergunta antes: se não cabe, cai com o clipe 'dead' de sempre (o arremesso encenado não sabe só desabar).
+	why(actor, p) {
+		if (!this.on) return 'desligado';
 		const g = typeof Char3D !== 'undefined' && Char3D._game, scene = g && g.scene;
-		if (!g || !g.physics || !g.physics.ready || !scene || !scene.getPhysicsEngine || !scene.getPhysicsEngine()) return why('sem Havok');
+		if (!g || !g.physics || !g.physics.ready || !scene || !scene.getPhysicsEngine || !scene.getPhysicsEngine()) return 'sem Havok';
 		// (corpos órfãos — o dono sumiu do mundo no meio do voo e ninguém mais chama o update —: fora, para não ocupar vaga nem simular à toa)
 		const now = performance.now();
 		for (const L of [...this.live]) if (now - L.lastT > 1500) L.dispose();
 		const C = this.C, low = (typeof Graphics !== 'undefined' && (Graphics.minimal || Graphics.level === 'low')) || (typeof TouchControls !== 'undefined' && TouchControls.active);
-		if (this.live.size >= (low ? C.maxLow || 2 : C.max || 6)) return why('orçamento');
-		const a = rag.av.actor, C3 = this.char3dOf(a);
-		if (!C3) return why('sem boneco 3D');
-		const cam = scene.activeCamera, p = rag.av.pos;
-		if (cam && Math.hypot(cam.globalPosition.x - p.x, cam.globalPosition.z - p.z) > (C.radius || 45)) return why('longe');
-		if (typeof MapGeo !== 'undefined' && MapGeo.isLand && !MapGeo.isLand(p.x, p.z)) return why('na água');
+		if (this.live.size >= (low ? C.maxLow || 2 : C.max || 6)) return 'orçamento';
+		if (!this.char3dOf(actor)) return 'sem boneco 3D';
+		const cam = scene.activeCamera;
+		if (cam && Math.hypot(cam.globalPosition.x - p.x, cam.globalPosition.z - p.z) > (C.radius || 45)) return 'longe';
+		if (typeof MapGeo !== 'undefined' && MapGeo.isLand && !MapGeo.isLand(p.x, p.z)) return 'na água';
+		return null;
+	},
+	can(actor, p) { return !!actor && !!p && !this.why(actor, p); },
+
+	// O empurrão de quem DESABA (Ragdoll kind 'collapse'): para longe de quem acertou (from), mais forte na bala que na faca; na borda
+	// da explosão, a direção dela. Sem de onde: para a frente de quem cai (heading), fraco — o corpo amolece e cai.
+	collapseImpact(pos, from, impact, kind, heading) {
+		const K = this.C.collapse || {};
+		let dx = impact && impact.dx, dz = impact && impact.dz;
+		if (!(dx || dz) && from) { dx = pos.x - from.x; dz = pos.z - from.z; }
+		const has = !!(dx || dz);
+		if (!has) { dx = Math.sin(heading || 0); dz = Math.cos(heading || 0); }
+		const l = Math.hypot(dx, dz) || 1;
+		const power = impact && impact.blast ? K.blast || 3 : !has ? K.none || 0.6 : kind === 'gun' ? K.gun || 2.2 : K.melee || 1.4;
+		return { dx: dx / l, dz: dz / l, power, kind: 'collapse', blast: !!(impact && impact.blast) };
+	},
+
+	start(rag) {
+		const w = this.why(rag.av.actor, rag.av.pos);
+		if (w) { this.stats.skipped++; this.stats.lastWhy = w; return null; }
+		const scene = Char3D._game.scene, C3 = this.char3dOf(rag.av.actor);
 		let inst = null;
 		try { inst = new PhysRagdollInst(scene, C3, rag); }
 		catch (e) { console.warn('[RAGDOLL] física falhou, segue o encenado:', e && e.message); if (inst) inst.dispose(); return why('erro'); }
@@ -199,14 +220,26 @@ class PhysRagdollInst {
 			A.body.addConstraint(Bq.body, cn);
 			this.joints.push(cn);
 		}
-		// a velocidade de saída (a do Ragdoll), mais nas pernas
-		const vx = rag.vx, vz = rag.vz, vy = rag.vy * (C.lift || 0.6), lv = new V3();
+		// a velocidade de saída (a do Ragdoll):
+		//   atropelamento — mais nas pernas (o para-choque varre os pés);
+		//   explosão (rag.blast) — o corpo todo sobe junto (C.blastLift), o tronco um pouco mais;
+		//   desabar (kind 'collapse': morreu de tiro, de facada, no fogo) — nada nas pernas: o tronco vai para onde a bala empurrou,
+		//   a bacia afunda e as canelas recuam (o joelho dobra), e o resto é a gravidade.
+		const lv = new V3(), collapse = rag.kind === 'collapse';
+		const vx = rag.vx, vz = rag.vz, vy = collapse ? 0 : rag.vy * (rag.blast ? C.blastLift || 1.1 : C.lift || 0.6);
+		const fx = Math.sin(this.actor.heading || 0), fz = Math.cos(this.actor.heading || 0), kb = C.buckle || 0.9;
 		for (const P of this.parts) {
 			const legs = /^(thigh|shin)/.test(P.name), up = P.name === 'head' || P.name === 'torso';
-			const k = legs ? (C.legK || 1.3) : up ? 0.85 : 1;
-			lv.set(vx * k, vy * (legs ? 1.25 : 1), vz * k);
+			if (collapse) {
+				const k = P.name === 'pelvis' ? 0.4 : legs ? 0 : up ? 1 : 0.8, back = /^shin/.test(P.name) ? -kb : 0;
+				lv.set(vx * k + fx * back, P.name === 'pelvis' ? -kb : 0, vz * k + fz * back);
+			} else {
+				const k = rag.blast ? (up ? 1.1 : 1) : legs ? (C.legK || 1.3) : up ? 0.85 : 1;
+				lv.set(vx * k, vy * (legs && !rag.blast ? 1.25 : 1), vz * k);
+			}
 			P.body.setLinearVelocity(lv);
-			P.body.setAngularVelocity(new V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2));
+			const w = collapse ? 0.6 : 2;
+			P.body.setAngularVelocity(new V3((Math.random() - 0.5) * w, (Math.random() - 0.5) * w, (Math.random() - 0.5) * w));
 		}
 		// os 4 pontos de cada osso no começo, no espaço do pedaço dele (para seguir o pedaço depois)
 		const W0 = PhysRagdoll.bonesToPoints(C3, new Float32Array(16 * 12));

@@ -358,7 +358,7 @@ class PoliceOfficer {
         this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx: impact.dx, dz: impact.dz, power: impact.power, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            { dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
         this.heading = this.rag.heading;
     }
 
@@ -384,7 +384,10 @@ class PoliceOfficer {
         this.alive = false;
         this.free = null; this.vaulting = null; this.actor.mesh.position.y = 0.5;
         this.shooting = false; this.action = null;
-        if (impact && impact.power >= Config.ragdoll.minPower) { this.ragdoll(impact, true, source); return; }
+        // (sem arremesso e com o corpo físico à mão: desaba — PhysRagdoll.collapseImpact)
+        if (!(impact && impact.power >= Config.ragdoll.minPower) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position))
+            impact = PhysRagdoll.collapseImpact(this.position, from, impact, 'gun', this.heading);
+        if (impact && (impact.power >= Config.ragdoll.minPower || impact.kind === 'collapse')) { this.ragdoll(impact, true, source); return; }
         if (this.index >= 0) { this.nav.crowd.removeAgent(this.index); this.index = -1; }
         this.fsm.setState({ name: 'DEAD', update() {} });
         this.deadTimer = 40;
