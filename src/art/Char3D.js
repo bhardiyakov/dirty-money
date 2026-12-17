@@ -1441,7 +1441,7 @@ class Char3DActor {
 		for (const [name, P] of this.props) if (P && !on.has(name) && P.mesh.isEnabled()) P.mesh.setEnabled(false);
 		// (o corpo do arremesso físico — combat/PhysRagdoll.js — manda nos ossos: voando, ou a pose congelada no chão; senão, o tranco)
 		if ((this.actor._ragInst || this.actor._ragPose) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.write(this)) { /* (a física manda) */ }
-		else if (this.actor._flinch && typeof Flinch !== 'undefined') Flinch.apply(this);      // (o tranco de um tiro/golpe, por cima — art/Flinch.js)
+		else if ((this.actor._flinch || this.actor._stg) && typeof Flinch !== 'undefined') Flinch.apply(this);      // (o tranco de um tiro/golpe, por cima — art/Flinch.js)
 		this._posed = true;                                              // (HeroGLB: os objetos da mão deste quadro ainda na mão do gerador)
 		this._poseN = (this._poseN | 0) + 1;                             // (HeroGLB: refaz o esqueleto quando este número muda)
 		// as duas últimas poses finais e quando foram feitas: a VELOCIDADE de cada osso no começo de uma transição (_fadeStart)
