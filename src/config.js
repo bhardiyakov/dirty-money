@@ -715,7 +715,52 @@ const Config = {
 			// e é varrida pela bala (`sweep` m/s); `rest` s no chão antes de levantar.
 			trip: { run: 1.05, legRun: 0.15, sweep: 2.2, rest: 0.45 },
 			// SEGURADO (arrastar/carregar — Stealth): atrito no chão (escorrega), amortecimento (não chacoalha preso às mãos)
-			held: { friction: 0.45, linDamp: 0.25, angDamp: 2.5 } },
+			held: { friction: 0.45, linDamp: 0.25, angDamp: 2.5 },
+			// TÔNUS (o corpo segurado não é boneco de pano — PhysRagdoll._tone). Tudo aqui é para AFINAR; a ordem de mexer está em
+			// docs/ragdoll-tonus.md. Unidades: massa kg, ângulos rad; rigidez/amortecimento/força na escala do motor do Havok.
+			tone: {
+				// Massa por pedaço (os dois lados iguais). Somam ~72 kg; o tronco + bacia (33 kg) é o que dá o peso no ombro.
+				mass: { pelvis: 11, torso: 22, head: 5, uarm: 2.2, farm: 1.8, thigh: 8, shin: 4.5 },
+				// AMPLITUDE (Range of Motion) por junta, a partir da pose de quando o corpo foi montado. flex = dobra (eixo lateral),
+				// side = abre para o lado (eixo da frente), twist = torce no eixo do membro. Joelho e cotovelo: dobram só para um lado
+				// (`flex` máx.), com `hyper` de hiperextensão e `twist` de folga.
+				rom: {
+					waist: { flex: [-0.5, 0.8], side: [-0.35, 0.35], twist: [-0.35, 0.35] },        // coluna
+					neck: { flex: [-0.6, 0.6], side: [-0.4, 0.4], twist: [-0.7, 0.7] },
+					shoulder: { flex: [-1.6, 1.6], side: [-1.4, 1.4], twist: [-0.9, 0.9] },
+					hip: { flex: [-1.5, 0.6], side: [-0.7, 0.5], twist: [-0.5, 0.5] },
+					elbow: { flex: 2.3, hyper: 0.1, twist: 0.12 },
+					knee: { flex: 2.3, hyper: 0.08, twist: 0.1 },
+				},
+				// ANGULAR DRIVE por grupo de junta (tronco/quadril mais duros, pontas mais moles). Cada eixo angular tem um motor de POSIÇÃO
+				// do Havok — uma mola-amortecedor que puxa para a pose de quando o corpo foi montado (a do chão):
+				//   stiff = rigidez da mola (escala do Havok, ~0..1: 0,03 mole, 0,3 meio-termo, 1 firme — medido no corpo pendurado pela bacia);
+				//   damp  = amortecimento da mola (o Havok usa 2 por padrão; menos = mais balanço);
+				//   maxF  = teto de força do motor — passou disso, cede (é o que impede a mola de "explodir" contra um pino);
+				//   fric  = atrito da junta — freia o movimento sem puxar de volta (o "pegajoso");
+				//   ang   = amortecimento angular do pedaço filho (1/s) — tira o chacoalho das pontas;
+				//   limK/limD = batente macio no fim da amplitude (0 = batente rígido; >0 absorve o tranco de chegar no limite).
+				joints: {
+					waist: { stiff: 0.45, damp: 1.5, maxF: 300, fric: 15, ang: 2.5, limK: 0, limD: 0 },
+					hip: { stiff: 0.4, damp: 1.5, maxF: 250, fric: 12, ang: 2.5, limK: 0, limD: 0 },
+					neck: { stiff: 0.35, damp: 1.5, maxF: 80, fric: 4, ang: 3, limK: 0, limD: 0 },
+					shoulder: { stiff: 0.15, damp: 1.2, maxF: 60, fric: 3, ang: 2.5, limK: 0, limD: 0 },
+					knee: { stiff: 0.2, damp: 1.2, maxF: 80, fric: 4, ang: 2.5, limK: 0, limD: 0 },
+					elbow: { stiff: 0.1, damp: 1, maxF: 30, fric: 1.5, ang: 2.5, limK: 0, limD: 0 },
+				},
+				// Perfis pelo estado do NPC (× os valores de `joints`); contract = dobra leve (rad) de joelho/cotovelo que a mola procura (o
+				// "encolher" do desacordado). `fall` = o ragdoll da queda (sem segurar): tudo 0 = o boneco de pano de sempre.
+				profiles: {
+					unconscious: { stiff: 1, damp: 1, maxF: 1, fric: 1, ang: 1, contract: 0.12 },
+					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: 0 },
+					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: 0 },
+				},
+				// ARRASTANDO: as juntas a até `hops` juntas do osso preso ganham × `boost` no atrito, no amortecimento da mola e no angular — o puxão
+				// não vira chicote no joelho/quadril.
+				drag: { boost: 2.5, hops: 2 },
+				// NO OMBRO: estes pedaços (os que encostam no ombro) não colidem com a cápsula do jogador — sem a briga pino × cápsula (jitter).
+				carry: { noBlock: ['pelvis', 'thighR', 'thighL'] },
+			} },
 	},
 
 	// Pular de um veículo em movimento: acima de minSpeed (m/s) o jogador sai rolando (cambalhota) e se machuca:

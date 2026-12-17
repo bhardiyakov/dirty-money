@@ -160,12 +160,18 @@ module.exports = {
             const p = game.player, D = Stealth.drag, I = D && D.inst;
             if (!I) return null;
             const pel = I.pelvis(), gy = Relief.floor(p.position.x, p.position.z);
-            return { pins: [...I.pins.keys()], y: +(pel.y - gy).toFixed(2), off: +Math.hypot(pel.x - p.position.x, pel.z - p.position.z).toFixed(2), clip: p.actor.clip && p.actor.clip.name, block: !!I.block };
+            const nb = (P) => (P.shape.filterCollideMask & 128) === 0;
+            return { pins: [...I.pins.keys()], y: +(pel.y - gy).toFixed(2), off: +Math.hypot(pel.x - p.position.x, pel.z - p.position.z).toFixed(2), clip: p.actor.clip && p.actor.clip.name, block: !!I.block,
+                profile: I.profile, motors: I.jinfo.filter((J) => J.motor).length, noBlock: I.parts.filter(nb).map((P) => P.name).join(',') };
         });
         if (c.ok(!!k1, 'no ombro com o corpo físico')) {
             c.ok(k1.pins.includes('pel') && k1.pins.includes('kR'), `a bacia no ombro e os joelhos à frente (${k1.pins.join(', ')})`);
             c.ok(k1.y > 1.2 && k1.off < 0.5, `o corpo em cima do ombro (bacia a ${k1.y} m do chão, ${k1.off} m do eixo)`);
             c.ok(/^carry(_idle)?$/.test(k1.clip || '') && k1.block, `segurando o peso (${k1.clip}); a cápsula do tronco não deixa o corpo atravessar as costas`);
+            // o tônus (Config.ragdoll.phys.tone): morto = perfil 'dead', o angular drive ligado nas 10 juntas; a bacia e as coxas (apoiadas
+            // no ombro) fora da cápsula — sem a briga pino × cápsula
+            c.ok(k1.profile === 'dead' && k1.motors === 10, `tônus do morto: perfil ${k1.profile}, motor em ${k1.motors}/10 juntas`);
+            c.ok(k1.noBlock === 'pelvis,thighR,thighL', `bacia e coxas não colidem com a cápsula (${k1.noBlock})`);
         }
         await walk(await freeDir(false), 1.5);
         const k2 = await page.evaluate(() => {
@@ -268,6 +274,8 @@ module.exports = {
         });
         c.ok(ag.mode === 'agony' && ag.r0 && /arrastar o ferido/.test(ag.pr) && ag.held && !ag.r1, `agonizando: agachado, E arrasta o ferido ("${ag.pr.trim().slice(0, 30)}") — sai do Resgate ${ag.dbg}`);
         await gameWait(page, 1.3, 100000);
+        const agP = await page.evaluate(() => { const I = Stealth.drag && Stealth.drag.inst; return I ? I.profile + ' ' + I.jinfo.filter((J) => J.motor).length : 'sem corpo físico'; });
+        c.ok(/^unconscious 10$/.test(agP) || agP === 'sem corpo físico', `ferido vivo nas mãos: tônus de desacordado (${agP})`);
         await page.evaluate(() => Stealth.interact(game));
         const ag2 = await page.evaluate(() => ({ held: !!Stealth.drag, r: Rescue.list.has(window._t), downed: !!window._t.downed }));
         c.ok(!ag2.held && ag2.r && ag2.downed, 'solto, volta para a lista do Resgate (continua sangrando)');
