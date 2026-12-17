@@ -470,9 +470,11 @@ class Player {
             const now = performance.now() / 1000;
             if (now - (this._comboEnd || 0) > Player.COMBO_GAP) this._combo = 0;     // demorou: recomeça do 1º soco
             const ball = look === 'none' && typeof Pelada !== 'undefined' && Pelada.ballNear(this.position, this.root.rotation.y);      // (perto da bola da pelada: chuta a bola)
-            const name = ball ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
+            // (alguém CAÍDO E VIVO aos pés — apagado, agonizando —: o chute no chão, que empurra o corpo — Combat.downedAhead, NPC.hitDown)
+            const floor = !ball && look === 'none' && typeof Combat !== 'undefined' && Combat.cur && Combat.cur.downedAhead(this.position.x, this.position.z, this.root.rotation.y);
+            const name = ball || floor ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
             ok = this.playAction(name, { lock: name === 'kick' || name === 'roundhouse' ? 0.2 : 0.25, onDone: () => { this._comboEnd = performance.now() / 1000; } });
-            if (ok && !ball) this._combo = (this._combo + 1) % Player.COMBO.length;
+            if (ok && !ball && !floor) this._combo = (this._combo + 1) % Player.COMBO.length;
         } else if (w === 'bat') {
             ok = this.playAction('swing', { lock: 0.3, weapon: w });
         } else {

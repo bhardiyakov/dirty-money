@@ -24,8 +24,9 @@ class Ragdoll {
         this.av = av;
         this.kind = opts.kind || 'hit';
         this.blast = !!opts.blast;
-        if (this.kind === 'collapse' || this.kind === 'trip') { this._collapse(opts); return; }
+        if (this.kind === 'collapse' || this.kind === 'trip' || this.kind === 'jolt') { this._collapse(opts); return; }
         this.lethal = !!opts.lethal;
+        this.stay = !!opts.stay;                    // (não levanta: termina deitado e o dono decide — apagou, agonizando: Injury.knock)
         this.onLand = opts.onLand || null;
         this.onWall = opts.onWall || null;          // PRENSADO: (velocidade) — bateu numa parede ou num carro voando/deslizando rápido (Config.posture.splat)
         const l = hypot(opts.dx, opts.dz) || 1;
@@ -70,21 +71,28 @@ class Ragdoll {
 
     // 'trip' (TIRO NA PERNA, não letal — NPC._shotReact): o mesmo desabar, com o embalo da corrida (opts.run: a velocidade, m/s) e a perna
     // atingida (opts.side 'R'|'L') presa/varrida — o corpo passa por cima dela; no chão um instante (Config.ragdoll.phys.trip.rest) e levanta.
+    // 'jolt' (CAÍDO E VIVO levou bala ou chute — NPC.hitDown): o corpo sai da pose de deitado de agora, o pedaço atingido (opts.part:
+    // 'torso' | 'legs') empurrado, o resto mole; assenta e FICA no chão (stay: sem levantar — quem decide é o dono, no onEnd).
     _collapse(opts) {
         const a = this.av.actor, l = hypot(opts.dx, opts.dz) || 1, p = this.power = Math.max(0, opts.power || 0);
-        this.lethal = this.kind === 'trip' ? !!opts.lethal : opts.lethal !== false;
+        const jolt = this.kind === 'jolt';
+        this.stay = jolt || !!opts.stay;
+        this.part = opts.part || 'torso';
+        this.lethal = this.kind === 'trip' || jolt ? !!opts.lethal : opts.lethal !== false;
         this.side = opts.side || 'R';
         this.run = opts.run || null;
         this.onLand = opts.onLand || null; this.onWall = null;
         this.dx = opts.dx / l; this.dz = opts.dz / l;
         this.vx = this.dx * p; this.vz = this.dz * p; this.vy = 0; this.h = 0; this.spin = 0;
         this.heading = a.heading || 0;                            // (cai de onde está virado: a física decide de bruços ou de costas)
-        this.tumbling = false; this.prone = false; this.bounces = 0; this.air = 0;
+        this.tumbling = false; this.prone = jolt && !!opts.prone; this.bounces = 0; this.air = 0;
+        if (jolt) this.vy = p * 0.35;                             // (o tranco levanta um pouco o pedaço atingido)
         const T = Config.ragdoll.phys && Config.ragdoll.phys.trip;
-        this.t = 0; this.rest = this.kind === 'trip' ? (T && T.rest) || 0.45 : 0.9; this.done = false; this.landed = false;
+        this.t = 0; this.rest = jolt ? 0.05 : this.kind === 'trip' ? (T && T.rest) || 0.45 : 0.9; this.done = false; this.landed = jolt;
         this.phase = 'air';
         this.phys = typeof PhysRagdoll !== 'undefined' ? PhysRagdoll.start(this) : null;
         if (!this.phys) {                                         // (sem vaga — quem chamou devia ter perguntado —: cai com o clipe)
+            if (jolt) { this.landed = true; this.phase = 'rest'; return; }      // (já no chão: fica como está)
             a.play(this.lethal ? 'dead' : 'lie', 'none', { restart: true });
             this.landed = true; this.phase = 'rest';
         }
@@ -169,6 +177,7 @@ class Ragdoll {
         } else if (this.phase === 'rest') {
             if (this.t >= this.rest) {
                 if (this.lethal) { this._finish(true); return; }
+                if (this.stay) { this._finish(false); return; }       // (o tranco no caído: fica deitado — o dono segue)
                 this.phase = 'rise';
                 if (!(this.prone && a.play('getup_f', 'none', { restart: true }))) a.play('getup', 'none', { restart: true });
                 if (this.kind === 'bail') a.setPhase(0.5);            // (cambalhota termina agachado: pula a 1ª metade)
@@ -256,10 +265,12 @@ class Casualty {
         this.alive = true;
         this.dead = false;
         this.heading = 0;
+        this.power = opts.power || 0;
+        this._knock = !opts.lethal && typeof Injury !== 'undefined' ? Injury.knock({ power: this.power, kind: 'crash' }) : null;
         this.rag = new Ragdoll({
             actor: this.actor, pos: this.pos,
             onEnd: (dead) => this._ragEnd(dead),
-        }, { dx: opts.dx, dz: opts.dz, power: opts.power, kind: opts.kind || 'eject', lethal: opts.lethal, onLand: (p) => this._land(p) });
+        }, { dx: opts.dx, dz: opts.dz, power: opts.power, kind: opts.kind || 'eject', lethal: opts.lethal, stay: !!this._knock, onLand: (p) => this._land(p) });
         this.heading = this.rag.heading;
     }
 
@@ -277,6 +288,26 @@ class Casualty {
             a.setHeading(this.heading);
             return;
         }
+        // BATIDA MODERADA (Injury.knock, a tabela 'crash' — sorteada ao ser arremessado: o Ragdoll não levanta): APAGOU (imóvel um tempo) ou
+        // ficou AGONIZANDO no chão antes de levantar.
+        const kn = this._knock;
+        this._knock = null;
+        if (kn) {
+            const I = Config.injury, [k0, k1] = I.ko || [18, 40];
+            this.downMode = kn; this.state = 'down'; this.life = 0;
+            this.downT = kn === 'ko' ? (k0 + Math.random() * (k1 - k0)) * 0.6 : 14 + Math.random() * 12;
+            this._prone = !!this.rag.prone;
+            a.play(this._prone ? 'lie_f' : 'lie', 'none', { restart: true }) || a.play('lie', 'none', { restart: true });
+            a.setPhase(1); a.setHeading(this.heading);
+            if (kn === 'agony' && I.writhe > 0) a._writhe = { t0: typeof Flinch !== 'undefined' ? Flinch.now() : 0, seed: Math.random() * 6.28, k: I.writhe, kick: 0 };
+            return;
+        }
+        this._up();
+    }
+
+    // De pé de novo: volta para a moto (batida) ou foge (arrancado do carro).
+    _up() {
+        const a = this.actor;
         if (this.remount) {
             this.state = 'back'; this.life = 0;
             a.play('idle', 'none', { restart: true }); a.setHeading(this.heading);
@@ -297,6 +328,16 @@ class Casualty {
         const a = this.actor;
         if (this.state === 'rag') {
             this.rag.update(dt);
+        } else if (this.state === 'down') {                                    // apagado / agonizando no chão
+            a.update(dt);
+            if ((this.downT -= dt) <= 0) {
+                a._writhe = null;
+                this.state = 'rise'; this.riseT = 3;
+                if (!(this._prone && a.play('getup_f', 'none', { restart: true }))) a.play('getup', 'none', { restart: true });
+            }
+        } else if (this.state === 'rise') {
+            a.update(dt);
+            if (a.done || (this.riseT -= dt) <= 0) this._up();
         } else if (this.state === 'back') {
             return this._back(dt);
         } else if (this.state === 'flee') {

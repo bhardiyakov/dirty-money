@@ -1,4 +1,4 @@
-# Combate arcade: dano por calibre, regiões do corpo e vida contra bala (dezembro/2026)
+# Combate arcade: dano por calibre, regiões do corpo, vida contra bala e desfechos (dezembro/2026)
 
 O jogo ficou mais **arcade**: todo mundo aguenta mais tiros no corpo, **a cabeça mata na hora** e **arma mais pesada tira mais**.
 Código: `combat/Combat.js` (`Weapons`, `Gunplay`), `Config.gunplay`. Teste: `tests/105_dano_arcade.test.cjs`.
@@ -133,3 +133,52 @@ A bala na perna (`shot.region === 'leg'`) derruba o jogador pelo corpo físico (
 - Depois de levantar, `Config.gunplay.playerLeg.cooldown` (5 s de jogo) sem cair de novo pela perna: uma rajada não o prende no chão.
 - Não cai agachado, na cobertura, nadando ou de carro.
 - Se morrer enquanto está caído, não levanta: a tela de morte vem com o corpo na pose em que caiu.
+
+## 6. Desfechos: apagar, agonizar, morrer na hora (`combat/Injury.js`, `Config.injury.outcome`)
+
+Quando a vida de um pedestre chega a zero, a **causa** decide o que acontece (`Injury.outcome`):
+
+| Desfecho | O que é | Causas |
+|---|---|---|
+| **Apagou** (`ko`) | Fica imóvel no chão, sem sangrar. Acorda sozinho depois de 18–40 s, levanta (de costas ou de bruços), volta à rua com 35% da vida e foge. Não chama ambulância. | Soco, chute, paulada; atropelamento leve; batida moderada; alguns tiros no corpo |
+| **Agonizando** (`agony`) | No chão, se contorcendo e gemendo, **sangrando**. Sem socorro (Resgate 192) morre em 75–130 s. | Tiro na perna ou de raspão; facada; atropelamento leve ou moderado; batida moderada |
+| **Morre na hora** (`dead`) | Cai morto. | Tiro na cabeça; 4 tiros em seguida; atropelamento forte (≥ 12 m/s ≈ 43 km/h); batida fatal (arremessado a ≥ 15 m/s); explosão; muito dano além do zero |
+
+Pesos por causa (em `Config.injury.outcome`):
+
+| Causa | Apaga | Agoniza | Morre |
+|---|---:|---:|---:|
+| Tiro na cabeça | – | – | 100% |
+| Tiro na perna / raspão | 20% | 80% | – |
+| Tiro no peito / barriga | 35% | 35% | 30% |
+| Facada | – | 70% | 30% |
+| Soco, chute, paulada | 90% | 10% | – |
+| Atropelado < 7 m/s | 55% | 45% | – |
+| Atropelado 7–12 m/s | 30% | 55% | 15% |
+| Atropelado ≥ 12 m/s | – | – | 100% |
+| Batida moderada (caiu da moto, arrancado do carro) | 45% | 45% | 10% |
+| Batida ≥ 15 m/s | – | – | 100% |
+| Explosão | – | 25% | 75% |
+
+**Muitos tiros:** a partir de `manyShots` (4) balas em seguida, sem passar `manyWin` (6 s) sem levar tiro, morre na hora.
+
+**Pancada que não zerou a vida** (`Injury.knock`): o atropelamento leve a partir de 5 m/s ainda pode apagar (30%) ou deixar
+agonizando (15%) em vez de levantar. A batida moderada a partir de 8 m/s faz o mesmo (35% / 25%), também com o motoqueiro ou o
+motorista arremessado (`Casualty`). O sorteio acontece no arremesso: o Ragdoll termina deitado (`stay`) em vez de levantar.
+
+**O contorcer** (`Flinch.writhe`, só quem agoniza) é uma camada nos ossos por cima da pose de deitado: a congelada da física ou o
+clipe. As pernas encolhem (o joelho vai ao peito) e esticam, as mãos vão à barriga, o tronco se curva e a cabeça rola. É devagar e
+fora de compasso. Os eixos saem do próprio corpo, então vale de costas, de bruços ou de lado. A força cai conforme a vida se esvai.
+
+## 7. Caído e vivo continua alvo
+
+Apagado ou agonizando, o pedestre fica com `Config.injury.agonyHp` (12) de vida:
+
+- **Tiro.** A bala pega o corpo **deitado** (`Combat.lying`: alvo baixo de 0,6 m, raio 0,85 m, sem região de cabeça) e o corpo
+  **pula com a física**. É o Ragdoll `'jolt'`: o pedaço atingido (tronco, ou pernas no tiro na perna) leva o empurrão e sobe um
+  pouco, o resto vai mole, e o corpo assenta de novo numa pose nova. Pistola no pedestre caído: 2 tiros matam.
+- **Chute.** Desarmado, perto (até 1,9 m, ±60° à frente) de alguém caído e sem ninguém de pé mais perto, o golpe de mãos vira o
+  **chute** (`Combat.downedAhead`). O chute pega quem está no chão (`Combat.FLOOR`) e empurra o corpo com a mesma física.
+- **A morte.** Quando a vida acaba, morre ali (`NPC._finishDown`). Conta como morte de quem acabou de matar (`onKill` com
+  `finished`: o dinheiro não cai de novo). Sai do Resgate.
+- **Longe.** Longe da câmera, ou sem vaga para corpo físico, o dano vale igual e o corpo só dá o espasmo (`_writhe.kick`).

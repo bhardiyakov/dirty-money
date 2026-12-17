@@ -1,7 +1,8 @@
 // ============================================================================
 // Rescue — o RESGATE 192: feridos desacordados na rua e a AMBULÂNCIA que vem buscá-los.
 //
-//   • FERIDO (NPC._knockOut, Config.injury): quem perde toda a vida pode cair desacordado em vez de morrer. Fica no chão SANGRANDO;
+//   • FERIDO (NPC._knockOut, Config.injury, combat/Injury.js): quem perde toda a vida pode cair AGONIZANDO em vez de morrer (quem só
+//     APAGOU — soco, paulada — não sangra nem entra aqui: acorda sozinho). Fica no chão SANGRANDO, se contorcendo;
 //     sem socorro, a vida se esvai em ~1,5–2 min e ele morre ali (NPC._bleedOut: aí sim é morte — homicídio, se foi você).
 //   • A AMBULÂNCIA SÓ VEM SE ALGUÉM LIGAR: uma TESTEMUNHA por perto (pedestre ou policial a até witnessR) liga depois de alguns
 //     segundos — sem ninguém por perto, ninguém liga. Você também pode ligar: E perto do ferido, ou no celular (contato Resgate 192).
@@ -303,7 +304,7 @@ const Rescue = {
 		const n = this._near(g);
 		if (!n) return '';
 		const D = n.downed, left = Math.max(0, Math.round(D.t));
-		if (!D.called) return `<b>E</b> ligar para o Resgate 192<small>ferido desacordado, sangrando — sem socorro ele morre (~${left} s)</small>`;
+		if (!D.called) return `<b>E</b> ligar para o Resgate 192<small>ferido agonizando, sangrando — sem socorro ele morre (~${left} s)</small>`;
 		if (!D.stable && g.inventory.medkits > 0) return `<b>E</b> estancar o sangue (kit médico)<small>a ambulância já foi chamada — assim ele aguenta até ela chegar</small>`;
 		return '';
 	},
