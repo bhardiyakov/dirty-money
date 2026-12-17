@@ -849,6 +849,7 @@ const Config = {
 	},
 
 	police: {
+		legShotFall: true,     // Tiro na perna derruba o policial (PoliceOfficer._shotReact: cai com o corpo físico, levanta e volta à perseguição).
 		// Patrulha sempre presente no mapa.
 		patrolCars: 5,
 		patrolOfficers: 8,

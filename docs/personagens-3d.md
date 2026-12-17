@@ -669,5 +669,15 @@ de parado deslizando pelo chão, e o NPC parava no estado `HURT`.
     (`getup_f`/`getup`) e volta a fugir correndo. Sem corpo físico (2,5D, longe, sem vaga), o tombo encenado curto. `Config.npc.legShotFall`
     desliga;
   - **correndo**, em outro lugar: cambaleia e segue fugindo, para longe do tiro, sem o estado `HURT`. Brigando, o estado da briga decide.
+- **Policial** (`PoliceOfficer._shotReact`): o mesmo. Na perna, cai pelo corpo físico (`'trip'`), levanta e o gerente o põe de volta
+  na perseguição; correndo, cambaleia e segue correndo, sem o `hurt` (o tiro dele ainda atrasa: `fireCd`). `Config.police.legShotFall`
+  desliga.
+
+### O morto fica na pose da queda
+
+O corpo que assentou pela física fica nessa pose até sumir (`actor._ragPose`). Ela era largada quando o boneco mostrava um clipe fora
+do chão, e o boneco mostra a parada (`idle`) de passagem quando o clipe pedido ainda está chegando do gerador: o corpo saiu de vista e
+voltou, ou trocou de nível de detalhe. O morto perdia a pose e tocava o `dead` do começo (o "flick"). Agora a pose só sai quando o ator
+**e** o boneco saíram do chão (`PhysRagdoll.write`).
 
 Teste: `tests/104_cambaleio.test.cjs`.
