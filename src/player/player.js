@@ -70,15 +70,33 @@ class Player {
         this.hp = Math.max(0, this.hp - amount);
         if (this.hp <= 0 && SkillTree.instance && SkillTree.instance.trySecondWind()) this.hp = this.maxHp * 0.3;      // Corpo fechado
         this._sinceHit = 0;
+        if (this.hp <= 0 && this.rag && !this.rag.lethal) { this.rag.lethal = true; this._collapsed = true; }      // (morreu caído — pelo tiro na perna —: não levanta mais; a tela de morte não o derruba de novo)
         this.hitFlash = 0.35;                       // vinheta vermelha na tela
         // CORRENDO: não para no clipe 'hurt' (a corrida seguia por baixo e o boneco travava parado): CAMBALEIA — o corpo balança por
         // cima da corrida (Flinch.stagger), perde um pouco do passo e é levado para onde a bala empurrou (_staggerTick)
+        if (!this.busy && !quiet && this.hp > 0 && this._legFall()) { this._hitFrom = null; this._shot = null; return; }
         if (!this.busy && !quiet && this._staggerHit()) { this._hitFrom = null; this._shot = null; return; }
         if (!this.busy && !quiet) {
             const F = this._hitFrom, P = this.root.position, clip = F && typeof NpcSheet !== 'undefined' ? NpcSheet.hurtClip(this.root.rotation.y, F.x - P.x, F.z - P.z) : 'hurt';
             if (!this.playAction(clip, { lock: 0.6 }) && clip !== 'hurt') this.playAction('hurt', { lock: 0.6 });
         }
         this._hitFrom = null; this._shot = null;
+    }
+
+    // TIRO NA PERNA (Gunplay: shot.region 'leg'): a perna falha e ele CAI — Ragdoll 'trip', o corpo físico (correndo, o embalo leva o
+    // corpo por cima da perna presa; parado, ela é varrida) —, fica um instante no chão e levanta. Depois de levantar, `cooldown` s sem
+    // cair de novo pela perna (uma rajada não o prende no chão). A pé, em terra; agachado, nadando ou na cobertura, não.
+    _legFall() {
+        const L = Config.gunplay && Config.gunplay.playerLeg, sh = this._shot;
+        if (!L || L.fall === false || !sh || sh.region !== 'leg' || this.swimming || this.depth > 0 || this.crouched || this.coverLock || this.frozen) return false;
+        if (this._legFallCd > 0) return false;
+        const l = Math.hypot(sh.dx, sh.dz) || 1, h = this.root.rotation.y, rx = Math.cos(h), rz = -Math.sin(h);
+        const side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L', v = this.velocity, sp = Math.hypot(v.x, v.z);
+        const phys = typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position);
+        if (phys) this.ragdoll({ dx: sh.dx / l, dz: sh.dz / l, power: 1.4, kind: 'trip', side, run: sp > 0.5 ? { x: v.x, z: v.z } : null });
+        else this.ragdoll({ dx: sp > 0.5 ? v.x / sp : sh.dx / l, dz: sp > 0.5 ? v.z / sp : sh.dz / l, power: sp > 3 ? 3 : 1.5 });
+        this._legFallCd = Infinity;                                             // (vale do chão até `cooldown` s de jogo depois de levantar — _ragEnd, tickHealth)
+        return true;
     }
 
     // Cambaleio de quem leva o tiro correndo (ver takeDamage). Precisa vir de algum lado (_hitFrom) e estar correndo em terra firme.
@@ -123,7 +141,7 @@ class Player {
 
     // Arremessado (ragdoll): perde o controle, voa/rola/desliza e levanta. kind: 'hit' (atropelado) | 'bail'
     // (pulou de um veículo: cambalhota). lethal: termina caído (o jogo cuida do "WASTED").
-    ragdoll({ dx, dz, power, kind = 'hit', lethal = false }) {
+    ragdoll({ dx, dz, power, kind = 'hit', lethal = false, side, run }) {
         this.cancelSequence();
         this.diving = false;
         if (kind === 'bail' && typeof Blood !== 'undefined') Blood.dirty(this);     // pulou do veículo andando e rolou no chão: SUJO
@@ -132,7 +150,7 @@ class Player {
         this.velocity.setAll(0);
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.root.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx, dz, power, kind, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            { dx, dz, power, kind, lethal, side, run, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
         this.root.rotation.y = this.rag.heading;
         this.state = 'ragdoll';
     }
@@ -141,6 +159,7 @@ class Player {
         this.root.rotation.y = this.rag.heading;
         this.rag = null;
         this._ifr = Config.posture.iframes;                                     // (levantou: um instante sem levar golpe)
+        if (this._legFallCd === Infinity) this._legFallCd = (Config.gunplay && Config.gunplay.playerLeg && Config.gunplay.playerLeg.cooldown) || 5;
         this.actor.mesh.position.y = this.baseY;
         this.actor.play(dead ? 'dead' : 'idle', 'none', { restart: true });
         if (dead) this.actor.setPhase(1);                                       // (já deitado: só a pose final, sem refazer a queda)
@@ -150,6 +169,7 @@ class Player {
     // Regenera devagar depois de alguns segundos sem levar tiro.
     tickHealth(dt) {
         if (this.hitFlash > 0) this.hitFlash -= dt;
+        if (this._legFallCd > 0 && this._legFallCd !== Infinity) this._legFallCd -= dt;      // (a proteção contra cair de novo pela perna)
         if (this.hp <= 0) return;                         // morto não regenera
         this._sinceHit += dt;
         const cap = this.maxHp * (0.3 + (SkillTree.m.regen || 0));      // (habilidade Recuperação sobe o teto)                      // punitivo: sem tratamento só se recupera até 30% da vida, bem devagar
@@ -450,9 +470,11 @@ class Player {
             const now = performance.now() / 1000;
             if (now - (this._comboEnd || 0) > Player.COMBO_GAP) this._combo = 0;     // demorou: recomeça do 1º soco
             const ball = look === 'none' && typeof Pelada !== 'undefined' && Pelada.ballNear(this.position, this.root.rotation.y);      // (perto da bola da pelada: chuta a bola)
-            const name = ball ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
+            // (alguém CAÍDO E VIVO aos pés — apagado, agonizando —: o chute no chão, que empurra o corpo — Combat.downedAhead, NPC.hitDown)
+            const floor = !ball && look === 'none' && typeof Combat !== 'undefined' && Combat.cur && Combat.cur.downedAhead(this.position.x, this.position.z, this.root.rotation.y);
+            const name = ball || floor ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
             ok = this.playAction(name, { lock: name === 'kick' || name === 'roundhouse' ? 0.2 : 0.25, onDone: () => { this._comboEnd = performance.now() / 1000; } });
-            if (ok && !ball) this._combo = (this._combo + 1) % Player.COMBO.length;
+            if (ok && !ball && !floor) this._combo = (this._combo + 1) % Player.COMBO.length;
         } else if (w === 'bat') {
             ok = this.playAction('swing', { lock: 0.3, weapon: w });
         } else {

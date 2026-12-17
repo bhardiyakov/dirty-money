@@ -643,11 +643,11 @@ const Config = {
 		stopEvery: 170,        // distância entre pontos (m de linha)
 		max: 8,                // ônibus de verdade ao mesmo tempo (os de perto da câmera)
 	},
-	// FERIDOS (NPC._survives / world/Rescue.js): quem perde toda a vida pode MORRER na hora ou cair DESACORDADO, sangrando. Sem socorro (a
-	// ambulância do resgate, que só vem se alguém LIGAR — uma testemunha ou você, no celular ou com E perto do ferido) ele morre.
+	// FERIDOS (NPC._survives / combat/Injury.js / world/Rescue.js): quem perde toda a vida MORRE na hora, APAGA (desmaia e acorda sozinho)
+	// ou fica AGONIZANDO, sangrando — pela causa (outcome, abaixo). Agonizando sem socorro (a ambulância do resgate, que só vem se alguém
+	// LIGAR — uma testemunha ou você, no celular ou com E perto do ferido) ele morre. Caído e vivo, mais tiros ou chutes acabam de matar.
 	injury: {
 		on: true,
-		down: { gun: 0.55, stab: 0.65, melee: 0.9, hit: 0.6, env: 0.4 },      // chance de só desmaiar, pelo golpe que zerou a vida (hit = atropelado/arremessado)
 		overkill: 40,          // passou disso abaixo de zero (explosão, rajada, tiro de fuzil à queima-roupa): morre na hora
 		bleedOut: [75, 130],   // segundos sangrando até morrer, sem socorro
 		stableMul: 0.08,       // estancado (kit médico do jogador ou o socorrista atendendo): o sangramento quase para
@@ -657,7 +657,48 @@ const Config = {
 		ambulances: 2,         // ambulâncias atendendo ao mesmo tempo
 		ambSpeed: 15,          // cruzeiro da ambulância com a sirene (m/s)
 		treat: 9,              // segundos atendendo no chão antes de levar na maca
+		// DESFECHOS (combat/Injury.js): pela causa, quem zerou a vida APAGA (ko: desmaia, sem sangrar, acorda sozinho), fica AGONIZANDO
+		// (agony: se contorcendo, sangrando — o socorro decide) ou MORRE NA HORA (dead). Pesos por causa:
+		outcome: {
+			head:       { dead: 1 },                              // tiro na cabeça
+			gun_limb:   { agony: 0.8, ko: 0.2 },                  // tiro na perna / de raspão
+			gun_body:   { ko: 0.35, agony: 0.35, dead: 0.3 },     // tiro no peito / barriga
+			stab:       { agony: 0.7, dead: 0.3 },
+			melee:      { ko: 0.9, agony: 0.1 },                  // soco, chute, paulada
+			run_light:  { ko: 0.55, agony: 0.45 },                // atropelado devagar (< runMod m/s)
+			run_mod:    { agony: 0.55, ko: 0.3, dead: 0.15 },     // atropelado a runMod–runHard m/s
+			run_hard:   { dead: 1 },                              // atropelado forte (≥ runHard m/s ≈ 43 km/h)
+			crash:      { ko: 0.45, agony: 0.45, dead: 0.1 },     // batida moderada (caiu da moto, arrancado do carro)
+			crash_hard: { dead: 1 },                              // batida fatal (arremessado do veículo a ≥ crashHard m/s)
+			blast:      { dead: 0.75, agony: 0.25 },              // explosão
+			env:        { agony: 0.5, dead: 0.5 },                // fogo e o resto
+		},
+		runMod: 7, runHard: 12, crashHard: 15,
+		manyShots: 4, manyWin: 6,  // ≥ manyShots tiros em seguida (sem passar manyWin s sem levar bala): morre na hora
+		// Impacto que NÃO zerou a vida: ao pousar, a chance de ainda apagar ou ficar agonizando (acima de `min` m/s).
+		knock: { run: { min: 5, ko: 0.3, agony: 0.15 }, crash: { min: 8, ko: 0.35, agony: 0.25 } },
+		ko: [18, 40],          // segundos apagado até acordar
+		koHp: 0.35,            // acorda com essa fração da vida
+		agonyHp: 12,           // vida de quem está no chão (agonizando ou apagado): mais tiros / chutes acabam de matar
+		writhe: 1,             // força do contorcer de quem agoniza (art/Flinch.js — agony; 0 = parado)
+		jolt: { gun: 2.2, kick: 3.6 },     // o empurrão (m/s) no corpo caído: bala, chute (Ragdoll/PhysRagdoll 'jolt')
 	},
+	// COMBATE ARCADE (combat/Combat.js — Gunplay; docs/combate-arcade.md): onde a bala pega muda o dano, e todo mundo aguenta mais
+	// tiros no corpo (só bala: soco, faca, carro e explosão continuam iguais).
+	//   region — pela altura do ponto atingido no corpo (fração da altura): cabeça (≥ headY) MATA na hora (NPCs, policiais, bandidos;
+	//            o jogador leva × playerHead); peito × 1; barriga × belly; perna (< legY) × leg; de raspão (a bala passou a mais de
+	//            `graze` m do eixo do corpo: braço, ombro) × graze.
+	//   tough  — por quem leva: o dano da bala ÷ isto (= a vida contra bala multiplicada). npc: pedestre · officer: polícia ·
+	//            gang: bandidos (os mesmos bonecos da polícia) · lookout/roof: olheiros e fogueteiros da favela · player: o jogador.
+	//   playerLeg — o tiro na perna derruba o jogador (Ragdoll 'trip'); depois de levantar, `cooldown` s sem cair de novo.
+	gunplay: {
+		on: true,
+		headY: 0.82, bellyY: 0.57, legY: 0.43, graze: 0.3,
+		region: { chest: 1, belly: 0.85, leg: 0.6, graze: 0.7 }, playerHead: 2,
+		tough: { npc: 3, officer: 2, gang: 2, lookout: 2, roof: 2, player: 2.4 },
+		playerLeg: { fall: true, cooldown: 5 },
+	},
+
 	ragdoll: {
 		minPower: 3.5,
 		// O ARREMESSO COM FÍSICA (combat/PhysRagdoll.js — o Havok): até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), a até

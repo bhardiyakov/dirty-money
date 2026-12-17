@@ -287,8 +287,9 @@ class NPC {
 	// impact: { dx, dz, power } (atropelamento) — com força suficiente o pedestre é ARREMESSADO (ragdoll).
 	// kind: o golpe (Melee: punch, kick, stab, swing…) ou 'gun' — decide se ele revida e com quê (Temper, HurtState).
 	takeDamage(amount, from, source, impact, kind = null) {
-		if (!this.alive) return;
+		if (!this.alive) { if (this.downed) this.hitDown(amount, from, source, kind, impact); return; }      // (caído e vivo: mais tiros/chutes acabam de matar)
 		if (kind === 'gun' && typeof Posture !== 'undefined') this._postHit = Posture.hit(this, 'gun');      // (bala também gasta o equilíbrio)
+		if (kind === 'gun' && typeof Injury !== 'undefined') Injury.gunHit(this);      // (muitos tiros em seguida: morre na hora)
 		this.hp -= amount;
 		this._hitBy = source;                                   // (quem bateu e com quê: quem revida, revida o jogador — ver HurtState)
 		this._hitKind = kind;
@@ -315,7 +316,7 @@ class NPC {
 		const sh = this._shot;
 		if (!sh || this.rag || !this.alive || this._rage || this.fsm.name === 'SWIM' || this.free) return false;
 		const v = this._runVel(), S = Config.art.flinch && Config.art.flinch.stagger, running = !!(v && S && v.s >= (S.minRun || 3.2));
-		if (sh.y < 0.8 && Config.npc.legShotFall !== false) {
+		if ((sh.region ? sh.region === 'leg' : sh.y < 0.8) && Config.npc.legShotFall !== false) {
 			const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l, p = this.position;
 			const rx = Math.cos(this.heading || 0), rz = -Math.sin(this.heading || 0), side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L';
 			if (from) this.threat.set(from.x, 0, from.z);
@@ -346,9 +347,11 @@ class NPC {
 		if (this.index >= 0) { this.nav.crowd.removeAgent(this.index); this.index = -1; }
 		if (from) this.threat.set(from.x, 0, from.z);
 		this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
+		// (pancada feia sem zerar a vida — atropelamento leve —: sorteia agora se apaga/agoniza; o Ragdoll então não levanta — _ragEnd)
+		this._knock = !lethal && !this._rage && impact.kind !== 'trip' && typeof Injury !== 'undefined' ? Injury.knock(impact) : null;
 		this.rag = new Ragdoll(
 			{ actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-			{ dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); }, onWall: (sp) => this._wallSplat(sp, impact) });
+			{ dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lethal, stay: !!this._knock, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); }, onWall: (sp) => this._wallSplat(sp, impact) });
 		this.heading = this.rag.heading;
 	}
 
@@ -376,13 +379,32 @@ class NPC {
 
 	_ragEnd(dead) {
 		this.heading = this.rag.heading;
+		this._lieProne = !!this.rag.prone;                      // (caiu de bruços: deita/levanta de bruços)
 		this.rag = null;
 		if (dead) {
 			this.deadTimer = 28;
-			this.actor.play('dead', 'none', { restart: true }); this.actor.setPhase(1);          // (já deitado: só a pose final; a poça vem do play)
+			this._knock = null;
+			const down = this._downPending;
+			this._downPending = false;
+			// (sobreviveu à queda — apagado ou agonizando —: deitado como caiu, sem o 'dead' com a poça; morto: a pose final do 'dead')
+			if (down) { this.actor.play(this._lieProne ? 'lie_f' : 'lie', 'none', { restart: true }) || this.actor.play('dead', 'none', { restart: true }); this.actor.setPhase(1); }
+			else { this.actor.play('dead', 'none', { restart: true }); this.actor.setPhase(1); }          // (já deitado: só a pose final; a poça vem do play)
 			this.actor.setHeading(this.heading);
-			if (this._downPending) { this._downPending = false; this._knockOut(this._killSource); return; }      // (sobreviveu à queda: desacordado, sangrando)
+			if (down) { this._knockOut(this._killSource, down); return; }
 			if (this.ctx.events) this.ctx.events.onKill(this, this._killSource, 'npc');
+			return;
+		}
+		// Não zerou a vida, mas a pancada foi feia (atropelamento leve, batida moderada — Injury.knock): ainda pode apagar ou ficar no chão
+		// agonizando, em vez de levantar.
+		const kn = this._knock;
+		this._knock = null;
+		if (kn && !this._rage) {
+			this._downed();
+			this.alive = false;
+			this._clearActivity();
+			this.actor.play(this._lieProne ? 'lie_f' : 'lie', 'none', { restart: true }); this.actor.setPhase(1);
+			this.actor.setHeading(this.heading);
+			this._knockOut(this._hitBy || 'env', kn);
 			return;
 		}
 		this._ifr = Config.posture.iframes;                              // (levantou: um instante sem levar golpe — nada de apanhar no chão sem fim)
@@ -405,7 +427,7 @@ class NPC {
 		this._rage = null;                                      // (morreu na briga de trânsito: o corpo não é mais dela — RoadRage)
 		this._clearActivity();
 		this.waiting = null; this.crossing = null;
-		const down = this._survives(kind, impact);
+		const down = this._survives(kind, impact);           // false (morre na hora) | 'ko' (apaga) | 'agony' (agonizando) — Injury
 		// DESABA com o corpo físico (sem arremesso: tiro, facada, fogo, a borda da explosão) quando cabe — PhysRagdoll.collapseImpact
 		if (!(impact && impact.power >= Config.ragdoll.minPower) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position))
 			impact = PhysRagdoll.collapseImpact(this.position, from, impact, kind, this.heading);
@@ -418,49 +440,142 @@ class NPC {
 		if (this.index >= 0) { this.nav.crowd.removeAgent(this.index); this.index = -1; }
 		this.fsm.setState({ name: 'DEAD', update() {} });
 		this.deadTimer = 28;
+		this._lieProne = false;
 		this.actor.play('dead');
 		this.heading = (from ? Math.atan2(this.position.x - from.x, this.position.z - from.z) : this.heading) + (Math.random() - 0.5) * 0.8;
 		this.actor.setHeading(this.heading);
-		if (down) { this._knockOut(source); return; }
+		if (down) { this._knockOut(source, down); return; }
 		if (this.ctx.events) this.ctx.events.onKill(this, source, 'npc');
 	}
 
-	// ----- FERIDO: desacordado, sangrando (Config.injury, world/Rescue.js)
-	// Zerou a vida: morre na hora ou só desmaia? Depende do golpe (tiro, facada, pancada, atropelamento, explosão) e do quanto passou
-	// do zero — explosão e rajada (muito abaixo de zero) matam.
+	// ----- CAÍDO E VIVO (Config.injury, combat/Injury.js, world/Rescue.js): APAGADO ('ko': desmaiou, sem sangrar, acorda sozinho) ou
+	// AGONIZANDO ('agony': se contorcendo, sangrando — sem socorro, morre). Os dois continuam alvo: tiro e chute acabam de matar (hitDown).
+	// Zerou a vida: morre na hora, apaga ou fica agonizando? Pela CAUSA (Injury.outcome: tiro na cabeça/muitos tiros/atropelamento forte
+	// matam; soco e paulada apagam; tiro nos membros e facada deixam agonizando). false = morre.
 	_survives(kind, impact) {
-		const I = Config.injury;
-		if (!I || I.on === false || this.hp < -I.overkill || this.mugger) return false;
-		const k = kind === 'gun' ? 'gun' : kind === 'stab' ? 'stab' : kind ? 'melee' : impact ? 'hit' : 'env';
-		return Math.random() < (I.down[k] !== undefined ? I.down[k] : 0.5);
+		if (this.mugger) return false;
+		const o = typeof Injury !== 'undefined' ? Injury.outcome(this, kind, impact) : 'dead';
+		return o === 'dead' ? false : o;
 	}
-	// Caiu desacordado: fica no chão SANGRANDO; sem socorro (a ambulância — Rescue) a vida se esvai e ele morre.
-	_knockOut(source) {
-		const I = Config.injury, [a, b] = I.bleedOut;
+	// Caiu e não morreu. mode 'agony': no chão SANGRANDO, se contorcendo e gemendo; sem socorro (a ambulância — Rescue) a vida se esvai e
+	// ele morre. mode 'ko': apagado, imóvel, sem sangue — acorda sozinho (Config.injury.ko s), levanta e foge.
+	_knockOut(source, mode = 'agony') {
+		const I = Config.injury, ko = mode === 'ko', [a, b] = ko ? I.ko || [18, 40] : I.bleedOut;
 		this.fsm.setState({ name: 'DOWN', update() {} });
 		this.deadTimer = 0;
-		this.downed = { t: a + Math.random() * (b - a), source, called: null, stable: false, poolT: 6, groanT: 4 + Math.random() * 6 };
+		this.hp = I.agonyHp || 12;                               // (no chão ainda leva tiro e chute: pouca vida)
+		this.downed = { mode: ko ? 'ko' : 'agony', t: a + Math.random() * (b - a), source, called: null, stable: false, poolT: ko ? Infinity : 6, groanT: ko ? Infinity : 1.5 + Math.random() * 3 };
 		this.downed.total = this.downed.t;
-		if (typeof Rescue !== 'undefined') Rescue.add(this);
-		if (this.ctx.events && this.ctx.events.onDown) this.ctx.events.onDown(this, source);
+		this.actor._writhe = ko || !(I.writhe > 0) ? null : { t0: typeof Flinch !== 'undefined' ? Flinch.now() : 0, seed: Math.random() * 6.28, k: I.writhe, kick: 0 };
+		if (!ko && typeof Rescue !== 'undefined') Rescue.add(this);
+		if (this.ctx.events && this.ctx.events.onDown) this.ctx.events.onDown(this, source, this.downed.mode);
 	}
-	// Um quadro do ferido no chão: o sangue escorrendo e o tempo que resta (o socorrista estancou: quase para).
+	// Um quadro de quem está no chão: o sangue escorrendo e o tempo que resta (agonizando; o socorrista estancou: quase para) ou o tempo
+	// até acordar (apagado).
 	_downTick(dt) {
 		const D = this.downed;
+		if (D.rise) {                                                   // (acordou: levantando)
+			this.actor.setPosition(this.transform.position.x, this.transform.position.z);
+			this.actor.update(dt);
+			if (this.actor.done || (D.rise -= dt) <= 0) this._wakeUp();
+			return;
+		}
 		D.t -= dt * (D.stable ? Config.injury.stableMul : 1);
 		this.actor.setPosition(this.transform.position.x, this.transform.position.z);
 		this.actor.update(dt);
+		if (D.mode === 'ko') {
+			if (D.t <= 0 && !this._carried) {
+				D.rise = 3;                                             // (no máximo: sem o clipe, acorda mesmo assim)
+				this.actor._writhe = null;
+				if (!(this._lieProne && this.actor.play('getup_f', 'none', { restart: true }))) this.actor.play('getup', 'none', { restart: true });
+			}
+			return;
+		}
+		const W = this.actor._writhe;
+		if (W) W.k = (Config.injury.writhe || 1) * (D.stable ? 0.35 : 0.35 + 0.65 * Math.min(1, D.t / Math.max(1, D.total * 0.5)));      // (morrendo: cada vez mais fraco)
 		if ((D.poolT -= dt) <= 0) { D.poolT = 14; if (typeof Blood !== 'undefined' && Blood.mesh) Blood._pool(this.actor); }      // (a poça se renova enquanto sangra)
 		if ((D.groanT -= dt) <= 0) {
 			D.groanT = 6 + Math.random() * 8;
-			if (typeof Bubbles !== 'undefined' && D.t > 8) Bubbles.say(this, D.stable ? 'ufa…' : ['tô sangrando…', 'socorro…', 'ai…', 'alguém me ajuda…'][Math.floor(Math.random() * 4)], { ms: 1600, key: 'down' + this.id });
+			if (typeof Bubbles !== 'undefined' && D.t > 8) Bubbles.say(this, D.stable ? 'ufa…' : ['tô sangrando…', 'socorro…', 'ai…', 'alguém me ajuda…', 'aaai… minha perna…'][Math.floor(Math.random() * 5)], { ms: 1600, key: 'down' + this.id });
 		}
 		if (D.t <= 0) this._bleedOut();
+	}
+	// Apagado que acordou: volta ao NavMesh onde caiu, assustado, e foge (de quem bateu, se foi o jogador).
+	_wakeUp() {
+		const D = this.downed, g = this.ctx.game;
+		this.downed = null;
+		this.actor._writhe = null;
+		this.alive = true;
+		this.hp = Math.max(1, Math.round(this.maxHp * (Config.injury.koHp || 0.35)));
+		this._gunHits = null;
+		this._ifr = Config.posture.iframes;
+		const pos = this.nav.closestPoint(this.transform.position);
+		this.transform.position.copyFrom(pos);
+		this.params.maxSpeed = Config.npc.fleeSpeed;
+		this.index = this.nav.crowd.addAgent(pos, this.params, this.transform);
+		this.actor.play('idle', 'none', { restart: true });
+		const p = D && D.source === 'player' && g && g.player ? g.player.position : this.threat;
+		this.threat.set(p.x, 0, p.z);
+		this.panic(this.threat.clone(), true);
+		if (typeof Bubbles !== 'undefined') Bubbles.say(this, ['Ai… minha cabeça…', 'O que aconteceu?!', 'Socorro! Polícia!'][Math.floor(Math.random() * 3)], { ms: 2000, key: 'down' + this.id });
+		if (this.ctx.events && this.ctx.events.onWake) this.ctx.events.onWake(this);
+	}
+	// Caído e vivo levou TIRO ou CHUTE: dano (com pouca vida, acaba logo), o corpo pula — com a física, de onde está (Ragdoll 'jolt':
+	// o pedaço atingido empurrado, o resto mole, e assenta de novo) — e, zerada a vida (ou na cabeça), morre ali: o crime é de quem acabou.
+	hitDown(amount, from, source, kind, impact) {
+		const D = this.downed;
+		if (!D || D.rise) return;
+		if (kind === 'gun' && typeof Injury !== 'undefined') Injury.gunHit(this);
+		this.hp -= amount;
+		const sh = this._shot, J = Config.injury.jolt || {};
+		const dying = this.hp <= 0 || !!(sh && sh.head);
+		let dx = impact && impact.dx, dz = impact && impact.dz;
+		if (!(dx || dz) && sh) { dx = sh.dx; dz = sh.dz; }
+		if (!(dx || dz) && from) { dx = this.position.x - from.x; dz = this.position.z - from.z; }
+		const l = Math.hypot(dx || 0, dz || 0) || 1;
+		dx = (dx || 0) / l; dz = (dz || 0) / l;
+		const power = kind === 'gun' ? J.gun || 2.2 : impact && impact.power ? Math.min(J.kick || 3.6, impact.power * 0.8) : J.kick || 3.6;
+		this.downHits = (this.downHits || 0) + 1;
+		if (dying) this._downKill = source || 'player';
+		const W = this.actor._writhe;
+		if (W) W.kick = 1;                                       // (o espasmo de quem levou: mesmo sem o corpo físico)
+		if (!this.rag && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position)) {
+			const part = kind === 'gun' ? (sh && sh.region === 'leg' ? 'legs' : 'torso') : 'torso';
+			this.rag = new Ragdoll(
+				{ actor: this.actor, pos: this.transform.position, onEnd: () => this._joltEnd() },
+				{ dx, dz, power, kind: 'jolt', part, prone: this._lieProne, onLand: null });
+			this.jolts = (this.jolts || 0) + 1;
+		}
+		if (typeof Bubbles !== 'undefined' && !dying && D.mode === 'agony') Bubbles.say(this, ['AAAH!', 'Para! Para!', 'Não!'][Math.floor(Math.random() * 3)], { ms: 1100, key: 'down' + this.id });
+		if (dying && !this.rag) this._finishDown();
+	}
+	// O corpo assentou de novo depois do tranco: a pose nova fica; se a vida acabou, morre ali.
+	_joltEnd() {
+		this.heading = this.rag.heading;
+		this._lieProne = !!this.rag.prone;
+		this.rag = null;
+		if (!this.actor.play(this._lieProne ? 'lie_f' : 'lie', 'none')) this.actor.play('dead', 'none');
+		if (this._downKill) this._finishDown();
+	}
+	// Acabou de matar quem estava no chão.
+	_finishDown() {
+		const src = this._downKill || (this.downed && this.downed.source) || 'env';
+		this._downKill = null;
+		this.downed = null;
+		this.actor._writhe = null;
+		this._gunHits = null;
+		if (typeof Rescue !== 'undefined') Rescue.remove(this);
+		this.fsm.setState({ name: 'DEAD', update() {} });
+		this.deadTimer = 28;
+		this.actor.play('dead', 'none', { restart: true }); this.actor.setPhase(1);
+		this.finished = (this.finished || 0) + 1;
+		if (this.ctx.events) this.ctx.events.onKill(this, src, 'npc', { finished: true });
 	}
 	// Ninguém socorreu a tempo: morreu ali.
 	_bleedOut() {
 		const src = this.downed ? this.downed.source : 'env';
 		this.downed = null;
+		this.actor._writhe = null;
 		if (typeof Rescue !== 'undefined') Rescue.remove(this);
 		this.fsm.setState({ name: 'DEAD', update() {} });
 		this.deadTimer = 28;
@@ -470,6 +585,7 @@ class NPC {
 	rescued() {
 		if (!this.downed) return;
 		this.downed = null;
+		this.actor._writhe = null;
 		if (typeof Rescue !== 'undefined') Rescue.remove(this);
 		this.actor.setVisible(true);                            // (estava na maca)
 		this.respawn();
@@ -481,6 +597,7 @@ class NPC {
 		if (this.ko || this._inTrunk || Stealth.bodies.has(this)) { this.ko = null; Stealth.forget(this); }      // (voltou como outra pessoa: sai do porta-malas, do ombro)
 		this.mugger = false;                                    // (era o assaltante de um StreetCrime)
 		if (this.downed) { this.downed = null; if (typeof Rescue !== 'undefined') Rescue.remove(this); }
+		this.actor._writhe = null; this._gunHits = null; this._knock = null; this._downKill = null;
 		this.restoreLook();
 		let pos = null;
 		for (let i = 0; i < 12; i++) {
@@ -763,6 +880,7 @@ class NPC {
 	// ----- Loop -----
 	update(dt) {
 		if (this._ifr > 0) this._ifr -= dt;
+		if (this._gunHits && (this._gunHits.left -= dt) <= 0) this._gunHits = null;      // (a conta dos "muitos tiros" — Injury)
 		this._umbrellaTick(dt);
 		if (this.rag) { this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda o sprite e a posição
 		if (!this.alive) {                         // corpo no chão: só espera sumir e reaparecer

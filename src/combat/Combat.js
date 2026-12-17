@@ -9,27 +9,31 @@
 // `source` é 'player' ou 'police' (decide quem pode ferir quem: sem fogo amigo na polícia).
 // ============================================================================
 
+// DANO POR CALIBRE (dezembro/2026 — Config.gunplay, docs/combate-arcade.md): dmg = 24 · √(E / 500 J) · classe, onde E é a energia típica
+// na boca do cano do calibre (J) e a classe compensa a cadência: semi 1 · auto 0,75 · bago de escopeta 0,6 · minigun 0,5. A pistola
+// (9 mm, 500 J) é a referência: 24. A raiz comprime a física (o fuzil tem 3,5× a energia da pistola e tira 1,9× por tiro, × 0,75 de
+// automática) — arma pesada tira mais sem virar um tiro só. tests/105_dano_arcade confere cada valor contra a fórmula.
 const Weapons = {
     fists:   { name: 'Punhos',          melee: true },
     bat:     { name: 'Taco',            melee: true, dmg: 34, range: 2.5, cooldown: 0.55 },
-    pistol:  { name: 'Pistola',         gun: true, dmg: 24, cooldown: 0.36, spread: 0.035, range: 44, speed: 74, mag: 12, pellets: 1, auto: false },
-    smg:     { name: 'Submetralhadora', gun: true, dmg: 11, cooldown: 0.105, spread: 0.08, range: 38, speed: 74, mag: 30, pellets: 1, auto: true },
-    shotgun: { name: 'Escopeta',        gun: true, dmg: 10, cooldown: 0.95, spread: 0.17, range: 22, speed: 64, mag: 6, pellets: 8, auto: false },
+    pistol:  { name: 'Pistola',         gun: true, dmg: 24, cal: '9×19 mm', E: 500, cls: 'semi', cooldown: 0.36, spread: 0.035, range: 44, speed: 74, mag: 12, pellets: 1, auto: false },
+    smg:     { name: 'Submetralhadora', gun: true, dmg: 19, cal: '9×19 mm (cano longo)', E: 560, cls: 'auto', cooldown: 0.105, spread: 0.08, range: 38, speed: 74, mag: 30, pellets: 1, auto: true },
+    shotgun: { name: 'Escopeta',        gun: true, dmg: 11, cal: '12 GA 00 (por bago)', E: 285, cls: 'pellet', cooldown: 0.95, spread: 0.17, range: 22, speed: 64, mag: 6, pellets: 8, auto: false },
     // Fuzil automático (polícia/exército e agora também achado no chão).
-    rifle:   { name: 'Fuzil',           gun: true, dmg: 14, cooldown: 0.1, spread: 0.055, range: 46, speed: 82, mag: 30, pellets: 1, auto: true, look: 'smg' },
+    rifle:   { name: 'Fuzil',           gun: true, dmg: 34, cal: '5,56×45 mm', E: 1750, cls: 'auto', cooldown: 0.1, spread: 0.055, range: 46, speed: 82, mag: 30, pellets: 1, auto: true, look: 'smg' },
     // Armas achadas no chão. `look` = qual arma do boneco é desenhada na mão (o revólver e a AK-47: os desenhos da folha de armas,
     // no atlas protagonista_armas).
-    revolver: { name: 'Revólver',       gun: true, dmg: 38, cooldown: 0.55, spread: 0.03, range: 48, speed: 80, mag: 6, pellets: 1, auto: false },
-    ak47:    { name: 'AK-47',           gun: true, dmg: 19, cooldown: 0.12, spread: 0.07, range: 46, speed: 80, mag: 30, pellets: 1, auto: true },
+    revolver: { name: 'Revólver',       gun: true, dmg: 30, cal: '.357 Magnum', E: 800, cls: 'semi', cooldown: 0.55, spread: 0.03, range: 48, speed: 80, mag: 6, pellets: 1, auto: false },
+    ak47:    { name: 'AK-47',           gun: true, dmg: 36, cal: '7,62×39 mm', E: 2050, cls: 'auto', cooldown: 0.12, spread: 0.07, range: 46, speed: 80, mag: 30, pellets: 1, auto: true },
     knife:   { name: 'Faca',            melee: true, dmg: 24, range: 2.0, cooldown: 0.32, look: 'knife' },     // (na mão: o desenho da faca; golpe: a facada — Melee.stab)
     // Armas novas (desenho no atlas protagonista_armas). silenced: o tiro só é percebido bem de perto (não chama a polícia de longe).
     // rocket: dispara um foguete (combat/Rockets.js) — dmg = acerto direto (o helicóptero tem Config.heli.hp: um acerto derruba).
     // heavy: pesada — anda mais devagar com ela na mão e não dá para correr no talo (Player). spinUp: a minigun gira os canos antes
     // de atirar (s). reload: tempo de recarga (s; padrão 1,25).
-    pistol_sil: { name: 'Pistola com silenciador', gun: true, dmg: 22, cooldown: 0.34, spread: 0.03, range: 42, speed: 74, mag: 15, pellets: 1, auto: false, silenced: true },
+    pistol_sil: { name: 'Pistola com silenciador', gun: true, dmg: 21, cal: '9×19 mm subsônica', E: 400, cls: 'semi', cooldown: 0.34, spread: 0.03, range: 42, speed: 74, mag: 15, pellets: 1, auto: false, silenced: true },
     rpg:     { name: 'RPG',             gun: true, rocket: true, dmg: 520, cooldown: 0.9, spread: 0.02, range: 160, speed: 40, mag: 1, pellets: 1, auto: false, heavy: 0.9, reload: 2.2 },
     launcher: { name: 'Lança-foguetes', gun: true, rocket: true, dmg: 400, cooldown: 0.7, spread: 0.04, range: 200, speed: 20, mag: 4, pellets: 1, auto: false, heavy: 0.88, reload: 3.0 },
-    minigun: { name: 'Minigun',         gun: true, dmg: 12, cooldown: 0.05, spread: 0.08, range: 46, speed: 82, mag: 250, pellets: 1, auto: true, heavy: 0.84, spinUp: 0.5, reload: 3.4 },
+    minigun: { name: 'Minigun',         gun: true, dmg: 32, cal: '7,62×51 mm', E: 3500, cls: 'minigun', cooldown: 0.05, spread: 0.08, range: 46, speed: 82, mag: 250, pellets: 1, auto: true, heavy: 0.84, spinUp: 0.5, reload: 3.4 },
     // Arremessáveis (combat/Throwables.js): contados em unidades (inventário: reserve). Segurar o botão = preparar (pino / acender) e
     // carregar a FORÇA com a linha tracejada mostrando onde cai; soltar = arremessar.
     grenade: { name: 'Granada',         throwable: true, look: 'none' },
@@ -69,6 +73,7 @@ class Combat {
 
     constructor(scene, game) {
         this.game = game;
+        Combat.cur = this;                                              // (Player.primary: tem alguém caído aos pés para chutar?)
         if (typeof Ragdoll !== 'undefined') Ragdoll.carAt = (x, z, r) => this._carAt(x, z, r);      // (o corpo arremessado bate nos carros)
         this.MAXB = 72;                 // (a minigun põe ~20 balas por segundo no ar)
         this.MAXS = 96;
@@ -160,11 +165,13 @@ class Combat {
         if (kind === 'heli' || kind === 'chopper') { out[0] = g - 1.7; out[1] = g + 1.5; }
         else if (kind === 'car') { out[0] = g; out[1] = g + (ref.isBoat ? 1.3 : 1.65); }
         else {
-            const h = Posture.prone(ref) ? 0.6 : (ref.crouched || (ref.actor && ref.actor.crouched)) ? 1.25 : 1.85;
+            const h = Combat.lying(ref) ? 0.6 : (ref.crouched || (ref.actor && ref.actor.crouched)) ? 1.25 : 1.85;
             out[0] = g - 0.05; out[1] = g + h;
         }
         return out;
     }
+    // Deitado no chão: deslizando/parado no ragdoll (Posture.prone) ou caído e vivo (NPC.downed — apagado, agonizando).
+    static lying(ref) { return !!(ref && (ref.downed || (typeof Posture !== 'undefined' && Posture.prone(ref)))); }
     // O ponto que se mira em `ref`: o peito da pessoa, o meio do carro/helicóptero — {x, y (absoluta), z}.
     static chestOf(ref) {
         const kind = Combat.airborne(ref) ? 'heli' : ref.elev !== undefined ? 'car' : 'person', s = Combat.spanOf(ref, kind, Combat._s2 || (Combat._s2 = [0, 0]));
@@ -271,7 +278,8 @@ class Combat {
     // ---------------------------------------------------------- corpo a corpo
     // Quem pode levar um golpe de `source`: o jogador bate em todo mundo (pedestres, polícia, traficantes, olheiros); os outros só
     // no jogador (a pé e de pé).
-    _meleeTargets(source, out = []) {
+    // kind: o golpe — o CHUTE também pega quem está CAÍDO E VIVO (apagado, agonizando: NPC.downed), com o empurrão físico (NPC.hitDown).
+    _meleeTargets(source, out = [], kind = null) {
         out.length = 0;
         const g = this.game, pl = g.player, ok = (t) => t.alive && !t.rag && !(t._ifr > 0) && (!t.actor || t.actor.visible !== false) && (!pl || Vehicle.sameLevel(t, pl));
         if (source !== 'player') {
@@ -279,11 +287,35 @@ class Combat {
             if (p && p.alive && g.mode === 'player' && !p.rag && !(p._ifr > 0) && !p.invulnerable && !g.hiding && !p.dodging) out.push(p);
             return out;
         }
-        if (g.npcManager) for (const n of g.npcManager.npcs) if (ok(n)) out.push(n);
+        if (g.npcManager) for (const n of g.npcManager.npcs) if (ok(n) || (Combat.FLOOR[kind] && Combat._kickable(n, pl))) out.push(n);
         if (g.policeManager) for (const o of g.policeManager.officers) if (ok(o)) out.push(o);
         if (g.gangs) for (const o of g.gangs.members) if (ok(o) && !out.includes(o)) out.push(o);
         if (g.watch && g.watch.lookouts) for (const o of g.watch.lookouts) if (o.alive && o.actor && !o.rag) out.push(o);
         return out;
+    }
+
+    // Caído e vivo, à mostra, no mesmo nível: dá para chutar.
+    static _kickable(n, pl) { return !!(n.downed && !n.rag && n.actor && n.actor.mesh && n.actor.mesh.isEnabled() && (!pl || Vehicle.sameLevel(n, pl))); }
+
+    // Alguém CAÍDO E VIVO aos pés (até `range` m, ±60° à frente) e ninguém de pé mais perto: o golpe de mãos vira o chute no chão
+    // (Player.primary). null se não.
+    downedAhead(x, z, heading, range = 1.9) {
+        const g = this.game, pl = g.player;
+        if (!g.npcManager) return null;
+        let best = null, bd = range;
+        const near = (t) => {
+            const dx = t.position.x - x, dz = t.position.z - z, d = hypot(dx, dz);
+            if (d > bd || d < 0.05) return false;
+            let da = Math.atan2(dx, dz) - heading; da = Math.atan2(Math.sin(da), Math.cos(da));
+            return Math.abs(da) < 1.05 ? d : false;
+        };
+        for (const n of g.npcManager.npcs) {
+            if (!Combat._kickable(n, pl)) continue;
+            const d = near(n); if (d !== false) { bd = d; best = n; }
+        }
+        if (!best) return null;
+        for (const t of this._meleeTargets('player', this._mt2 || (this._mt2 = []))) if (near(t) !== false) return null;      // (alguém de pé mais perto: o combo de sempre)
+        return best;
     }
 
     // Alvo para a mira assistida do golpe: o mais perto dentro de `range` e ±55° à frente (e à vista). null se ninguém.
@@ -293,7 +325,7 @@ class Combat {
         if (!M) return null;
         let best = null, bs = Infinity;
         const cone = extra > 0 ? 1.22 : 0.96;
-        for (const t of this._meleeTargets(source, this._mt || (this._mt = []))) {
+        for (const t of this._meleeTargets(source, this._mt || (this._mt = []), kind)) {
             const dx = t.position.x - x, dz = t.position.z - z, d = hypot(dx, dz);
             if (d > M.range + extra || d < 0.05) continue;
             let da = Math.atan2(dx, dz) - heading;
@@ -413,7 +445,7 @@ class Combat {
     // _meleeTargets.
     _strikeTargets(s) {
         const out = this._mt || (this._mt = []), f = s.foe;
-        if (!f || f === this.game.player) return this._meleeTargets(s.source, out);
+        if (!f || f === this.game.player) return this._meleeTargets(s.source, out, s.kind);
         out.length = 0;
         if (f.alive && !f.rag && f.position && (!f.actor || f.actor.visible !== false)) out.push(f);
         return out;
@@ -580,7 +612,8 @@ class Combat {
         let n = 0;
         const add = (ref, kind, r) => { const o = T[n] || (T[n] = {}); o.ref = ref; o.kind = kind; o.r = r; n++; };
         // (balas 3D: quem está caído é um alvo baixo — Combat.spanOf — e a bala na altura do peito passa por cima)
-        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive) add(npc, 'npc', 0.55);
+        // (caído e vivo — apagado ou agonizando, Injury —: continua alvo, deitado — o corpo comprido, raio maior; mais tiros acabam de matar)
+        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive) add(npc, 'npc', 0.55); else if (npc.downed && npc.actor && npc.actor.mesh && npc.actor.mesh.isEnabled()) add(npc, 'npc', 0.85);
         if (g.policeManager) {
             for (const o of g.policeManager.officers) if (o.alive) add(o, 'officer', 0.55);
             for (const c of g.policeManager.cars) add(c, 'car', 1.5);
@@ -660,17 +693,22 @@ class Combat {
                     this._tireShot(hit.ref, hx, hz);
                 }
                 else {
-                    const wasAlive = hit.ref.alive !== false;
+                    const wasAlive = hit.ref.alive !== false || !!hit.ref.downed;          // (caído e vivo também sangra e marca na mira)
                     // o TRANCO no ponto atingido (art/Flinch.js): a altura escolhe cabeça/peito/barriga/perna; o lado, o ombro ou a perna
                     if (typeof Flinch !== 'undefined' && hit.kind !== 'heli' && hit.kind !== 'chopper') {
                         const rp = hit.ref.position;
                         Flinch.hit(hit.ref, { dx: b.vx, dz: b.vz, y: hy, ox: hx - rp.x, oz: hz - rp.z, power: Math.min(1.3, 0.35 + b.dmg / 40), kind: 'gun' });
                     }
                     // (onde a bala pegou, para quem leva: a perna derruba o NPC — NPC.takeDamage —, correndo cambaleia — Flinch.stagger)
-                    if (hit.kind !== 'heli' && hit.kind !== 'chopper') { const rp = hit.ref.position; hit.ref._shot = { y: hy, ox: hx - rp.x, oz: hz - rp.z, dx: b.vx, dz: b.vz, power: Math.min(1.3, 0.35 + b.dmg / 40) }; }
-                    hit.ref.takeDamage(b.dmg, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
+                    let amount = b.dmg;
+                    if (hit.kind !== 'heli' && hit.kind !== 'chopper') {
+                        const rp = hit.ref.position;
+                        hit.ref._shot = { y: hy, ox: hx - rp.x, oz: hz - rp.z, dx: b.vx, dz: b.vz, power: Math.min(1.3, 0.35 + b.dmg / 40) };
+                        amount = Gunplay.damage(b.dmg, hit.ref, hit.kind, hy + Combat.ground(hx, hz), hx, hz, b.vx, b.vz, hit.ref._shot);      // (onde pegou e quem leva — Gunplay)
+                    }
+                    hit.ref.takeDamage(amount, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
                     hit.ref._shot = null;
-                    if (b.owner === 'player' && wasAlive && this.game.aim) this.game.aim.onHit(hit.ref, hit.ref.alive === false, hit.kind);      // (o marcador na mira)
+                    if (b.owner === 'player' && wasAlive && this.game.aim) this.game.aim.onHit(hit.ref, hit.ref.alive === false && !hit.ref.downed, hit.kind);      // (o marcador na mira)
                     if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper' && typeof Blood !== 'undefined') {     // sangue: respingo atrás do alvo e ferida que sangra
                         const p = hit.ref.position;
                         Blood.hit(p.x, p.z, b.vx, b.vz, b.dmg, hit.ref);
@@ -734,3 +772,43 @@ class Combat {
         g.flush();
     }
 }
+// Golpes que pegam quem está no chão (caído e vivo — NPC.downed): o chute.
+Combat.FLOOR = { kick: true };
+
+// ============================================================================
+// Gunplay — o COMBATE ARCADE (Config.gunplay; docs/combate-arcade.md): o dano de UMA bala em quem ela pegou.
+//   • a REGIÃO, pela altura do ponto atingido como fração da altura do corpo (Combat.spanOf: em pé, agachado; deitado não tem cabeça
+//     de pé): cabeça MATA na hora (quem não é o jogador; o jogador leva × playerHead) · peito × 1 · barriga · perna · de raspão
+//     (passou longe do eixo do corpo: braço, ombro);
+//   • a VIDA CONTRA BALA de quem leva (tough): o dano ÷ isto — pedestre, polícia, bandido, olheiro, jogador.
+// Devolve o dano (em vida); grava a região em `shot.region` (e `shot.head`) para quem quiser saber (o marcador da mira, os testes).
+// ============================================================================
+const Gunplay = {
+    stats: { hits: 0, head: 0, chest: 0, belly: 0, leg: 0, graze: 0 },
+    get C() { return (typeof Config !== 'undefined' && Config.gunplay) || null; },
+    // a região pela altura relativa (0 = pés, 1 = topo da cabeça) e pela distância da bala ao eixo do corpo
+    region(rel, miss, prone) {
+        const C = this.C;
+        if (prone) return 'chest';
+        if (rel >= C.headY) return 'head';
+        if (rel < C.legY) return 'leg';
+        if (miss > C.graze) return 'graze';
+        return rel >= C.bellyY ? 'chest' : 'belly';
+    },
+    damage(dmg, ref, kind, yAbs, hx, hz, vx, vz, shot) {
+        const C = this.C;
+        if (!C || C.on === false || !ref || !ref.position) return dmg;
+        const S = Combat.spanOf(ref, kind, this._s || (this._s = [0, 0])), h = Math.max(0.3, S[1] - S[0]);
+        const rel = (yAbs - S[0]) / h, p = ref.position, l = Math.hypot(vx, vz) || 1;
+        const miss = Math.abs(((hx - p.x) * vz - (hz - p.z) * vx) / l);               // (a bala passou a quantos m do eixo do corpo)
+        const prone = Combat.lying(ref);
+        const reg = this.region(rel, miss, prone), T = (C.tough && C.tough[kind]) || 1;
+        this.stats.hits++; this.stats[reg]++;
+        if (shot) { shot.region = reg; shot.head = reg === 'head'; }
+        if (reg === 'head') {
+            if (kind === 'player') return dmg * (C.playerHead || 2) / T;
+            return Math.max(dmg, (ref.hp || 0) + (ref.armor || 0) + 1);              // (na cabeça: morre na hora)
+        }
+        return dmg * (C.region[reg] || 1) / T;
+    },
+};

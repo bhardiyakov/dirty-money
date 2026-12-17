@@ -358,7 +358,7 @@ class PoliceOfficer {
         if (!sh || this.free || this.arrest || this.vaulting || this.index < 0) return false;
         const v = this.nav.crowd.getAgentVelocity(this.index), sp = v ? Math.hypot(v.x, v.z) : 0;
         const S = Config.art.flinch && Config.art.flinch.stagger, running = !!(S && sp >= (S.minRun || 3.2));
-        if (sh.y < 0.8 && Config.police.legShotFall !== false) {
+        if ((sh.region ? sh.region === 'leg' : sh.y < 0.8) && Config.police.legShotFall !== false) {
             const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l, p = this.position;
             const rx = Math.cos(this.heading || 0), rz = -Math.sin(this.heading || 0), side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L';
             this.hurtTimer = 0;

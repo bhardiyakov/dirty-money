@@ -89,19 +89,20 @@ class Game {
 			events: {
 				// Caiu DESACORDADO (Config.injury): solta a carteira; se foi o jogador, é agressão grave (e o bairro vê). Se morrer sangrando,
 				// o onKill vem depois (bled), sem soltar dinheiro de novo.
-				onDown: (npc, source) => {
+				// mode: 'agony' (agonizando, sangrando) | 'ko' (apagado: acorda sozinho — agressão, sem a lesão grave).
+				onDown: (npc, source, mode = 'agony') => {
 					this.pickups.dropLoot(npc.position, 'civilian');
 					if (source !== 'player') return;
 					if (typeof WorldMemory !== 'undefined') WorldMemory.crime('fight', npc.position.x, npc.position.z);
-					this.heat.commit('armed_assault');                                // (caído sangrando: lesão grave — crime pesado, abre inquérito)
-					if (!npc.mugger) Standing.harm(this, 3);
+					this.heat.commit(mode === 'ko' ? 'assault' : 'armed_assault');     // (caído sangrando: lesão grave — crime pesado, abre inquérito)
+					if (!npc.mugger) Standing.harm(this, mode === 'ko' ? 1 : 3);
 					if (this.npcManager) this.npcManager.alertViolence(npc.position, 18);
-					this._flash(`Pedestre #${npc.id} caído, sangrando — sem socorro ele morre`);
+					this._flash(mode === 'ko' ? `Pedestre #${npc.id} apagou — vai acordar daqui a pouco` : `Pedestre #${npc.id} caído, agonizando — sem socorro ele morre`);
 				},
 				onKill: (npc, source, kind, opts) => {
 					// Quem morre solta dinheiro (de qualquer causa); matar é crime se foi o jogador.
 					const bled = !!(opts && opts.bled);
-					if (!bled) this.pickups.dropLoot(npc.position, 'civilian');
+					if (!bled && !(opts && opts.finished)) this.pickups.dropLoot(npc.position, 'civilian');      // (acabou de matar quem estava no chão: já soltou ao cair)
 					if (source !== 'player') return;
 					this.playerKills = (this.playerKills || 0) + 1;
 					if (bled) {

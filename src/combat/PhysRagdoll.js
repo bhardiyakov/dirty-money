@@ -235,13 +235,19 @@ class PhysRagdollInst {
 		//   a bacia afunda e as canelas recuam (o joelho dobra), e o resto é a gravidade.
 		//   tiro na perna (kind 'trip'): o embalo da corrida (rag.run) segue no tronco e nos braços; a perna atingida (rag.side) para e é
 		//   varrida para onde a bala empurrou, o joelho dela dobra — o corpo passa por cima dela e cai (de bruços, correndo).
-		const lv = new V3(), trip = rag.kind === 'trip', collapse = rag.kind === 'collapse' || trip;
+		//   tranco no caído (kind 'jolt': bala ou chute em quem já está no chão) — o pedaço atingido (rag.part) leva o empurrão e sobe um
+		//   pouco; o resto quase parado (arrastado pelas juntas).
+		const lv = new V3(), trip = rag.kind === 'trip', jolt = rag.kind === 'jolt', collapse = rag.kind === 'collapse' || trip;
 		const vx = rag.vx, vz = rag.vz, vy = collapse ? 0 : rag.vy * (rag.blast ? C.blastLift || 1.1 : C.lift || 0.6);
 		const fx = Math.sin(this.actor.heading || 0), fz = Math.cos(this.actor.heading || 0), kb = C.buckle || 0.9;
 		const T = C.trip || {}, rx = rag.run ? rag.run.x : 0, rz = rag.run ? rag.run.z : 0, hitLeg = rag.side === 'L' ? /L$/ : /R$/;
 		for (const P of this.parts) {
 			const legs = /^(thigh|shin)/.test(P.name), up = P.name === 'head' || P.name === 'torso';
-			if (trip) {
+			if (jolt) {
+				const mine = rag.part === 'legs' ? legs : rag.part === 'head' ? P.name === 'head' : up || P.name === 'pelvis';
+				const k = mine ? 1 : P.name === 'pelvis' || up ? 0.45 : 0.2;
+				lv.set(vx * k, (mine ? rag.vy : rag.vy * 0.3), vz * k);
+			} else if (trip) {
 				const mine = legs && hitLeg.test(P.name), shin = /^shin/.test(P.name);
 				const kr = mine ? T.legRun || 0.15 : legs ? 0.6 : P.name === 'pelvis' ? 0.9 : T.run || 1.05;
 				const kp = mine ? (shin ? T.sweep || 2.2 : 1) : legs ? 0.2 : P.name === 'pelvis' ? 0.5 : 0.8, back = mine && shin ? -kb : 0;
@@ -254,7 +260,7 @@ class PhysRagdollInst {
 				lv.set(vx * k, vy * (legs && !rag.blast ? 1.25 : 1), vz * k);
 			}
 			P.body.setLinearVelocity(lv);
-			const w = collapse ? 0.6 : 2;
+			const w = collapse ? 0.6 : jolt ? 0.8 : 2;
 			P.body.setAngularVelocity(new V3((Math.random() - 0.5) * w, (Math.random() - 0.5) * w, (Math.random() - 0.5) * w));
 		}
 		// os 4 pontos de cada osso no começo, no espaço do pedaço dele (para seguir o pedaço depois)

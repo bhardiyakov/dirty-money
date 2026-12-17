@@ -165,6 +165,45 @@ const Flinch = {
 		if (!L.length) C.actor._flinch = null;
 	},
 
+	// AGONIZANDO no chão (NPC.downed 'agony' — actor._writhe = { t0, seed, k (força: cai conforme a vida se esvai), kick (espasmo de
+	// quem levou mais um tiro/chute) }): por cima da pose de deitado (a congelada da física ou o clipe), devagar e fora de compasso — as
+	// pernas encolhem e esticam (o joelho vai para o peito), as mãos vão à barriga/ferida, o tronco se curva e a cabeça rola de um lado
+	// para o outro. Os eixos saem do próprio corpo (a coluna, a linha dos quadris), então vale de costas, de bruços ou de lado.
+	writhe(C) {
+		const W = C.actor && C.actor._writhe, B = C._B;
+		if (!W || !B || !this.on) return;
+		const now = Flinch.now(), t = now - (W.t0 || 0), dt = Math.min(0.1, Math.max(0, now - (W.last || now)));
+		W.last = now;
+		if (W.kick > 0) W.kick = Math.max(0, W.kick - dt * 1.6);
+		const k = Math.min(1, t / 1.5) * (W.k === undefined ? 1 : W.k) + (W.kick || 0) * 0.9, sd = W.seed || 0;
+		if (k < 0.01) return;
+		const P = (b, i) => B[b * 12 + 3 + i * 4];
+		const sp = [P(2, 0) - P(1, 0), P(2, 1) - P(1, 1), P(2, 2) - P(1, 2)];                 // a coluna (bacia → peito)
+		const hp = [P(7, 0) - P(13, 0), P(7, 1) - P(13, 1), P(7, 2) - P(13, 2)];               // os quadris (esquerdo → direito)
+		const cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+		const sk = 1 + (W.kick || 0) * 1.5;                                                    // (o espasmo acelera e amplia)
+		// as pernas: a coxa vai para o peito (gira para a coluna), a canela dobra de volta
+		for (const [side, ph] of [['R', 0], ['L', 2.3]]) {
+			const ch = this.LEG[side], j = ch[0] * 12, e = ch[2] * 12;
+			const lv = [B[e + 3] - B[j + 3], B[e + 7] - B[j + 7], B[e + 11] - B[j + 11]], ax = cr(lv, sp);
+			const a = k * 0.42 * (0.5 + 0.5 * Math.sin(t * 1.3 * sk + ph + sd));
+			this._rot(B, C, ch, ch[0], ax[0], ax[1], ax[2], a);
+			this._rot(B, C, [ch[1], ch[2]], ch[1], ax[0], ax[1], ax[2], -a * 1.5);
+		}
+		// as mãos na barriga: o braço gira do ombro na direção do meio do corpo
+		const bx = P(1, 0) + sp[0] * 0.45, by = P(1, 1) + sp[1] * 0.45, bz = P(1, 2) + sp[2] * 0.45;
+		for (const [side, ph] of [['R', 1.1], ['L', 3.4]]) {
+			const ch = this.ARM[side], j = ch[0] * 12, e = ch[2] * 12;
+			const av = [B[e + 3] - B[j + 3], B[e + 7] - B[j + 7], B[e + 11] - B[j + 11]], tv = [bx - B[j + 3], by - B[j + 7], bz - B[j + 11]], ax = cr(av, tv);
+			const a = k * 0.5 * (0.55 + 0.45 * Math.sin(t * 1.7 * sk + ph + sd));
+			this._rot(B, C, ch, ch[0], ax[0], ax[1], ax[2], a);
+		}
+		// o tronco se curva (em volta da linha dos quadris) e a cabeça rola (em volta da coluna)
+		this._rot(B, C, this.UPPER, 2, hp[0], hp[1], hp[2], k * 0.16 * Math.sin(t * 1.1 * sk + sd));
+		this._rot(B, C, [3], 3, sp[0], sp[1], sp[2], k * 0.4 * Math.sin(t * 0.8 * sk + sd * 1.7));
+		this.stats.writhe = (this.stats.writhe || 0) + 1;
+	},
+
 	// Um BRAÇO ou uma PERNA: gira a cadeia em volta da junta de cima, no plano do membro com o empurrão — a ponta (mão, pé) vai PARA
 	// ONDE o impacto empurra, seja qual for a pose (pendurado, esticado mirando, no meio da passada).
 	_limb(B, C, chain, bx, by, ang) {
