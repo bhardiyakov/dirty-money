@@ -727,7 +727,7 @@ class HeroGLBRig {
 				}
 			}
 		}
-		const dt = Math.min(0.1, C.scene.getEngine().getDeltaTime() / 1000), k = Math.min(1, dt * 7);
+		const dt = Math.min(0.1, typeof Char3D !== 'undefined' ? Char3D.dt() : C.scene.getEngine().getDeltaTime() / 1000), k = Math.min(1, dt * 7);
 		for (const sd of ['R', 'L']) this.curl[sd] += (want[sd] - this.curl[sd]) * k;
 	}
 	_apply(B) {

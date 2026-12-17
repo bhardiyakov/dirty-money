@@ -734,9 +734,17 @@ const Char3D = {
 		P.setModel(M);
 		if (old && old !== M) old.dispose();
 	},
+	// O tempo do quadro para as misturas, as molas e o giro: o do JOGO (Game._dt — câmera lenta, GunFeel, o limite de 50 ms e o passo fixo
+	// das medições), não o relógio do motor. Antes a transição andava no tempo real enquanto o clipe andava no do jogo: na câmera lenta
+	// a mistura acabava antes do movimento, e num quadro longo pulava de uma vez.
+	dt() {
+		const g = this._game, d = g && g._dt;
+		return d >= 0 && d < 1 ? d : Math.min(0.1, (this._scene ? this._scene.getEngine().getDeltaTime() : 16) / 1000);
+	},
 	tick() {
-		const sc = this._scene, cam = sc.activeCamera, dt = sc.getEngine().getDeltaTime() / 1000, V = this._view;
+		const sc = this._scene, cam = sc.activeCamera, dt = this.dt(), V = this._view;
 		this._frame++; this._builds = 0;
+		this.time = (this.time || 0) + dt;                         // (o relógio do jogo para as camadas de pose — Flinch)
 		if (cam) {
 			V.eye.copyFrom(cam.globalPosition || cam.position);
 			const E = sc.getEngine();
@@ -911,6 +919,22 @@ const C3Q = {
 		const l = Math.hypot(x, y, z, w) || 1;
 		q[0] = x / l; q[1] = y / l; q[2] = z / l; q[3] = w / l;
 	},
+	// CATMULL-ROM entre B e C, com A antes e D depois (os quadros vizinhos do clipe): a velocidade passa CONTÍNUA de um quadro-chave para
+	// o outro (a mistura linear dava um tranco a cada quadro-chave — o "robótico" — nos clipes de 10–20 quadros por segundo). Os quatérnios
+	// vão para o mesmo hemisfério do B antes, e o resultado é normalizado.
+	cubic(Q, a, b, c, d, t, q) {
+		const sa = Q[a] * Q[b] + Q[a + 1] * Q[b + 1] + Q[a + 2] * Q[b + 2] + Q[a + 3] * Q[b + 3] < 0 ? -1 : 1;
+		const sc = Q[c] * Q[b] + Q[c + 1] * Q[b + 1] + Q[c + 2] * Q[b + 2] + Q[c + 3] * Q[b + 3] < 0 ? -1 : 1;
+		const sd = (Q[d] * Q[c] + Q[d + 1] * Q[c + 1] + Q[d + 2] * Q[c + 2] + Q[d + 3] * Q[c + 3]) * sc < 0 ? -sc : sc;
+		const t2 = t * t, t3 = t2 * t;
+		const ka = -0.5 * t3 + t2 - 0.5 * t, kb = 1.5 * t3 - 2.5 * t2 + 1, kc = -1.5 * t3 + 2 * t2 + 0.5 * t, kd = 0.5 * t3 - 0.5 * t2;
+		let l = 0;
+		for (let k = 0; k < 4; k++) { const v = Q[a + k] * sa * ka + Q[b + k] * kb + Q[c + k] * sc * kc + Q[d + k] * sd * kd; q[k] = v; l += v * v; }
+		l = Math.sqrt(l) || 1;
+		for (let k = 0; k < 4; k++) q[k] /= l;
+	},
+	// o mesmo para um número (a posição dos ossos)
+	cr(a, b, c, d, t) { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); },
 	// os quatérnios de todos os quadros de um clipe (uma vez por clipe)
 	ofClip(K) {
 		const NB = Char3D.BONES, n = K.n, Q = new Float32Array(n * NB * 4);
@@ -1372,19 +1396,32 @@ class Char3DActor {
 		const n = K.n, c = a.clip;
 		let u;
 		if (same) u = c.frames ? (a._lean === c && c.frames > 1 ? (a.time / (c.frames - 1)) * (n - 1) : (a.time / c.frames) * n) : 0;
+		// (o clipe do ator ainda chegando do gerador e este — o anterior — em loop, como o do ator: segue andando na MESMA FASE dele, em
+		//  vez de congelar — a passada da corrida parava no lugar até o sprint chegar)
+		else if (K.loop && c && c.loop && c.frames) u = (a.time / c.frames) * n;
 		else u = this._u || 0;
 		this._u = u;
 		let f0, f1, t;
 		if (K.loop) { const x = ((u % n) + n) % n; f0 = Math.floor(x); f1 = (f0 + 1) % n; t = x - f0; }
 		else { const x = Math.max(0, Math.min(n - 1, u)); f0 = Math.floor(x); f1 = Math.min(n - 1, f0 + 1); t = x - f0; }
 		if (this.C.blend === false) t = 0;
-		// os ossos dos dois quadros vizinhos misturados por QUATÉRNIO (a rotação gira; a mistura de matrizes encolhia o membro no meio)
+		// os ossos dos quadros vizinhos misturados por QUATÉRNIO (a rotação gira; a mistura de matrizes encolhia o membro no meio). Com
+		// `cubic` (padrão), Catmull-Rom pelos 4 quadros em volta (C3Q.cubic): sem o tranco a cada quadro-chave; senão, linear entre os 2.
 		const NB = Char3D.BONES, B = K.B, out = this._B, Qk = K.Q || (K.Q = C3Q.ofClip(K)), q = C3Q._q;
+		const cub = this.C.cubic !== false && !Char3D.safe && n > 2 && t > 0;
+		const fa = K.loop ? (f0 - 1 + n) % n : Math.max(0, f0 - 1), fd = K.loop ? (f1 + 1) % n : Math.min(n - 1, f1 + 1);
 		for (let i = 0; i < NB; i++) {
 			const o0 = (f0 * NB + i) * 12, o1 = (f1 * NB + i) * 12, d = i * 12;
-			C3Q.nlerp(Qk, (f0 * NB + i) * 4, Qk, (f1 * NB + i) * 4, t, q);
-			C3Q.toRows(q, out, d);
-			for (let r = 0; r < 3; r++) out[d + r * 4 + 3] = B[o0 + 9 + r] + (B[o1 + 9 + r] - B[o0 + 9 + r]) * t;
+			if (cub) {
+				const oa = (fa * NB + i) * 12, od = (fd * NB + i) * 12;
+				C3Q.cubic(Qk, (fa * NB + i) * 4, (f0 * NB + i) * 4, (f1 * NB + i) * 4, (fd * NB + i) * 4, t, q);
+				C3Q.toRows(q, out, d);
+				for (let r = 0; r < 3; r++) out[d + r * 4 + 3] = C3Q.cr(B[oa + 9 + r], B[o0 + 9 + r], B[o1 + 9 + r], B[od + 9 + r], t);
+			} else {
+				C3Q.nlerp(Qk, (f0 * NB + i) * 4, Qk, (f1 * NB + i) * 4, t, q);
+				C3Q.toRows(q, out, d);
+				for (let r = 0; r < 3; r++) out[d + r * 4 + 3] = B[o0 + 9 + r] + (B[o1 + 9 + r] - B[o0 + 9 + r]) * t;
+			}
 		}
 		this._sc = K.sc[f0] + (K.sc[f1] - K.sc[f0]) * t;
 		this._fadeApply();
@@ -1407,27 +1444,63 @@ class Char3DActor {
 		else if (this.actor._flinch && typeof Flinch !== 'undefined') Flinch.apply(this);      // (o tranco de um tiro/golpe, por cima — art/Flinch.js)
 		this._posed = true;                                              // (HeroGLB: os objetos da mão deste quadro ainda na mão do gerador)
 		this._poseN = (this._poseN | 0) + 1;                             // (HeroGLB: refaz o esqueleto quando este número muda)
+		// as duas últimas poses finais e quando foram feitas: a VELOCIDADE de cada osso no começo de uma transição (_fadeStart)
+		const L = this._Bl || (this._Bl = new Float32Array(this._B.length)), Pv = this._Bp || (this._Bp = new Float32Array(this._B.length));
+		this._Bp = L; this._Bl = Pv; Pv.set(this._B);
+		this._tp = this._tl; this._tl = Char3D.time;
 	}
 	// TRANSIÇÃO entre clipes: guarda a pose de agora (rotação de cada osso em quatérnio, posição e escala) e, por fadeS segundos
 	// (Config.art.char3d.fade, 0,2 s), mistura a pose do clipe novo com ela — sem o "pulo" de uma pose para a outra.
+	// INÉRCIA (inertialization): a pose guardada não fica CONGELADA — segue com a velocidade que cada osso tinha (das duas últimas
+	// poses) e perde o embalo em `fadeTau` s. Congelada, o pé que vinha a 7 m/s parava de uma vez no quadro da troca (o estalo de
+	// 10–13 cm medido ao parar de correr, ao arrancar, entre a corrida e o sprint).
 	_fadeStart(dur) {
 		this._fadeDur = dur;
 		const NB = Char3D.BONES, out = this._B, F = this._fq || (this._fq = new Float32Array(NB * 4)), T = this._ftr || (this._ftr = new Float32Array(NB * 3));
 		for (let i = 0; i < NB; i++) { C3Q.fromRows(out, i * 12, F, i * 4); for (let r = 0; r < 3; r++) T[i * 3 + r] = out[i * 12 + r * 4 + 3]; }
 		this._fsc = this._sc || 1; this._fadeT = 0;
+		// a velocidade: ω (rad/s, eixo × ângulo) e v (unidades/s) de cada osso, entre a penúltima e a última pose
+		const W = this._fw || (this._fw = new Float32Array(NB * 3)), V = this._fv || (this._fv = new Float32Array(NB * 3)), Pv = this._Bp, dtp = this._tl - this._tp;
+		this._inert = !!(Pv && this.C.inertia !== false && !Char3D.safe && dtp > 1e-4 && dtp < 0.2 && this._tl !== undefined && Char3D.time - this._tl < 0.2);
+		if (!this._inert) return;
+		const qp = C3Q._p, maxW = 15, maxV = 300;
+		for (let i = 0; i < NB; i++) {
+			C3Q.fromRows(Pv, i * 12, qp, 0);
+			// dq = q · qp⁻¹ (o giro da penúltima para a última)
+			const ax = F[i * 4], ay = F[i * 4 + 1], az = F[i * 4 + 2], aw = F[i * 4 + 3], bx = -qp[0], by = -qp[1], bz = -qp[2], bw = qp[3];
+			let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
+			if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+			const s = Math.hypot(x, y, z), ang = 2 * Math.atan2(s, w), k = s > 1e-7 ? Math.min(maxW, ang / dtp) / s : 0;
+			W[i * 3] = x * k; W[i * 3 + 1] = y * k; W[i * 3 + 2] = z * k;
+			for (let r = 0; r < 3; r++) { const dv = (out[i * 12 + r * 4 + 3] - Pv[i * 12 + r * 4 + 3]) / dtp; V[i * 3 + r] = Math.max(-maxV, Math.min(maxV, dv)); }
+		}
 	}
 	_fadeApply() {
 		if (this._fadeT === undefined || this._fadeT < 0) return;
 		const dur = this._fadeDur > 0 ? this._fadeDur : this.C.fade === undefined ? 0.2 : this.C.fade;
-		this._fadeT += this.scene.getEngine().getDeltaTime() / 1000;
+		this._fadeT += Char3D.dt();
 		if (!(dur > 0) || this._fadeT >= dur) { this._fadeT = -1; return; }
 		const x = this._fadeT / dur, w = x * x * (3 - 2 * x), NB = Char3D.BONES, out = this._B, F = this._fq, T = this._ftr, q = C3Q._q, p = C3Q._p;
+		// (com inércia: quanto a pose de partida já andou — e = τ(1 − e^(−t/τ)), a velocidade inteira no começo, zero no fim)
+		const tau = this.C.fadeTau || 0.05, e = this._inert ? tau * (1 - Math.exp(-this._fadeT / tau)) : 0;
+		const S = this._fs || (this._fs = new Float32Array(4)), W = this._fw, V = this._fv;
 		for (let i = 0; i < NB; i++) {
 			const d = i * 12;
+			let src = F, so = i * 4, tx = T[i * 3], ty = T[i * 3 + 1], tz = T[i * 3 + 2];
+			if (e > 0) {
+				// a pose de partida girada por ω·e (quatérnio do eixo-ângulo) e deslocada por v·e
+				const wx = W[i * 3] * e, wy = W[i * 3 + 1] * e, wz = W[i * 3 + 2] * e, a = Math.hypot(wx, wy, wz);
+				const sn = a > 1e-7 ? Math.sin(a / 2) / a : 0.5, rx = wx * sn, ry = wy * sn, rz = wz * sn, rw = Math.cos(a / 2);
+				const bx = F[so], by = F[so + 1], bz = F[so + 2], bw = F[so + 3];
+				S[0] = rw * bx + rx * bw + ry * bz - rz * by; S[1] = rw * by - rx * bz + ry * bw + rz * bx;
+				S[2] = rw * bz + rx * by - ry * bx + rz * bw; S[3] = rw * bw - rx * bx - ry * by - rz * bz;
+				src = S; so = 0;
+				tx += V[i * 3] * e; ty += V[i * 3 + 1] * e; tz += V[i * 3 + 2] * e;
+			}
 			C3Q.fromRows(out, d, p, 0);
-			C3Q.nlerp(F, i * 4, p, 0, w, q);
+			C3Q.nlerp(src, so, p, 0, w, q);
 			C3Q.toRows(q, out, d);
-			for (let r = 0; r < 3; r++) out[d + r * 4 + 3] = T[i * 3 + r] + (out[d + r * 4 + 3] - T[i * 3 + r]) * w;
+			out[d + 3] = tx + (out[d + 3] - tx) * w; out[d + 7] = ty + (out[d + 7] - ty) * w; out[d + 11] = tz + (out[d + 11] - tz) * w;
 		}
 		this._sc = this._fsc + ((this._sc || 1) - this._fsc) * w;
 	}
@@ -1460,7 +1533,7 @@ class Char3DActor {
 			const wet = a._wl > 0.05 || a.under || /^(swim|dive|board)/.test(a.clip && a.clip.name || '');
 			this._surfT = up < 0.1 ? (wet ? Char3D.surfaceAt(m.position.x, m.position.z) : Char3D.footAt(m.position.x, m.position.z)) : 0;
 		}
-		const dt = Math.min(0.1, this.scene.getEngine().getDeltaTime() / 1000);
+		const dt = Math.min(0.1, Char3D.dt());
 		this._surf = this._surf === undefined ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14);
 		r.position.set(m.position.x, ly + up + this._surf + (this.model.lift || 0), m.position.z);
 		this.shadowMesh.position.y = 0.04 - (this.model.lift || 0);                  // (a mancha no chão, não na altura da subida)

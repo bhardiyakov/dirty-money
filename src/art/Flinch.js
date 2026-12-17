@@ -17,6 +17,8 @@
 // ============================================================================
 
 const Flinch = {
+	// o relógio: o do jogo (Char3D.time — câmera lenta e passo fixo valem para o tranco também); sem ele, o real
+	now() { return typeof Char3D !== 'undefined' && Char3D.time !== undefined ? Char3D.time : performance.now() / 1000; },
 	get C() { return (typeof Config !== 'undefined' && Config.art && Config.art.flinch) || {}; },
 	get on() {
 		if (this._on === undefined) this._on = !/[?&]tranco=0\b/.test(typeof location !== 'undefined' ? location.search : '');
@@ -48,7 +50,7 @@ const Flinch = {
 		}
 		const L = a._flinch || (a._flinch = []);
 		if (L.length >= (this.C.max || 4)) L.shift();
-		L.push({ t0: performance.now() / 1000, region, dx: o.dx / l, dz: o.dz / l, ox: o.ox || 0, oz: o.oz || 0, p: Math.max(0.2, Math.min(1.5, o.power || 0.7)) });
+		L.push({ t0: Flinch.now(), region, dx: o.dx / l, dz: o.dz / l, ox: o.ox || 0, oz: o.oz || 0, p: Math.max(0.2, Math.min(1.5, o.power || 0.7)) });
 		this.stats.hits++;
 	},
 
@@ -56,7 +58,7 @@ const Flinch = {
 	apply(C) {
 		const L = C.actor && C.actor._flinch;
 		if (!L || !L.length || !C._B || !C.root) return;
-		const now = performance.now() / 1000, peak = this.C.peak || 0.07, life = this.C.life || 0.6, A = this.C.amp || {};
+		const now = Flinch.now(), peak = this.C.peak || 0.07, life = this.C.life || 0.6, A = this.C.amp || {};
 		// a frente e a direita do corpo no mundo (o rumo do ator: 0 = +z, +x à direita)
 		const hd = C.actor.heading || 0, fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
 		const B = C._B;

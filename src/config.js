@@ -51,7 +51,10 @@ const Config = {
 		// qualquer ângulo pela câmera. splat = tamanho de cada ponto (× o espaçamento). npc: os NPCs MAIS
 		// PERTO do jogador ficam 3D (até `max` — o nível gráfico decide: core/Graphics.js npc3d —, num raio de `radius` m); os outros seguem 2,5D.
 		trails: { on: true, keep: 0.5, speedFrom: 25, speedTo: 40 },   // o RASTRO do GTA SA (render/Trails.js): só em velocidade alta (m/s); o horizonte fica nítido. `?blur=0` desliga.
-		char3d: { on: true, player: true, poly: true, faceTex: true, spacing: 1.0, splat: 2.1, blend: true, npc: { on: true, max: 999, radius: 400, spacing: 1.3, farSpacing: 2.2, farThin: 0.75, veryFarThin: 0.22, nearDist: 17, midDist: 32 }, npcShadow: false, fadeFall: 0.35 },
+		char3d: { on: true, player: true, poly: true, faceTex: true, spacing: 1.0, splat: 2.1, blend: true, npc: { on: true, max: 999, radius: 400, spacing: 1.3, farSpacing: 2.2, farThin: 0.75, veryFarThin: 0.22, nearDist: 17, midDist: 32 }, npcShadow: false, fadeFall: 0.35,
+			// fluidez (tests/103_fluidez): cubic = Catmull-Rom entre os quadros do clipe (false: linear); inertia = a pose de partida de uma
+			// transição segue com a velocidade que tinha e perde o embalo em fadeTau s (false: congelada, como antes)
+			cubic: true, inertia: true, fadeTau: 0.05 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
 		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 } },

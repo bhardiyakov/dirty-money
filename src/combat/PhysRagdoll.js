@@ -74,6 +74,9 @@ const PhysRagdoll = {
 		const w = this.why(rag.av.actor, rag.av.pos);
 		if (w) { this.stats.skipped++; this.stats.lastWhy = w; return null; }
 		const scene = Char3D._game.scene, C3 = this.char3dOf(rag.av.actor);
+		// (os clipes do chão — deitar, levantar, morto — pedidos ao gerador AGORA: quando o corpo assentar eles já estão lá, e a mistura
+		//  sai da pose física direto para eles, sem esperar o Worker)
+		if (C3.model && C3.model.clip) for (const k of ['lie', 'lie_f', 'getup', 'getup_f', 'dead']) { try { C3.model.clip(k + ':none'); } catch (e) { /* (o gerador não tem) */ } }
 		let inst = null;
 		try { inst = new PhysRagdollInst(scene, C3, rag); }
 		catch (e) { console.warn('[RAGDOLL] física falhou, segue o encenado:', e && e.message); if (inst) inst.dispose(); return why('erro'); }
@@ -88,7 +91,9 @@ const PhysRagdoll = {
 		if (a._ragInst) { a._ragInst.write(C3); return true; }
 		const P = a._ragPose;
 		if (!P) return false;
-		const n = a.clip && a.clip.name;
+		// (o clipe que o BONECO está mostrando — o novo pode ainda estar chegando do gerador, e aí o boneco segura o anterior: largar a
+		//  pose pelo clipe do ator mostrava esse anterior cru por um quadro — o estalo de quase 1 m ao começar a levantar)
+		const n = C3._curK && C3._curK.key ? C3._curK.key.split(':')[0] : a.clip && a.clip.name;
 		if (!PhysRagdoll.HOLD.test(n || '')) { a._ragPose = null; return false; }          // (levantou, nasceu de novo: a pose sai)
 		PhysRagdoll.pointsToBones(C3, P);
 		return true;

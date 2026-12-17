@@ -26,12 +26,12 @@ module.exports = {
             const save = B.slice(), h = C.actor.heading || 0, fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
             const h0 = pos(6), s0 = pos(4);
             // tiro pela frente no ombro direito, no pico
-            C.actor._flinch = [{ t0: performance.now() / 1000 - Config.art.flinch.peak, region: 'chest', dx: -fx, dz: -fz, ox: rx * 0.2, oz: rz * 0.2, p: 1 }];
+            C.actor._flinch = [{ t0: Flinch.now() - Config.art.flinch.peak, region: 'chest', dx: -fx, dz: -fz, ox: rx * 0.2, oz: rz * 0.2, p: 1 }];
             Flinch.apply(C);
             const h1 = pos(6), s1 = pos(4), dets = Array.from({ length: 16 }, (_, i) => det(i));
             B.set(save);
             // fora da vida: some
-            C.actor._flinch = [{ t0: performance.now() / 1000 - 5, region: 'head', dx: 1, dz: 0, ox: 0, oz: 0, p: 1 }];
+            C.actor._flinch = [{ t0: Flinch.now() - 5, region: 'head', dx: 1, dz: 0, ox: 0, oz: 0, p: 1 }];
             Flinch.apply(C);
             const gone = C.actor._flinch === null && B.every((v, i) => v === save[i]);
             // a região pela altura e pelo golpe
