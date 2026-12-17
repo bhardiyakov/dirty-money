@@ -230,12 +230,20 @@ class PhysRagdollInst {
 		//   explosão (rag.blast) — o corpo todo sobe junto (C.blastLift), o tronco um pouco mais;
 		//   desabar (kind 'collapse': morreu de tiro, de facada, no fogo) — nada nas pernas: o tronco vai para onde a bala empurrou,
 		//   a bacia afunda e as canelas recuam (o joelho dobra), e o resto é a gravidade.
-		const lv = new V3(), collapse = rag.kind === 'collapse';
+		//   tiro na perna (kind 'trip'): o embalo da corrida (rag.run) segue no tronco e nos braços; a perna atingida (rag.side) para e é
+		//   varrida para onde a bala empurrou, o joelho dela dobra — o corpo passa por cima dela e cai (de bruços, correndo).
+		const lv = new V3(), trip = rag.kind === 'trip', collapse = rag.kind === 'collapse' || trip;
 		const vx = rag.vx, vz = rag.vz, vy = collapse ? 0 : rag.vy * (rag.blast ? C.blastLift || 1.1 : C.lift || 0.6);
 		const fx = Math.sin(this.actor.heading || 0), fz = Math.cos(this.actor.heading || 0), kb = C.buckle || 0.9;
+		const T = C.trip || {}, rx = rag.run ? rag.run.x : 0, rz = rag.run ? rag.run.z : 0, hitLeg = rag.side === 'L' ? /L$/ : /R$/;
 		for (const P of this.parts) {
 			const legs = /^(thigh|shin)/.test(P.name), up = P.name === 'head' || P.name === 'torso';
-			if (collapse) {
+			if (trip) {
+				const mine = legs && hitLeg.test(P.name), shin = /^shin/.test(P.name);
+				const kr = mine ? T.legRun || 0.15 : legs ? 0.6 : P.name === 'pelvis' ? 0.9 : T.run || 1.05;
+				const kp = mine ? (shin ? T.sweep || 2.2 : 1) : legs ? 0.2 : P.name === 'pelvis' ? 0.5 : 0.8, back = mine && shin ? -kb : 0;
+				lv.set(rx * kr + vx * kp + fx * back, P.name === 'pelvis' ? -kb * 0.6 : 0, rz * kr + vz * kp + fz * back);
+			} else if (collapse) {
 				const k = P.name === 'pelvis' ? 0.4 : legs ? 0 : up ? 1 : 0.8, back = /^shin/.test(P.name) ? -kb : 0;
 				lv.set(vx * k + fx * back, P.name === 'pelvis' ? -kb : 0, vz * k + fz * back);
 			} else {

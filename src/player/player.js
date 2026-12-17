@@ -71,11 +71,38 @@ class Player {
         if (this.hp <= 0 && SkillTree.instance && SkillTree.instance.trySecondWind()) this.hp = this.maxHp * 0.3;      // Corpo fechado
         this._sinceHit = 0;
         this.hitFlash = 0.35;                       // vinheta vermelha na tela
+        // CORRENDO: não para no clipe 'hurt' (a corrida seguia por baixo e o boneco travava parado): CAMBALEIA — o corpo balança por
+        // cima da corrida (Flinch.stagger), perde um pouco do passo e é levado para onde a bala empurrou (_staggerTick)
+        if (!this.busy && !quiet && this._staggerHit()) { this._hitFrom = null; this._shot = null; return; }
         if (!this.busy && !quiet) {
             const F = this._hitFrom, P = this.root.position, clip = F && typeof NpcSheet !== 'undefined' ? NpcSheet.hurtClip(this.root.rotation.y, F.x - P.x, F.z - P.z) : 'hurt';
             if (!this.playAction(clip, { lock: 0.6 }) && clip !== 'hurt') this.playAction('hurt', { lock: 0.6 });
         }
-        this._hitFrom = null;
+        this._hitFrom = null; this._shot = null;
+    }
+
+    // Cambaleio de quem leva o tiro correndo (ver takeDamage). Precisa vir de algum lado (_hitFrom) e estar correndo em terra firme.
+    _staggerHit() {
+        const S = Config.art.flinch && Config.art.flinch.stagger, F = this._hitFrom, P = this.root.position;
+        if (!S || !F || this.speed < (S.minRun || 3.2) || this.swimming || this.depth > 0 || this.crouched || this.action || typeof Flinch === 'undefined') return false;
+        const sh = this._shot, dx = sh ? sh.dx : P.x - F.x, dz = sh ? sh.dz : P.z - F.z, l = Math.hypot(dx, dz);
+        if (!(l > 1e-4)) return false;
+        const leg = !!(sh && sh.y < 0.8);
+        if (!Flinch.stagger(this, { dx, dz, power: sh ? sh.power : 0.8, leg, ox: sh ? sh.ox : 0, oz: sh ? sh.oz : 0 })) return false;
+        this._stg = { t: 0, dur: S.dur || 0.55, dx: dx / l, dz: dz / l, dip: leg ? S.legDip || 0.6 : S.dip || 0.35, drift: S.drift || 0.35 };
+        return true;
+    }
+    // (por quadro, no update) o passo que falha e a deriva: sobe rápido e some no fim do cambaleio
+    _staggerTick(dt) {
+        const T = this._stg;
+        if (!T) return 1;
+        T.t += dt;
+        if (T.t >= T.dur) { this._stg = null; return 1; }
+        const u = T.t / T.dur, e = Math.sin(Math.PI * Math.min(1, u * 1.6)) * (1 - u * 0.4);      // (pico em ~0,3 do tempo)
+        const v = (T.drift / T.dur) * 2 * Math.max(0, e), P = this.root.position;
+        const nx = P.x + T.dx * v * dt, nz = P.z + T.dz * v * dt;
+        if (MapGeo.isLand(nx, nz)) { P.x = nx; P.z = nz; MapGeo.resolveCircle(P, Config.player.radius); }
+        return 1 - T.dip * Math.max(0, e);
     }
 
     // Levou um golpe corpo a corpo (soco, chute, cassetete — Combat.strike): dano, cambaleia e é empurrado; com força (chute,
@@ -648,7 +675,8 @@ class Player {
         const g = onGround && moveDir.lengthSquared() > 1e-4 ? MapGeo.slopeAlong(this.root.position.x, this.root.position.z, moveDir.x, moveDir.z) : 0;
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
         this.actor.setSlope(this.speed > 0.3 ? this.slope : 0);
-        const maxSpeed = (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (aiming ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.crouched ? Config.stealth.dragSpeed : Config.stealth.carrySpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        const stgK = this._staggerTick(dt);                                          // (cambaleando: o passo falha um instante)
+        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (aiming ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.crouched ? Config.stealth.dragSpeed : Config.stealth.carrySpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
 
         // Acelera/desacelera rumo à velocidade alvo (frame-independent): na água embala e desliza; em terra, inércia e derrapagem.
         if (depth > 0) {

@@ -29,6 +29,7 @@ const Flinch = {
 	UPPER: [2, 3, 4, 5, 6, 10, 11, 12],
 	ARM: { R: [4, 5, 6], L: [10, 11, 12] },
 	LEG: { R: [7, 8, 9], L: [13, 14, 15] },
+	ALL: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
 	MELEE: { punch: 'head', punchL: 'head', hook: 'head', uppercut: 'head', elbow: 'head', kick: 'belly', knee: 'belly', roundhouse: 'head', stab: 'belly', swing: 'chest', bat: 'chest', baton: 'chest', takedown: 'chest' },
 
 	// Um impacto em `ent` (NPC, policial, jogador — quem tem .actor): dx, dz = para onde o impacto empurra (no mundo); y = altura do
@@ -54,10 +55,74 @@ const Flinch = {
 		this.stats.hits++;
 	},
 
+	// CAMBALEIO de quem leva o tiro CORRENDO (o jogador e os NPCs — ver player.takeDamage e NPC.takeDamage): em vez de parar no clipe
+	// 'hurt', a corrida segue e o corpo todo balança por cima dela, como um boneco de molas — um pêndulo amortecido de 2 eixos (de lado e
+	// para a frente/trás) que o impacto empurra: inclina para onde a bala empurrou, passa um pouco do ponto ao se segurar e volta (some em
+	// ~1 s). O corpo inteiro inclina sobre os pés, o tronco mais (dobra na cintura), a cabeça fica para trás um instante (chicote) e o
+	// braço do outro lado abre para equilibrar. Na perna (`leg`), o corpo afunda para o lado da perna atingida (o passo falha).
+	//   Config.art.flinch.stagger = { w (rad/s), zeta, kick (rad/s por 1 de power), max (rad), body, torso, head, arm }
+	stagger(ent, o) {
+		const a = ent && ent.actor;
+		if (!this.on || !a || !o) return false;
+		const l = Math.hypot(o.dx || 0, o.dz || 0);
+		if (!(l > 1e-6)) return false;
+		const S = this.C.stagger || {}, hd = a.heading || 0, fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
+		const dx = o.dx / l, dz = o.dz / l, bx = dx * rx + dz * rz, by = dx * fx + dz * fz;          // (o empurrão: x direita, y frente do corpo)
+		const st = a._stg || (a._stg = { x: 0, y: 0, vx: 0, vy: 0, t: Flinch.now(), sink: 0, side: 1 });
+		const k = (S.kick || 2.4) * Math.max(0.3, Math.min(1.5, o.power || 0.8));
+		st.vx += bx * k; st.vy += by * k;
+		if (o.leg) {                                                     // (a perna falha: afunda e tomba para o lado dela)
+			const sideX = (o.ox || 0) * rx + (o.oz || 0) * rz, sg = sideX >= 0 ? 1 : -1;
+			st.vx += sg * k * 0.6; st.vy += k * 0.35; st.sink = Math.min(1, st.sink + 0.8); st.side = sg;
+		}
+		this.stats.staggers = (this.stats.staggers || 0) + 1;
+		return true;
+	},
+	// a mola do cambaleio no tempo do jogo (sub-passos de ≤ 1/60 s: estável em qualquer quadro); acabou (parada) → some
+	_stgStep(st, now) {
+		const S = this.C.stagger || {}, w = S.w || 9, z = S.zeta || 0.4, mx = S.max || 0.38;
+		let dt = Math.min(0.25, Math.max(0, now - st.t)); st.t = now;
+		while (dt > 1e-5) {
+			const h = Math.min(dt, 1 / 60); dt -= h;
+			st.vx += (-w * w * st.x - 2 * z * w * st.vx) * h; st.vy += (-w * w * st.y - 2 * z * w * st.vy) * h;
+			st.x = Math.max(-mx, Math.min(mx, st.x + st.vx * h)); st.y = Math.max(-mx, Math.min(mx, st.y + st.vy * h));
+			st.sink *= Math.exp(-4 * h);
+		}
+		return Math.abs(st.x) + Math.abs(st.y) + (Math.abs(st.vx) + Math.abs(st.vy)) / w + st.sink > 0.004;
+	},
+	_applyStagger(C, st) {
+		const S = this.C.stagger || {}, B = C._B, w = S.w || 9;
+		if (!this._stgStep(st, Flinch.now())) { C.actor._stg = null; return; }
+		const tx = st.x, ty = st.y, ang = Math.hypot(tx, ty);
+		// o corpo todo, sobre o pé mais baixo (o chão sob a bacia)
+		const fz = Math.min(B[9 * 12 + 11], B[15 * 12 + 11]), piv = this._piv || (this._piv = [0, 0, 0]);
+		piv[0] = B[1 * 12 + 3]; piv[1] = B[1 * 12 + 7]; piv[2] = fz;
+		if (st.sink > 0.01 && C.model && C.model.unit) {               // (a perna atingida dobra: a bacia e o tronco descem; os pés ficam)
+			const d = st.sink * (S.sink || 0.06) / (C.model.unit * (C._sc || 1));
+			for (let b = 0; b <= 7; b++) B[b * 12 + 11] -= d;
+			for (let b = 10; b <= 13; b++) B[b * 12 + 11] -= d;
+		}
+		if (ang > 1e-4) {
+			this._rot(B, C, this.ALL, piv, -ty, tx, 0, ang * (S.body || 0.35));
+			this._rot(B, C, this.UPPER, 2, -ty, tx, 0, ang * (S.torso || 0.75));
+		}
+		// a cabeça atrasada (chicote: contra a velocidade da mola) e o braço do outro lado abrindo (equilíbrio, pelo tombo de lado)
+		const hx = -st.vx / w, hy = -st.vy / w, ha = Math.hypot(hx, hy) * (S.head || 0.45);
+		if (ha > 1e-4) this._rot(B, C, [3], 3, -hy, hx, 0, ha);
+		const arm = Math.abs(tx) * (S.arm || 1.4);
+		if (arm > 0.01) {
+			const side = tx > 0 ? 'L' : 'R', sg = side === 'R' ? 1 : -1;   // (tomba para a direita: o braço esquerdo abre)
+			this._rot(B, C, this.ARM[side], this.ARM[side][0], 0, 1, 0, -sg * arm);
+		}
+		this.stats.applied++;
+	},
+
 	// Char3DActor._pose (no fim): os trancos vivos deste ator, nos ossos (C._B) e nos objetos da mão.
 	apply(C) {
-		const L = C.actor && C.actor._flinch;
-		if (!L || !L.length || !C._B || !C.root) return;
+		if (!C._B || !C.root || !C.actor) return;
+		if (C.actor._stg) this._applyStagger(C, C.actor._stg);
+		const L = C.actor._flinch;
+		if (!L || !L.length) return;
 		const now = Flinch.now(), peak = this.C.peak || 0.07, life = this.C.life || 0.6, A = this.C.amp || {};
 		// a frente e a direita do corpo no mundo (o rumo do ator: 0 = +z, +x à direita)
 		const hd = C.actor.heading || 0, fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
@@ -111,8 +176,8 @@ const Flinch = {
 		if (!(vl > 1e-3) || al < vl * 0.2) return;
 		this._rot(B, C, chain, chain[0], ax, ay, az, ang);
 	},
-	// Gira os ossos `bones` (linhas 3×4 em C._B) em volta da junta do osso `pivot`, no eixo (ax, ay, az) do corpo, pelo ângulo `ang`
-	// (rad). Os objetos na mão de um dos braços girados vão junto.
+	// Gira os ossos `bones` (linhas 3×4 em C._B) em volta da junta do osso `pivot` (ou do ponto [x, y, z] do corpo), no eixo (ax, ay, az)
+	// do corpo, pelo ângulo `ang` (rad). Os objetos na mão de um dos braços girados vão junto.
 	_rot(B, C, bones, pivot, ax, ay, az, ang) {
 		if (!(Math.abs(ang) > 1e-4)) return;
 		const al = Math.hypot(ax, ay, az); if (!(al > 1e-6)) return;
@@ -121,7 +186,7 @@ const Flinch = {
 		const q00 = t * ax * ax + c, q01 = t * ax * ay - s * az, q02 = t * ax * az + s * ay;
 		const q10 = t * ax * ay + s * az, q11 = t * ay * ay + c, q12 = t * ay * az - s * ax;
 		const q20 = t * ax * az - s * ay, q21 = t * ay * az + s * ax, q22 = t * az * az + c;
-		const pd = pivot * 12, px = B[pd + 3], py = B[pd + 7], pz = B[pd + 11];
+		const pd = pivot * 12, px = Array.isArray(pivot) ? pivot[0] : B[pd + 3], py = Array.isArray(pivot) ? pivot[1] : B[pd + 7], pz = Array.isArray(pivot) ? pivot[2] : B[pd + 11];
 		const one = (M, d) => {
 			for (let col = 0; col < 3; col++) {
 				const r0 = M[d + col], r1 = M[d + 4 + col], r2 = M[d + 8 + col];

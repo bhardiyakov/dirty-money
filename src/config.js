@@ -57,7 +57,11 @@ const Config = {
 			cubic: true, inertia: true, fadeTau: 0.05 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
-		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 } },
+		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para no clipe 'hurt' — o corpo
+		// balança numa mola de `w` rad/s e amortecimento `zeta`, por cima da corrida; o jogador perde até `dip` da velocidade e é levado
+		// `drift` m para onde a bala empurrou, em `dur` s.
+		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 },
+			stagger: { minRun: 3.2, w: 9, zeta: 0.4, kick: 2.4, max: 0.38, body: 0.35, torso: 0.75, head: 0.45, arm: 1.4, sink: 0.06, dur: 0.55, dip: 0.35, legDip: 0.6, drift: 0.35 } },
 		npcDirs: 16,           // direções desenhadas dos personagens 2,5D. Perfil leve: 8 (só as páginas pares dos atlas; os visuais do guarda-roupa saem com 8)
 		// CHÃO com as fotos CC0 (art/GroundPhotos.js, etapa 3): o pintado de sempre + o grão das fotos + o relevo delas. `?chao=0` volta
 		// ao chão só pintado; `?chao=foto`, `?chao=misto` e `,relevo` para comparar.
@@ -362,6 +366,7 @@ const Config = {
 		sunTime: [40, 110],    // Segundos deitado ao sol.
 		swimTime: [45, 110],   // Segundos na água.
 		fleeSpeed: 5.2,        // Velocidade em pânico (o jogador correndo alcança).
+		legShotFall: true,     // Tiro na perna derruba (NPC._shotReact: cai com o corpo físico, levanta e foge correndo).
 
 		wanderRadius: 30,      // Raio para sortear destinos de perambulação.
 		reachDist: 2,          // Distância p/ considerar "chegou" ao destino.
@@ -661,7 +666,10 @@ const Config = {
 		// Explosão: o corpo sobe por inteiro (`blastLift` × a subida). Morte sem arremesso (tiro, facada, fogo): DESABA de pé — `collapse`
 		// é o empurrão em m/s por causa (bala, golpe, borda da explosão, sem direção) e `buckle` a dobra inicial dos joelhos.
 		phys: { on: true, max: 6, maxLow: 2, radius: 45, settle: 0.35, stillTime: 0.4, maxTime: 5, carDelay: 0.15, lift: 0.6, legK: 1.3, friction: 0.8, restitution: 0.05, linDamp: 0.05, angDamp: 0.8, kneeSign: 1,
-			blastLift: 1.1, buckle: 0.9, collapse: { gun: 2.2, melee: 1.4, blast: 3, none: 0.6 } },
+			blastLift: 1.1, buckle: 0.9, collapse: { gun: 2.2, melee: 1.4, blast: 3, none: 0.6 },
+			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida × `run` segue no tronco, a perna atingida fica (× `legRun`)
+			// e é varrida pela bala (`sweep` m/s); `rest` s no chão antes de levantar.
+			trip: { run: 1.05, legRun: 0.15, sweep: 2.2, rest: 0.45 } },
 	},
 
 	// Pular de um veículo em movimento: acima de minSpeed (m/s) o jogador sai rolando (cambalhota) e se machuca:

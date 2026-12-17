@@ -646,3 +646,28 @@ O que sobra acima de 5 cm é movimento de verdade:
 - o pé batendo no chão no sprint;
 - o soco;
 - o impacto do carro no corpo físico.
+
+## Tiro em quem está correndo e tiro na perna (dezembro/2026)
+
+Antes, o tiro em quem corria tocava o clipe `hurt` (parado, tomando o golpe) por cima da corrida: o jogador travava 0,6 s numa pose
+de parado deslizando pelo chão, e o NPC parava no estado `HURT`.
+
+- **Cambaleio na corrida** (`Flinch.stagger`, em `art/Flinch.js`). Acima de `Config.art.flinch.stagger.minRun` (3,2 m/s), o tiro não
+  toca o `hurt`: a corrida segue e o corpo balança por cima dela.
+  - É um pêndulo amortecido de dois eixos (de lado e para a frente/trás): `w` 9 rad/s, `zeta` 0,4. O impacto dá um empurrão na
+    velocidade dele, na direção em que a bala empurrou (`kick` × a força do tiro).
+  - O corpo inteiro inclina sobre os pés (`body`), o tronco dobra mais na cintura (`torso`), a cabeça fica para trás um instante
+    (chicote, `head`) e o braço do outro lado abre para equilibrar (`arm`). Passa um pouco do ponto ao se segurar e some em ~1 s.
+  - Na perna, a bacia e o tronco afundam (`sink`) e o corpo tomba para o lado da perna atingida.
+  - Soma com o tranco local do ponto atingido (`Flinch.hit`), que continua igual.
+- **Jogador** (`player._staggerHit` / `_staggerTick`). O passo falha um instante (até `dip` 35% da velocidade, `legDip` 60% na perna)
+  e ele é levado `drift` m (0,35) para onde a bala empurrou, em `dur` s (0,55). Parado ou andando, o `hurt` de sempre.
+- **NPC** (`NPC._shotReact`, com o ponto atingido que o `Combat` deixa em `alvo._shot`):
+  - **na perna** (abaixo de ~0,8 m): cai pelo corpo físico, Ragdoll `'trip'` (não letal). Correndo, o embalo segue no tronco e nos
+    braços (`Config.ragdoll.phys.trip.run`), a perna atingida fica (`legRun`) e é varrida para onde a bala empurrou (`sweep`): o corpo
+    passa por cima dela e cai, em geral de bruços. Parado, a perna é varrida e ele desaba. Fica `rest` s (0,45) no chão, levanta
+    (`getup_f`/`getup`) e volta a fugir correndo. Sem corpo físico (2,5D, longe, sem vaga), o tombo encenado curto. `Config.npc.legShotFall`
+    desliga;
+  - **correndo**, em outro lugar: cambaleia e segue fugindo, para longe do tiro, sem o estado `HURT`. Brigando, o estado da briga decide.
+
+Teste: `tests/104_cambaleio.test.cjs`.

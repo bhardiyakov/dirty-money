@@ -666,7 +666,10 @@ class Combat {
                         const rp = hit.ref.position;
                         Flinch.hit(hit.ref, { dx: b.vx, dz: b.vz, y: hy, ox: hx - rp.x, oz: hz - rp.z, power: Math.min(1.3, 0.35 + b.dmg / 40), kind: 'gun' });
                     }
+                    // (onde a bala pegou, para quem leva: a perna derruba o NPC — NPC.takeDamage —, correndo cambaleia — Flinch.stagger)
+                    if (hit.kind !== 'heli' && hit.kind !== 'chopper') { const rp = hit.ref.position; hit.ref._shot = { y: hy, ox: hx - rp.x, oz: hz - rp.z, dx: b.vx, dz: b.vz, power: Math.min(1.3, 0.35 + b.dmg / 40) }; }
                     hit.ref.takeDamage(b.dmg, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
+                    hit.ref._shot = null;
                     if (b.owner === 'player' && wasAlive && this.game.aim) this.game.aim.onHit(hit.ref, hit.ref.alive === false, hit.kind);      // (o marcador na mira)
                     if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper' && typeof Blood !== 'undefined') {     // sangue: respingo atrás do alvo e ferida que sangra
                         const p = hit.ref.position;
