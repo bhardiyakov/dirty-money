@@ -295,7 +295,7 @@ class Combat {
     }
 
     // Caído e vivo, à mostra, no mesmo nível: dá para chutar.
-    static _kickable(n, pl) { return !!(n.downed && !n.rag && n.actor && n.actor.mesh && n.actor.mesh.isEnabled() && (!pl || Vehicle.sameLevel(n, pl))); }
+    static _kickable(n, pl) { return !!(n.downed && !n.rag && !n._carried && n.actor && n.actor.mesh && n.actor.mesh.isEnabled() && (!pl || Vehicle.sameLevel(n, pl))); }
 
     // Alguém CAÍDO E VIVO aos pés (até `range` m, ±60° à frente) e ninguém de pé mais perto: o golpe de mãos vira o chute no chão
     // (Player.primary). null se não.
@@ -613,7 +613,7 @@ class Combat {
         const add = (ref, kind, r) => { const o = T[n] || (T[n] = {}); o.ref = ref; o.kind = kind; o.r = r; n++; };
         // (balas 3D: quem está caído é um alvo baixo — Combat.spanOf — e a bala na altura do peito passa por cima)
         // (caído e vivo — apagado ou agonizando, Injury —: continua alvo, deitado — o corpo comprido, raio maior; mais tiros acabam de matar)
-        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive) add(npc, 'npc', 0.55); else if (npc.downed && npc.actor && npc.actor.mesh && npc.actor.mesh.isEnabled()) add(npc, 'npc', 0.85);
+        if (g.npcManager) for (const npc of g.npcManager.npcs) if (npc.alive) add(npc, 'npc', 0.55); else if (npc.downed && !npc._carried && npc.actor && npc.actor.mesh && npc.actor.mesh.isEnabled()) add(npc, 'npc', 0.85);      // (nas suas costas/mãos: não)
         if (g.policeManager) {
             for (const o of g.policeManager.officers) if (o.alive) add(o, 'officer', 0.55);
             for (const c of g.policeManager.cars) add(c, 'car', 1.5);

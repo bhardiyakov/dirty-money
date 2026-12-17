@@ -297,6 +297,7 @@ const Rescue = {
 	// ------------------------------------------------------------------ jogador
 	_near(g) {
 		if (g.mode !== 'player' || g.player.busy || !this.list.size) return null;
+		if (g.player.crouched || (typeof Stealth !== 'undefined' && Stealth.drag)) return null;      // (agachado: o E arrasta o ferido — Stealth)
 		const p = g.player.position;
 		return this.nearest(p.x, p.z, 2.6);
 	},

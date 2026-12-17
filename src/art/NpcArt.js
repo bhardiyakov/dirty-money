@@ -1173,6 +1173,8 @@ class NpcSheet {
 			leap: { as: 'scared', n: 9, fps: 14, loop: false }, limp: { as: 'walk', n: 12, fps: 9, loop: true },
 			takedown: { as: 'punch', n: 12, fps: 12, loop: false },
 			carry: { as: 'walk', n: 12, fps: 9, loop: true }, carry_idle: { as: 'idle', n: 6, fps: 6, loop: true },
+			drag_idle: { as: 'idle', n: 4, fps: 5, loop: true }, drag_walk: { as: 'walk', n: 12, fps: 9, loop: true }, drag_grab: { as: 'kneel', n: 10, fps: 10, loop: false },
+			carry_pick: { as: 'kneel', n: 14, fps: 10, loop: false }, carry_drop: { as: 'kneel', n: 14, fps: 10, loop: false }, carry_dump: { as: 'punch', n: 11, fps: 10, loop: false }, carry_throw: { as: 'punch', n: 10, fps: 12, loop: false },
 			walk_phone: { as: 'walk', n: 12, fps: 9, loop: true }, walk_old: { as: 'walk', n: 12, fps: 8, loop: true }, walk_swag: { as: 'walk', n: 12, fps: 10, loop: true },
 			walk_umb: { as: 'walk', n: 12, fps: 9, loop: true }, idle_umb: { as: 'idle', n: 8, fps: 4, loop: true },
 			dance: { as: 'idle', n: 16, fps: 10, loop: true }, cheer: { as: 'handsup', n: 8, fps: 8, loop: true }, walk_drunk: { as: 'walk', n: 16, fps: 8, loop: true },

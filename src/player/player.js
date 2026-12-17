@@ -513,6 +513,7 @@ class Player {
     // Troca de arma: saca (com animação) ou guarda.
     equip(kind) {
         if (this.busy || kind === this.weapon) return false;
+        if (this.dragging && kind !== 'none') return false;                         // (as duas mãos no corpo — Stealth)
         this.weapon = kind;
         const look = this.look;
         if (look === 'none' || look === 'bat') return true;
@@ -686,7 +687,7 @@ class Player {
         // braçada fica mais forte com ele. Vadeando, no máximo um trote curto.
         const walkV = Config.player.maxSpeed * (1 + Outfit.m.walk) * Physique.speedMul();      // (físico: gordo anda mais devagar)
         const jogV = Config.player.jogSpeed * (1 + Outfit.m.walk) * Physique.speedMul();
-        const baseV = walk || aiming || this.crouched ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
+        const baseV = walk || aiming || this.crouched || this.dragging ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
         const sprintV = jogV + Math.max(0, Bags.runSpeed(this) - jogV) * drive;
         const crawlV = Math.max(walkV * W.crawlMin, Bags.runSpeed(this) * W.crawl);
         const swimV = !this.swimming ? 0 : this.diving ? walkV * (W.dive + (W.diveFast - W.dive) * drive)
@@ -698,7 +699,7 @@ class Player {
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
         this.actor.setSlope(this.speed > 0.3 ? this.slope : 0);
         const stgK = this._staggerTick(dt);                                          // (cambaleando: o passo falha um instante)
-        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (aiming ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.crouched ? Config.stealth.dragSpeed : Config.stealth.carrySpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (aiming ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
 
         // Acelera/desacelera rumo à velocidade alvo (frame-independent): na água embala e desliza; em terra, inércia e derrapagem.
         if (depth > 0) {
@@ -706,7 +707,7 @@ class Player {
             this.velocity = BABYLON.Vector3.Lerp(this.velocity, moveDir.scale(maxSpeed), t);
             this.skidding = false;
             this._steered = false;                                                  // (na água o corpo vira para onde nada — o giro abaixo; o de terra não roda aqui)
-        } else this._landVelocity(moveDir, maxSpeed, dt, aiming || !!this.coverLock || !!this.action);
+        } else this._landVelocity(moveDir, maxSpeed, dt, aiming || !!this.coverLock || !!this.action || this.dragFace != null);      // (arrastando pelos pés: anda de costas/de lado, de frente para o corpo)
         if (this.velocity.lengthSquared() < 1e-4) this.velocity.setAll(0);
 
         // Integra posição, mas confinado à terra (desliza na beira da água). Na água, as ondas levam junto (Waves.current: vai e volta
@@ -741,6 +742,8 @@ class Player {
         // Gira o corpo em direção ao movimento (menor caminho angular) — só fora de ações. Mirando: sempre para a mira (até atirando).
         if (aiming && (!this.action || this.action.name === 'shoot' || this.action.name === 'draw')) {
             this.root.rotation.y = this._lerpAngle(this.root.rotation.y, this.aimHeading, 1 - Math.exp(-22 * dt));
+        } else if (!this.action && this.dragFace != null) {                         // arrastando pelos pés (Stealth): sempre de frente para o corpo
+            this.root.rotation.y = this._lerpAngle(this.root.rotation.y, this.dragFace, 1 - Math.exp(-8 * dt));
         } else if (!this.action && !this._steered && moveDir.lengthSquared() > 1e-4) {      // (em terra o _landVelocity já virou o corpo)
             const targetY = Math.atan2(moveDir.x, moveDir.z);
             const rt = 1 - Math.exp(-Config.player.turnLerp * (this.swimming ? W.turn : 1) * dt);
@@ -838,6 +841,11 @@ class Player {
             }
             // Anunciando um assalto (arma apontada, a outra mão pedindo "passa tudo") — só existe no personagem 2,5D.
             if (this.holdingUp && clip !== 'walk' && clip !== 'run' && w !== 'none' && w !== 'bat' && this.actor.play('holdup', w)) { this._syncSprite(); this.actor.update(dt, rate); return; }
+            // Arrastando um corpo pelos pés (Stealth): curvado, as mãos nos tornozelos dele, andando de costas (o rumo é o do corpo).
+            if (this.dragging && !this.carrying && w === 'none' && (clip === 'walk' || clip === 'run' || clip === 'idle')) {
+                const still = clip === 'idle';
+                if (this.actor.play(still ? 'drag_idle' : 'drag_walk', 'none')) { this._syncSprite(); this.actor.update(dt, still ? 1 : Math.max(0.4, this.speed / (Config.anim.walk * Config.player.stride * 0.7))); return; }      // (passada de costas: 0,7)
+            }
             // Um corpo no ombro (Stealth): o andar com o peso; parado, segurando.
             if (this.carrying && w === 'none' && (clip === 'walk' || clip === 'run' || clip === 'idle')) {
                 const still = clip === 'idle';

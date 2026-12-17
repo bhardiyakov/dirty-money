@@ -490,8 +490,11 @@ const Config = {
 		noiseR: 3.5,           // u: só quem está colado (e olhando) se assusta — o resto não ouve
 		grabR: 1.7,            // u: perto assim de um corpo, E arrasta
 		rope: 1.15,            // u: arrastando, o corpo vem a esta distância atrás de você
-		dragSpeed: 0.8,        // arrastando (agachado), anda a esta fração do passo agachado
-		carrySpeed: 0.68,      // no ombro (de pé), a esta fração do passo (e nenhum dos dois corre)
+		dragSpeed: 0.6,        // arrastando pelos pés, anda a esta fração do passo de andar (de costas)
+		carrySpeed: 0.85,      // no ombro, a esta fração do passo de andar (e nenhum dos dois corre)
+		keepMax: 5,            // corpos "escolhidos" (pegos por você) que não somem — o 6º libera o mais antigo
+		throwV: [3.2, 1.6],    // m/s do arremesso do ombro: à frente, para cima
+		trailStep: 0.22,       // m: a cada tanto arrastado, um pedaço do rastro de sangue (quem sangra)
 		carryH: 1.2,           // u: altura do corpo no ombro
 		sinkDepth: 0.6,        // m de água: soltar o corpo aqui o afunda (some)
 		trunkR: 1.9,           // u: perto assim da traseira de um carro parado, E põe/tira o corpo do porta-malas
@@ -710,7 +713,9 @@ const Config = {
 			blastLift: 1.1, buckle: 0.9, collapse: { gun: 2.2, melee: 1.4, blast: 3, none: 0.6 },
 			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida × `run` segue no tronco, a perna atingida fica (× `legRun`)
 			// e é varrida pela bala (`sweep` m/s); `rest` s no chão antes de levantar.
-			trip: { run: 1.05, legRun: 0.15, sweep: 2.2, rest: 0.45 } },
+			trip: { run: 1.05, legRun: 0.15, sweep: 2.2, rest: 0.45 },
+			// SEGURADO (arrastar/carregar — Stealth): atrito no chão (escorrega), amortecimento (não chacoalha preso às mãos)
+			held: { friction: 0.45, linDamp: 0.25, angDamp: 2.5 } },
 	},
 
 	// Pular de um veículo em movimento: acima de minSpeed (m/s) o jogador sai rolando (cambalhota) e se machuca:

@@ -1259,7 +1259,7 @@ class Game {
 		const p = this.player, inv = this.inventory, key = p.weapon === 'none' ? 'fists' : p.weapon;
 		const W = Weapons[key];
 		if (this.reloading > 0) return;
-		if (Stealth.drag) Stealth.drop(this, true);                       // (golpe/tiro: solta o corpo que arrastava)
+		if (Stealth.drag) { Stealth.attack(this); return; }               // (com o corpo: no ombro, arremessa; arrastando, solta)
 		if (!W.gun) { const tk = Stealth.target(this); if (tk) { Stealth.takedown(this, tk); return; } }      // agachado atrás de quem não te vê: o golpe vira o mata-leão
 
 		if (W.gun) {
@@ -2650,6 +2650,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			else if (!pl.dive()) this._flash(pl.winded || pl.stamina < (pl.staminaMax || 100) * 0.15 ? 'Sem fôlego para mergulhar' : 'Não dá para mergulhar agora');
 			return;
 		}
+		if (Stealth.drag) { Stealth.toggleMode(this); return; }                              // com o corpo: do ombro para os pés e vice-versa
 		if (pl.busy || pl.swimming || (pl.depth || 0) > 0 || this.hiding || this.holdup || this.arrest || this.death || this.lockpick.active) return;
 		const p = pl.position, T = Config.tactics, C = Cover.find(p.x, p.z, T.coverSnap);
 		if (pl.crouched && (pl.coverLock || !C)) { pl.setCrouch(false); return; }          // colado (ou sem cobertura perto): levanta
