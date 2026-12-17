@@ -122,6 +122,17 @@ module.exports = {
                 end = await page.evaluate(() => { const n = window.__g; return n.rag ? null : { clip: n.actor.clip && n.actor.clip.name, pose: !!n.actor._ragPose }; });
             }
             c.ok(end && end.pose && end.clip === 'dead', `caiu e ficou: clipe '${end && end.clip}' com a pose da queda`);
+            // o corpo sai de vista e volta (ou troca de nível de detalhe): o boneco mostra a parada enquanto o 'dead' chega de novo do
+            // gerador — a pose da queda NÃO é largada por isso (antes: perdia a pose e tocava o 'dead' do começo — o "flick")
+            const keep = await page.evaluate(() => {
+                const n = window.__g, C3 = Char3D.npcs.get(n.actor), M = C3 && C3.model, I = M && M.clips.get('idle:none');
+                if (!C3 || !I || typeof I !== 'object') return null;
+                const k0 = C3._curK; C3._curK = I;
+                const w = PhysRagdoll.write(C3), pose = !!n.actor._ragPose;
+                C3._curK = k0;
+                return { w, pose };
+            });
+            if (keep) c.ok(keep.w && keep.pose, 'o morto mostrando a parada de passagem (clipe chegando) continua com a pose da queda');
         }
         // o empurrão de quem desaba: a bala empurra mais que a faca, para longe de quem acertou; a borda da explosão leva a direção dela
         const ci = await page.evaluate(() => {

@@ -4,7 +4,8 @@
 //   • parado, o tiro continua tocando o 'hurt' de sempre;
 //   • o NPC fugindo leva um tiro no peito: cambaleia e continua fugindo (sem o estado HURT);
 //   • o NPC correndo leva um tiro na PERNA: cai pelo corpo físico (Ragdoll 'trip'), fica no chão, levanta e volta a fugir correndo;
-//   • parado, o tiro na perna também derruba.
+//   • parado, o tiro na perna também derruba;
+//   • o POLICIAL correndo: cambaleia sem parar no 'hurt' (tiro no peito) e cai pelo tiro na perna, levanta e volta à ronda/perseguição.
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -155,7 +156,71 @@ module.exports = {
             await page.evaluate(() => { const n = window.__npc; n.fsm.setState(new IdleState(n)); n.setSpeed(0); });
             await gameWait(page, 0.6, 200000);
             const s3 = await shoot(0.45);
-            c.ok(s3.rag && s3.kind === 'trip', `parado, o tiro na perna também derruba (${s3.sp.toFixed(1)} m/s, ${s3.kind})`);
+            c.ok(s3.rag && (s3.kind === 'trip' || s3.kind === 'hit'), `parado, o tiro na perna também derruba (${s3.sp.toFixed(1)} m/s, ${s3.kind === 'trip' ? 'corpo físico' : 'tombo encenado: fora do 3D'})`);
+        }
+
+        // ------------------------------------------------------------------ o policial correndo
+        await page.evaluate(() => { window.__npc = null; });
+        const cop = await page.evaluate(() => {
+            const g = game, pm = g.policeManager, P = g.player.position;
+            g.wanted.level = 0;
+            const o = pm.officers.filter((u) => u.alive && !u.rag && u.index >= 0 && !u.guard && !u.arrest && !u.free)
+                .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
+            if (!o) return false;
+            window.__cop = o; o.hp = 5000;
+            // (corre em linha: o estado de teste re-mira um ponto 25 m à frente a cada meio segundo; a câmera — o jogador — vai do lado)
+            const run = { name: 'TEST', t: 0, update(dt) { o._setSpeed(6); this.t -= dt; if (this.t > 0) return; this.t = 0.5; const h = this.a; o.nav.crowd.agentGoto(o.index, o.nav.closestPoint(new BABYLON.Vector3(o.position.x + Math.sin(h) * 25, 0, o.position.z + Math.cos(h) * 25))); } };
+            o.fsm.setState(run); o._setSpeed(6);
+            const go = () => { let best = 0, bd = -1; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, q = o.nav.closestPoint(new BABYLON.Vector3(o.position.x + Math.sin(a) * 25, 0, o.position.z + Math.cos(a) * 25)), d = Math.hypot(q.x - o.position.x, q.z - o.position.z); if (d > bd) { bd = d; best = a; } } run.a = best; run.t = 0; };
+            window.__copGo = go; go();
+            if (!window.__fol2) window.__fol2 = g.scene.onBeforeRenderObservable.add(() => {
+                const u = window.__cop; if (!u || !u.alive) return;
+                const h = u.heading || 0, R = g.player.root.position;
+                R.x = u.position.x + Math.cos(h) * 3.5; R.z = u.position.z - Math.sin(h) * 3.5;
+            });
+            return true;
+        });
+        if (!cop) c.note('policial: nenhum por perto — pulado');
+        else {
+            const copReady = async () => {
+                for (let i = 0; i < 20; i++) {
+                    const r = await page.evaluate(() => {
+                        const o = window.__cop, v = o.nav.crowd.getAgentVelocity(o.index), s = v ? Math.hypot(v.x, v.z) : 0;
+                        if (s > 3.4 && Char3D.shownOf(o.actor)) return true;
+                        if (s < 1) window.__copGo();
+                        return false;
+                    });
+                    if (r) return true;
+                    await gameWait(page, 0.25, 100000);
+                }
+                return false;
+            };
+            const copShot = (y) => page.evaluate((y) => {
+                const o = window.__cop, p = o.position, h = o.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
+                const v = o.nav.crowd.getAgentVelocity(o.index), from = { x: p.x - fx * 8, z: p.z - fz * 8 }, dx = p.x - from.x, dz = p.z - from.z;
+                Flinch.hit(o, { dx, dz, y, ox: fz * 0.12, oz: -fx * 0.12, power: 0.9, kind: 'gun' });
+                o._shot = { y, ox: fz * 0.12, oz: -fx * 0.12, dx, dz, power: 0.9 };
+                o.takeDamage(5, from, 'player', undefined, 'gun'); o._shot = null;
+                game.wanted.level = 0;
+                return { sp: v ? Math.hypot(v.x, v.z) : 0, hurt: o.hurtTimer, rag: !!o.rag, kind: o.rag && o.rag.kind, phys: !!(o.rag && o.rag.phys), stg: !!o.actor._stg };
+            }, y);
+            await gameWait(page, 0.8, 200000);
+            await copReady();
+            const k1 = await copShot(1.2);
+            await gameWait(page, 0.4, 200000);
+            const k1b = await page.evaluate(() => { const o = window.__cop, v = o.nav.crowd.getAgentVelocity(o.index); return { sp: v ? Math.hypot(v.x, v.z) : 0, clip: o.actor.clip && o.actor.clip.name }; });
+            c.note(`policial no peito: ${k1.sp.toFixed(1)} m/s → ${k1b.sp.toFixed(1)} m/s (${k1b.clip})`);
+            c.ok(k1.sp > 3.2 && k1.stg && !k1.rag && k1.hurt <= 0, `o policial correndo leva tiro no peito e cambaleia (sem o 'hurt')`);
+            c.ok(k1b.sp > 2.5 && !/hurt/.test(k1b.clip || ''), `e segue correndo (${k1b.sp.toFixed(1)} m/s, ${k1b.clip})`);
+            await gameWait(page, 0.4, 200000);
+            await copReady();
+            const k2 = await copShot(0.45);
+            c.note(`policial na perna: ${k2.sp.toFixed(1)} m/s → ${k2.kind} ${k2.phys ? 'físico' : 'encenado'}`);
+            c.ok(k2.rag && k2.kind === 'trip' && k2.phys, `correndo, o tiro na perna derruba o policial pelo corpo físico (${k2.kind})`);
+            let up = false;
+            for (let i = 0; i < 40 && !up; i++) { await gameWait(page, 0.25, 100000); up = await page.evaluate(() => !window.__cop.rag); }
+            const k2b = await page.evaluate(() => { const o = window.__cop; return { alive: o.alive, idx: o.index, st: o.fsm.name }; });
+            c.ok(up && k2b.alive && k2b.idx >= 0 && /PATROL|CHASE/.test(k2b.st), `levanta e volta à ronda/perseguição (${k2b.st})`);
         }
 
         c.ok(errors.length === 0, `sem erros no console${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

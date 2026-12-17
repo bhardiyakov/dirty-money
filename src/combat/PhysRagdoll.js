@@ -91,10 +91,13 @@ const PhysRagdoll = {
 		if (a._ragInst) { a._ragInst.write(C3); return true; }
 		const P = a._ragPose;
 		if (!P) return false;
-		// (o clipe que o BONECO está mostrando — o novo pode ainda estar chegando do gerador, e aí o boneco segura o anterior: largar a
-		//  pose pelo clipe do ator mostrava esse anterior cru por um quadro — o estalo de quase 1 m ao começar a levantar)
-		const n = C3._curK && C3._curK.key ? C3._curK.key.split(':')[0] : a.clip && a.clip.name;
-		if (!PhysRagdoll.HOLD.test(n || '')) { a._ragPose = null; return false; }          // (levantou, nasceu de novo: a pose sai)
+		// Só larga quando o ATOR e o BONECO saíram do chão (levantou, nasceu de novo):
+		//  • o boneco — o clipe novo pode ainda estar chegando do gerador, e aí o boneco segura o anterior: largar pelo clipe do ator
+		//    mostrava esse anterior cru por um quadro (o estalo de quase 1 m ao começar a levantar);
+		//  • o ator — o boneco às vezes mostra a parada no lugar de um clipe ainda chegando (o corpo saiu de vista e voltou, trocou de
+		//    nível de detalhe): largar por ela fazia o morto perder a pose da queda e tocar o 'dead' do começo (o "flick").
+		const n = C3._curK && C3._curK.key ? C3._curK.key.split(':')[0] : '', c = a.clip && a.clip.name;
+		if (!PhysRagdoll.HOLD.test(n) && !PhysRagdoll.HOLD.test(c || '')) { a._ragPose = null; return false; }
 		PhysRagdoll.pointsToBones(C3, P);
 		return true;
 	},
