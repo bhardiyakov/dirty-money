@@ -91,7 +91,7 @@ module.exports = {
                 if (!R || !R._on || !R.D._full) continue;
                 const F = new HeroGLBRig(C.scene, C, R.D._full, { name: 'cmp', xray: false, material: R.material });
                 F.style = R.style; F.headK = R.headK; F._rest(C.model);      // (headK: a cabeça em escala do modelo — NpcGLB.MODELS[].head)
-                for (const cv of [0, 0, 0.6, 0.6, 0, 0]) for (const X of [R, F]) { X.curl = { R: cv, L: 0.3 - cv / 2 }; X._apply(C._B); X.skel.prepare(); }
+                for (const cv of [0, 0, 0.6, 0.6, 0, 0]) for (const X of [R, F]) { X.curl = { R: cv, L: 0.3 - cv / 2 }; X._apply(C._B); X.skel.prepare(true); }      // (true: o Babylon só prepara uma vez por quadro — sem isso valem as matrizes do último quadro desenhado)
                 const a = (R.mesh0 ? R.mesh0() : R.mesh).getPositionData(true), b = F.mesh.getPositionData(true);      // (a malha inteira: de longe o NPC mostra a reduzida)
                 let mx = 0;
                 for (let i = 0; i < a.length; i++) mx = Math.max(mx, Math.abs(a[i] - b[i]));
@@ -112,13 +112,14 @@ module.exports = {
                 for (let i = 0; i < N; i++) { const a = { _npc: npc, mesh: null }; const P = NpcGLB.dressFor({ model, top: 'tee', legs: 'pants', hat: null, w: 1 }, { type, v: i % 4 }, a); if (set.includes(P.model)) k++; }
                 return k / N;
             };
-            const g = game.dayNight, h0 = g.hour, n0 = g.night, pos = new BABYLON.Vector3(1e6, 0, 1e6);
+            const g = game.dayNight, h0 = g.hour, n0 = g.night, W = Weather.cur, k0 = W && W.k, pos = new BABYLON.Vector3(1e6, 0, 1e6);
+            if (W) W.k = 0;      // (tempo seco: o clima é sorteado e a chuva veste casaco em quem vai trabalhar)
             const r = { swim: share('civil_banhista', { role: 'swim', position: pos }, ['homem_magro_sunga', 'homem_magro_semcamisa']), jog: share('civil_skatista', { role: 'jog', position: pos }, ['homem_magro_regata']) };
             r.bikini = share('civil_praia', { role: 'swim', position: pos }, ['mulher_bikini'], 200, 'mulher');
             r.run = share('civil_corredora', { role: 'jog', position: pos }, ['mulher_shorts'], 200, 'mulher');
             g.hour = 8; g.night = 0; r.work = share('civil_trabalhador', { role: null, position: pos }, ['homem_magro_trabalho']);
             g.hour = 23; g.night = 1; r.cold = share('civil_estudante', { role: null, position: pos }, ['homem_magro_casaco']);
-            g.hour = h0; g.night = n0;
+            g.hour = h0; g.night = n0; if (W) W.k = k0;
             const a = { _npc: { role: 'swim', position: pos } }, I = { type: 'civil_banhista', v: 1 }, p1 = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model;
             a._npc.role = null; r.keep = NpcGLB.dressFor({ model: 'homem_magro' }, I, a).model === p1;
             // NA AREIA (sem papel de praia: só o chão): 90% dos homens de banho, toda mulher de biquíni, o gordo de sunga pintada
