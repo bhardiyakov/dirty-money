@@ -50,15 +50,22 @@ Nesse modo segurado:
 | Modo | Pinos | Alvo |
 |---|---|---|
 | Arrastar | tornozelos (ossos 9 e 15) | os punhos do jogador (`Char3D.FIST`) |
-| Ombro | bacia (osso 1) | em cima do ombro direito do jogador |
-| Ombro | joelhos (ossos 8 e 14) | à frente do ombro, para baixo (a coxa deitada no ombro); o tronco fica pendurado nas costas |
+| Ombro | **solda** do tronco (pedaço 1: posição e rotação, `weld`) | a pose fixa: a barriga em cima do ombro direito, o tronco e a cabeça descendo pelas costas, a bacia/bunda para a frente e para cima |
+| Ombro | joelhos (ossos 8 e 14) | à frente, abaixo dos quadris (as coxas descem pela frente do jogador) |
+
+- **A pose fixa do ombro** (`Stealth._carryPose`, `PhysRagdoll.poseOf`): o corpo da montagem (deitado) é girado inteiro do quadro
+  anatômico dele (bacia→pescoço, barriga) para o do ombro (`tone.carry.tilt` do vertical para trás, a barriga virada para a frente)
+  e o ponto da barriga vai para o alto do ombro. Só o tronco é soldado; a bacia dobra na cintura e nos quadris (os joelhos presos à
+  frente, `legTilt`). A cabeça, as canelas e os braços ficam soltos: os braços pendem (`limp`), joelhos e pescoço têm uma mola
+  própria (`firm`) e o **balanço** no ritmo dos passos (`swing`). Ao pôr no chão, jogar dentro ou arremessar, a solda vira o pino da
+  bacia e o fluxo segue como antes.
 
 - **Qual pé em qual mão:** o pé vai para a mão mais perto. Com o corpo de costas e os pés para o jogador, o pé direito dele fica à
   esquerda do jogador, e os pés cruzam (`D.swap`).
 - **Cápsula de bloqueio:** no ombro, uma cápsula cinemática no lugar do tronco do jogador (`blocker`, membro 128, colide com o ragdoll
   64) impede que o corpo pendurado atravesse as costas.
 - **O resto é física:** o corpo balança, arrasta no chão, bate em muros, carros e postes.
-- **Corpo enroscado:** se o pino fica a mais de 0,75 m da âncora por 0,6 s (corpo preso num muro), o jogador solta.
+- **Corpo enroscado:** se o pino (ou a solda) fica a mais de 0,75 m da âncora por 0,6 s (corpo preso num muro), o jogador solta.
 - **Ao soltar** (`release(vel)`): o corpo cai e assenta como no arremesso (`Stealth._settleTick`) e fica **deitado como caiu**, com a pose
   física congelada (`lie`/`lie_f`).
 - **No arremesso:** a velocidade é `Config.stealth.throwV` (à frente, para cima).
@@ -68,7 +75,7 @@ Nesse modo segurado:
 | Clipe | Duração | O que acontece em cada fração |
 |---|---|---|
 | `drag_grab` | 1,0 s | o jogador encaixa aos pés do corpo até 0,3; os pinos entram em 0,45 |
-| `carry_pick` | 1,4 s | a bacia é presa em 0,38 e sobe até o ombro em 0,85; os joelhos são presos em 0,6 |
+| `carry_pick` | 1,4 s | o tronco é soldado em 0,38 e chega à pose do ombro em 0,85; os joelhos são presos em 0,6 |
 | `carry_drop` | 1,4 s | a bacia desce ao chão à frente; solta em 0,72 |
 | `carry_dump` | 1,1 s | o corpo sobe por cima da borda (0,15–0,55) e some dentro em 0,6 |
 | `carry_throw` | 0,83 s | solta com velocidade em 0,5 |

@@ -727,8 +727,8 @@ const Config = {
 				rom: {
 					waist: { flex: [-0.5, 0.8], side: [-0.35, 0.35], twist: [-0.35, 0.35] },        // coluna
 					neck: { flex: [-0.6, 0.6], side: [-0.4, 0.4], twist: [-0.7, 0.7] },
-					shoulder: { flex: [-1.6, 1.6], side: [-1.4, 1.4], twist: [-0.9, 0.9] },
-					hip: { flex: [-1.5, 0.6], side: [-0.7, 0.5], twist: [-0.5, 0.5] },
+					shoulder: { flex: [-2.8, 0.9], side: [-1.4, 1.4], twist: [-0.9, 0.9] },          // (− = para a frente/cima: ~160°; trás ~50°)
+					hip: { flex: [-2.0, 0.5], side: [-0.7, 0.5], twist: [-0.5, 0.5] },               // (− = a coxa para a frente: ~115°)
 					elbow: { flex: 2.3, hyper: 0.1, twist: 0.12 },
 					knee: { flex: 2.3, hyper: 0.08, twist: 0.1 },
 				},
@@ -748,18 +748,30 @@ const Config = {
 					knee: { stiff: 0.2, damp: 1.2, maxF: 80, fric: 4, ang: 2.5, limK: 0, limD: 0 },
 					elbow: { stiff: 0.1, damp: 1, maxF: 30, fric: 1.5, ang: 2.5, limK: 0, limD: 0 },
 				},
-				// Perfis pelo estado do NPC (× os valores de `joints`); contract = dobra leve (rad) de joelho/cotovelo que a mola procura (o
-				// "encolher" do desacordado). `fall` = o ragdoll da queda (sem segurar): tudo 0 = o boneco de pano de sempre.
+				// Perfis pelo estado do NPC (× os valores de `joints`); contract = dobra (rad, do membro reto) de joelho/cotovelo que a mola
+				// procura (o "encolher" do desacordado); null = segura a dobra em que o corpo estava.
+				// (Sinais do eixo de dobra: nos membros que apontam para baixo — braço, coxa, canela — negativo leva a ponta para a FRENTE;
+				// no tronco e no pescoço, que apontam para cima, positivo leva para a frente.) `fall` = o ragdoll da queda (sem segurar): tudo 0 = o boneco de pano de sempre.
 				profiles: {
 					unconscious: { stiff: 1, damp: 1, maxF: 1, fric: 1, ang: 1, contract: 0.12 },
-					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: 0 },
-					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: 0 },
+					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: null },
+					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: null },
 				},
 				// ARRASTANDO: as juntas a até `hops` juntas do osso preso ganham × `boost` no atrito, no amortecimento da mola e no angular — o puxão
 				// não vira chicote no joelho/quadril.
 				drag: { boost: 2.5, hops: 2 },
-				// NO OMBRO: estes pedaços (os que encostam no ombro) não colidem com a cápsula do jogador — sem a briga pino × cápsula (jitter).
-				carry: { noBlock: ['pelvis', 'thighR', 'thighL'] },
+				// NO OMBRO — a pose FIXA: o TRONCO soldado (posição e rotação) com a BARRIGA em cima do ombro, a cabeça descendo pelas costas
+				// (`tilt` rad do vertical para trás), a bacia/bunda para a frente e para cima, as coxas à frente (`legTilt` rad do vertical
+				// para a frente; os joelhos presos). `belly` = o ponto da barriga a partir da cintura [para cima, para a frente] (m); `lift`
+				// = sobe o apoio acima do ombro (m); `smooth` = s do filtro da âncora (tira o tremor da animação do ombro).
+				// `noBlock`: pedaços que não colidem com a cápsula do jogador (os presos — sem a briga âncora × cápsula: jitter).
+				// `kneeBend` = dobra (rad) dos joelhos pendurados; `limp` = grupos de junta soltos no ombro (os braços pendem), × `limpK` no
+				// tônus e no atrito; `firm` = × na mola (rigidez e teto) por grupo no ombro — o joelho e o pescoço voltam ao lugar e balançam
+				// em volta dele.
+				// `swing` — o BALANÇO do que fica solto (cabeça, canelas): `legs`/`head` = amplitude (rad) do pêndulo no ritmo dos passos,
+				// `rate` = passos por metro andado, `ang` = amortecimento angular da cabeça, canelas e braços (mais = balança menos).
+				carry: { noBlock: ['pelvis', 'torso', 'thighR', 'thighL'], tilt: 0.5, legTilt: 0.3, kneeBend: 0.08, belly: [0.1, 0.13], lift: 0.02, smooth: 0.06,
+					limp: ['shoulder', 'elbow'], limpK: 0.1, firm: { knee: 6, neck: 3 }, swing: { legs: 0.16, head: 0.08, rate: 0.75, ang: 5 } },
 			} },
 	},
 

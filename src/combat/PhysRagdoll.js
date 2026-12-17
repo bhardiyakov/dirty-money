@@ -244,10 +244,16 @@ class PhysRagdollInst {
 			// (o batente macio: só com limK > 0 — senão o limite é rígido, como o Havok faz por padrão)
 			const soft = (o) => { if (G.limK > 0) { o.stiffness = G.limK; o.damping = G.limD || 0; } return o; };
 			const s = lim[0] === 'knee' ? K : -K;
+			let th0 = 0;
 			if (hinge) {
-				// dobra só num eixo, para um lado (o joelho para trás, o cotovelo para a frente) — a partir da pose do impacto
+				// dobra só num eixo, para um lado (o joelho para trás, o cotovelo para a frente). A amplitude é ABSOLUTA (do membro reto):
+				// o quanto já estava dobrado na montagem (th0, dos ossos) sai do limite — senão quem caiu de joelho dobrado não esticava mais.
+				const ba = PhysRagdoll.PARTS[ia][1], bb = PhysRagdoll.PARTS[ib][2];
+				const d1 = P.subtract(J(ba)), d2 = J(bb).subtract(P);
+				th0 = d1.length() > 1e-4 && d2.length() > 1e-4 ? Math.acos(Math.max(-1, Math.min(1, V3.Dot(d1.normalize(), d2.normalize())))) : 0;
 				const fl = R && R.flex > 0 ? R.flex : 2.3, hy = R && R.hyper >= 0 ? R.hyper : 0.15, tw = R && R.twist >= 0 ? R.twist : 0.12;
-				L.push(soft({ axis: AXIS.ANGULAR_X, minLimit: s > 0 ? -hy : -fl, maxLimit: s > 0 ? fl : hy }), { axis: AXIS.ANGULAR_Y, minLimit: 0, maxLimit: 0 }, soft({ axis: AXIS.ANGULAR_Z, minLimit: -tw, maxLimit: tw }));
+				const lo = -hy - th0, hi = Math.max(0.05, fl - th0);
+				L.push(soft({ axis: AXIS.ANGULAR_X, minLimit: s > 0 ? lo : -hi, maxLimit: s > 0 ? hi : -lo }), { axis: AXIS.ANGULAR_Y, minLimit: 0, maxLimit: 0 }, soft({ axis: AXIS.ANGULAR_Z, minLimit: -tw, maxLimit: tw }));
 			} else {
 				const ax = [AXIS.ANGULAR_X, AXIS.ANGULAR_Y, AXIS.ANGULAR_Z], rk = ['flex', 'side', 'twist'];
 				for (let i = 0; i < 3; i++) {
@@ -261,7 +267,7 @@ class PhysRagdollInst {
 			A.body.addConstraint(Bq.body, cn);
 			this.joints.push(cn);
 			// (o eixo que dobra e para que lado — a "contração" do desacordado; ia/ib para achar as vizinhas de um pino)
-			this.jinfo.push({ grp, ia, ib, hinge, sign: s > 0 ? 1 : -1, cn });
+			this.jinfo.push({ grp, ia, ib, hinge, sign: s > 0 ? 1 : -1, th0, cn });
 		}
 		this.profile = rag.profile || (this.hold ? 'dead' : 'fall');
 		this._tone();
@@ -313,6 +319,14 @@ class PhysRagdollInst {
 				this.local[s] = pv.x; this.local[s + 1] = pv.y; this.local[s + 2] = pv.z;
 			}
 		}
+		// o quadro ANATÔMICO da montagem (não o do ator — deitado, o ator fica em pé e os ossos é que deitam): U = da bacia ao
+		// pescoço, F = a barriga (o eixo da frente do osso do peito), e o ponto da barriga (na frente da cintura) — a pose do ombro
+		// (poseOf) gira o corpo inteiro deste quadro para outro.
+		const pt = (b, k) => new V3(W0[b * 12 + k * 3], W0[b * 12 + k * 3 + 1], W0[b * 12 + k * 3 + 2]);
+		const U0 = pt(3, 0).subtract(pt(1, 0)).normalize(), F0 = pt(2, 2).subtract(pt(2, 0));
+		F0.subtractInPlace(U0.scale(V3.Dot(F0, U0))).normalize();
+		const BL = (C.tone && C.tone.carry && C.tone.carry.belly) || [0.1, 0.13];
+		this.f0 = { U: U0, F: F0, S: V3.Cross(U0, F0).normalize(), belly: pt(2, 0).add(U0.scale(BL[0])).add(F0.scale(BL[1])) };
 		this.W = new Float32Array(16 * 12);
 		this._ground(rag.av.pos.x, rag.av.pos.z);
 		this.actor._ragInst = this;
@@ -422,12 +436,14 @@ class PhysRagdollInst {
 		const C = PhysRagdoll.C, TN = C.tone || {}, JG = TN.joints || {}, PR = (TN.profiles || {})[this.profile] || {}, H = C.held || {};
 		const AXIS = BABYLON.PhysicsConstraintAxis, MT = BABYLON.PhysicsConstraintMotorType, ax = [AXIS.ANGULAR_X, AXIS.ANGULAR_Y, AXIS.ANGULAR_Z];
 		const near = this._pinNear(), boost = (TN.drag && TN.drag.boost) || 1, m = (k) => (PR[k] == null ? 0 : PR[k]);
-		const pa = PR.ang == null ? 1 : PR.ang, con = PR.contract || 0, hk = this._hk();
+		const pa = PR.ang == null ? 1 : PR.ang, hk = this._hk();
+		const carry = this.swingAng > 0, CC = (TN.carry || {}), limp = carry ? new Set(CC.limp || []) : null, lk = CC.limpK == null ? 0.15 : CC.limpK, FM = (carry && CC.firm) || {};
 		const baseAng = this.hold ? H.angDamp || 2.5 : C.angDamp || 0.8;
 		this.parts[0].body.setAngularDamping(baseAng * pa);
 		for (let j = 0; j < this.jinfo.length; j++) {
-			const J = this.jinfo[j], G = JG[J.grp] || {}, b = near.has(j) ? boost : 1;
-			const maxF = (G.maxF || 0) * m('maxF'), stiff = (G.stiff || 0) * m('stiff'), damp = (G.damp || 0) * m('damp') * b, fric = (G.fric || 0) * m('fric') * b;
+			// (o reforço do arrasto só arrastando: no ombro os joelhos presos têm de pender, não travar)
+			const J = this.jinfo[j], G = JG[J.grp] || {}, b = near.has(j) && !carry ? boost : 1, lm = limp && limp.has(J.grp) ? lk : 1, fm = FM[J.grp] || 1;
+			const maxF = (G.maxF || 0) * m('maxF') * lm * fm, stiff = (G.stiff || 0) * m('stiff') * fm, damp = (G.damp || 0) * m('damp') * b, fric = (G.fric || 0) * m('fric') * b * lm;
 			const on = maxF > 0 && stiff > 0 && !J.motor;
 			for (let i = 0; i < 3; i++) {
 				const a = ax[i];
@@ -437,7 +453,7 @@ class PhysRagdollInst {
 					// (o motor, uma vez ligado, fica: voltar de POSITION para NONE derruba o Havok — desligar é força 0)
 					if (on) J.cn.setAxisMotorType(a, MT.POSITION);
 					if (on || J.motor) {
-						J.cn.setAxisMotorTarget(a, J.hinge && i === 0 ? J.sign * con : 0);
+						J.cn.setAxisMotorTarget(a, J.hinge && i === 0 ? this._hingeT(J, PR.contract) : 0);
 						J.cn.setAxisMotorMaxForce(a, stiff > 0 ? maxF : 0);
 						if (hk) for (const id of J.cn._pluginData || []) { hk.H.HP_Constraint_SetAxisMotorStiffness(id, hk.ax(a), stiff); hk.H.HP_Constraint_SetAxisMotorDamping(id, hk.ax(a), damp); }
 					}
@@ -448,6 +464,9 @@ class PhysRagdollInst {
 			const ang = G.ang == null ? baseAng : G.ang;
 			this.parts[J.ib].body.setAngularDamping((this.hold ? ang : baseAng) * pa * b);
 		}
+		// no ombro (swingAng): a cabeça, as canelas e os braços — o que balança solto — com o amortecimento do balanço
+		if (this.hold && this.swingAng > 0) for (const P of this.parts) if (/^(head|shin|farm|uarm)/.test(P.name)) P.body.setAngularDamping(this.swingAng);
+		if (this._sway) for (const g in this._sway) if (this._sway[g]) this.sway(g, this._sway[g].ang, this._sway[g].base);
 	}
 	// A rigidez e o amortecimento do motor não têm setter no Babylon 6.40: direto no Havok (o mesmo plugin). null = sem (só o teto).
 	_hk() {
@@ -465,7 +484,7 @@ class PhysRagdollInst {
 		if (!this.pins || !this.pins.size) return out;
 		const TN = PhysRagdoll.C.tone || {}, hops = (TN.drag && TN.drag.hops) || 0;
 		let front = new Set();
-		for (const p of this.pins.values()) front.add(PhysRagdoll.BONE_PART[p.b]);
+		for (const p of this.pins.values()) front.add(p.weld ? p.part : PhysRagdoll.BONE_PART[p.b]);
 		const seen = new Set(front);
 		for (let h = 0; h < hops; h++) {
 			const nxt = new Set();
@@ -503,8 +522,80 @@ class PhysRagdollInst {
 		this._tone();
 		return pin;
 	}
-	// Leva a âncora para `pt` (mundo). Até o fim do blend, sai de onde o osso estava.
-	movePin(key, pt) { const p = this.pins.get(key); if (p) p.target.copyFrom(pt); }
+	// SOLDA o pedaço `i` (posição E rotação) a uma âncora cinemática: a pose FIXA (o corpo no ombro). Como o pino, nasce onde o pedaço
+	// está e vai ao alvo de movePin(key, pt, q) em `blend` s. Os seis eixos travados (Physics6DoFConstraint) no centro do pedaço.
+	weld(key, i, blend = 0.25) {
+		if (!this.parts[i]) return null;
+		this.unpin(key);
+		const V3 = BABYLON.Vector3, scene = this.scene, P = this.parts[i], AX = BABYLON.PhysicsConstraintAxis;
+		const node = new BABYLON.TransformNode('ragWeld_' + key, scene);
+		node.position.copyFrom(P.node.position); node.rotationQuaternion = P.node.rotationQuaternion.clone(); node.computeWorldMatrix(true);
+		const body = new BABYLON.PhysicsBody(node, BABYLON.PhysicsMotionType.ANIMATED, false, scene);
+		const shape = new BABYLON.PhysicsShapeSphere(V3.Zero(), 0.02, scene);
+		shape.filterMembershipMask = 256; shape.filterCollideMask = 0;
+		body.shape = shape;
+		body.setMassProperties({ mass: 1 });
+		body.disablePreStep = false;
+		const L = [AX.LINEAR_X, AX.LINEAR_Y, AX.LINEAR_Z, AX.ANGULAR_X, AX.ANGULAR_Y, AX.ANGULAR_Z].map((axis) => ({ axis, minLimit: 0, maxLimit: 0 }));
+		const cn = new BABYLON.Physics6DoFConstraint({ pivotA: V3.Zero(), pivotB: V3.Zero(), axisA: new V3(1, 0, 0), axisB: new V3(1, 0, 0), perpAxisA: new V3(0, 1, 0), perpAxisB: new V3(0, 1, 0) }, L, scene);
+		body.addConstraint(P.body, cn);
+		const at = P.node.position, q = P.node.rotationQuaternion;
+		const pin = { key, b: -1, part: i, weld: true, node, body, shape, cn, from: at.clone(), target: at.clone(), cur: at.clone(), qFrom: q.clone(), qTarget: q.clone(), qCur: q.clone(), k: blend > 0 ? 0 : 1, blend: Math.max(1e-3, blend) };
+		this.pins.set(key, pin);
+		this._tone();
+		return pin;
+	}
+	// Onde fica o pedaço `i` (centro em `pos`, rotação em `q`) se o corpo inteiro, NA POSE DA MONTAGEM, for girado de modo que o ponto da
+	// barriga (f0.belly) caia em `anchor`, com a bacia→pescoço em `U` e a barriga para `F` (mundo, unitários e perpendiculares).
+	// Rígido: as juntas ficam como na montagem (no zero delas) — a solda não briga com os limites.
+	poseOf(i, anchor, U, F, pos, q) {
+		const V3 = BABYLON.Vector3, f = this.f0, P = this.parts[i], S = this._pS || (this._pS = new V3());
+		V3.CrossToRef(U, F, S); S.normalize();
+		const rot = (v, out) => out.set(
+			S.x * V3.Dot(v, f.S) + U.x * V3.Dot(v, f.U) + F.x * V3.Dot(v, f.F),
+			S.y * V3.Dot(v, f.S) + U.y * V3.Dot(v, f.U) + F.y * V3.Dot(v, f.F),
+			S.z * V3.Dot(v, f.S) + U.z * V3.Dot(v, f.U) + F.z * V3.Dot(v, f.F));
+		const t = this._pT || (this._pT = [new V3(), new V3(), new V3(), new V3(), new V3(), new V3()]);
+		rot(P.p0.subtract(f.belly), pos).addInPlace(anchor);
+		const ax = [V3.Right(), V3.Up(), V3.Forward()];
+		for (let k = 0; k < 3; k++) { ax[k].applyRotationQuaternionToRef(P.q0, t[k]); rot(t[k], t[k + 3]); }
+		BABYLON.Quaternion.RotationQuaternionFromAxisToRef(t[3], t[4], t[5], q);
+		return pos;
+	}
+	// O mesmo, para um osso (o ponto dele na pose da montagem, girado): onde ficariam os quadris e os joelhos.
+	posePt(b, anchor, U, F, out) {
+		const V3 = BABYLON.Vector3, f = this.f0, P = this.parts[PhysRagdoll.BONE_PART[b]], s = b * 12;
+		const w = V3.TransformCoordinates(new V3(this.local[s], this.local[s + 1], this.local[s + 2]), BABYLON.Matrix.Compose(V3.One(), P.q0, P.p0));
+		const S = V3.Cross(U, F).normalize(), v = w.subtract(f.belly);
+		return out.set(
+			anchor.x + S.x * V3.Dot(v, f.S) + U.x * V3.Dot(v, f.U) + F.x * V3.Dot(v, f.F),
+			anchor.y + S.y * V3.Dot(v, f.S) + U.y * V3.Dot(v, f.U) + F.y * V3.Dot(v, f.F),
+			anchor.z + S.z * V3.Dot(v, f.S) + U.z * V3.Dot(v, f.U) + F.z * V3.Dot(v, f.F));
+	}
+	// O alvo do motor (eixo que dobra) de uma junta-dobradiça para ficar dobrada `flex` rad do membro reto (null = a pose da montagem).
+	_hingeT(J, flex) { return flex == null ? 0 : J.sign * (flex - J.th0); }
+	// BALANÇO (no ombro): o alvo do motor no eixo que dobra das juntas do grupo (joelho, pescoço) = `base` (dobra absoluta, rad, nas
+	// dobradiças; null = a do perfil) + `ang` — o pêndulo das pernas e da cabeça no ritmo dos passos. `ang` = null tira.
+	sway(grp, ang, base) {
+		const AXIS = BABYLON.PhysicsConstraintAxis, PR = ((PhysRagdoll.C.tone || {}).profiles || {})[this.profile] || {};
+		this._sway = this._sway || {};
+		this._sway[grp] = ang == null ? null : { ang, base };
+		for (const J of this.jinfo || []) {
+			if (J.grp !== grp || !J.motor) continue;
+			const fl = ang != null && base != null ? base : PR.contract;
+			const t = (J.hinge ? this._hingeT(J, fl) : 0) + (ang ? (J.hinge ? J.sign : 1) * ang : 0);
+			try { J.cn.setAxisMotorTarget(AXIS.ANGULAR_X, t); } catch (e) { /* (sem motor) */ }
+		}
+	}
+	// O quanto a âncora `key` está longe do que ela segura (m) — o corpo enroscou.
+	pinErr(key) {
+		const p = this.pins.get(key);
+		if (!p) return 0;
+		if (p.weld) return BABYLON.Vector3.Distance(this.parts[p.part].node.position, p.cur);
+		return BABYLON.Vector3.Distance(this.bonePt(p.b, this._pe || (this._pe = new BABYLON.Vector3())), p.cur);
+	}
+	// Leva a âncora para `pt` (mundo) — e, na solda, a rotação para `q`. Até o fim do blend, sai de onde estava.
+	movePin(key, pt, q) { const p = this.pins.get(key); if (p) { p.target.copyFrom(pt); if (q && p.weld) p.qTarget.copyFrom(q); } }
 	unpin(key) {
 		const p = this.pins.get(key);
 		if (!p) return;
@@ -520,6 +611,7 @@ class PhysRagdollInst {
 			const e = p.k * p.k * (3 - 2 * p.k);
 			BABYLON.Vector3.LerpToRef(p.from, p.target, e, p.cur);
 			p.node.position.copyFrom(p.cur);
+			if (p.weld) { BABYLON.Quaternion.SlerpToRef(p.qFrom, p.qTarget, e, p.qCur); p.node.rotationQuaternion.copyFrom(p.qCur); p.body.setAngularVelocity(z); }
 			p.body.setLinearVelocity(z);
 		}
 		if (this.block) { this.block.node.position.copyFrom(this.block.at); this.block.body.setLinearVelocity(z); }
@@ -557,6 +649,7 @@ class PhysRagdollInst {
 	// tronco um pouco mais — arremesso); daqui em diante é um ragdoll comum: assenta e termina (update → done; quem chamou dá o finish).
 	release(vel, spin = 0) {
 		this._releasing = true;
+		this.swingAng = 0; this._sway = null;
 		for (const k of [...this.pins.keys()]) this.unpin(k);
 		this._releasing = false;
 		this.blocker(null);
