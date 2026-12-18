@@ -104,7 +104,9 @@ const Trees3D = {
         return out;
     },
     // The same in steps (generator): one mesh group per step, the meshes go into `out` (the terrain streams a chunk over frames).
-    *buildSteps(scene, batches, name, shadow, { lod = this.lod, casts = true } = {}, out = []) {
+    // (cell: o lado da célula; Infinity = uma malha por modelo no lote todo — o pedaço do terreno já é uma célula de 128 u, e as
+    // células da grade, desalinhadas dele, partiam cada espécie em até 4 malhas: o dobro de desenhos no mapa grande)
+    *buildSteps(scene, batches, name, shadow, { lod = this.lod, casts = true, cell = this.CELL } = {}, out = []) {
         const groups = new Map();
         for (const b of batches) {
             const T = b && b.trees;
@@ -113,7 +115,7 @@ const Trees3D = {
                 const kind = T[i], x = T[i + 1], y0 = T[i + 2] + (typeof Relief !== 'undefined' ? Relief.at(T[i + 1], T[i + 3]) : 0), z = T[i + 3], s = T[i + 4];      // (relevo: no chão do morro)
                 const h = this._hash(x * 13.1, z * 7.7);
                 const model = this.variant(kind, x, z, h);
-                const key = model + '@' + Math.floor(x / this.CELL) + ',' + Math.floor(z / this.CELL);
+                const key = model + '@' + (cell === Infinity ? '0,0' : Math.floor(x / cell) + ',' + Math.floor(z / cell));
                 let g = groups.get(key);
                 if (!g) groups.set(key, g = []);
                 g.push(x, y0, z, s, h);
@@ -273,10 +275,20 @@ const Trees3D = {
             // de uma vez a cada 6 quadros, que no aparelho fraco era um tranco de ~6 ms ritmado)
             scene.onBeforeRenderObservable.add(() => this._lodTick(scene, 6));
         }
-        if (this._lod.length > 4000) this._lod = this._lod.filter((e) => !e.m.isDisposed());
+        if (this._lod.length > 4000) this._lodPrune();
         const e = { m: near, far, cover, manto, isFar: false, st: 0 };
         if (source && (far || manto)) this._ladderAdd(scene, e, source);
         this._lod.push(e);
+    },
+    // Tira da lista as entradas de malhas descartadas (pedaços refeitos pelo streaming) e as delas no banco de impostores. (Antes só saíam
+    // da lista: as que o laço ainda não tinha visto ficavam no banco para sempre — impostores fantasmas, duplicados por cima das plantas
+    // do pedaço novo: na Lagoa, 13,5 mil em vez de 11 mil, conforme a ordem do streaming.)
+    _lodPrune() {
+        this._lod = this._lod.filter((e) => {
+            if (!e.m.isDisposed()) return true;
+            if (e._impSlot !== undefined) this._bank.remove(e);
+            return false;
+        });
     },
     _lodTick(scene, slices = 1) {
         const cam = scene.activeCamera;
@@ -334,7 +346,7 @@ const Trees3D = {
             else if (CULL) this._cullInst(st === 0 ? m : st === 1 ? e.far : e.manto, d, px, pz, R);
             else if (st < 2) this._unfill(st === 0 ? m : e.far);      // (saiu do misto: a lista cheia de volta, sem cópia filtrada à toa)
         }
-        if (dead > 200 / slices) { this._lod = this._lod.filter((e) => !e.m.isDisposed()); this._lodI = 0; }
+        if (dead > 200 / slices) { this._lodPrune(); this._lodI = 0; }
         if (this._bank) this._bank.flush(performance.now());
         // (outras malhas de instâncias no mesmo filtro — os postes de cada pedaço do mapa: cullAdd)
         if (CULL && this._extra && this._extra.length) {

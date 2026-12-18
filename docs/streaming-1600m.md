@@ -166,3 +166,38 @@ Sem MSAA (preset Baixo, FXAA) nada muda.
 
 Limite da medição: o Chromium dos testes desenha por software (SwiftShader). Por isso os números acima são contagens, não ms
 de GPU; numa placa de verdade a ordem de grandeza dos ganhos é a mesma, o tempo não.
+
+### Árvores: menos malhas por célula, impostores num desenho só e os fantasmas
+
+Medido por nível do LOD (draws de árvore por quadro, High): na mata, ~75 do modelo cheio, ~51 da gêmea de longe, ~9 do manto
+instanciado e 17 dos impostores; no centro, 17 dos impostores mesmo sem mata à vista.
+
+- **Pedaço do terreno = uma célula** (`Trees3D.buildSteps(..., { cell: Infinity })` no `TerrainBuilder`): a grade de células de
+  128 u não era alinhada com os pedaços de 128 u do terreno, e cada espécie de um pedaço virava até 4 malhas (785 malhas de árvore
+  onde bastavam 325). Mesmas plantas, mesmo LOD por planta; metade das malhas.
+- **Atlas de impostores** (`lod/ImpostorBank.js`): a foto de cada espécie vai para uma casa de um atlas de 8×8 (com margem
+  transparente, sem vazar nos mipmaps de longe), e todas as plantas no LOD4 de todas as espécies saem numa malha só: a caixa da
+  espécie vai na matriz de cada instância e a casa no atributo `impSlot`. 17 desenhos → 1, em qualquer lugar do mapa. Cada espécie
+  tem uma faixa fixa (com folga) no buffer: o flush envia só as faixas que mudaram (o upload ficou como antes, 100–240 KB por flush
+  perto da mata).
+- **Impostores fantasmas** (bug antigo, `Trees3D._lodPrune`): quando a lista do LOD era limpa das malhas descartadas (pedaços
+  refeitos ou descarregados pelo streaming), as entradas saíam da lista mas ficavam no banco de impostores — árvores-fantasma
+  desenhadas para sempre, duplicadas por cima das do pedaço novo. Na Lagoa eram de 376 a ~2.500 a mais, conforme a ordem do
+  streaming (era daí o "pontilhado" que às vezes aparecia na encosta). Agora saem junto.
+
+| Lugar (High) | Draws antes | Draws depois |
+|---|---|---|
+| Favela | 329 | 297 |
+| Centro | 300 | 281 |
+| Lagoa | 296 | 278 |
+| Mata | 270 | 225 |
+
+A troca do pedaço inteiro: o descarte por frustum fica mais grosso (uma malha por espécie no pedaço, não 2 a 4 pedaços dela), e
+mais plantas fora da tela vão para a placa — na mata, ~2.570 instâncias do modelo cheio em vez de ~2.090 (+~100 mil triângulos de
+árvore). No bench (High, por software, que sente vértice mais que uma placa de verdade) o tempo ainda caiu: Lagoa −12%, Favela −6%,
+Centro −5%, Mata −2%, com 5–15% menos desenhos.
+
+O que ficou de fora: juntar os modelos cheios e de longe de espécies diferentes numa malha só. A geometria muda por espécie, e
+instâncias só repetem a mesma: seria preciso assar as plantas (memória: ~9 MB por célula só da gêmea de longe) ou ler os vértices
+de uma textura com preenchimento até o maior modelo (o custo de vértice dos arbustos subiria até 8×). O manto instanciado (uma
+bolha de 20 triângulos por espécie) é o próximo candidato a ir para um banco como o dos impostores.
