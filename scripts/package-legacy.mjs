@@ -17,7 +17,7 @@ import { strip } from './jsmin.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT = join(ROOT, 'dist-game');
-const ENTRIES = ['index.html', 'manifest.webmanifest', 'sw.js', 'src', 'assets', 'vendor'];
+const ENTRIES = ['index.html', 'animacoes.html', 'manifest.webmanifest', 'sw.js', 'src', 'assets', 'vendor'];
 // Not in the first download (cached on demand, by fingerprint): the character pages (~400 MB), the HD cars of the tuning garage and the
 // car radio's music (~26 MB).
 const ON_DEMAND = [/^assets\/baked\/npcs\//, /^assets\/cars\/hd\//, /^assets\/_npcprev\//, /^assets\/music\//];
@@ -51,6 +51,7 @@ for (const entry of ENTRIES) {
 	const allJs = [];
 	async function* walkSrc(dir) { for (const d of await readdir(dir, { withFileTypes: true })) { const p = join(dir, d.name); if (d.isDirectory()) yield* walkSrc(p); else if (p.endsWith('.js')) yield p; } }
 	for await (const f of walkSrc(join(OUTPUT, 'src'))) allJs.push([f, await readFile(f, 'utf8')]);
+	allJs.push([join(OUTPUT, 'animacoes.html'), await readFile(join(OUTPUT, 'animacoes.html'), 'utf8')]);      // (the animation review page loads src/tools/AnimCatalog.js by name)
 	const loadedByName = (path) => { const b = basename(path).replace(/[.$]/g, '\\$&'), re = new RegExp(`['"\`/]${b}['"\`]`); return allJs.some(([f, txt]) => !f.endsWith(path.split('/').join(sep)) && re.test(txt)); };
 	let raw = 0, packed = 0, kept = 0, fallback = 0;
 	for (let gi = groups.length - 1; gi >= 0; gi--) {                         // (from the end: the earlier offsets stay valid)

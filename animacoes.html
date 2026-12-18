@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dirty Money — Animações (todos os quadros)</title>
+    <!--
+        TODAS as animações dos personagens, quadro a quadro, para revisar e pedir ajustes: cada clipe ("nome:arma") com os quadros-chave do
+        gerador numerados (#0, #1…) — o mesmo número que a aba ANIMAÇÕES do modo dev mostra ao tocar o clipe no jogo. Clicar num quadro
+        copia a referência ("walk:none #3 · lado · protagonista"). Endereço: animacoes.html#tipo/clipe:arma (ex.: #protagonista/run:pistol).
+        Os quadros são desenhados aqui, na hora, pelo próprio gerador (o Worker do guarda-roupa: assets/baked/wardrobe.worker.js); a lista
+        e os nomes vêm de src/tools/AnimCatalog.js. No jogo o boneco 3D reamostra os mesmos quadros a 30 por segundo (a pose entre dois
+        quadros-chave é a mistura deles) — ajustar um quadro aqui é ajustar a animação.
+    -->
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #1b1d22; color: #d8dce2; font: 13px system-ui, 'Segoe UI', Arial, sans-serif; padding: 0 16px 40px; }
+        h1 { font-size: 18px; color: #6dff8a; margin: 14px 0 4px; }
+        .sub { color: #8a909a; margin-bottom: 10px; line-height: 1.5; max-width: 1100px; }
+        code { color: #ffe27a; }
+        .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #252830; padding: 10px 12px; border: 1px solid #3a3f4a; position: sticky; top: 0; z-index: 5; }
+        .bar label { display: flex; gap: 6px; align-items: center; }
+        select, input[type=text] { background: #14161a; color: #d8dce2; border: 1px solid #3a3f4a; padding: 4px; font: inherit; }
+        #status { color: #9aa0aa; margin-left: auto; }
+        .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+        .toc a { color: #9aa0aa; text-decoration: none; border: 1px solid #3a3f4a; padding: 3px 8px; }
+        .toc a:hover { color: #6dff8a; border-color: #6dff8a; }
+        h2 { font-size: 14px; color: #ffe27a; margin: 22px 0 8px; letter-spacing: 1px; text-transform: uppercase; }
+        .clip { background: #22252c; border: 1px solid #333844; margin-bottom: 10px; padding: 8px 10px; }
+        .clip.target { border-color: #6dff8a; box-shadow: 0 0 0 1px #6dff8a; }
+        .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+        .head b { font-size: 14px; color: #eef1f5; }
+        .head .key { color: #6dff8a; font-family: 'Courier New', monospace; }
+        .head .meta { color: #8a909a; }
+        .head select { padding: 2px; }
+        .head a { color: #8a909a; margin-left: auto; text-decoration: none; }
+        .view { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; }
+        .view .vl { width: 52px; color: #8a909a; font-size: 11px; padding-top: 4px; }
+        .strip { display: flex; flex-wrap: wrap; gap: 4px; }
+        .fr { background: #3a3e47; border: 1px solid #2b2d33; text-align: center; cursor: pointer; position: relative; }
+        .fr:hover { border-color: #6dff8a; }
+        .fr.sel { border-color: #ffe27a; box-shadow: 0 0 0 1px #ffe27a; }
+        .fr canvas { display: block; image-rendering: pixelated; }
+        .fr span { position: absolute; left: 2px; top: 1px; font: 700 11px 'Courier New', monospace; color: #ffe27a; text-shadow: 0 1px 0 #000; }
+        .fr.live { background: #2c3a30; }
+        .fr.live span { color: #6dff8a; }
+        .wait { color: #6a707a; padding: 8px 0; }
+        #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #6dff8a; color: #0b1f12; padding: 8px 14px; font-weight: 700; display: none; z-index: 9; }
+    </style>
+</head>
+<body>
+    <h1>Animações — todos os quadros</h1>
+    <div class="sub">
+        Cada animação dos personagens com os <b>quadros-chave numerados</b> (<code>#0</code>, <code>#1</code>…). Clique num quadro para copiar a referência
+        (ex.: <code>walk:none #3 · lado · protagonista</code>) e me diga o que ajustar nele. O quadro verde à esquerda é a animação tocando.
+        No jogo: modo dev → aba <b>ANIMAÇÕES</b> toca e prende qualquer uma no jogador ou num NPC, com pausa e quadro a quadro (o mesmo número).
+    </div>
+    <div class="bar">
+        <label>Personagem <select id="who"></select></label>
+        <label><input type="checkbox" class="ang" value="-180" checked> Frente</label>
+        <label><input type="checkbox" class="ang" value="-135"> 3/4</label>
+        <label><input type="checkbox" class="ang" value="-90" checked> Lado</label>
+        <label><input type="checkbox" class="ang" value="0"> Costas</label>
+        <label>Tamanho <select id="zoom"><option value="1">1×</option><option value="1.5" selected>1,5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
+        <label>Filtro <input id="filter" type="text" placeholder="nome ou chave" style="width:140px"></label>
+        <span id="status">carregando…</span>
+    </div>
+    <div class="toc" id="toc"></div>
+    <div id="out"></div>
+    <div id="toast"></div>
+
+    <script src="./src/tools/AnimCatalog.js"></script>
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const ANG_NAME = { '-180': 'frente', '-135': '3/4', '-90': 'lado', '0': 'costas' };
+        const K = 1;                                      // (o dobro da resolução dos atlas do jogo: 224 px de quadro, recortado pela caixa do clipe)
+        let data = null, cat = null, who = 'protagonista';
+
+        // ---------------------------------------------------------------- o Worker do gerador (uma fila: um clipe por vez)
+        const worker = new Worker('./assets/baked/wardrobe.worker.js');
+        const jobs = new Map();
+        let jobId = 1, queue = Promise.resolve();
+        worker.onmessage = (e) => { const m = e.data, J = m && jobs.get(m.job); if (!J) return; jobs.delete(m.job); if (m.error) J.reject(new Error(m.error)); else J.resolve(m); };
+        function ask(msg) { return new Promise((resolve, reject) => { const job = jobId++; jobs.set(job, { resolve, reject }); worker.postMessage(Object.assign({ job }, msg)); }); }
+        function frames(key, angles) {
+            const p = queue.then(() => ask({ type: 'clipFrames', key, angles, k: K, npc: who === 'protagonista' ? undefined : who }));
+            queue = p.catch(() => {});
+            return p;
+        }
+
+        // ---------------------------------------------------------------- página
+        function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, 1800); }
+        const angles = () => [...document.querySelectorAll('.ang')].filter((c) => c.checked).map((c) => +c.value);
+        const zoom = () => +$('zoom').value;
+        // A CAIXA do clipe: a mesma para todos os quadros e vistas (o boneco não "pula" de um quadro para o outro: dá para ver o pé
+        // escorregar e o corpo subir e descer), o desenho todo com uma margem.
+        function boxOf(rows, W, H) {
+            let x0 = W, y0 = H, x1 = -1, y1 = -1;
+            for (const row of rows) for (const px of row) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            if (x1 < 0) return { x: 0, y: 0, w: W, h: H };
+            const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+            return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+        }
+        function canvasOf(rgba, W, H, B, groundY) {
+            const c = document.createElement('canvas'); c.width = B.w; c.height = B.h;
+            const z = zoom() / 1.5; c.style.width = Math.round(B.w * z) + 'px'; c.style.height = Math.round(B.h * z) + 'px';
+            const x = c.getContext('2d');
+            x.fillStyle = 'rgba(255,255,255,0.08)';                       // (a linha do chão: os pés ficam nela)
+            x.fillRect(0, groundY - B.y, B.w, 1);
+            if (rgba) { const t = document.createElement('canvas'); t.width = W; t.height = H; t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer || rgba), W, H), 0, 0); x.drawImage(t, -B.x, -B.y); }
+            return c;
+        }
+
+        const anims = [];
+        function tick(now) {
+            for (const a of anims) {
+                if (!a.el.isConnected) continue;
+                const n = a.frames.length, f = a.fps ? Math.floor((now / 1000) * a.fps) % n : Math.floor(now / 500) % n;
+                if (f !== a.f) { a.f = f; a.el.replaceChild(a.frames[f], a.el.firstChild); a.el.lastChild.textContent = '#' + f; }
+            }
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+
+        // um clipe: cabeçalho + uma fileira de quadros por vista (desenhados quando o cartão aparece na tela)
+        function card(c) {
+            const box = document.createElement('div'); box.className = 'clip'; box.id = 'c-' + c.name;
+            const head = document.createElement('div'); head.className = 'head';
+            const m = c.meta || {};
+            head.innerHTML = `<b>${c.label}</b> <span class="key"></span> <span class="meta"></span>`;
+            let w = c.weapons[0];
+            const want = location.hash.split('/')[1];
+            if (want) { const [n, ww] = decodeURIComponent(want).split(':'); if (n === c.name && c.weapons.includes(ww)) w = ww; }
+            if (c.weapons.length > 1) {
+                const s = document.createElement('select');
+                for (const v of c.weapons) { const o = document.createElement('option'); o.value = v; o.textContent = AnimCatalog.weaponLabel(v); if (v === w) o.selected = true; s.appendChild(o); }
+                s.addEventListener('change', () => { w = s.value; draw(); });
+                head.appendChild(s);
+            }
+            const link = document.createElement('a'); link.textContent = '🔗'; link.title = 'link para este clipe'; head.appendChild(link);
+            box.appendChild(head);
+            const body = document.createElement('div'); box.appendChild(body);
+            const keyEl = head.querySelector('.key'), metaEl = head.querySelector('.meta');
+            let drawn = false;
+            async function draw() {
+                drawn = true;
+                const key = c.name + ':' + w;
+                keyEl.textContent = key; link.href = '#' + encodeURIComponent(who) + '/' + encodeURIComponent(key);
+                body.innerHTML = '<div class="wait">desenhando…</div>';
+                const A = angles();
+                let r;
+                try { r = await frames(key, A); }
+                catch (e) { body.innerHTML = '<div class="wait">o gerador não desenhou este clipe para este personagem (' + String(e.message).split('\n')[0] + ')</div>'; return; }
+                metaEl.textContent = `${r.n} quadros · ${r.fps ? r.fps + ' qps' : 'quadro escolhido pelo jogo (inclinação)'} · ${r.loop ? 'em loop' : 'uma vez'} · ${(r.fps ? r.n / r.fps : 0).toFixed(2)} s`;
+                body.innerHTML = '';
+                const B = boxOf(r.rows, r.W, r.H), gy = Math.round((72 * K) / 0.5);      // (o pivô dos pés: NpcGenBuild.pivFor)
+                r.rows.forEach((row, vi) => {
+                    const view = document.createElement('div'); view.className = 'view';
+                    const vname = ANG_NAME[String(A[vi])];
+                    view.innerHTML = `<div class="vl">${vname}</div>`;
+                    const strip = document.createElement('div'); strip.className = 'strip';
+                    const live = document.createElement('div'); live.className = 'fr live'; live.title = 'tocando';
+                    const fr = row.map((px) => canvasOf(px, r.W, r.H, B, gy));
+                    live.appendChild(canvasOf(row[0], r.W, r.H, B, gy)); live.appendChild(document.createElement('span'));
+                    anims.push({ el: live, frames: row.map((px) => canvasOf(px, r.W, r.H, B, gy)), fps: r.fps, f: -1 });
+                    strip.appendChild(live);
+                    fr.forEach((cv, i) => {
+                        const d = document.createElement('div'); d.className = 'fr';
+                        d.appendChild(cv); const s = document.createElement('span'); s.textContent = '#' + i; d.appendChild(s);
+                        d.title = `${key} #${i} · ${vname} — clique para copiar`;
+                        d.addEventListener('click', () => {
+                            const ref = `${key} #${i} · ${vname} · ${who}`;
+                            (navigator.clipboard ? navigator.clipboard.writeText(ref) : Promise.reject()).then(() => toast('Copiado: ' + ref), () => toast(ref));
+                            for (const o of document.querySelectorAll('.fr.sel')) o.classList.remove('sel');
+                            d.classList.add('sel');
+                        });
+                        strip.appendChild(d);
+                    });
+                    view.appendChild(strip);
+                    body.appendChild(view);
+                });
+            }
+            box._draw = () => { if (!drawn) draw(); };
+            box._redraw = () => { if (drawn) draw(); };
+            box._key = () => c.name + ' ' + c.label.toLowerCase() + ' ' + c.weapons.join(' ');
+            return box;
+        }
+
+        const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) e.target._draw(); }, { rootMargin: '400px' });
+        function build() {
+            anims.length = 0; io.disconnect();
+            $('out').innerHTML = ''; $('toc').innerHTML = '';
+            let total = 0;
+            for (const G of cat) {
+                const id = 'g-' + G.group.replace(/\W+/g, '-');
+                const h = document.createElement('h2'); h.textContent = `${G.group} (${G.clips.length})`; h.id = id; $('out').appendChild(h);
+                const a = document.createElement('a'); a.href = '#' + encodeURIComponent(who); a.textContent = G.group; a.onclick = (e) => { e.preventDefault(); h.scrollIntoView(); }; $('toc').appendChild(a);
+                for (const c of G.clips) { const b = card(c); $('out').appendChild(b); io.observe(b); total++; }
+            }
+            $('status').textContent = `${total} animações · ${who}`;
+            applyFilter();
+            const want = location.hash.split('/')[1];
+            if (want) { const el = $('c-' + decodeURIComponent(want).split(':')[0]); if (el) { el.classList.add('target'); setTimeout(() => el.scrollIntoView({ block: 'center' }), 50); } }
+        }
+        function applyFilter() {
+            const s = $('filter').value.trim().toLowerCase();
+            for (const b of document.querySelectorAll('.clip')) b.style.display = !s || b._key().includes(s) ? '' : 'none';
+        }
+
+        async function start() {
+            const [d, names] = await Promise.all([fetch('./assets/baked/npc-data.json').then((r) => r.json()), AnimCatalog.names()]);
+            data = d; cat = AnimCatalog.build(names, data);
+            const sel = $('who');
+            const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+            opt('protagonista', 'Protagonista (jogador)');
+            for (const id of Object.keys(data.types)) opt(id, `${data.types[id].label} (${id})`);
+            const h = decodeURIComponent(location.hash.slice(1).split('/')[0] || '');
+            if (h === 'protagonista' || data.types[h]) who = h;
+            sel.value = who;
+            sel.addEventListener('change', () => { who = sel.value; history.replaceState(null, '', '#' + encodeURIComponent(who)); build(); });
+            for (const c of document.querySelectorAll('.ang')) c.addEventListener('change', () => { for (const b of document.querySelectorAll('.clip')) b._redraw(); });
+            $('zoom').addEventListener('change', () => { for (const b of document.querySelectorAll('.clip')) b._redraw(); });
+            $('filter').addEventListener('input', applyFilter);
+            build();
+        }
+        start().catch((e) => { $('status').textContent = 'falhou: ' + e.message; console.error(e); });
+    </script>
+</body>
+</html>

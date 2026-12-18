@@ -7,6 +7,8 @@
 //   CLIMA/HORA hora do dia (atalhos + controle), congelar o relógio, chuva fraca/forte/tempestade, raio, travar o clima
 //   POLÍCIA    ★ 0–5, polícia desligada, viatura/SWAT/exército/helicóptero na hora, limpar forças
 //   JOGADOR    imortal, munição/gasolina infinitas, veículo indestrutível, velocidade, todas as armas, dinheiro, itens, escala de tempo
+//   ANIMAÇÕES  todas as animações dos personagens: toca e prende qualquer clipe no jogador ou num NPC de teste, quadro a quadro
+//              (src/tools/DevAnim.js); a página animacoes.html mostra todos os quadros numerados
 //   MUNDO      itens no chão, matar/reviver pedestres, explodir carros, depuração (grade de navegação, wireframe)
 //   INFO       CAPACIDADE (folga de CPU/picos/memória/ritmo), custo de cada sistema, culling, zonas, varredura, FPS, draw calls, memória…
 // Com o modo dev ligado, a barra CAPACIDADE DE CRESCIMENTO fica sempre no canto (ver core/Perf.js); MUNDO → TESTE DE CARGA enche a cidade
@@ -43,7 +45,7 @@ class DevMode {
         this.enabled = on;
         this.badge.style.display = on ? 'block' : 'none';
         this.capEl.style.display = on ? 'block' : 'none';
-        if (!on) { this.open = false; this.panel.style.display = 'none'; this._resetFlags(); }
+        if (!on) { this.open = false; this.panel.style.display = 'none'; this._resetFlags(); if (DevAnim._g) DevAnim.release(false); }
         else if (this.g.ui && this.g._flash) this.g._flash('MODO DEV ligado — tecla ` ou botão DEV');
     }
 
@@ -258,6 +260,9 @@ class DevMode {
         B('Ir à academia mais próxima', () => { Interiors.index(); const p = this._pos(), d = (Interiors._doors || []).filter((s) => s.style === 'gym').sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0]; if (d) this.tp(d.x, d.z); else g._flash('Nenhuma academia no mapa'); });
         H('DINHEIRO'); B('+R$ 1.000', () => g.inventory.addCash(1000)); B('+R$ 100.000', () => g.inventory.addCash(100000)); B('Zerar', () => { g.inventory.cash = 0; });
     }
+
+    // =============================================================== ANIMAÇÕES (src/tools/DevAnim.js)
+    _tabAnim(H, B, T, g) { DevAnim.render(this, H, B, g); }
 
     // =============================================================== MUNDO
     _tab5(H, B, T, g) {
@@ -491,8 +496,9 @@ class DevMode {
         this._capT = (this._capT || 0) - dt;
         if (this._capT <= 0) { this._capT = 0.5; this._cap(); }
         if (this.open && this.tab === 'INFO') { this._infoT -= dt; if (this._infoT <= 0) { this._infoT = 0.25; this._info(); } }
+        if (this.open && this.tab === 'ANIMAÇÕES') DevAnim.status();
     }
 }
 // Abas do painel e o método que monta cada uma (ITENS: o catálogo automático de armas e itens — _tabItems).
-DevMode.TABS = ['LOCAIS', 'VEÍCULOS', 'CLIMA/HORA', 'POLÍCIA', 'JOGADOR', 'ITENS', 'MUNDO', 'INFO'];
-DevMode.TAB_FN = { 'LOCAIS': '_tab0', 'VEÍCULOS': '_tab1', 'CLIMA/HORA': '_tab2', 'POLÍCIA': '_tab3', 'JOGADOR': '_tab4', 'ITENS': '_tabItems', 'MUNDO': '_tab5', 'INFO': '_tab6' };
+DevMode.TABS = ['LOCAIS', 'VEÍCULOS', 'CLIMA/HORA', 'POLÍCIA', 'JOGADOR', 'ITENS', 'ANIMAÇÕES', 'MUNDO', 'INFO'];
+DevMode.TAB_FN = { 'LOCAIS': '_tab0', 'VEÍCULOS': '_tab1', 'CLIMA/HORA': '_tab2', 'POLÍCIA': '_tab3', 'JOGADOR': '_tab4', 'ITENS': '_tabItems', 'ANIMAÇÕES': '_tabAnim', 'MUNDO': '_tab5', 'INFO': '_tab6' };

@@ -681,3 +681,32 @@ voltou, ou trocou de nível de detalhe. O morto perdia a pose e tocava o `dead` 
 **e** o boneco saíram do chão (`PhysRagdoll.write`).
 
 Teste: `tests/104_cambaleio.test.cjs`.
+
+## Revisão das animações (dezembro/2026)
+
+Duas ferramentas para ver, quadro a quadro, o que ajustar em cada animação. As duas usam o mesmo número de quadro.
+
+- **Modo dev → aba ANIMAÇÕES** (`src/tools/DevAnim.js`): lista todas as animações por categoria, com filtro.
+  - Um clique toca o clipe no **jogador** ou num **NPC de teste**. O NPC é do tipo escolhido e fica parado ao lado do jogador, de frente para a câmera, sem IA.
+  - O clipe fica **preso**: `SpriteActor.devHold`. O jogo pede outros clipes e nada muda até **Soltar**.
+  - Controles:
+    - pausar e continuar;
+    - quadro anterior e próximo;
+    - velocidade de ×0,1 a ×2;
+    - reiniciar;
+    - variantes de arma do clipe tocando;
+    - trancos e cambaleio (`Flinch`) por cima do clipe.
+  - A linha de estado mostra `clipe:arma #quadro`.
+- **Página `animacoes.html`** (`animacoes.html#tipo/clipe:arma`): cada animação com os **quadros-chave numerados** (`#0`, `#1`…).
+  - Vistas: de frente, 3/4, de lado e de costas.
+  - Todos os quadros de um clipe são recortados pela mesma caixa, com a linha do chão, para ver o pé escorregar e o corpo subir.
+  - Clicar num quadro copia a referência (`walk:none #3 · lado · protagonista`).
+  - Os quadros são desenhados na hora pelo próprio gerador, no Worker do guarda-roupa (`clipFrames`).
+  - No jogo, o boneco 3D reamostra os mesmos quadros a 30 por segundo. Ajustar o quadro `#i` aqui é ajustar a animação.
+
+A lista não é escrita à mão:
+- os nomes vêm do `CLIPS` do gerador (`clipList` no Worker);
+- as armas de cada clipe vêm dos atlas (`npc-data.json`);
+- `src/tools/AnimCatalog.js` só dá o nome em português e a categoria.
+
+Clipe novo sem entrada no catálogo aparece em **Outros**. O teste `animacoes` exige que essa categoria fique vazia.

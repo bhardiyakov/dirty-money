@@ -884,6 +884,12 @@ class NPC {
 		if (this._gunHits && (this._gunHits.left -= dt) <= 0) this._gunHits = null;      // (a conta dos "muitos tiros" — Injury)
 		this._umbrellaTick(dt);
 		if (this.rag) { this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda o sprite e a posição
+		if (this.devPreview && this.alive) {                // o NPC de teste do modo dev (src/tools/DevAnim.js): parado, só o clipe da prévia
+			this.actor.setPosition(this.transform.position.x, this.transform.position.z);
+			this.actor.setHeading(this.heading);
+			this.actor.update(dt);
+			return;
+		}
 		if (!this.alive) {                         // corpo no chão: só espera sumir e reaparecer
 			if (this.ko) { Stealth.koTick(this, dt); return; }      // (derrubado por trás: desacordado, sem sangue — crime/Stealth.js)
 			if (this.downed) { this._downTick(dt); return; }      // (desacordado, sangrando: só morre se ninguém socorrer)
