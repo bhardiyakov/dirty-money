@@ -403,6 +403,7 @@ class Game {
 			say('Preparando os materiais…', 0.76, 300);
 			await frame();
 			this._freezeStaticMaterials();
+			this._freezeStaticMeshes();
 
 			say('Compilando os gráficos…', 0.97, 2500);
 			await frame();
@@ -530,6 +531,19 @@ class Game {
 		console.log(`[CARGA] shaders com e sem sombra prontos (${Math.round(performance.now() - t0)} ms)`);
 	}
 
+	// Static meshes (world matrix frozen at build time): no picking (the game never uses Babylon picking — its own raycasts) and no
+	// bounding-info sync (the box was computed when the matrix froze; skeletons and thin instances refresh theirs explicitly).
+	_freezeStaticMeshes() {
+		let n = 0;
+		for (const m of this.scene.meshes) {
+			if (!m.isWorldMatrixFrozen || m.skeleton) continue;
+			if (m.isPickable || !m.doNotSyncBoundingInfo) n++;
+			m.isPickable = false;
+			m.doNotSyncBoundingInfo = true;
+		}
+		console.log(`[LOAD] ${n} static meshes: picking and bounding sync off`);
+	}
+
 	_freezeStaticMaterials() {
 		const world = this.gameEngine.world, list = [];
 		const walk = (o) => { for (const k of Object.keys(o)) { const m = o[k]; if (m instanceof BABYLON.Material) list.push(m); else if (m && typeof m === 'object' && !(m instanceof BABYLON.BaseTexture)) walk(m); } };
@@ -537,8 +551,9 @@ class Game {
 		// (e os das peças montadas fora do WorldBuilder que também nunca mudam: telhados, fachadas e suas peças, árvores, fios — sem
 		// congelar, cada desenho deles refazia a checagem dos defines a cada quadro; malha nova com eles monta o shader normalmente)
 		for (const m of this.scene.materials) if (!m.isFrozen && !list.includes(m) && /^(trees3d$|roof_3d_|walls3d_pecas$|facade_|wires$)/.test(m.name)) list.push(m);
-		for (const m of list) m.freeze();
-		console.log(`[CARGA] ${list.length} materiais congelados`);
+		// (one batch through the material store: the scene's dirty mechanism stays blocked while the whole list freezes)
+		const n = MaterialStore.freezeStatic(this.scene, list);
+		console.log(`[CARGA] ${n} materiais congelados`);
 	}
 
 	_start() {

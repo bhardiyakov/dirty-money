@@ -182,7 +182,9 @@ class CompassCamera {
 		if (this.airK > 0) cam.minZ = Math.max(cam.minZ, 1.4 + 2.6 * this.airK);
 		// o recorte termina logo depois do horizonte: a névoa mede a distância do OLHO e o que passa do fim dela sai inteiro na cor do céu
 		// (o céu — SkyDome — é desenhado no fundo de qualquer jeito)
-		cam.maxZ = this._horizon() * 1.03 + 15 + (this.airAlt || 0) * (this.airK || 0);
+		// Far clip a margin past the fog end (1.6 km horizon -> 1.8 km): the fog fades the far ring out before the clip plane cuts it.
+		const hz = this._horizon();
+		cam.maxZ = hz + Math.max(15 + hz * 0.03, hz * CompassCamera.CLIP_MARGIN) + (this.airAlt || 0) * (this.airK || 0);
 		// no voo, o MAPA INTEIRO dentro do recorte: o mapa de longe (lod/FarProxy.js) é barato e as luzes da noite (lod/CityLights.js) vão
 		// até a borda dele
 		if (this.airK > 0) {
@@ -698,6 +700,7 @@ float CalcFogFactor()
 CompassCamera.BJS_FOG = BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration;      // (a do Babylon: o modo compatível do core/GpuCheck.js volta a ela)
 BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration = CompassCamera.EDGE_FOG;
 
+CompassCamera.CLIP_MARGIN = 0.125;      // far clip past the fog end, as a fraction of the horizon (camera.maxZ: 1600 m -> 1800 m)
 CompassCamera.tiltDeg = 12;      // quantos graus abaixo do horizonte a câmera olha agora: os desenhos em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)
 CompassCamera.hazeMax = 1;       // o teto da névoa agora (CompassCamera.haze — os shaders próprios: NpcArt, CarArt3D, SkyDome)
 CompassCamera.chase = 0;         // 1 = a câmera de 3ª pessoa (a névoa de distância e o céu da cor do horizonte — DayNight, SkyDome); 0 = a de cima

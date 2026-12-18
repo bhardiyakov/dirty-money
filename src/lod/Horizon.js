@@ -33,11 +33,17 @@ const Horizon = {
 	ceil: Infinity,                    // onde os quadros atrasaram da última vez (só volta a passar dali com o tempo)
 	proxyReady: false,                 // o mapa de longe está montado (lod/AirLod.js): até lá, o horizonte não passa do terreno carregado
 	stats: { grows: 0, shrinks: 0, gives: 0 },
+	// STREAMING RINGS (Config.perf.rings — core/Graphics.js): with them the horizon is pinned to the far ring (>= Graphics.MIN_VIEW) and
+	// the regulator moves `bandK` instead — the scale of the detail bands (near/mid rings) between BAND_MIN and bandMax.
+	rings: null,
+	bandK: 1, bandMax: 1.25, BAND_MIN: 0.6,
 	_w: { t: 0, n: 0, late: 0 }, _good: 0, _bad: 0, _cool: 4, _ceilT: 0, _saveT: 0,
 
 	// Do nível gráfico (Graphics.apply): p.horizon = [começo, mínimo, máximo], p.lod = [fine, mid, big] (m).
 	configure(p) {
-		const h = p.horizon || [400, 250, 600], l = p.lod || [110, 200, 360];
+		const r = p.rings, h = r ? [r[2], r[2], r[2]] : p.horizon || [400, 250, 600], l = p.lod || [110, 200, 360];
+		this.rings = r ? { near: r[0], mid: r[1], far: r[2] } : null;
+		this.bandK = 1; this.bandMax = 1.25;
 		this.start = h[0]; this.min = Math.min(h[1], h[0]); this.max = Math.max(h[2], h[0]);
 		this.base = { fine: l[0], mid: l[1], big: l[2] };
 		this.fixed = false; this.ceil = Infinity;
@@ -46,7 +52,7 @@ const Horizon = {
 	},
 	// Fixa o horizonte (Ajustes › Distância de visão; null = volta ao regulador, no começo do nível).
 	setFixed(v) {
-		if (v) { this.fixed = true; this.far = this.cur = Math.max(60, +v); }
+		if (v) { this.fixed = true; this.far = this.cur = Math.max(this.rings ? this.rings.far : 60, +v); }
 		else { this.fixed = false; this.far = this.cur = this.start; }
 		this.ceil = Infinity;
 		this._radii();
@@ -67,13 +73,13 @@ const Horizon = {
 		this.adaptive = !this.fixed && !soft && !/[?&]full\b/.test(q);
 		if (!this.adaptive || typeof Store === 'undefined') return;
 		const s = Store.getJSON('horizon', null);
-		if (s && s.sig === this._sig() && s.far > 0) { this.far = this.cur = Math.max(this.min, Math.min(this.max, s.far)); this._radii(); }
+		if (s && s.sig === this._sig() && s.far > 0) { this.far = this.cur = Math.max(this.min, Math.min(this.max, s.far)); if (this.rings && s.bandK > 0) this._setLevel(s.bandK); this._radii(); }
 	},
 	_sig() { return (typeof Graphics !== 'undefined' ? Graphics.level + (Graphics.phoneOn ? '+cel' : '') + (Graphics.minimal ? '+min' : '') + '|' + Graphics.gpu().renderer : '?').slice(0, 160); },
 
 	// As faixas pelo horizonte de agora: as do nível × horizonte ÷ começo (0,6× a 1,5×), nunca além do horizonte.
 	_radii() {
-		const B = this.base, F = this.cur, k = Math.max(0.6, Math.min(1.5, F / this.start)), d = this.detailK, R = this.R;
+		const B = this.base, F = this.cur, k = this.rings ? this.bandK : Math.max(0.6, Math.min(1.5, F / this.start)), d = this.detailK, R = this.R;
 		R.big = Math.min(F, B.big * k);
 		R.mid = Math.min(R.big, d > 0 ? B.mid * k * d : R.big);
 		R.fine = Math.min(R.mid, d > 0 ? B.fine * k * d : R.big);
@@ -101,31 +107,40 @@ const Horizon = {
 		this._bad = Math.max(0, this._bad - 1);
 		this._good = late < 0.03 && work < 0.55 ? this._good + 1 : 0;
 		// (o teto aprendido sobe devagar: 5% a cada 30 s sem atraso)
-		if (this.ceil < Infinity && (this._ceilT += 1) >= 30) { this._ceilT = 0; this.ceil *= 1.05; if (this.ceil >= this.max) this.ceil = Infinity; }
+		if (this.ceil < Infinity && (this._ceilT += 1) >= 30) { this._ceilT = 0; this.ceil *= 1.05; if (this.ceil >= this._levelMax()) this.ceil = Infinity; }
 		if (this._good >= 4) {
 			this._good = 0;
-			const top = Math.min(this.max, this.ceil);
-			if (this.far < top - 1) { this.far = Math.min(top, this.far * 1.08); this.stats.grows++; this._radii(); this._save(); }
+			const top = Math.min(this._levelMax(), this.ceil), lv = this._level();
+			if (lv < top * 0.995) { this._setLevel(Math.min(top, lv * 1.08)); this.stats.grows++; this._radii(); this._save(); }
 		}
 	},
+	// What the regulator moves: the horizon (legacy presets) or, with streaming rings, the detail-band scale (the horizon stays put).
+	_level() { return this.rings ? this.bandK : this.far; },
+	_levelMin() { return this.rings ? this.BAND_MIN : this.min; },
+	_levelMax() { return this.rings ? this.bandMax : this.max; },
+	_setLevel(v) { if (this.rings) this.bandK = Math.max(this.BAND_MIN, Math.min(this.bandMax, v)); else this.far = v; },
 	_shrink(k) {
-		if (this.far <= this.min + 1) return false;
-		this.ceil = Math.min(this.ceil, this.far * 0.97); this._ceilT = 0;
-		this.far = Math.max(this.min, this.far * k); this.stats.shrinks++; this._cool = 2.5;
+		const lv = this._level(), lo = this._levelMin();
+		if (lv <= lo * 1.005) return false;
+		this.ceil = Math.min(this.ceil, lv * 0.97); this._ceilT = 0;
+		this._setLevel(Math.max(lo, lv * k)); this.stats.shrinks++; this._cool = 2.5;
 		this._radii(); this._save();
-		console.log(`[HORIZONTE] quadros atrasando: ${Math.round(this.far)} m`);
+		console.log(this.rings ? `[HORIZON] late frames: detail bands x${this.bandK.toFixed(2)}` : `[HORIZONTE] quadros atrasando: ${Math.round(this.far)} m`);
 		return true;
 	},
 	// A qualidade automática ia descer um degrau: antes, o horizonte encolhe (true = encolheu, o degrau fica para depois).
 	giveBack() { if (!this.adaptive) return false; const ok = this._shrink(0.82); if (ok) this.stats.gives++; return ok; },
 	// Escada de processador da qualidade automática (distância de visão menor): baixa o teto do horizonte junto.
-	capMax(k) { this.max = Math.max(this.min, Math.round(this.max * k)); if (this.far > this.max) { this.far = this.max; this._radii(); } },
+	capMax(k) {
+		if (this.rings) { this.bandMax = Math.max(this.BAND_MIN, this.bandMax * k); if (this.bandK > this.bandMax) { this.bandK = this.bandMax; this._radii(); } return; }
+		this.max = Math.max(this.min, Math.round(this.max * k)); if (this.far > this.max) { this.far = this.max; this._radii(); }
+	},
 	_save() {
 		if (!this.adaptive || typeof Store === 'undefined') return;
 		const t = performance.now();
 		if (t - this._saveT < 5000) return;
 		this._saveT = t;
-		Store.setJSON('horizon', { sig: this._sig(), far: Math.round(this.far) });
+		Store.setJSON('horizon', { sig: this._sig(), far: Math.round(this.far), bandK: +this.bandK.toFixed(3) });
 	},
 };
 // (Graphics já rodou — ele vem antes no index.html: o nível escolhido deixou horizon, lod, horizonFixed e detailK em Config.perf)

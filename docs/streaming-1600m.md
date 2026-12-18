@@ -1,0 +1,88 @@
+# Visão de 1,6 km em 3 anéis (dezembro/2026)
+
+Meta: **no mínimo 1.600 m de visão** em todos os níveis gráficos, a **30 FPS** em notebook de vídeo integrado e celular intermediário,
+sem subir RAM/VRAM e sem mexer em mecânica.
+
+## Diagnóstico (antes)
+
+- **O horizonte dependia do nível**: Low ia até 320 m, Medium até 600 m, High até 1.000 m; só o HD chegava a 1.600 m. O regulador
+  (`lod/Horizon.js`) **encolhia o horizonte** quando os quadros atrasavam, e o recorte da câmera (`maxZ`) e a névoa iam junto.
+- **Forçar 1.600 m** (`?horizonte=1600`) com o código antigo esticava as faixas do detalhe em 1,5× e custava **+14% a +40%** de quadro
+  no Low (Lagoa: de 194 mil para 445 mil triângulos, de 102 para 173 desenhos).
+- **O autódromo estava na faixa "far"** (marco: desenhado até o horizonte). São ~140 mil triângulos em 33 pedaços de 64 m, e cada
+  pedaço montava **o próprio material** (`speedway_ground` ×14, `speedway_solid` ×14).
+- **Trânsito**: todo carro dentro da bolha acordada tinha corpo rígido vivo no Havok; não havia teto de corpos ativos nem raio de
+  simulação separado do raio visual.
+- O resto já estava no lugar: o mapa de longe (`lod/FarProxy.js`: o mapa inteiro em ~77 mil triângulos, 1 material, sem picking,
+  matriz congelada, `doNotSyncBoundingInfo`), o terreno e os colisores em pedaços com `dispose()` de verdade (`map/TerrainBuilder.js`,
+  `core/ColliderStreamer.js`), os materiais estáticos congelados e a sombra do sol num quadro de ~120 m em volta da câmera.
+
+## Os 3 anéis
+
+| nível | perto (detalhe cheio + física) | meio (paredes/telhados mesclados, sem física) | longe (FarProxy) | carros com física |
+|---|---|---|---|---|
+| Mínimo | 0–100 m | –250 m | –1.600 m | 8 |
+| Low | 0–150 m | –300 m | –1.600 m | 12 |
+| Medium | 0–200 m | –550 m | –1.600 m | 18 |
+| High | 0–250 m | –700 m | –1.600 m | 28 |
+| HD | 0–300 m | –900 m | –2.000 m | 40 |
+| celular modesto (Medium / Low) | 0–130 / 0–110 m | –350 / –250 m | –1.600 m | 10 / 8 |
+
+- **Perto**: o miúdo (faixa `fine`) e a vegetação (faixa `mid`); os colisores do Havok nunca passam deste anel
+  (`colliderRadius ≤ perto`); a sombra dinâmica já cobre só ~120 m.
+- **Meio**: paredes, telhados, ruas e o chão do terreno (faixa `big`), já mesclados por pedaço e material (`MeshBatch`), com o LOD de 5
+  níveis das árvores (gêmea de longe → manto → impostor em thin instances).
+- **Longe**: o `FarProxy` até o horizonte; os marcos (Cristo, Pão de Açúcar, o morro) também.
+- O recorte da câmera fica em **1.800 m** (`CompassCamera.CLIP_MARGIN = 0.125`), e a névoa linear termina em 1.600 m: o anel distante
+  some na névoa antes do plano de corte.
+
+## O que mudou no código
+
+| arquivo | mudança |
+|---|---|
+| `src/core/Graphics.js` | `MIN_VIEW = 1600`; cada preset troca `horizon` por `rings: [perto, meio, longe]` e ganha `vehicles` (o teto de carros com física); `apply` grava `Config.perf.rings`, `vehicleBudget`, `vehicleSimR` e limita `colliderRadius` ao anel perto |
+| `src/lod/Horizon.js` | com anéis, o horizonte fica preso no anel longe (≥ 1.600 m) e o **regulador mexe na escala das faixas** (`bandK`, 0,6× a 1,25×) em vez do horizonte; `setFixed`, `capMax`, `giveBack` e o valor guardado seguem a mesma regra |
+| `src/core/camera.js` | `maxZ = horizonte + 12,5%` (1.600 → 1.800 m) |
+| `src/lod/DetailCuller.js` | o autódromo sai da faixa "far": pista e arquibancadas no anel meio, torcida/placas/logo no perto |
+| `src/vehicle/VehicleBudget.js` (novo) | o orçamento de veículos: os N mais perto dentro do raio de simulação mantêm corpo vivo; os demais, **só quando fora da tela**, dormem no Havok (corpo inativo) e acordam ao voltar ao orçamento ou à tela |
+| `src/vehicle/TrafficManager.js` | chama o orçamento uma vez por quadro; o carro dormindo pelo orçamento não é reciclado por isso (só pela distância) |
+| `src/render/MaterialStore.js` (novo) | o cache único de materiais por cena (`get`), o congelamento em lote com `scene.blockMaterialDirtyMechanism` (`freezeStatic`), `release` e `stats` |
+| `src/vehicle/Vehicle.js`, `src/racing/Speedway.js` | materiais compartilhados pelo `MaterialStore` (o autódromo: de 33 para 6 materiais) |
+| `src/game.js` | os materiais estáticos congelam pelo `MaterialStore`; as malhas estáticas (matriz congelada, sem esqueleto) ficam sem picking e sem sincronizar a caixa (`_freezeStaticMeshes`) |
+| `src/ui/GraphicsMenu.js` | Distância de visão: Automático, 1,6 km, 2 km e 2,5 km (nunca abaixo do mínimo) |
+
+## Medido (Chromium por software, `tests/bench.cjs`; números só para comparar)
+
+`?horizonte=1600` no código antigo → os anéis (ms mediano do quadro; − = melhor):
+
+| cena | Low | Medium |
+|---|---|---|
+| Favela | 209,6 → 177,4 (−15%) | 689,2 → 653,1 (−5%) |
+| Centro | 236,9 → 274,2 (+16%) | 1056,1 → 972,7 (−8%) |
+| Lagoa | 232,3 → 187,9 (−19%; 445 → 278 mil tri, 173 → 129 desenhos) | 1040,1 → 843,1 (−19%) |
+| Mata atlântica | 331,4 → 362,2 (+9%) | 1267,0 → 1046,2 (−17%) |
+| Centro à noite com chuva | 341,9 → 329,9 (−4%) | 1742,2 → 1328,4 (−24%) |
+
+O rasterizador por software oscila de ±10% a ±15% entre rodadas: Centro e Mata no Low estão dentro do ruído (os triângulos caíram ou
+ficaram iguais). Para medir de novo:
+
+```
+BENCH_PRESETS=low,medium node tests/bench.cjs --out novo.json --compare base.json
+```
+
+## Como validar no Babylon.js Inspector
+
+Abra o jogo com `?perf` (o painel do render no canto) e, no console, `game.scene.debugLayer.show({ embedMode: true })`.
+
+1. **Statistics › Count**: *Active meshes* (a pé, na rua: ~130–180 no Low, ~250–300 no Medium), *Draw calls* (idem) e *Active indices*
+   (÷ 3 = triângulos: abaixo de ~600 mil no Low). Gire a câmera para o mar e para a cidade: os números não devem saltar com o horizonte.
+2. **Statistics › Frame steps duration**: *Frame total*, *Active meshes evaluation*, *Render targets* (a sombra) e *Render* — a meta é
+   o total abaixo de 33 ms. *GPU frame time* aparece quando a placa expõe o `EXT_disjoint_timer_query`.
+3. **Statistics › Textures / Geometries / Materials**: a contagem não deve subir andando pela cidade (o terreno e os colisores entram e
+   saem com `dispose()`). No console, `MaterialStore.stats(game.scene)` lista materiais, congelados e nomes repetidos.
+4. **Scene explorer**: as malhas `farProxy_*` com *isPickable* desligado e a matriz congelada; `Horizon.R` mostra as faixas de agora e
+   `Horizon.bandK` a escala que o regulador está usando.
+5. **Câmera ativa**: *maxZ* = 1.800 (2.250 no HD); **Scene › Fog**: linear, *end* = 1.600.
+6. **Veículos**: `VehicleBudget.stats` → `{ live, over, max }`; `game.vehicleManager.vehicles.filter(c => c._budgetSleep).length`
+   = os que dormem pelo orçamento (sempre fora da tela).
+7. Memória: Chrome › Gerenciador de tarefas (memória da GPU) e `performance.memory`; o painel do `?perf` estima texturas e geometria.
