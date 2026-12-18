@@ -93,6 +93,7 @@ class WorldBuilder {
             m.useAlphaFromDiffuseTexture = true;
             m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
             m.alphaCutOff = 0.5;
+            Smooth.coverage(m);
         }
         if (opts.color) m.diffuseColor = BABYLON.Color3.FromHexString(opts.color);
         return m;

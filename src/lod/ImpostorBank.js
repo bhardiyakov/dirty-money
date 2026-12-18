@@ -38,13 +38,15 @@ class ImpostorBank {
         const texture = this._captureTexture(typeKey, vertexData, box);
         const material = this._material(typeKey, texture);
         const mesh = this._crossedQuads(typeKey, box, material);
-        this.types.set(typeKey, { mesh, material, texture, data: null, capacity: 0, total: 0 });
+        this.types.set(typeKey, { mesh, material, texture, data: null, capacity: 0, total: 0, dirty: false });
         this.stats.types++;
     }
 
     set(owner, typeKey, matrices, count) {
         if (count <= 0 || !this.types.has(typeKey)) { this.remove(owner); return; }
         if (owner._impSlot === undefined) { owner._impSlot = this.owners.length; this.owners.push(owner); }
+        else if (owner._impKey !== typeKey) this._mark(owner._impKey);
+        this._mark(typeKey);
         owner._impKey = typeKey;
         owner._impData = matrices;
         owner._impCount = count;
@@ -54,6 +56,7 @@ class ImpostorBank {
     remove(owner) {
         const slot = owner._impSlot;
         if (slot === undefined) return;
+        this._mark(owner._impKey);
         const last = this.owners.pop();
         if (last !== owner) { this.owners[slot] = last; last._impSlot = slot; }
         owner._impSlot = undefined;
@@ -62,17 +65,20 @@ class ImpostorBank {
         this.dirty = true;
     }
 
-    // Remonta os lotes (todo quadro; só trabalha se algo mudou e já passou flushMs desde a última vez).
+    _mark(typeKey) { const t = this.types.get(typeKey); if (t) t.dirty = true; }
+
+    // Remonta os lotes (todo quadro; só trabalha se algo mudou e já passou flushMs desde a última vez). Only the types that changed
+    // are rebuilt and sent, and only their used part (not the whole capacity): ~300 KB a flush less near the forest.
     flush(nowMs) {
         if (!this.dirty || nowMs - this.lastFlush < this.flushMs) return false;
         this.dirty = false;
         this.lastFlush = nowMs;
-        for (const type of this.types.values()) type.total = 0;
-        for (let i = 0; i < this.owners.length; i++) this.types.get(this.owners[i]._impKey).total += this.owners[i]._impCount;
-        for (const type of this.types.values()) { this._reserve(type); type.total = 0; }
-        for (let i = 0; i < this.owners.length; i++) this._append(this.owners[i]);
+        for (const type of this.types.values()) if (type.dirty) type.total = 0;
+        for (let i = 0; i < this.owners.length; i++) { const t = this.types.get(this.owners[i]._impKey); if (t.dirty) t.total += this.owners[i]._impCount; }
+        for (const type of this.types.values()) if (type.dirty) { this._reserve(type); type.total = 0; }
+        for (let i = 0; i < this.owners.length; i++) if (this.types.get(this.owners[i]._impKey).dirty) this._append(this.owners[i]);
         let instances = 0;
-        for (const type of this.types.values()) instances += this._upload(type);
+        for (const type of this.types.values()) { if (type.dirty) { this._upload(type); type.dirty = false; } instances += type.total; }
         this.stats.instances = instances;
         this.stats.flushes++;
         return true;
@@ -104,7 +110,7 @@ class ImpostorBank {
 
     _upload(type) {
         const mesh = type.mesh;
-        if (type.total > 0) mesh.thinInstancePartialBufferUpdate('matrix', type.data, 0);
+        if (type.total > 0) mesh.thinInstancePartialBufferUpdate('matrix', type.data.subarray(0, type.total * ImpostorBank.FLOATS_PER_MATRIX), 0);
         mesh.thinInstanceCount = type.total;
         mesh.isVisible = type.total > 0;
         return type.total;
@@ -199,7 +205,7 @@ class ImpostorBank {
         material.alphaCutOff = this.alphaCutOff;
         material.specularColor = BABYLON.Color3.Black();
         material.backFaceCulling = false;
-        return material;
+        return Smooth.coverage(material);
     }
 
     // Dois quads verticais cruzados (0° e 90°), da largura e da altura da caixa do modelo, com a normal para cima: a luz do sol e do
