@@ -1,6 +1,7 @@
 // ============================================================================
 // CityLights — A CIDADE ACESA ATÉ O HORIZONTE, à noite (no voo, todo o campo visual; no chão, além do detalhe de perto):
-//   • JANELAS no mapa de longe (lod/FarProxy.js): um plugin no material das caixas acende janelas nas paredes (grade de 3,4 × 3,1 m,
+//   • JANELAS no mapa de longe (lod/FarProxy.js): um plugin no material das caixas acende janelas nas paredes (as do próprio prédio com a fachada
+//     de longe do FarProxy — ffWin/ffCell —, senão uma grade de 3,4 × 3,1 m;
 //     a fração acesa pela hora — WindowLights: casas e escritórios). Longe, quando a janela fica menor que um pixel, a parede ganha o
 //     brilho médio delas (sem cintilar);
 //   • POSTES e CASAS: um ponto de luz para cada poste do mapa (na cor da lâmpada do bairro — WorldBuilder: sódio laranja, LED branco)
@@ -184,6 +185,10 @@ const CityLights = {
 							float fwD = length(vPositionW - vEyePosition.xyz), fwK = smoothstep(fwL.x, fwL.y, fwD), e = 0.015 + 0.3 * fwK * fwL.w;
 							float lit = step(fwHash(cl), frac) * smoothstep(0.2 - e, 0.2 + e, fr.x) * (1.0 - smoothstep(0.8 - e, 0.8 + e, fr.x))
 								* smoothstep(0.25 - e, 0.25 + e, fr.y) * (1.0 - smoothstep(0.75 - e, 0.75 + e, fr.y));
+							#ifdef FARFAC
+							// com a fachada de longe (FarProxy): a janela acesa é a do prédio (a baia e o vão do estilo, já filtrados)
+							if (vFfA.w > 0.5) { cl = ffCell + floor(vPositionW.xz / 64.0) * 7.0; lit = step(fwHash(cl), frac) * ffWin; }
+							#endif
 							float h2 = fwHash(cl + vec2(17.3, 5.1));
 							vec3 wc = h2 < 0.55 ? vec3(1.0, 0.82, 0.55) : (h2 < 0.8 ? vec3(0.95, 0.93, 0.86) : vec3(0.72, 0.82, 1.0));
 							float px = fwD * fwP.w;
