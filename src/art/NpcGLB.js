@@ -280,7 +280,7 @@ const NpcGLB = {
 					const red = (k, n = 0) => {                                        // (as reduzidas depois das regiões: separa as peças)
 						if (k >= this.LOD_TRIS.length) { next(i); return; }
 						if (k === 0 && !D._npcBase && D.color && n < 40) { setTimeout(() => red(k, n + 1), 150); return; }
-						this._idle(() => { try { HeroGLB.reduced(scene, D, this.LOD_TRIS[k]); } catch (e) { /* (fica para a hora do uso) */ } red(k + 1); });
+						this._reduceLater(scene, D, this.LOD_TRIS[k]); red(k + 1);      // (in pump() steps)
 					};
 					this._base(scene, D);
 					red(0);
@@ -330,6 +330,8 @@ const NpcGLB = {
 			const parked = this._unpark(P.model, C3);
 			const R = (C3.glb = parked || new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, lods: this.LOD_TRIS, material: this.material(C3.scene, D, look) }));
 			R.modelId = P.model;
+			R.lodLater = (n) => this._reduceLater(C3.scene, D, n);
+			R.lodWarm = (m) => this._warmLater(m);
 			if (!parked) this._headFit(R, D, this.MODELS[P.model].head);
 			R.style = /[?&]glbstyle=0\b/.test(location.search) ? null : this.MODELS[P.model].style || null;          // (?glbstyle=0: sem o ajuste do andar)
 			R.hold = true;                                                     // (até a textura pintada chegar: nada na tela — nem o boneco do gerador, nem o GLB cru)
@@ -339,12 +341,39 @@ const NpcGLB = {
 			yield;
 			if (C3.glb !== R || R.C3 !== C3 || C3._glbKey !== key || !C3.actor) return;      // (the body went to another NPC meanwhile)
 			this._dress(R, look);                                              // (3. the clothes: material, skirt and hat)
+			this._warmFade([R.mesh, ...(R.extras || [])]);
 			yield;
 			if (C3.glb !== R || R.C3 !== C3 || C3._glbKey !== key || !C3.actor) return;
 			for (const n of R.lodTris || []) { yield* HeroGLB.reducedSteps(C3.scene, D, n); yield; }      // (the reduced meshes, once per model, in steps: R.sync() only clones)
 			if (C3.glb !== R || R.C3 !== C3 || C3._glbKey !== key || !C3.actor) return;
 			if (R.lodTris && C3.model) R._lod(C3.model);                      // (4. the LOD clone for the current distance — not on the first frame on screen)
 		} catch (e) { C3._glbWait = false; console.warn('[NpcGLB] não montou o NPC:', e); this.failed = true; }
+	},
+	// The FADING shader (an NPC appearing at the edge of the life radius is drawn with visibility < 1: another shader) starts
+	// compiling here, off screen, the first time each kind of mesh shows up — not in the frame of the first fade.
+	_fadeWarm: new Set(),
+	_fadeKey(m) {
+		const mat = m && m.material;
+		if (!mat || !m.subMeshes || !m.subMeshes.length) return null;
+		const k = (m.skeleton ? 's' : '') + (mat.diffuseTexture ? 't' : '') + m.getVerticesDataKinds().join();      // (the LOD meshes carry other attributes: another shader)
+		return this._fadeWarm.has(k) ? null : k;
+	},
+	// A LOD mesh switched in: its fading shader in a background step (not in the frame of the switch).
+	_warmLater(m) {
+		if (!this._fadeKey(m)) return;
+		this._jobs.push({ C3: this._BG, it: (function* (self) { yield; if (!m.isDisposed()) self._warmFade([m]); })(this) });
+	},
+	_warmFade(meshes) {
+		for (const m of meshes) {
+			const k = this._fadeKey(m);
+			if (!k) continue;
+			this._fadeWarm.add(k);
+			const mat = m.material;
+			const v = m.visibility;
+			m.visibility = 0.5;
+			try { mat.forceCompilation(m); } catch (e) { /* (compiled when it fades) */ }
+			m.visibility = v;
+		}
 	},
 	*_redressSteps(C3, R, key, look) {
 		try { yield* this._materialSteps(C3.scene, R.D, look); } finally { R._dressing = false; }
@@ -478,7 +507,14 @@ const NpcGLB = {
 			}
 		} catch (err) { console.warn('[NpcGLB] regiões:', err); }
 	},
-	_URGENT: { shown: true },                                               // (a job no NPC owns that NPCs on screen wait for: full budget)
+	_URGENT: { shown: true }, _BG: { shown: false },
+	_reduceLater(scene, D, n) {                                             // (a reduced mesh asked by a LOD switch: in steps, not in the frame)
+		const k = n + (D._npcBase ? 'r' : '');
+		if (!D._redQ) D._redQ = new Set();
+		if (D._redQ.has(k)) return;
+		D._redQ.add(k);
+		this._jobs.push({ C3: this._BG, it: (function* () { try { yield* HeroGLB.reducedSteps(scene, D, n); } finally { D._redQ.delete(k); } })() });
+	},                                               // (a job no NPC owns that NPCs on screen wait for: full budget)
 	// PARTES DO CORPO pelo osso que mais puxa o triângulo: 1 cabeça · 2 tronco · 3 quadril · 4 braço · 5 antebraço · 6 mão · 7 coxa ·
 	// 8 canela · 9 pé.
 	PART_OF: [[/Head|Facial|Eye|Neck/, 1], [/Spine|Waist|Clavicle/, 2], [/Hip|Pelvis|BoneRoot/, 3], [/Upperarm|Elbow/, 4], [/Forearm/, 5],
@@ -496,31 +532,38 @@ const NpcGLB = {
 		let top = 0;
 		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
 		const partOfJ = D.joints.map((j) => { for (const [re, p] of this.PART_OF) if (re.test(j.name)) return p; return 2; });
-		const rc = document.createElement('canvas');
-		rc.width = rc.height = S;
-		const rg = rc.getContext('2d');
-		rg.fillStyle = '#000'; rg.fillRect(0, 0, S, S);
+		// (each pixel: the body part and the height of the triangle over it — rasterized here, in steps, with a 0.75 px margin like the
+		// old canvas stroke; the canvas drew everything in one go when its pixels were read)
 		const I = D.idx, P = D.pos, U = D.uv, JI = D.ji, JW = D.jw, acc = new Float32Array(10), slice = this.PAINT_SLICE;
+		const ptA = new Uint8Array(S * S), hyA = new Uint8Array(S * S), EDGE = 0.75;
 		yield;
 		for (let t = 0; t < I.length; t += 3) {
-			if (t && t % 3072 === 0) yield;
+			if (t && t % 384 === 0) yield;                                   // (128 triangles a step)
 			acc.fill(0);
 			for (let e = 0; e < 3; e++) { const v = I[t + e]; for (let q = 0; q < 4; q++) acc[partOfJ[JI[v * 4 + q]]] += JW[v * 4 + q]; }
-			let part = 1;
-			for (let p = 2; p < 10; p++) if (acc[p] > acc[part]) part = p;
-			const a = I[t], b = I[t + 1], d = I[t + 2], y = (P[a * 3 + 1] + P[b * 3 + 1] + P[d * 3 + 1]) / (3 * top);
-			rg.fillStyle = 'rgb(' + part * 25 + ',' + Math.round(Math.max(0, Math.min(1, y)) * 255) + ',0)';
-			rg.beginPath();
-			rg.moveTo(U[a * 2] * S, U[a * 2 + 1] * S); rg.lineTo(U[b * 2] * S, U[b * 2 + 1] * S); rg.lineTo(U[d * 2] * S, U[d * 2 + 1] * S);
-			rg.closePath(); rg.fill(); rg.lineWidth = 1.5; rg.strokeStyle = rg.fillStyle; rg.stroke();
+			let pt = 1;
+			for (let p = 2; p < 10; p++) if (acc[p] > acc[pt]) pt = p;
+			const a = I[t], b = I[t + 1], d = I[t + 2], y = (P[a * 3 + 1] + P[b * 3 + 1] + P[d * 3 + 1]) / (3 * top), yv = Math.round(Math.max(0, Math.min(1, y)) * 255);
+			const ax = U[a * 2] * S, ay = U[a * 2 + 1] * S, bx = U[b * 2] * S, by = U[b * 2 + 1] * S, cx = U[d * 2] * S, cy = U[d * 2 + 1] * S;
+			const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+			if (Math.abs(area) < 1e-9) continue;
+			const sg = area > 0 ? 1 : -1, E = [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]].map(([px, py, qx, qy]) => { const l = Math.hypot(qx - px, qy - py) || 1; return [px, py, (qx - px) * sg / l, (qy - py) * sg / l]; });
+			const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)), x1 = Math.min(S - 1, Math.ceil(Math.max(ax, bx, cx) + 1));
+			const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)), y1 = Math.min(S - 1, Math.ceil(Math.max(ay, by, cy) + 1));
+			for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
+				const X = xx + 0.5, Y = yy + 0.5;
+				let inside = true;
+				for (const [px, py, dx, dy] of E) if (dx * (Y - py) - dy * (X - px) < -EDGE) { inside = false; break; }
+				if (inside) { const i = yy * S + xx; ptA[i] = pt; hyA[i] = yv; }
+			}
 		}
-		const pp = rg.getImageData(0, 0, S, S).data, cls = new Uint8Array(S * S), part = new Uint8Array(S * S), hy = new Uint8Array(S * S);
+		const cls = new Uint8Array(S * S), part = new Uint8Array(S * S), hy = new Uint8Array(S * S);
 		const sum = Array.from({ length: 6 }, () => [0, 0, 0, 0]), h7 = new Uint8Array(S * S);      // (h7: o pano na cabeça do modelo vestido)
 		yield;
 		for (let i = 0; i < S * S; i++) {
 			if (i && i % slice === 0) yield;
-			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, pt = Math.round(pp[i * 4] / 25), y = pp[i * 4 + 1] / 255;
-			part[i] = pt; hy[i] = pp[i * 4 + 1];
+			const r = px[i * 4] / 255, gg = px[i * 4 + 1] / 255, b = px[i * 4 + 2] / 255, pt = ptA[i], y = hyA[i] / 255;
+			part[i] = pt; hy[i] = hyA[i];
 			const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0, lum = 0.3 * r + 0.59 * gg + 0.11 * b;
 			const head = pt === 1, legs = pt === 3 || pt === 7 || pt === 8, body = pt === 2 || pt === 4 || pt === 5;
 			let k = 0;
@@ -722,6 +765,7 @@ const NpcGLB = {
 			}
 			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
 		}
+		yield;
 		const t = BABYLON.RawTexture.CreateRGBATexture(out, S, S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		t.name = 'npc_glb_tex';
 		return t;

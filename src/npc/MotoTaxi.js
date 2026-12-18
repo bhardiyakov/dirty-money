@@ -18,6 +18,7 @@ class MotoTaxis {
         this.speed = 15;            // u/s em reta (com pressa)
         this._obs = [];             // obstáculos do quadro (reaproveitados): { x, z, r, kind, ref }
         this._op = [];
+        this._park = []; this.PARK = 6;     // (motos out of scene, reused by _spawn)
     }
 
     // ---------------------------------------------------------------- grafo dos becos
@@ -48,7 +49,8 @@ class MotoTaxis {
         const legs = this._legs(from); if (!legs.length) return null;
         const leg = legs[Math.floor(Math.random() * legs.length)];
         const [va, vb] = CharacterRig.VARIANT_GROUPS.poor;
-        const actor = Bikes.actor(g, 'moto', va + Math.floor(Math.random() * (vb - va + 1)), 'mototaxi');
+        const v = va + Math.floor(Math.random() * (vb - va + 1)), park = this._park.pop();      // (a parked moto: no new meshes nor sprites)
+        const actor = park ? (park.setRider(v, g.sprites.sheets.rider, 'ride_moto'), park.setVisible(true), park) : Bikes.actor(g, 'moto', v, 'mototaxi');
         actor.play('static');
         const t = Math.random() * 0.8;                                         // começa no meio do trecho
         const x = from.x + (leg.to.x - from.x) * t, z = from.z + (leg.to.z - from.z) * t;
@@ -59,8 +61,14 @@ class MotoTaxis {
         return m;
     }
 
-    _remove(i) { const m = this.list[i]; if (m.ad) m.ad.gone = true; m.actor.dispose(); this.list.splice(i, 1); }
-    clear() { for (let i = this.list.length - 1; i >= 0; i--) this._remove(i); }
+    _remove(i) {
+        const m = this.list[i], a = m.actor;
+        if (m.ad) m.ad.gone = true;
+        if (this._park.length < this.PARK && !m.down && a.setRider && a.rider && a.riderVariant != null) { a.setVisible(false); this._park.push(a); }      // (kept for the next spawn)
+        else a.dispose();
+        this.list.splice(i, 1);
+    }
+    clear() { for (let i = this.list.length - 1; i >= 0; i--) this._remove(i); for (const a of this._park) a.dispose(); this._park.length = 0; }
 
     // Escolhe a próxima viela ao chegar a um cruzamento.
     _next(m) {

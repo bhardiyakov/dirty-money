@@ -98,8 +98,14 @@ const Trees3D = {
     },
 
     // As malhas (uma por modelo) das plantas guardadas nos batches. shadow: o gerador de sombras (elas projetam).
-    build(scene, batches, name, shadow, { lod = this.lod, casts = true } = {}) {
-        const groups = new Map(), out = [];
+    build(scene, batches, name, shadow, opts) {
+        const out = [], steps = this.buildSteps(scene, batches, name, shadow, opts, out);
+        while (!steps.next().done);
+        return out;
+    },
+    // The same in steps (generator): one mesh group per step, the meshes go into `out` (the terrain streams a chunk over frames).
+    *buildSteps(scene, batches, name, shadow, { lod = this.lod, casts = true } = {}, out = []) {
+        const groups = new Map();
         for (const b of batches) {
             const T = b && b.trees;
             if (!T) continue;
@@ -117,6 +123,7 @@ const Trees3D = {
         const M = BABYLON.Matrix, Q = BABYLON.Quaternion, V = BABYLON.Vector3;
         const sc = new V(), tr = new V(), q = new Q(), mtx = new M(), bakes = new Map();
         for (const [key, g] of groups) {
+            yield;
             // Geometria PRÓPRIA por malha (não clones dividindo uma): o Babylon guarda o VAO na geometria por shader, gravado com o buffer de
             // instâncias de quem desenhou primeiro — clones que dividem a geometria desenhavam todos as árvores do primeiro (longe da tela).
             // Mas os BUFFERS na placa são os mesmos (_gpu): cada geometria aponta para os vértices e índices do modelo, enviados uma vez só.
@@ -161,7 +168,7 @@ const Trees3D = {
             if (manto && !manto._bakeProxy) out.push(manto);
             if (this.lodOn) this._lodAdd(scene, mesh, far, cover, manto, { model, srcLod: far ? -1 : lod, mats });
         }
-        for (const [cellKey, c] of bakes) out.push(this._mantoBake(scene, `${name}_bake${cellKey}_manto`, c));
+        for (const [cellKey, c] of bakes) { yield; out.push(this._mantoBake(scene, `${name}_bake${cellKey}_manto`, c)); }
         return out;
     },
     // MANTO ASSADO: de longe (além de LOD.manto) cada espécie de uma célula era uma malha à parte — ~20 triângulos por copa, mas um

@@ -65,31 +65,39 @@ const MotoStands = {
         this._t = 0;
     },
 
+    // Streaming of the stands' motos and sign: built the first time the player comes near, then only shown and hidden (creating and
+    // disposing them at each pass cost ~12 ms; the sign texture is the same for all the stands).
     _stream(g, pos) {
         const [va, vb] = CharacterRig.VARIANT_GROUPS.poor;
         for (const s of this.stands) {
             const on = hypot(s.x - pos.x, s.z - pos.z) < 120;
+            if (on === !!s.on) continue;
+            s.on = on;
             if (on && !s.actors.length) {
                 for (let k = 0; k < 2; k++) {
                     const a = Bikes.actor(g, 'moto', va + Math.floor(Math.random() * (vb - va + 1)), 'mtStand');
                     a.setY(1.5); a.setPosition(s.x + (k ? 1.6 : -0.2), s.z + (k ? -0.4 : 0.5)); a.setHeading(k ? 0.5 : -0.4);
                     s.actors.push(a);
                 }
-                // placa no chão: faixa amarela e preta com o nome
-                const tex = new BABYLON.DynamicTexture('mtSign', { width: 512, height: 128 }, g.scene, false), c = tex.getContext();
-                c.fillStyle = '#ffd23a'; c.fillRect(0, 0, 512, 128); c.fillStyle = '#16161a';
-                for (let x = -128; x < 512; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 32, 0); c.lineTo(x + 96, 128); c.lineTo(x + 64, 128); c.fill(); }
-                c.fillStyle = '#ffd23a'; c.fillRect(40, 24, 432, 80); c.fillStyle = '#16161a'; c.font = 'bold 66px Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MOTOTÁXI', 256, 66);
-                tex.update();
-                const m = BABYLON.MeshBuilder.CreateGround('mtSign', { width: 3.6, height: 0.9 }, g.scene), mat = new BABYLON.StandardMaterial('mtSignMat', g.scene);
-                mat.diffuseColor = BABYLON.Color3.Black(); mat.specularColor = BABYLON.Color3.Black(); mat.emissiveTexture = tex; mat.disableLighting = true;
-                m.material = mat; m.position.set(s.x + 0.6, 0.3, s.z - 1.9); m.isPickable = false; s.sign = { m, mat, tex };
-            } else if (!on && s.actors.length) {
-                for (const a of s.actors) a.dispose();
-                s.actors = [];
-                if (s.sign) { s.sign.m.dispose(); s.sign.mat.dispose(); s.sign.tex.dispose(); s.sign = null; }
+                const m = BABYLON.MeshBuilder.CreateGround('mtSign', { width: 3.6, height: 0.9 }, g.scene);
+                m.material = this._signMat(g.scene); m.position.set(s.x + 0.6, 0.3, s.z - 1.9); m.isPickable = false; s.sign = { m };
+                continue;
             }
+            for (const a of s.actors) a.setVisible(on);
+            if (s.sign) s.sign.m.setEnabled(on);
         }
+    },
+    // placa no chão: faixa amarela e preta com o nome
+    _signMat(sc) {
+        if (this._sign && !this._sign.isDisposed) return this._sign;
+        const tex = new BABYLON.DynamicTexture('mtSign', { width: 512, height: 128 }, sc, false), c = tex.getContext();
+        c.fillStyle = '#ffd23a'; c.fillRect(0, 0, 512, 128); c.fillStyle = '#16161a';
+        for (let x = -128; x < 512; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 32, 0); c.lineTo(x + 96, 128); c.lineTo(x + 64, 128); c.fill(); }
+        c.fillStyle = '#ffd23a'; c.fillRect(40, 24, 432, 80); c.fillStyle = '#16161a'; c.font = 'bold 66px Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MOTOTÁXI', 256, 66);
+        tex.update();
+        const mat = this._sign = new BABYLON.StandardMaterial('mtSignMat', sc);
+        mat.diffuseColor = BABYLON.Color3.Black(); mat.specularColor = BABYLON.Color3.Black(); mat.emissiveTexture = tex; mat.disableLighting = true;
+        return mat;
     },
 
     update(dt, g, pos) {

@@ -189,7 +189,10 @@ class Boat extends Vehicle {
             }
             return;
         }
-        if (this._asleep) { this._asleep = false; this.phys.setMotionType(BABYLON.PhysicsMotionType.DYNAMIC); if (this.visual) this.visual.setVisible(true); }
+        if (this._asleep) {
+            if (Boat.wakes-- <= 0) return;                                   // (one boat wakes per frame: a fast drive along the shore woke several at once)
+            this._asleep = false; this.phys.setMotionType(BABYLON.PhysicsMotionType.DYNAMIC); if (this.visual) this.visual.setVisible(true);
+        }
         if (this.hold || this.mode === 'parked' || this.mode === 'abandoned' || this.mode === 'wreck') this.driveTo(0, 0, dt, 3, 4.5);
         else this.cruiseUpdate(dt);
         this.syncVisual(dt);
@@ -239,6 +242,8 @@ class Boat extends Vehicle {
 }
 
 // ============================================================================
+Boat.wakes = 1;                                                              // (asleep boats allowed to wake this frame: BoatManager.update)
+
 class BoatManager {
     constructor(game, scene, physics, vehicleManager, boatLib, shadowGenerator) {
         this.g = game; this.scene = scene; this.physics = physics; this.vm = vehicleManager; this.lib = boatLib; this.shadow = shadowGenerator;
@@ -315,6 +320,7 @@ class BoatManager {
 
     update(dt, game) {
         const f = game.camera.target;
+        Boat.wakes = 1;
         for (const b of this.boats) b.update(dt, null, f);
         this._waves(game);
         this._spray(dt, game);

@@ -454,7 +454,15 @@ const Interiors = {
 	_stageReady() {
 		if (!this.active) return true;
 		const drawn = (x) => !x.mesh.isEnabled() || x._ghost || !x.mesh.isVisible || !x.clip || !x.clip.npc || (x._pg && !x._npcWait);      // (_ghost: desenhado em 3D — Char3D)
-		return this._actors.every(drawn) && (this._gymActors || []).every(drawn) && ShopLife.ready();
+		return this._actors.every(drawn) && (this._gymActors || []).every(drawn) && ShopLife.ready() && this._roomCompiled();
+	},
+	// Room shaders compiled? (isReady(true) starts the compile behind the black screen, not in the first lit frame)
+	_roomCompiled() {
+		const R = this.active.room;
+		if (!R || !R.i3d) return true;
+		let ok = true;
+		for (const m of R.mesh.getChildMeshes(false)) if (m.isEnabled() && m.isVisible && m.material && !m.isReady(true)) ok = false;
+		return ok;
 	},
 	// Entrar/sair quebrou no meio: de volta à calçada, com a cidade de volta (melhor que a tela preta para sempre).
 	_recover() {

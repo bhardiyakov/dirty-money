@@ -110,3 +110,28 @@ O que mudou (`src/art/NpcGLB.js`, `Char3D.js`, `HeroGLB.reducedSteps`):
 
 Resultado: o maior passo caiu de 50–68 ms para ~11 ms (o resto é o envio da textura para a placa, que na GPU de verdade é
 bem mais barato que no Chromium por software); o descarte e a remontagem de rigs sumiram.
+
+## Os outros picos (perfil por sistema em 8 cenas)
+
+Um perfilador temporário mediu cada sistema do quadro (`game._update*`, observadores do render, timers, passos de
+montagem, shaders novos) em 8 cenas: parado, girando a câmera, correndo, dirigindo, à noite, atirando, entrando e
+saindo de interior. O que passava de ~6 ms num quadro foi para fatias, pools ou pré-carga:
+
+| Fonte | Antes (máx) | O que mudou |
+|---|---|---|
+| Mapa de regiões do NPC (`_regionSteps`) | 14–27 ms | rasterização em JS, 128 triângulos por passo (o `getImageData` do canvas fazia tudo de uma vez) |
+| Malhas reduzidas do LOD (`HeroGLB.reduced`) | até 50 ms | `NpcGLB._reduceLater`: em passos na fila de fundo; o nível espera pronto (`lodLater`) |
+| Shaders de esmaecer (NPC com alfa) | compilação no 1º fade | `NpcGLB._warmFade`: a variante com alfa compila na montagem |
+| Luzes da cidade, feixes dos faróis, armas 3D | compilação na 1ª noite/1º tiro | `game._prewarmLate`: compila na carga tudo que nasce desligado ou invisível |
+| Árvores 3D de um pedaço do terreno | 10 ms | `Trees3D.buildSteps`: uma malha por passo |
+| Relevo do chão de um pedaço | 7 ms | `MeshBatch.reliefSteps`: 1.500 vértices por passo |
+| Colisores do Havok (`ColliderStreamer`) | 9–28 ms | 10 corpos novos / 20 descartes por quadro (eram 40 / 80 a cada 0,25 s) |
+| Minimapa (camada do mapa) | 12–17 ms | `MapRenderer.drawViewSteps`: uma camada por quadro numa tela de trás, trocada no fim |
+| Mototáxi, pipas, pontos de mototáxi | 12–21 ms | pools: o ator/a pipa/a placa são reaproveitados, só ligam e desligam |
+| Barcos acordando | 17 ms | um barco acorda por quadro (`Boat.wakes`) |
+| Plaquinha do morador de rua | 10 ms | uma textura por frase, compartilhada |
+| Entrar em interior | 350–520 ms | a montagem acontece com a tela preta; a tela só clareia com os shaders da sala prontos (`_roomCompiled`) |
+
+Limites conhecidos: a montagem da sala (`Interior3D.build`) continua num quadro só, mas **com a tela preta** (o jogador vê
+um fade um pouco mais longo, não um tranco). O envio de textura de um NPC novo (~6–11 ms no Chromium por software) é um passo
+só; na placa de vídeo de verdade custa bem menos.

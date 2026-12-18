@@ -65,8 +65,8 @@ class ColliderStreamer {
 		this._last = null;
 	}
 
-	// Salto (teleporte/respawn): só os corpos até `NEAR` u nascem na hora (o jogador não atravessa nada em volta); o resto nasce 40
-	// por quadro, e os que ficaram para trás saem 80 por quadro. Antes, o salto criava e destruía TUDO num quadro só (no centro da
+	// Salto (teleporte/respawn): só os corpos até `NEAR` u nascem na hora (o jogador não atravessa nada em volta); o resto nasce 10
+	// por quadro, e os que ficaram para trás saem 20 por quadro. Antes, o salto criava e destruía TUDO num quadro só (no centro da
 	// cidade: ~170 corpos novos + ~700 descartados, mais o terreno — o engasgo do respawn no hospital/delegacia).
 	// hold (lod/AirLod.js: a câmera lá no alto, voando): não cria corpo nenhum e descarta, aos poucos, os que existem (o avião bate pela
 	// conta dele). Ao soltar, conta como um salto (os de perto nascem na hora, o resto aos poucos).
@@ -92,6 +92,6 @@ class ColliderStreamer {
 		if (this._t > 0 && !this._catchUp) return;
 		this._t = 0.25;
 		this._last = { x: fx, z: fz };
-		this._catchUp = !this.refresh(fx, fz, 40, this.radius, 80);
+		this._catchUp = !this.refresh(fx, fz, 10, this.radius, 20);      // (small batches: what is left goes on the next frames, not in one 10 ms hitch)
 	}
 }

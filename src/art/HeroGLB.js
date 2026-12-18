@@ -56,6 +56,7 @@ const HeroGLB = {
 	// fica com o UV dela — a textura não escorre de uma ilha à outra), e o vértice que sobra herda os pesos dos ossos do vértice mais perto
 	// da média. O triângulo que vira linha ou ponto sai. O tamanho da célula é procurado até chegar perto de `tris` triângulos.
 	// Uma vez por modelo e alvo (D._dec).
+	reducedReady(D, tris) { const m = D._dec && D._dec.get(tris + (D._npcBase ? 'r' : '')); return m === null || (!!m && !m.isDisposed()); },
 	reduced(scene, D, tris) { const it = this.reducedSteps(scene, D, tris); let r = it.next(); while (!r.done) r = it.next(); return r.value; },
 	*reducedSteps(scene, D, tris) {                                                     // (yields between the cell-size tries: NpcGLB.pump spreads it)
 		if (!D._dec) D._dec = new Map();
@@ -660,6 +661,7 @@ class HeroGLBRig {
 		if (want === this.lodNow) { const m = this.lodMeshes[want]; if (m && m.material !== this.mesh0().material) m.material = this.mesh0().material; return; }
 		let m = this.lodMeshes[want];
 		if (m === undefined) {
+			if (this.lodLater && !HeroGLB.reducedReady(this.D, this.lodTris[want - 1])) { this.lodLater(this.lodTris[want - 1]); return; }      // (not made yet: NpcGLB makes it in steps; this level waits)
 			const src = HeroGLB.reduced(this.mesh0().getScene(), this.D, this.lodTris[want - 1]);
 			m = this.lodMeshes[want] = src ? src.clone(this.conv.name + '_lod' + want, this.conv) : null;
 			if (m) { m.setEnabled(false); m.skeleton = this.skel; m.numBoneInfluencers = 4; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true; }
@@ -667,7 +669,7 @@ class HeroGLBRig {
 		if (!m) m = this.mesh0();                                                  // (o modelo já é leve: a cheia)
 		const old = this.mesh;
 		m.material = this.mesh0().material; m.visibility = old.visibility; m.renderingGroupId = old.renderingGroupId;
-		if (old !== m) { old.setEnabled(false); m.setEnabled(true); this.mesh = m; }
+		if (old !== m) { if (this.lodWarm) this.lodWarm(m); old.setEnabled(false); m.setEnabled(true); this.mesh = m; }
 		this.lodNow = want;
 	}
 	mesh0() { return this.lodMeshes ? this.lodMeshes[0] : this.mesh; }

@@ -62,6 +62,28 @@ class Minimap {
         MapRenderer.drawWorld(1);                       // o mundo raster é assado uma vez (compartilhado com o mapa de pausa)
     }
 
+    // A layer redraw on the back canvas, in steps (_backStep: one a frame, then the canvases swap).
+    _backJob(x, z, B, k, key) {
+        if (!this._back) {
+            this._back = document.createElement('canvas');
+            this._back.width = this.base.width; this._back.height = this.base.height;
+            this._backCtx = this._back.getContext('2d'); this._backCtx.scale(this.dpr, this.dpr);
+            this._flushCtx = document.createElement('canvas').getContext('2d');
+        }
+        const bc = this._backCtx;
+        bc.save(); bc.setLineDash([]);
+        return { x, z, key, steps: MapRenderer.drawViewSteps(bc, B, B, x, z, k, { defer: true, dpr: this.dpr }) };
+    }
+    _backStep() {
+        const J = this._bjob;
+        if (!J.steps.next().done) { this._flushCtx.drawImage(this._back, 0, 0, 1, 1, 0, 0, 1, 1); return; }      // (makes the canvas raster this step now)
+        this._backCtx.restore();
+        this._bjob = null;
+        if (J.key !== this._baseKey) return;
+        [this.base, this._back] = [this._back, this.base]; [this.baseCtx, this._backCtx] = [this._backCtx, this.baseCtx];
+        this._bx = J.x; this._bz = J.z;
+    }
+
     // center: Vector3 | heading: rad (0 = norte) | blips: [{pos, color, ring?}] (ring = raio em u de um círculo de alcance — o radar da polícia)
     // home: { x, z, icon } da safe house (sempre desenhada; na borda se estiver longe)
     // marks: [{ x, z }] lugares seus com ícone (as fachadas de lavagem), desenhados com `markIcon` só quando estão dentro do radar
@@ -86,31 +108,29 @@ class Minimap {
         // com a CPU 4× mais lenta) e a camada refeita pelos ladrilhos novos fica no quadro, mas junta: no máximo uma a cada 3 s, não uma
         // por ladrilho. (Refazer a camada no tempo ocioso não serve: são até ~14 ms de uma vez, que atrasam as mensagens da navegação.)
         const weak = Config.perf.halfFar && typeof requestIdleCallback === 'function';
-        let fresh = false;
-        if (!weak) fresh = MapPaint.work(4);
+        if (!weak) { if (MapPaint.work(4)) this._freshIdle = true; }      // (new tiles: the layer is redone at most every 3 s, below — any device)
         else if (!this._paintJob) {
             this._paintJob = true;
             requestIdleCallback((d) => { this._paintJob = false; if (MapPaint.work(Math.max(0.5, Math.min(3, d.timeRemaining() - 1)))) this._freshIdle = true; }, { timeout: 1000 });
         }
         const moved = Math.max(Math.abs(center.x - this._bx), Math.abs(center.z - this._bz)) * k;
         const redraw = (x, z) => {
+            if (this._bjob) { this._backCtx.restore(); this._bjob = null; }
             this._bx = x; this._bz = z; this._baseKey = opKey;
             const bc = this.baseCtx;
             bc.save(); bc.setLineDash([]);
             MapRenderer.drawView(bc, B, B, this._bx, this._bz, k, { defer: true, dpr: this.dpr });
             bc.restore();
         };
-        const freshNow = weak && this._freshIdle && performance.now() - (this._freshAt || 0) > 3000;
+        const freshNow = !this._bjob && this._freshIdle && performance.now() - (this._freshAt || 0) > 3000;
         if (freshNow) { this._freshIdle = false; this._freshAt = performance.now(); }
-        if (fresh || freshNow || this._baseKey === null || this._baseKey !== opKey || moved > slack) { this._idleJob = null; redraw(center.x, center.z); }
-        // APARELHO FRACO andando (dirigindo): a camada é refeita no tempo OCIOSO entre os quadros (requestIdleCallback — não atrasa o
-        // próximo), já a 60% da folga; só se a folga acabar antes ela é refeita na hora, como sempre. (Redesenhar o mapa vetorial inteiro
-        // de uma vez custava até ~14 ms num quadro no aparelho fraco.)
-        else if (moved > slack * 0.6 && !this._idleJob && weak) {
-            const job = this._idleJob = { x: center.x, z: center.z };
-            requestIdleCallback(() => { if (this._idleJob !== job) return; this._idleJob = null; const c = this._lastCenter || job; redraw(c.x, c.z); }, { timeout: 400 });
+        if (this._baseKey === null || this._baseKey !== opKey || moved > slack) redraw(center.x, center.z);
+        // Otherwise the layer is redone IN STEPS (one map layer a frame, MapRenderer.drawViewSteps) on a back canvas, swapped in when
+        // done: new terrain tiles, or already at 40% of the slack while moving. (Redrawing the whole vector map at once cost up to ~14 ms.)
+        else {
+            if (!this._bjob && (freshNow || moved > slack * 0.4)) this._bjob = this._backJob(center.x, center.z, B, k, opKey);
+            if (this._bjob) this._backStep();
         }
-        this._lastCenter = this._lastCenter || { x: 0, z: 0 }; this._lastCenter.x = center.x; this._lastCenter.z = center.z;
         ctx.imageSmoothingEnabled = !!yaw;                                  // (girado: suaviza, senão os pixels serrilham)
         ctx.save();
         if (yaw) { ctx.translate(S / 2, S / 2); ctx.rotate(-yaw); ctx.translate(-S / 2, -S / 2); }

@@ -73,6 +73,11 @@ const MapRenderer = {
     // opts: { labels: nomes de ruas e regiões, budget: ms por quadro para pintar ladrilhos novos (ou defer: só anota, MapPaint.work),
     //        dpr: px do aparelho por px }.
     drawView(ctx, W, H, cx, cz, scale, opts = {}) {
+        const steps = this.drawViewSteps(ctx, W, H, cx, cz, scale, opts);
+        while (!steps.next().done);
+    },
+    // The same in steps (generator): one layer a step (the minimap redraws its layer over frames, on a back canvas).
+    *drawViewSteps(ctx, W, H, cx, cz, scale, opts = {}) {
         const C = this.colors, k = scale;
         const X = (x) => W / 2 + (x - cx) * k, Y = (z) => H / 2 - (z - cz) * k;
         const vx0 = cx - W / 2 / k, vx1 = cx + W / 2 / k, vz0 = cz - H / 2 / k, vz1 = cz + H / 2 / k;
@@ -86,6 +91,7 @@ const MapRenderer = {
         this.pending = MapPaint.drawTerrain(ctx, W, H, cx, cz, k, { budget: opts.budget, res: k * (opts.dpr || 1), defer: opts.defer });
         ctx.imageSmoothingEnabled = false;
 
+        yield;
         // 2) Favela (FavelaPlan): chão de terra, becos cimentados, quadra e campinho (as ruas passam por cima).
         for (const F of (typeof Favelas !== 'undefined' ? Favelas.built : [])) {
             if (!vis(F.R.x0 - 8, F.R.z0 - 8, F.R.x1 + 8, F.R.z1 + 8)) continue;
@@ -99,6 +105,7 @@ const MapRenderer = {
             for (const q of F.squares) rect(q.x0, q.z0, q.x1, q.z1, q.kind === 'quadra' ? '#4f8fbf' : '#7fae4f');
         }
 
+        yield;
         // 2b) VÉU dos territórios de facção: por BAIXO das ruas e dos barracos (só o chão fica tingido — a rua de terra continua cor de
         //     terra, não "rua de grama"); a borda tracejada e o nome vão por cima de tudo (8).
         if (typeof Standing !== 'undefined') for (const t of Standing.territories) {
@@ -109,6 +116,7 @@ const MapRenderer = {
             ctx.fillStyle = (Standing.policeOp ? '#ff4a3d' : t.color) + '24'; ctx.fill();
         }
 
+        yield;
         // 3) Chão da cidade: calçadas de borda, quarteirões (parques, praças, o pátio de cada quarteirão).
         for (const p of CityGrid.perimeter) if (vis(p.x0, p.z0, p.x1, p.z1)) rect(p.x0, p.z0, p.x1, p.z1, C.sidewalk);
         for (const st of CityGrid.perimeterStrips || []) { const c = st.inner[st.inner.length >> 1]; if (vis(c[0] - 60, c[1] - 60, c[0] + 60, c[1] + 60)) poly(st.poly, C.sidewalk); }
@@ -129,6 +137,7 @@ const MapRenderer = {
             else { rrect(s[0], s[1], s[2], s[3], b.r || 0, C.sidewalk); rect(b.foot[0], b.foot[1], b.foot[2], b.foot[3], C[b.ground] || C.plaza); }
         }
 
+        yield;
         // 4) Ruas: primeiro a BORDA (meio-fio escuro; a grade de proteção da ponte) de todas, depois o asfalto — os cruzamentos se fundem.
         const edges = new Set(), P = RoadPlan, S = P.CELL;
         for (let i = Math.floor(vx0 / S); i <= Math.floor(vx1 / S); i++) for (let j = Math.floor(vz0 / S); j <= Math.floor(vz1 / S); j++) {
@@ -236,6 +245,7 @@ const MapRenderer = {
             ctx.fill();
         }
 
+        yield;
         // 5) Prédios: a sombra de todos (para o sudeste, mais comprida nos altos) e depois os telhados, com a quina iluminada (noroeste)
         //    e a escura (sudeste); os marcos (cruz do hospital, distintivo da delegacia). Árvores dos parques e contêineres.
         const lots = [];
@@ -271,11 +281,13 @@ const MapRenderer = {
             }
         }
 
+        yield;
         // 6) Marina (cais e píeres), os marcos e o autódromo.
         if (typeof Marina !== 'undefined' && Marina.docks) for (const d of Marina.docks) if (vis(d.x0, d.z0, d.x1, d.z1)) rect(d.x0, d.z0, d.x1, d.z1, d.kind === 'wall' ? '#b9bcbe' : '#a07a4c');
         if (typeof Landmarks !== 'undefined' && Landmarks.built) Landmarks.drawMap(ctx, X, Y, k, vis);
         if (typeof Speedway !== 'undefined') Speedway.drawMap(ctx, X, Y, k, vis);       // o autódromo (oval, arquibancada, chegada)
 
+        yield;
         // 7) Nomes de ruas (com bastante zoom): um por trecho longo.
         if (opts.labels && k >= 3.2) {
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -295,6 +307,7 @@ const MapRenderer = {
             }
         }
 
+        yield;
         // 8) Territórios de facção (área de risco): véu da cor da facção, borda tracejada e, no mapa grande, o nome.
         if (typeof Standing !== 'undefined') for (const t of Standing.territories) {
             const b = t.rect(), L = t.poly && t.poly();
