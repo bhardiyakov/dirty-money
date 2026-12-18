@@ -56,7 +56,8 @@ const HeroGLB = {
 	// fica com o UV dela — a textura não escorre de uma ilha à outra), e o vértice que sobra herda os pesos dos ossos do vértice mais perto
 	// da média. O triângulo que vira linha ou ponto sai. O tamanho da célula é procurado até chegar perto de `tris` triângulos.
 	// Uma vez por modelo e alvo (D._dec).
-	reduced(scene, D, tris) {
+	reduced(scene, D, tris) { const it = this.reducedSteps(scene, D, tris); let r = it.next(); while (!r.done) r = it.next(); return r.value; },
+	*reducedSteps(scene, D, tris) {                                                     // (yields between the cell-size tries: NpcGLB.pump spreads it)
 		if (!D._dec) D._dec = new Map();
 		const key = tris + (D._npcBase ? 'r' : '');
 		if (D._dec.has(key)) { const m = D._dec.get(key); if (m && !m.isDisposed()) return m; }
@@ -94,10 +95,12 @@ const HeroGLB = {
 		};
 		let lo = 0.002, hi = 0.12, R = null;
 		for (let it = 0; it < 14; it++) {                                                // (a célula que dá ~tris triângulos)
+			if (it) yield;
 			const mid = Math.sqrt(lo * hi), r = build(mid);
 			if (r.out.length / 3 > tris) lo = mid; else { hi = mid; R = r; }
 		}
 		if (!R) R = build(hi);
+		yield;
 		// a malha nova: só os vértices que ficaram, na posição média da célula
 		const used = new Map(), pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [];
 		for (const v of R.out) {
@@ -111,6 +114,7 @@ const HeroGLB = {
 			}
 			idx.push(o);
 		}
+		if (D._dec.has(key)) { const m0 = D._dec.get(key); if (!m0 || !m0.isDisposed()) return m0; }      // (another build made it meanwhile)
 		const m = new BABYLON.Mesh('glb_fonte_' + tris, scene), vd = new BABYLON.VertexData();
 		vd.positions = pos; vd.normals = nrm; if (uv.length) vd.uvs = uv; vd.indices = idx;
 		vd.matricesIndices = Float32Array.from(ji); vd.matricesWeights = jw;

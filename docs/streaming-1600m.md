@@ -86,3 +86,27 @@ Abra o jogo com `?perf` (o painel do render no canto) e, no console, `game.scene
 6. **Veículos**: `VehicleBudget.stats` → `{ live, over, max }`; `game.vehicleManager.vehicles.filter(c => c._budgetSleep).length`
    = os que dormem pelo orçamento (sempre fora da tela).
 7. Memória: Chrome › Gerenciador de tarefas (memória da GPU) e `performance.memory`; o painel do `?perf` estima texturas e geometria.
+
+## Picos ao girar a câmera: o NPC GLB em fatias
+
+Medido com um perfil por quadro (Baixo, Chromium por software): ao girar a câmera, quase todo pico vinha dos NPCs GLB
+montados **na hora em que entravam na tela**. Uma montagem custava ~10–25 ms de uma vez: pintar a textura da roupa
+(512 × 512 pixels no processador), o esqueleto, os clones da malha e o LOD. Na 1ª vez de cada modelo havia ainda o mapa
+de regiões da textura (60–120 ms) e as malhas reduzidas do LOD (até 50 ms). E quando um corpo 3D passava de um NPC
+para outro de modelo diferente, o rig era jogado fora e refeito.
+
+O que mudou (`src/art/NpcGLB.js`, `Char3D.js`, `HeroGLB.reducedSteps`):
+
+- **Montagem em passos.** A montagem é um gerador (`_buildSteps`): a pintura sai em fatias de 32k pixels
+  (`PAINT_SLICE`), depois o rig, a roupa, as malhas reduzidas (`HeroGLB.reducedSteps`, um passo por tentativa do
+  tamanho da célula) e o LOD. O mapa de regiões (`_regionSteps`, `_splitCloth`) e a repintura que vem depois dele
+  (`_baseSteps`) também são passos.
+- **Orçamento por quadro.** `NpcGLB.pump()` roda no fim de `Char3D.tick`: até `BUILD_MS` (3 ms; 2 ms no aparelho fraco)
+  por quadro, ou 12% de um quadro lento (até 12 ms, para a fila não crescer sem fim); as regiões de um modelo primeiro,
+  depois o NPC na tela. Só montagens fora da tela: um passo a cada 2 quadros.
+- **Pré-busca.** O NPC dentro do raio 3D pede o modelo mesmo fora da câmera: quando a câmera vira, ele já está pronto.
+- **Roupa nova sem travar.** O mesmo rig com outra roupa: a pintura entra na fila e o NPC espera escondido (`_dressing`).
+- **Pool de rigs.** O rig que perde o NPC vai para `_rigs` (até 4 por modelo); o próximo NPC daquele modelo o reaproveita.
+
+Resultado: o maior passo caiu de 50–68 ms para ~11 ms (o resto é o envio da textura para a placa, que na GPU de verdade é
+bem mais barato que no Chromium por software); o descarte e a remontagem de rigs sumiram.
