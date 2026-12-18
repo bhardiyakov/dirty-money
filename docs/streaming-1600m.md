@@ -86,3 +86,54 @@ Abra o jogo com `?perf` (o painel do render no canto) e, no console, `game.scene
 6. **Veículos**: `VehicleBudget.stats` → `{ live, over, max }`; `game.vehicleManager.vehicles.filter(c => c._budgetSleep).length`
    = os que dormem pelo orçamento (sempre fora da tela).
 7. Memória: Chrome › Gerenciador de tarefas (memória da GPU) e `performance.memory`; o painel do `?perf` estima texturas e geometria.
+
+## Picos ao girar a câmera: o NPC GLB em fatias
+
+Medido com um perfil por quadro (Baixo, Chromium por software): ao girar a câmera, quase todo pico vinha dos NPCs GLB
+montados **na hora em que entravam na tela**. Uma montagem custava ~10–25 ms de uma vez: pintar a textura da roupa
+(512 × 512 pixels no processador), o esqueleto, os clones da malha e o LOD. Na 1ª vez de cada modelo havia ainda o mapa
+de regiões da textura (60–120 ms) e as malhas reduzidas do LOD (até 50 ms). E quando um corpo 3D passava de um NPC
+para outro de modelo diferente, o rig era jogado fora e refeito.
+
+O que mudou (`src/art/NpcGLB.js`, `Char3D.js`, `HeroGLB.reducedSteps`):
+
+- **Montagem em passos.** A montagem é um gerador (`_buildSteps`): a pintura sai em fatias de 32k pixels
+  (`PAINT_SLICE`), depois o rig, a roupa, as malhas reduzidas (`HeroGLB.reducedSteps`, um passo por tentativa do
+  tamanho da célula) e o LOD. O mapa de regiões (`_regionSteps`, `_splitCloth`) e a repintura que vem depois dele
+  (`_baseSteps`) também são passos.
+- **Orçamento por quadro.** `NpcGLB.pump()` roda no fim de `Char3D.tick`: até `BUILD_MS` (3 ms; 2 ms no aparelho fraco)
+  por quadro, ou 12% de um quadro lento (até 12 ms, para a fila não crescer sem fim); as regiões de um modelo primeiro,
+  depois o NPC na tela. Só montagens fora da tela: um passo a cada 2 quadros.
+- **Pré-busca.** O NPC dentro do raio 3D pede o modelo mesmo fora da câmera: quando a câmera vira, ele já está pronto.
+- **Roupa nova sem travar.** O mesmo rig com outra roupa: a pintura entra na fila e o NPC espera escondido (`_dressing`).
+- **Pool de rigs.** O rig que perde o NPC vai para `_rigs` (até 4 por modelo); o próximo NPC daquele modelo o reaproveita.
+
+Resultado: o maior passo caiu de 50–68 ms para ~11 ms (o resto é o envio da textura para a placa, que na GPU de verdade é
+bem mais barato que no Chromium por software); o descarte e a remontagem de rigs sumiram.
+
+## Os outros picos (perfil por sistema em 8 cenas)
+
+Um perfilador temporário mediu cada sistema do quadro (`game._update*`, observadores do render, timers, passos de
+montagem, shaders novos) em 8 cenas: parado, girando a câmera, correndo, dirigindo, à noite, atirando, entrando e
+saindo de interior. O que passava de ~6 ms num quadro foi para fatias, pools ou pré-carga:
+
+| Fonte | Antes (máx) | O que mudou |
+|---|---|---|
+| Mapa de regiões do NPC (`_regionSteps`) | 14–27 ms | rasterização em JS, 128 triângulos por passo (o `getImageData` do canvas fazia tudo de uma vez) |
+| Malhas reduzidas do LOD (`HeroGLB.reduced`) | até 50 ms | `NpcGLB._reduceLater`: em passos na fila de fundo; o nível espera pronto (`lodLater`) |
+| Shaders de esmaecer (NPC com alfa) | compilação no 1º fade | `NpcGLB._warmFade`: a variante com alfa compila na montagem |
+| Luzes da cidade, feixes dos faróis, armas 3D | compilação na 1ª noite/1º tiro | `game._prewarmLate`: compila na carga tudo que nasce desligado ou invisível |
+| Árvores 3D de um pedaço do terreno | 10 ms | `Trees3D.buildSteps`: uma malha por passo |
+| Relevo do chão de um pedaço | 7 ms | `MeshBatch.reliefSteps`: 1.500 vértices por passo |
+| Colisores do Havok (`ColliderStreamer`) | 9–28 ms | 10 corpos novos / 20 descartes por quadro (eram 40 / 80 a cada 0,25 s) |
+| Minimapa (camada do mapa) | 12–17 ms | `MapRenderer.drawViewSteps`: uma camada por quadro numa tela de trás, trocada no fim |
+| Mototáxi, pipas, pontos de mototáxi | 12–21 ms | pools: o ator/a pipa/a placa são reaproveitados, só ligam e desligam |
+| Barcos acordando | 17 ms | um barco acorda por quadro (`Boat.wakes`) |
+| Morador de rua sentando (plaquinha e entulho) | 10–15 ms | uma textura por frase, compartilhada; o canto dele vai para um pool e só muda de lugar |
+| Caixas de luz (`Power`) | 28 ms no 1º uso | montadas na carga |
+| Celular dos NPCs | compilação no 1º celular | as variantes (opaca e esmaecendo) compilam na carga |
+| Entrar em interior | 350–520 ms | a montagem acontece com a tela preta; a tela só clareia com os shaders da sala prontos (`_roomCompiled`) |
+
+Limites conhecidos: a montagem da sala (`Interior3D.build`) continua num quadro só, mas **com a tela preta** (o jogador vê
+um fade um pouco mais longo, não um tranco). O envio de textura de um NPC novo (~6–11 ms no Chromium por software) é um passo
+só; na placa de vídeo de verdade custa bem menos.

@@ -123,6 +123,7 @@ class FavelaWatch {
         return this.inside !== false && h >= 7 && h < 17.5 && !(Standing.alarm > 0) && !/rain|storm|chuva|tempest/i.test(String(st));
     }
     _kiteMake(R, i) {
+        if (R._kite0) { R.kite = R._kite0; R.kite.m.setEnabled(true); R.kite.line.setEnabled(true); return; }      // (the parked one: no new meshes)
         const sc = this.game.scene, col = ['#ff4a4a', '#4ab0ff', '#ffd23f', '#5aff7a', '#ff7ad0'][i % 5];
         const m = BABYLON.MeshBuilder.CreateDisc('pipa', { radius: 0.95, tessellation: 4 }, sc);
         m.rotation.x = Math.PI / 2; m.rotation.y = Math.PI / 4;
@@ -130,9 +131,9 @@ class FavelaWatch {
         mat.emissiveColor = BABYLON.Color3.FromHexString(col); mat.disableLighting = true; mat.backFaceCulling = false; m.material = mat; m.isPickable = false;
         const line = BABYLON.MeshBuilder.CreateLines('pipaFio', { points: [new BABYLON.Vector3(0, 0, 0), new BABYLON.Vector3(0, 1, 0)], updatable: true }, sc);
         line.color = new BABYLON.Color3(0.95, 0.95, 0.9); line.isPickable = false;
-        R.kite = { m, line, i };
+        R.kite = R._kite0 = { m, line, i };
     }
-    _kiteDrop(R) { if (!R.kite) return; R.kite.m.material.dispose(); R.kite.m.dispose(); R.kite.line.dispose(); R.kite = null; }
+    _kiteDrop(R) { if (!R.kite) return; R.kite.m.setEnabled(false); R.kite.line.setEnabled(false); R.kite = null; }      // (parked for the next time: _kiteMake)
     _kiteUpdate(R, t) {
         const k = R.kite, i = k.i, hx = R.x, hz = R.z, hy = R.h + 1.6;
         const x = hx + 4 + 2.6 * Math.sin(t * 0.6 + i), z = hz + 5 + 2.2 * Math.cos(t * 0.5 + i * 1.7), y = R.h + 11 + 1.8 * Math.sin(t * 0.9 + i * 2.3);

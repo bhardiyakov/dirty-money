@@ -305,11 +305,27 @@ ChatState.LINES = ['Rapaz, nem te conto…', 'E aí, como tá a família?', 'Viu
 const BegProps = {
 	SIGNS: ['ESTOU COM FOME', 'PRECISO DE AJUDA', 'QUALQUER AJUDA', 'DEUS ABENÇOE', 'SEM EMPREGO — AJUDE'],
 	_mat(sc, name, r, g, b, a) { const m = new BABYLON.StandardMaterial(name, sc); m.diffuseColor = new BABYLON.Color3(r, g, b); m.specularColor = BABYLON.Color3.Black(); m.emissiveColor = new BABYLON.Color3(r * 0.12, g * 0.12, b * 0.12); return m; },
+	// one sign per phrase, drawn once and shared (drawing and uploading it each time a beggar sat down cost ~10 ms)
+	_signMat(sc, i) {
+		const S = (this._signs = this._signs || []);
+		if (S[i]) return S[i];
+		const tex = new BABYLON.DynamicTexture('begSignTex', { width: 256, height: 164 }, sc, true), g = tex.getContext();
+		g.fillStyle = '#b8955f'; g.fillRect(0, 0, 256, 164); g.fillStyle = 'rgba(70,45,20,0.22)'; for (let k = 0; k < 6; k++) g.fillRect(0, 12 + k * 26, 256, 3);
+		const txt = this.SIGNS[i].split(' ');
+		g.fillStyle = '#1b1410'; g.font = 'bold 40px Inter, Arial, sans-serif'; g.textAlign = 'center';
+		const lines = txt.length > 2 ? [txt.slice(0, 2).join(' '), txt.slice(2).join(' ')] : txt;
+		lines.forEach((l, k) => g.fillText(l, 128, (lines.length === 1 ? 96 : 66 + k * 52) + (k % 2 ? 1.5 : -1), 240));
+		tex.update();
+		const sm = S[i] = new BABYLON.StandardMaterial('begSignMat', sc); sm.diffuseTexture = tex; sm.specularColor = BABYLON.Color3.Black(); sm.emissiveColor = new BABYLON.Color3(0.1, 0.09, 0.07); sm.backFaceCulling = false;
+		return sm;
+	},
 	build(sc, x, z, h, y0 = 0) {
+		const pool = this._pool || (this._pool = []);
+		const set = (C) => { C.root.position.set(x, y0, z); C.root.rotation.y = h; C.root.setEnabled(true); return C; };
+		if (pool.length) return set(pool.pop());                                     // (a parked corner: only moved — building one cost ~10 ms)
 		const M = (this._m = this._m || {}), meshes = [], root = new BABYLON.TransformNode('begCorner', sc);
-		const fx = Math.sin(h), fz = Math.cos(h), rx = fz, rz = -fx;                   // (frente do mendigo, direita dele)
 		const rnd = (() => { let a = (Math.floor(x * 7.3) * 73856093) ^ (Math.floor(z * 5.1) * 19349663); return () => ((a = (a * 1664525 + 1013904223) | 0) >>> 8) / 16777216 + 0.5; })();
-		const place = (m, f, r, y, ry = 0) => { m.parent = root; m.position.set(x + fx * f + rx * r, y0 + y, z + fz * f + rz * r); m.rotation.y = h + ry; meshes.push(m); return m; };
+		const place = (m, f, r, y, ry = 0) => { m.parent = root; m.position.set(r, y, f); m.rotation.y = ry; meshes.push(m); return m; };      // (local: forward f, right r)
 		M.card = M.card || this._mat(sc, 'begCard', 0.55, 0.42, 0.28);
 		M.card2 = M.card2 || this._mat(sc, 'begCard2', 0.45, 0.35, 0.24);
 		M.bag = M.bag || this._mat(sc, 'begBag', 0.08, 0.09, 0.1);
@@ -321,15 +337,7 @@ const BegProps = {
 		const cl = BABYLON.MeshBuilder.CreateBox('begCloth', { width: 0.7, height: 0.05, depth: 0.5 }, sc); cl.material = M.cloth; place(cl, -0.25, 0.28, 0.05, 0.5);
 		// a placa: papelão em pé, encostada nos joelhos (inclinada para trás), com o texto escrito
 		const sign = BABYLON.MeshBuilder.CreatePlane('begSign', { width: 0.62, height: 0.4 }, sc);
-		const tex = new BABYLON.DynamicTexture('begSignTex', { width: 256, height: 164 }, sc, true), g = tex.getContext();
-		g.fillStyle = '#b8955f'; g.fillRect(0, 0, 256, 164); g.fillStyle = 'rgba(70,45,20,0.22)'; for (let i = 0; i < 6; i++) g.fillRect(0, 12 + i * 26, 256, 3);
-		const txt = this.SIGNS[Math.floor(rnd() * this.SIGNS.length) % this.SIGNS.length].split(' ');
-		g.fillStyle = '#1b1410'; g.font = 'bold 40px Inter, Arial, sans-serif'; g.textAlign = 'center';
-		const lines = txt.length > 2 ? [txt.slice(0, 2).join(' '), txt.slice(2).join(' ')] : txt;
-		lines.forEach((l, i) => g.fillText(l, 128, (lines.length === 1 ? 96 : 66 + i * 52) + (rnd() - 0.5) * 3, 240));
-		tex.update();
-		const sm = new BABYLON.StandardMaterial('begSignMat', sc); sm.diffuseTexture = tex; sm.specularColor = BABYLON.Color3.Black(); sm.emissiveColor = new BABYLON.Color3(0.1, 0.09, 0.07); sm.backFaceCulling = false;
-		sign.material = sm; sign._tex = tex; sign._mat = sm;
+		sign.material = this._signMat(sc, Math.floor(rnd() * this.SIGNS.length) % this.SIGNS.length);
 		place(sign, 0.62, 0.04, 0.22, Math.PI); sign.rotation.x = -0.22;                // (o plano olha para a frente do mendigo: quem passa lê)
 		// o entulho: papelão amassado, sacos de lixo e garrafas, ao lado e atrás
 		const n = 7 + Math.floor(rnd() * 5);
@@ -343,7 +351,12 @@ const BegProps = {
 			place(m, back, side, k < 0.62 ? (k < 0.38 ? m.getBoundingInfo().boundingBox.extendSize.y : 0.14) : 0.04, ry);
 		}
 		for (const m of meshes) { m.isPickable = false; m.checkCollisions = false; m.freezeWorldMatrix && 0; }
-		return { root, meshes, dispose() { for (const m of meshes) { if (m._tex) m._tex.dispose(); if (m._mat) m._mat.dispose(); m.dispose(); } root.dispose(); } };
+		const C = { root, meshes, dispose() {
+			if (pool.length < 3) { root.setEnabled(false); pool.push(C); return; }      // (parked for the next beggar)
+			for (const m of meshes) m.dispose();
+			root.dispose();
+		} };
+		return set(C);
 	},
 };
 

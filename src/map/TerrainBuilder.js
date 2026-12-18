@@ -265,14 +265,15 @@ class TerrainBuilder {
 
         // Monta as malhas (uma por passo).
         const mk = (bt, name, mat, o) => { const m = bt.build(`terr_${ci}_${cj}_${name}`, this.scene, mat, Object.assign({ receiveShadows: false, alwaysActive: false, relief: true }, o)); if (m) chunk.meshes.push(m); return m; };
-        yield; mk(ground, 'ground', this.ground, { vertexColors: true, clamp: TerrainBuilder.roadCut });
+        yield; yield* ground.reliefSteps(TerrainBuilder.roadCut);                // (the hill under the ground, in steps)
+        yield; mk(ground, 'ground', this.ground, { vertexColors: true, relief: false });
         yield;
         const hi = mk(vegHi, 'vhi', vegHi.empty ? null : wb.props.hiMaterial, { vertexColors: true });      // (o material só é pedido se houver desenho: o atlas é sob demanda)
         if (hi) {                                                                 // copas por cima de tudo que anda no chao (ver WorldBuilder._flush)
             hi.renderingGroupId = 1; hi.alphaIndex = -1;
         }
         yield; mk(vegLo, 'vlo', vegLo.empty ? null : wb.props.loMaterial, { vertexColors: true });
-        if (vegHi.trees || vegLo.trees) { yield; for (const m of Trees3D.build(this.scene, [vegHi, vegLo], `terr_${ci}_${cj}`, wb.shadow, { lod: 0, casts: false })) chunk.meshes.push(m); }      // árvores 3D (etapa 5)
+        if (vegHi.trees || vegLo.trees) { yield; yield* Trees3D.buildSteps(this.scene, [vegHi, vegLo], `terr_${ci}_${cj}`, wb.shadow, { lod: 0, casts: false }, chunk.meshes); }      // árvores 3D (etapa 5, uma malha por passo)
         this._addColliders(chunk);
 
         this.stats.built++;

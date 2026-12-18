@@ -413,6 +413,7 @@ class Game {
 			this.scene.render();                                     // aquece o pipeline (sombras, sprites, brilhos) fora da vista
 			this.scene.render();
 			await this._prewarmShadowSampling();                      // (o shader SEM a leitura da sombra também: a troca ao anoitecer não trava)
+			await this._prewarmLate();                               // (what starts switched off: the night lights, headlights…)
 			this._releaseStatic();                                   // o mundo parado já está na placa: a cópia dos vértices na RAM sai
 			say('Pronto', 1, 300);
 		} catch (err) {
@@ -518,6 +519,37 @@ class Game {
 
 	// Monta também a OUTRA versão dos shaders (com e sem a leitura da sombra do sol — GameEngine.setShadowSampling): a troca no
 	// anoitecer, no céu fechado ou nos Ajustes reaproveita o shader pronto em vez de compilar dezenas na hora. Volta ao estado em que estava.
+	// SHADERS THAT SHOW UP LATER: the first night's city lights, the headlights and every mesh that starts switched off. Compiled
+	// here, on the loading screen — not in the frame where they first appear (a shader compile is a 10–100 ms hitch). One mesh per
+	// material and kind (instanced, skinned).
+	async _prewarmLate() {
+		const t0 = performance.now(), sc = this.scene;
+		if (typeof CityLights !== 'undefined' && CityLights.wanted && !CityLights.mesh) {
+			try { CityLights._build(this); if (CityLights.mesh) CityLights.mesh.setEnabled(false); } catch (e) { console.warn('[CARGA] luzes da cidade:', e); }
+		}
+		if (typeof WeaponGLB !== 'undefined' && WeaponGLB.on) {                // (the 3D guns: their shader and texture before the first drawn gun)
+			try {
+				await WeaponGLB.ready();
+				for (const n of Object.keys(WeaponGLB.data)) { const t = WeaponGLB.template(sc, n); if (t && !t.material) t.material = WeaponGLB.material(sc, n, () => {}); }
+			} catch (e) { console.warn('[CARGA] armas 3D:', e); }
+		}
+		if (typeof Power !== 'undefined' && !Power._m && Power._mesh) { try { Power._mesh(this); } catch (e) { console.warn('[CARGA] caixas de luz:', e); } }      // (built on its 1st update: ~28 ms)
+		if (typeof NightLights !== 'undefined' && NightLights._phoneSrc) NightLights._phoneSrc(sc);      // (the NPCs' phones: compiles its shaders)
+		const seen = new Set(), jobs = [];
+		for (const m of sc.meshes) {
+			const T = m._thinInstanceDataStorage, thin0 = !!(T && T.matrixData && !T.instancesCount);      // (thin buffer with 0 instances: compile the instanced variant)
+			const mat = m.material, inst = !!(m.hasThinInstances || thin0 || (m.instances && m.instances.length));
+			if (!mat || mat.subMaterials || (m.isEnabled() && m.isVisible) || !m.subMeshes || !m.subMeshes.length || !m.getTotalVertices()) continue;
+			const key = mat.uniqueId + (inst ? 'i' : '') + (m.skeleton ? 's' : '');
+			if (seen.has(key)) continue;
+			seen.add(key);
+			if (thin0) m.thinInstanceCount = 1;
+			jobs.push(new Promise((done) => { setTimeout(done, 4000); try { mat.forceCompilation(m, () => done(), { useInstances: inst }); } catch (e) { done(); } })
+				.then(() => { if (thin0) m.thinInstanceCount = 0; }));
+		}
+		await Promise.all(jobs);
+		console.log(`[CARGA] ${jobs.length} shaders do que nasce desligado prontos (${Math.round(performance.now() - t0)} ms)`);
+	}
 	async _prewarmShadowSampling() {
 		const ge = this.gameEngine;
 		if (!ge.setShadowSampling) return;

@@ -768,6 +768,7 @@ const Char3D = {
 			for (const [a, R] of this.npcs) { R.update(); if (a._after3d && R.shown) a._after3d(R); }      // (_after3d: o guarda-chuva na mão — NPC._umbHand)
 		} else if (this.npcs.size) this._choose(null);
 		Char3DBlob.flush();
+		if (typeof NpcGLB !== 'undefined') NpcGLB.pump(sc);             // (the queued GLB builds, within the frame budget)
 	},
 	// Os NPCs em 3D: TODOS os que estão à vista (até `max`, dentro de `radius` — limites de segurança bem largos); o detalhe cai com a
 	// distância (lodOf). Fica de fora: o próprio jogador, pilotos presos num veículo (o desenho deles é do veículo) e quem não é 2,5D.
@@ -1356,9 +1357,17 @@ class Char3DActor {
 		// (malhas montadas no máximo 1 por quadro no aparelho fraco: um modelo novo que fica pronto não monta todos os bonecos dele de uma vez)
 		if (M && M.ready && !this._built && (!Config.perf.halfFar || Char3D._builds++ < 1)) this._buildMeshes();
 		const c = a.clip, vis = !a.mesh.isDisposed() && a.mesh.isEnabled() && (a.mesh.isVisible || a._npcWait) && !!c;
-		if (!this._built || M.failed || !vis || !c.npc) { this._hide3d(); this._show2d(true); return; }
+		if (!this._built || M.failed || !vis || !c.npc) {
+			this._hide3d(); this._show2d(true);
+			if (this.glb && this.pal && typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);      // (a rebound body: its GLB follows the new person)
+			return;
+		}
 		// FORA DA CÂMERA (NPCs): nem desenha nem calcula a pose (a malha está no espaço dos ossos, sem caixa útil: o corte é pela posição)
-		if (this.pal && !this._inView(a)) { this._hide3d(); this._show2d(false); return; }
+		if (this.pal && !this._inView(a)) {
+			this._hide3d(); this._show2d(false);
+			if (typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);       // (streaming: the GLB is built off screen, ready before the camera turns)
+			return;
+		}
 		// ESMAECER (NPCs): na borda do raio da vida (Zones.life) e ao nascer / ser reposicionado (SpriteActor._born, NPC.relocate) o boneco
 		// entra e sai num pontilhado em ~0,9 s — ninguém surge nem some inteiro na tela. Sumiu de vez: nem desenha nem calcula a pose.
 		this._alpha = this.pal ? Char3D.alphaOf(a) : 1;
@@ -1609,12 +1618,13 @@ class Char3DActor {
 	// Reaproveitado para outro ator do mesmo modelo.
 	rebind(actor) {
 		this.actor = actor; this._last = null; this._u = 0; this._expr = 0; this._curK = null; this._fadeT = -1;
+		this._glbKey = null;                                         // (another person: NpcGLB.ensure decides the GLB again)
 		const g = actor.mesh.renderingGroupId;
 		for (const m of this.root.getChildMeshes()) m.renderingGroupId = g;
 	}
 	dispose() {
 		this._clear();
-		if (this.glb) { this.glb.dispose(); this.glb = null; }
+		if (this.glb) { if (this.pal && typeof NpcGLB !== 'undefined') NpcGLB._park(this); else { this.glb.dispose(); this.glb = null; } }
 		if (this._flash) this._flash.dispose();
 		this.shadowMesh.dispose();
 		this.root.dispose();

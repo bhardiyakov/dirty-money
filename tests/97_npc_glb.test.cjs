@@ -53,7 +53,7 @@ module.exports = {
             let uni = 0, uniGlb = 0;
             for (const [a, C] of Char3D.npcs) {
                 const I = NpcGLB.identOf(a), id = a.npcType + ':' + a.npcRow + ':' + (a._born || 0);      // (_born: quem reaparece é outra pessoa)
-                if (I && /^(pm_|bope_|exercito|socorrista|civil_motoboy|trafic_mascarado)/.test(I.type)) { uni++; if (C.glb) uniGlb++; }
+                if (I && /^(pm_|bope_|exercito|socorrista|civil_motoboy|trafic_mascarado)/.test(I.type) && !NpcGLB._forced(a, I)) { uni++; if (C.glb) uniGlb++; }      // (_forced: the uniforms with their own GLB — NpcGLB.FORCE)
                 if (!C.glb || !C.glb._on || Math.hypot(C.root.position.x - P.x, C.root.position.z - P.z) > 25) continue;
                 const g = C.glb, staged = window.__st.some((n) => n.actor === a);
                 g.mesh.computeWorldMatrix(true); g.mesh.refreshBoundingInfo(true);
@@ -66,11 +66,13 @@ module.exports = {
             }
             return { out, uni, uniGlb };
         });
-        let A = null;
-        for (let k = 0; k < 12; k++) {
+        let A = null, prev = -1;
+        for (let k = 0; k < 12; k++) {                                     // (the builds are streamed — NpcGLB.pump: wait until the count stops growing)
             await gameWait(page, 2, 120000);
             A = await look();
-            if (A.out.filter((o) => o.staged).length >= Math.min(3, staged.n) && A.out.every((o) => o.tex)) break;
+            const ns = A.out.filter((o) => o.staged).length;
+            if (ns >= Math.min(3, staged.n) && ns === prev && A.out.every((o) => o.tex)) break;
+            prev = ns;
         }
         const n = A.out.length, st = A.out.filter((o) => o.staged);
         c.ok(n > 0, `NPCs por perto em GLB (${n}: ${[...new Set(A.out.map((o) => o.model))].join(', ')})`);

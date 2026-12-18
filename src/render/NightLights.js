@@ -252,6 +252,15 @@ const NightLights = {
 	FACE: [0, 1.5, 7.5],                 // (o meio do rosto no espaço do osso da cabeça, unidades do gerador)
 	// Um celular (corpo escuro e fino + a tela), instâncias de duas malhas compartilhadas; o nó dele tem rotationQuaternion.
 	_phone(scene, i) {
+		const src = this._phoneSrc(scene);
+		const root = new BABYLON.TransformNode('celular' + i, scene);
+		root.rotationQuaternion = new BABYLON.Quaternion();
+		const b = src[0].createInstance('celular_corpo' + i), s = src[1].createInstance('celular_tela' + i);
+		b.parent = root; s.parent = root; s.position.z = 0.0056;
+		b.isPickable = s.isPickable = false;
+		return root;
+	},
+	_phoneSrc(scene) {
 		let src = this._phSrc;
 		if (!src || src[0].isDisposed()) {
 			const body = BABYLON.MeshBuilder.CreateBox('celular', { width: 0.068, height: 0.142, depth: 0.01 }, scene);
@@ -264,13 +273,13 @@ const NightLights = {
 			scr.material = m;
 			src = this._phSrc = [body, scr];
 			for (const q of src) { q.isPickable = false; q.setEnabled(false); q.renderingGroupId = 1; }      // (o grupo dos personagens)
+			for (const q of src) for (const v of [1, 0.5]) {                  // (the instanced shaders, opaque and fading: at load, not when the 1st phone shows)
+				const v0 = q.visibility; q.visibility = v;
+				try { q.material.forceCompilation(q, null, { useInstances: true }); } catch (e) { /* (compiled when drawn) */ }
+				q.visibility = v0;
+			}
 		}
-		const root = new BABYLON.TransformNode('celular' + i, scene);
-		root.rotationQuaternion = new BABYLON.Quaternion();
-		const b = src[0].createInstance('celular_corpo' + i), s = src[1].createInstance('celular_tela' + i);
-		b.parent = root; s.parent = root; s.position.z = 0.0056;
-		b.isPickable = s.isPickable = false;
-		return root;
+		return src;
 	},
 	_q: 0,
 	WARM: [1.0, 0.8, 0.52],
