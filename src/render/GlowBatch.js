@@ -174,6 +174,7 @@ class GlowBatch {
         // num lote grande custava o lote todo.
         this._c0 = Infinity; this._c1 = -1;
         this._p0 = Infinity; this._p1 = -1;
+        this._cPg = new Set(); this._pPg = new Set();                         // (the dirty pages of 64 quads: see _send)
         this._level = 1;
 
         this.mesh = new BABYLON.Mesh(name, scene);
@@ -271,7 +272,7 @@ class GlowBatch {
         vd.applyToMesh(this.mesh, true);
         this._vbCol = this.mesh.getVertexBuffer(BABYLON.VertexBuffer.ColorKind);
         this._vbPos = this.mesh.getVertexBuffer(BABYLON.VertexBuffer.PositionKind);
-        this._c0 = Infinity; this._c1 = -1; this._p0 = Infinity; this._p1 = -1;      // (os buffers novos já subiram inteiros)
+        this._c0 = Infinity; this._c1 = -1; this._p0 = Infinity; this._p1 = -1; this._cPg.clear(); this._pPg.clear();      // (os buffers novos já subiram inteiros)
     }
 
     // Reserva um quad e devolve o índice (reaproveita os que foram devolvidos com free). Lote cheio: CRESCE (dobra) — antes lançava
@@ -302,6 +303,7 @@ class GlowBatch {
         p[o + 9] = x + h; p[o + 10] = y; p[o + 11] = z - h;
         if (i < this._p0) this._p0 = i;
         if (i > this._p1) this._p1 = i;
+        this._pPg.add(i >> 6);
     }
 
     // Quad com 4 cantos livres, na ordem (0,0) (1,0) (0,1) (1,1) do UV. Usado pelos cones de luz.
@@ -313,6 +315,7 @@ class GlowBatch {
         p[o + 9] = dx; p[o + 10] = dy; p[o + 11] = dz;
         if (i < this._p0) this._p0 = i;
         if (i > this._p1) this._p1 = i;
+        this._pPg.add(i >> 6);
     }
 
     color(i, r, g, b, a = 1) {
@@ -323,6 +326,7 @@ class GlowBatch {
         for (let k = 0; k < 4; k++) { c[o + k * 4] = r; c[o + k * 4 + 1] = g; c[o + k * 4 + 2] = b; c[o + k * 4 + 3] = a; }
         if (i < this._c0) this._c0 = i;
         if (i > this._c1) this._c1 = i;
+        this._cPg.add(i >> 6);
     }
 
     off(i) { this.color(i, 0, 0, 0, 0); }
@@ -332,8 +336,15 @@ class GlowBatch {
 
     // Envia ao GPU SÓ a faixa de quads que mudou (chame uma vez por frame, depois dos color()/place()).
     flush() {
-        if (this._c1 >= 0) { this._vbCol.updateDirectly(this.col.subarray(this._c0 * 16, (this._c1 + 1) * 16), this._c0 * 16); this._c0 = Infinity; this._c1 = -1; }
-        if (this._p1 >= 0) { this._vbPos.updateDirectly(this.pos.subarray(this._p0 * 12, (this._p1 + 1) * 12), this._p0 * 12); this._p0 = Infinity; this._p1 = -1; }
+        if (this._c1 >= 0) { this._send(this._vbCol, this.col, 16, this._c0, this._c1, this._cPg); this._c0 = Infinity; this._c1 = -1; }
+        if (this._p1 >= 0) { this._send(this._vbPos, this.pos, 12, this._p0, this._p1, this._pPg); this._p0 = Infinity; this._p1 = -1; }
+    }
+    // A tight range goes in one upload; a spread one goes page by page (64 quads each): two lights blinking at the two ends of the
+    // batch used to send the whole buffer every frame (~120 KB).
+    _send(vb, a, k, i0, i1, pages) {
+        if (pages.size <= 2 || i1 - i0 < 128) vb.updateDirectly(a.subarray(i0 * k, (i1 + 1) * k), i0 * k);
+        else for (const p of pages) { const s = p * 64 * k; vb.updateDirectly(a.subarray(s, Math.min(a.length, s + 64 * k)), s); }
+        pages.clear();
     }
 }
 

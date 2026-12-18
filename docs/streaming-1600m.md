@@ -137,3 +137,32 @@ saindo de interior. O que passava de ~6 ms num quadro foi para fatias, pools ou 
 Limites conhecidos: a montagem da sala (`Interior3D.build`) continua num quadro só, mas **com a tela preta** (o jogador vê
 um fade um pouco mais longo, não um tranco). O envio de textura de um NPC novo (~6–11 ms no Chromium por software) é um passo
 só; na placa de vídeo de verdade custa bem menos.
+
+## Tráfego no barramento, draw calls e AA (leitura de Gregory e Zerbst & Düvel)
+
+Referências: Jason Gregory, *Game Engine Architecture* (camadas do motor: recursos, renderizador, cena/culling, efeitos) e
+Zerbst & Düvel, *3D Game Engine Programming* (buffers estáticos preenchidos uma vez; agrupar por textura/shader; poucas chamadas
+grandes; descobrir se o gargalo é CPU ou GPU antes de otimizar; LOD discreto com impostores ao longe).
+
+Auditoria por quadro (High, 1280×720, 4 lugares) contando o que não depende da placa: draws, trocas de programa, binds de
+textura, bytes enviados à GPU (atribuídos pela pilha de chamadas) e o filtro de alpha-to-coverage.
+
+| Fonte de upload por quadro | Antes | Depois | O que mudou |
+|---|---|---|---|
+| `ImpostorBank._upload` | 258–302 KB por flush | 100–200 KB (só lagoa/mata) | só os tipos que mudaram sobem, e só a parte usada do buffer |
+| `GlowBatch.flush` (de dia, sem fogos) | ~120 KB | ~0–3 KB | envio por páginas sujas de 64 quads em vez do intervalo inteiro |
+| `GlowBatch` com fogos no ar | — | 90–160 KB | legítimo: os fogos (`Fireworks.update`) movem milhares de quads por quadro |
+| internos do Babylon | 90–270 KB | igual | UBOs por malha/material (35–65 KB) + geometria nova do streaming (criada uma vez) |
+
+Draw calls ficam em ~270–330 por quadro. O maior grupo são as árvores (`treesd`): uma malha por modelo × célula × nível de
+detalhe. Células de 256 u (`?celula=256`) cortam só 2–8% dos draws, porque quem multiplica é o número de modelos, não as células;
+ficou em 128 u. O brilho (bloom) já escreve em 1/4 da tela: o "1280x720" do `luzBrilhoEx` é a entrada (a cena), lida também
+pela gradação.
+
+**Alpha-to-coverage** (`Smooth.coverage`): os materiais de alpha test (impostores das árvores, faixas da rua, recortes do
+`WorldBuilder`) ligam `SAMPLE_ALPHA_TO_COVERAGE` no bind e desligam no unbind, só quando o alvo é multiamostrado. Com MSAA, o alfa
+da borda vira cobertura parcial: o recorte fica macio e cintila menos ao longe, sem misturar nem ordenar, sem custo de GPU.
+Sem MSAA (preset Baixo, FXAA) nada muda.
+
+Limite da medição: o Chromium dos testes desenha por software (SwiftShader). Por isso os números acima são contagens, não ms
+de GPU; numa placa de verdade a ordem de grandeza dos ganhos é a mesma, o tempo não.

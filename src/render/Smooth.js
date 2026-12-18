@@ -82,6 +82,23 @@ const Smooth = {
 		return Math.sqrt(t / hw);
 	},
 
+	// ALPHA-TO-COVERAGE nos materiais de alpha test (impostores das árvores, faixas da rua, grades): desenhando no alvo multiamostrado,
+	// o alfa da borda vira cobertura parcial das amostras — o recorte fica macio e para de cintilar ao longe, sem misturar nem ordenar
+	// (custo zero). O estado não passa pelo cache do Babylon: liga no bind do material e desliga no unbind (logo depois do draw).
+	coverage(mat) {
+		const gl = mat && mat.getScene().getEngine()._gl;
+		if (!gl || mat._dmA2C || !gl.SAMPLE_ALPHA_TO_COVERAGE) return mat;
+		mat._dmA2C = true;
+		const eng = mat.getScene().getEngine();
+		let on = false;
+		mat.onBindObservable.add(() => {
+			const rt = eng._currentRenderTarget;
+			if (rt && rt.samples > 1) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); on = true; }
+		});
+		mat.onUnBindObservable.add(() => { if (on) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); on = false; } });
+		return mat;
+	},
+
 	// Amostragem das texturas do mundo (as feitas por Pixel.toTexture com mipmaps e repetição: os ladrilhos do chão e dos telhados).
 	// Atlas de sprites (sem repetição) continuam nítidos: filtrar misturaria os vizinhos no atlas.
 	sampling(tex) { return this.on ? BABYLON.Texture.TRILINEAR_SAMPLINGMODE : BABYLON.Texture.NEAREST_NEAREST_MIPNEAREST; },

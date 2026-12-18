@@ -35,7 +35,7 @@ const RoadArt = {
 		const m = new BABYLON.StandardMaterial(name, scene);
 		m.diffuseTexture = tex; m.specularColor = BABYLON.Color3.Black();
 		m.useAlphaFromDiffuseTexture = true; m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.5;
-		return m;
+		return Smooth.coverage(m);
 	},
 	_rect(T, name, c, r, w = 1, h = 1) { const N = this.N, C = this.C; T[name] = [c * C / N, r * C / N, (c + w) * C / N, (r + h) * C / N]; },
 	// ruído de valor (blocos suaves): 0..1
