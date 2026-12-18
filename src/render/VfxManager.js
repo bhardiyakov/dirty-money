@@ -19,7 +19,7 @@
 //     As unidades são do mundo: updateSpeed = 1/60 (a idade anda em segundos a 60 quadros; a cena corrige pelo fps).
 //   • Sem closures, sem objetos novos e sem `new Vector3` no update nem no disparo (a posição é copiada para o ponto da vaga).
 // API: new VfxManager(scene, { level, forceCpu, warm }) · spawnExplosion(pos, opts) · spawnFireEmitter(id, pos, opts) ·
-//      releaseEmitter(id) · update(dt) todo quadro · stats() · dispose().   (pos = qualquer { x, y, z }: VfxManager.at(x, y, z) é um
+//      releaseEmitter(id) · flash(x, y, z, luz, alcance, s) (só o clarão: o fogo do cano) · update(dt) todo quadro · stats() · dispose().   (pos = qualquer { x, y, z }: VfxManager.at(x, y, z) é um
 //      rascunho reusado para quem não tem um vetor à mão.)
 // ============================================================================
 
@@ -35,6 +35,18 @@
  * @property {string} [preset]          'car' (padrão) · 'ground'
  * @property {number} [intensity]       0..1 (× as partículas)
  * @property {number} [scale]
+ */
+/**
+ * @typedef {Object} VfxFlash          um clarão só de luz (flash): o fogo do cano
+ * @property {BABYLON.Vector3} pos
+ * @property {boolean} active
+ * @property {number} light
+ * @property {number} lightRange
+ * @property {number} lightTime
+ * @property {number} t
+ * @property {number} dist
+ * @property {number} lit
+ * @property {number} lift              0: a luz fica no ponto (a explosão sobe 1,5 m)
  */
 /**
  * @typedef {Object} VfxManagerOptions
@@ -223,6 +235,11 @@ class VfxManager {
 			l.diffuse = new BABYLON.Color3(1, 0.62, 0.3); l.specular = BABYLON.Color3.Black(); l.intensity = 0; l.range = 20;
 			this.lights.push(l);
 		}
+		// CLARÕES avulsos (o fogo do cano: flash): só luz, sem partícula — disputam as mesmas luzes com as explosões, pela força
+		/** @type {VfxFlash[]} */
+		this.flashes = [];
+		for (let i = 0; i < 8; i++) this.flashes.push({ pos: new BABYLON.Vector3(0, -1000, 0), active: false, light: 0, lightRange: 0, lightTime: 1, t: 0, dist: 0, lit: -1, lift: 0 });
+		this._flashNext = 0;
 		/** @type {VfxStats} */
 		this._frame = 0;
 		this._worstScore = -1;
@@ -381,8 +398,10 @@ class VfxManager {
 			nf++;
 		}
 		S.activeExplosions = nb; S.activeFires = nf; S.lightsOn = 0;
+		for (let i = 0; i < this.flashes.length; i++) { const f = this.flashes[i]; if (f.active && (f.t += dt) >= f.lightTime) f.active = false; }
 		// as luzes: os clarões mais fortes (a intensidade que resta ÷ a distância), até o teto; as outras ficam em 0
 		for (let l = 0; l < this.lights.length; l++) {
+			/** @type {VfxSlot | VfxFlash | null} */
 			let best = null, bv = 0;
 			for (let i = 0; i < this.booms.length; i++) {
 				const s = this.booms[i];
@@ -390,16 +409,36 @@ class VfxManager {
 				const f = 1 - s.t / s.lightTime, v = s.light * f * f / (1 + s.dist / 40);
 				if (v > bv) { bv = v; best = s; }
 			}
+			for (let i = 0; i < this.flashes.length; i++) {
+				const s = this.flashes[i];
+				if (!s.active || s.lit === this._frame) continue;
+				const f = 1 - s.t / s.lightTime, v = s.light * f * f / (1 + s.dist / 40);
+				if (v > bv) { bv = v; best = s; }
+			}
 			const L = this.lights[l];
 			if (best) {
 				const f = 1 - best.t / best.lightTime;
 				best.lit = this._frame;
-				L.position.copyFrom(best.pos); L.position.y += 1.5;
+				L.position.copyFrom(best.pos); L.position.y += best.lift === 0 ? 0 : 1.5;
 				L.intensity = best.light * f * f; L.range = best.lightRange;
 				S.lightsOn++;
 			} else if (L.intensity !== 0) L.intensity = 0;
 		}
 		this._frame = (this._frame + 1) | 0;
+	}
+
+	// Um clarão só de LUZ em (x, y, z) — intensidade `light`, alcance `range` m, apagando em `time` s (queda ao quadrado): o fogo do
+	// cano ilumina a parede e quem atira (à noite, o tiroteio pisca). Anel de 8: o mais velho cede. Sem luz no orçamento ou longe
+	// demais (LIMITS.farDistance): nada. → true se entrou.
+	/** @param {number} x @param {number} y @param {number} z @param {number} light @param {number} range @param {number} time */
+	flash(x, y, z, light, range, time) {
+		if (this.disposed || !this.lights.length) return false;
+		const d = this._distTo(x, y, z);
+		if (d > VfxPresets.LIMITS.farDistance) return false;
+		const f = this.flashes[this._flashNext];
+		this._flashNext = (this._flashNext + 1) % this.flashes.length;
+		f.pos.copyFromFloats(x, y, z); f.active = true; f.light = light; f.lightRange = range; f.lightTime = Math.max(0.01, time); f.t = 0; f.dist = d;
+		return true;
 	}
 
 	/** @returns {VfxStats} (o mesmo objeto sempre: leia na hora) */
@@ -415,7 +454,7 @@ class VfxManager {
 			pool.length = 0;
 		}
 		for (const l of this.lights) l.dispose();
-		this.lights.length = 0;
+		this.lights.length = 0; this.flashes.length = 0;
 		this.byId.clear();
 		this.flare.dispose(); this.sheet.dispose();
 		this._stats.activeExplosions = this._stats.activeFires = this._stats.lightsOn = 0;

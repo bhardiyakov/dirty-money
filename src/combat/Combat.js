@@ -135,7 +135,9 @@ class Combat {
         this.shots[shooter.owner]++;
         AudioFX.shot(weaponKey, shooter.x, shooter.z);
         if (typeof SparkFx !== 'undefined') {                               // fogo na boca do cano (+ faíscas e fumaça) e a cápsula ejetada
-            SparkFx.muzzle(this.game, mx, mz, shooter.angle, weaponKey, my - Combat.ground(mx, mz));
+            const gy = my - Combat.ground(mx, mz), M = SparkFx.MUZZLE[weaponKey] || SparkFx.MUZZLE.pistol;
+            SparkFx.muzzle(this.game, mx, mz, shooter.angle, weaponKey, gy, slope);
+            if (M[0] > 0.6) this.spark(mx + Math.sin(shooter.angle) * 0.15, gy + slope * 0.15, mz + Math.cos(shooter.angle) * 0.15, [1, 0.62, 0.3], 0.05, 0.35 + M[0] * 0.35);      // o clarão redondo (de frente para a câmera)
             if (!air) SparkFx.casing(shooter.x, shooter.z, shooter.angle, weaponKey);
         }
         return n;
@@ -363,7 +365,7 @@ class Combat {
     }
 
     // MARCA DE BALA (world/BulletHoles.js) onde o tiro parou: a face da caixa do obstáculo por onde a bala entrou (a que ela cruzou
-    // vindo de trás) — o ponto exato na face e a altura nela; sem obstáculo, no chão. Mais um punhado de pó/lasca cinza voando.
+    // vindo de trás) — o ponto exato na face e a altura nela; sem obstáculo, no chão. (O pó, as lascas e a faísca: SparkFx.hit.)
     _mark(b, o, x, y, z, gr, kind = 0, scale = 1) {
         if (typeof BulletHoles === 'undefined') return;
         if (!o) { BulletHoles.ground(x, gr, z, kind, scale); return; }
@@ -377,8 +379,7 @@ class Combat {
         if (!Number.isFinite(best)) return;
         const hx = x - dx * best, hz = z - dz * best, hy = gr + Math.max(0.15, Math.min(o.h - 0.1, y + (b.diry || 0) * best * -1));
         BulletHoles.wall(hx, hy, hz, nx, nz, kind, scale);
-        if (kind) return;
-        for (let i = 0; i < 4; i++) this.spark(hx + nx * 0.1, hy - gr + (Math.random() - 0.3) * 0.2, hz + nz * 0.1, [0.62, 0.6, 0.56]);
+        if (!kind) { this._hx = hx; this._hy = hy - gr; this._hz = hz; this._nx = nx; this._nz = nz; }      // (o impacto do tiro sai daqui: SparkFx.hit)
     }
 
     // SANGUE NO PONTO DO IMPACTO: o tiro que pega num corpo espirra sangue para trás (a bala segue no sentido do tiro): a primeira parede
@@ -600,10 +601,10 @@ class Combat {
         return !exposed || Math.random() >= Config.tactics.coverExposed;
     }
 
-    spark(x, y, z, color = [1, 0.8, 0.4], life = 0.2) {
+    spark(x, y, z, color = [1, 0.8, 0.4], life = 0.2, size = 1) {
         const s = this.sparks.find((q) => !q.on);
         if (!s) return;
-        s.on = true; s.age = 0; s.life = life; s.x = x; s.y = y; s.z = z; s.c = color;
+        s.on = true; s.age = 0; s.life = life; s.x = x; s.y = y; s.z = z; s.c = color; s.size = size;
     }
 
     // ------------------------------------------------------------------ frame
@@ -646,7 +647,7 @@ class Combat {
         this._idle = !live;                                                   // (este quadro ainda apaga o que sobrou; os seguintes pulam)
         const T = this._collectTargets();
         this._trackVel(T, this._tvAcc); this._tvAcc = 0;
-        const g = this.glow;
+        const g = this.glow, eye = this.game.scene.activeCamera ? this.game.scene.activeCamera.globalPosition : Combat._noEye;
 
         for (let i = 0; i < this.MAXB; i++) {
             const b = this.bullets[i];
@@ -676,8 +677,7 @@ class Combat {
             // Jogador em COBERTURA e a bala vem do lado dela: para no obstáculo (levantado para mirar/atirar, parte passa).
             if (hit && hit.kind === 'player' && this._coverStops(hit.ref, b)) {
                 const C = hit.ref.cover;
-                this.spark(C.x, 1.0, C.z, [1, 0.85, 0.5]);
-                if (typeof SparkFx !== 'undefined') SparkFx.impact(C.x, C.z, b.dirx, b.dirz);
+                if (typeof SparkFx === 'undefined' || SparkFx.hit(this.game, C.kind === 'car' ? 'metal' : 'concrete', C.x, 1.0, C.z, b.dirx, b.diry || 0, b.dirz)) this.spark(C.x, 1.0, C.z, [1, 0.85, 0.5]);
                 AudioFX.hit(C.x, C.z);
                 if (C.kind === 'car' && C.ref.takeDamage) C.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner);
                 b.on = false; g.off(base); g.off(base + 1); g.off(base + 2);
@@ -686,7 +686,8 @@ class Combat {
             if (hit) {
                 const hx = b.px + sx * hitT, hz = b.pz + sz * hitT, hy = b.py + sy * hitT - Combat.ground(hx, hz);
                 if (hit.kind === 'car') {
-                    this.spark(hx, hy, hz, [1, 0.9, 0.5]); if (typeof SparkFx !== 'undefined') SparkFx.impact(hx, hz, b.dirx, b.dirz, hy, 5); AudioFX.hit(hx, hz);
+                    if (typeof SparkFx === 'undefined' || SparkFx.hit(this.game, 'metal', hx, hy, hz, b.dirx, b.diry || 0, b.dirz)) this.spark(hx, hy, hz, [1, 0.9, 0.5]);      // (lataria: faísca em 60%)
+                    AudioFX.hit(hx, hz);
                     // A lataria leva parte do dano (carros amassam, soltam fumaça e podem explodir a tiros).
                     if (hit.ref.takeDamage) hit.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner);
                     this._carShot(hit.ref, b);                                    // vidro estilhaçado e quem dirige (lado do motorista)
@@ -735,21 +736,24 @@ class Combat {
                 if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; hitGr = gr; }      // no chão
             }
             if (stop) {
-                this.spark(ix, iy, iz, [1, 0.85, 0.5]);
-                if (typeof SparkFx !== 'undefined') SparkFx.impact(ix, iz, b.dirx, b.dirz, iy);
+                this._hx = ix; this._hy = iy; this._hz = iz; this._nx = -b.dirx; this._nz = -b.dirz;
+                this._mark(b, hitO, ix, iy, iz, hitGr);                            // a marca de bala na face da parede (ou no chão) — e o ponto/normal dela
+                if (typeof SparkFx !== 'undefined') {                              // faísca pelo MATERIAL (metal 60%, concreto 30%, terra nunca), pó e lascas
+                    const mat = hitO ? SparkFx.obstacleMat(hitO) : SparkFx.groundMat(ix, iz);
+                    if (SparkFx.hit(this.game, mat, this._hx, this._hy, this._hz, b.dirx, b.diry || 0, b.dirz, hitO ? this._nx : 0, hitO ? 0 : 1, hitO ? this._nz : 0)) this.spark(this._hx, this._hy, this._hz, [1, 0.85, 0.5]);
+                } else this.spark(ix, iy, iz, [1, 0.85, 0.5]);
                 AudioFX.hit(ix, iz);
-                this._mark(b, hitO, ix, iy, iz, hitGr);                            // a marca de bala na face da parede (ou no chão)
             }
             const water = !MapGeo.isLand(b.x, b.z) && b.y < Combat.ground(b.x, b.z) + 0.15;       // (por cima d'água a bala segue: ponte, barco)
             if (stop || water || b.left <= 0) { b.on = false; g.off(base); g.off(base + 1); g.off(base + 2); continue; }
 
             // 3) Visual: TRAÇANTE — um risco luminoso do trecho percorrido (até 3,2 m) até a bala (SparkFx), com um halo fraco na ponta.
             b.trav += step;
-            const L = Math.min(b.trav, 3.2), yr = b.y - Combat.ground(b.x, b.z);
-            if (typeof SparkFx !== 'undefined') {
-                if (b.follow) SparkFx.tracer(i, b.x - b.dirx * L, b.z - b.dirz * L, b.x, b.z, yr, 0.075);
-                else SparkFx.tracer3(i, b.x - b.dirx * L, b.y - b.diry * L, b.z - b.dirz * L, b.x, b.y, b.z, 0.075);
-                g.place(base, b.x, yr, b.z, 0.3); g.color(base, 1.0, 0.9, 0.55, 0.45);
+            const L = Math.min(b.trav, 4.2), yr = b.y - Combat.ground(b.x, b.z);
+            if (typeof SparkFx !== 'undefined') {                              // (a fita e o halo ficam de frente para a câmera)
+                if (b.follow) SparkFx.tracer(i, b.x - b.dirx * L, b.z - b.dirz * L, b.x, b.z, yr, 0.055);
+                else SparkFx.tracer3(i, b.x - b.dirx * L, b.y - b.diry * L, b.z - b.dirz * L, b.x, b.y, b.z, 0.055);
+                g.billboard(base, b.x, yr, b.z, 0.32, eye); g.color(base, 1.0, 0.88, 0.55, 0.5);
                 g.off(base + 1); g.off(base + 2);
             } else {
                 g.place(base, b.x, yr, b.z, 0.5); g.color(base, 1.0, 0.92, 0.55, 1);
@@ -766,12 +770,13 @@ class Combat {
             s.age += dt;
             if (s.age >= s.life) { s.on = false; g.off(id); continue; }
             const t = s.age / s.life;
-            g.place(id, s.x, s.y, s.z, 0.6 + t * 1.5);
+            g.billboard(id, s.x, s.y, s.z, s.size * (0.6 + t * 1.5), eye);
             g.color(id, s.c[0], s.c[1], s.c[2], 1 - t);
         }
         g.flush();
     }
 }
+Combat._noEye = { x: 0, y: 1e3, z: 0 };          // (sem câmera ativa: o halo fica de frente para cima)
 // Golpes que pegam quem está no chão (caído e vivo — NPC.downed): o chute.
 Combat.FLOOR = { kick: true };
 

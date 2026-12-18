@@ -116,3 +116,38 @@ Se a explosão NOVA for menos importante que a pior vaga, ela é descartada e a 
 
 No Chromium por software (~1 quadro/s), o Babylon deixa o `getAnimationRatio()` chegar a ~60. Uma partícula curta nasce e morre entre
 dois quadros desenhados, então o teste confere o estado e não os pixels.
+
+## Tiros: faísca por material, clarão, traçante e coice
+
+- **Faísca pelo material** (`SparkFx.hit`, chamado pelo `Combat` onde a bala para):
+  - metal faísca em 60% dos tiros (`SparkFx.SPARK_CHANCE.metal`): lataria de carro, poste, placa, contêiner, bomba de gasolina,
+    grade e portão de chapa;
+  - concreto faísca em 30% (`SPARK_CHANCE.concrete`): prédio, muro, asfalto, calçada e o chão dos interiores;
+  - terra, grama e areia nunca faíscam: só levantam pó da cor do chão.
+
+  O material vem de `SparkFx.obstacleMat`: o campo `mat` do obstáculo, a grade (`fence`), o portão (`gate`), e o que tem menos de
+  0,6 m dos dois lados conta como metal. O chão vem de `SparkFx.groundMat`, que usa `Footsteps.surfaceAt`, o mesmo chão que os
+  passos ouvem.
+- **Como é a faísca:**
+  - no metal: um cone quase branco, fino e rápido;
+  - no concreto: 3 a 5 riscos laranja, curtos;
+  - nos dois casos ela sai espelhada na superfície (o ricochete), voa com gravidade e quica no chão.
+
+  Todo impacto solta pó; o reboco solta também lascas, que caem. O clarão redondo no ponto do impacto só aparece quando houve faísca.
+- **Fitas viradas para a câmera** (`ParticleStreaks._streak`): faísca, traçante e fogo do cano eram quads deitados no chão (sobra da
+  câmera de cima). Com a câmera baixa de 3ª pessoa, eles eram vistos de lado e viravam um fio. Agora a largura fica perpendicular ao
+  eixo E à linha até o olho. Os halos do `Combat` usam `GlowBatch.billboard` e também ficam de frente para a câmera.
+- **Fogo do cano:**
+  - a estrela sai na inclinação do tiro;
+  - um clarão redondo pequeno aparece por cima;
+  - faíscas saem em cone;
+  - o clarão ilumina em volta por 60 ms com `VfxManager.flash`, que usa as mesmas luzes pré-criadas das explosões (0 no Low/Medium,
+    1 no High, 2 no HD), sem criar luz e sem recompilar material;
+  - a pistola com silenciador não acende luz.
+- **Traçante:** a fita tem até 4,2 m, com a ponta quente e um halo na frente.
+- **Coice** (`CompassCamera.recoil`, só nos tiros do jogador):
+  - o cano sobe por um impulso de arfagem proporcional a `Config.aim.kick` (AK ≈ 1°, escopeta ≈ 4°) e volta por mola
+    (`CompassCamera.RECOIL`);
+  - a rajada soma o impulso, com teto;
+  - desligar Ajustes › Balanço da câmera tira o coice.
+- Teste: `tests/110_tiros.test.cjs` (`tiros`).

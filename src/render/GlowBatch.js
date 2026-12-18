@@ -306,6 +306,29 @@ class GlowBatch {
         this._pPg.add(i >> 6);
     }
 
+    // Como place, mas DE FRENTE PARA O OLHO (eye = o globalPosition da câmera): o halo é redondo visto de qualquer lado — deitado no
+    // chão, a câmera baixa de 3ª pessoa o via achatado (o clarão do tiro, a ponta do traçante, o estalo do impacto). Sem alocação.
+    billboard(i, x, y, z, size, eye) {
+        if (typeof Relief !== 'undefined' && Relief.on) y += Relief.at(x, z);
+        let vx = x - eye.x, vy = y - eye.y, vz = z - eye.z;
+        const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+        vx /= vl; vy /= vl; vz /= vl;
+        let rx = vz, rz = -vx;                                               // direita = (0, 1, 0) × v
+        const rl = Math.hypot(rx, rz);
+        if (rl < 1e-4) { this.place(i, x, y - (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0), z, size); return; }      // (olhando reto para baixo)
+        const h = size / 2, k = h / rl;
+        rx *= k; rz *= k;
+        const ux = (vy * rz) * 1, uy = (vz * rx - vx * rz), uz = (-vy * rx);                 // cima = v × direita (já com o tamanho h)
+        const p = this.pos, o = i * 12;
+        p[o] = x - rx + ux; p[o + 1] = y + uy; p[o + 2] = z - rz + uz;
+        p[o + 3] = x + rx + ux; p[o + 4] = y + uy; p[o + 5] = z + rz + uz;
+        p[o + 6] = x - rx - ux; p[o + 7] = y - uy; p[o + 8] = z - rz - uz;
+        p[o + 9] = x + rx - ux; p[o + 10] = y - uy; p[o + 11] = z + rz - uz;
+        if (i < this._p0) this._p0 = i;
+        if (i > this._p1) this._p1 = i;
+        this._pPg.add(i >> 6);
+    }
+
     // Quad com 4 cantos livres, na ordem (0,0) (1,0) (0,1) (1,1) do UV. Usado pelos cones de luz.
     quad(i, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) {
         const p = this.pos, o = i * 12;

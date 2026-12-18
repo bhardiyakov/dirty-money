@@ -56,6 +56,7 @@ class CompassCamera {
 		this.lead = 0;             // (da câmera alta de antes: sempre 0 — o adianto da 3ª pessoa é _chLead)
 		this.autoMul = 1;          // zoom automático (a pé aproxima, veículo rápido afasta): ver setAutoZoom
 		this._trauma = 0; this._qt = 0; this._qp = this._qw = this._qr = this._qy = 0;      // o tremor de explosão (quake)
+		this._rk = 0; this._rkv = 0;        // o coice do tiro (recoil): arfagem (rad, − = o cano sobe) e a velocidade dela
 		this.bounceMul = 1;        // pulso do zoom pelos trancos do asfalto (balanço ao dirigir)
 		this.roll = 0;             // inclinação (rad) somada ao giro nas curvas (balanço ao dirigir)
 		this._bs = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, pvx: 0, pvz: 0, ph: 0, h: 0, vh: 0, r: 0, vr: 0, yr: 0, bumpT: 0, t: 0, veh: null };
@@ -247,6 +248,7 @@ class CompassCamera {
 		if (this.ceil != null && !this.flat && cy > this.ceil) { cy = this.ceil; cam.rotation.x = Math.atan2(Math.max(0.05, cy - (this.lift || 0)), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		cam.position.set(cx, cy + this._qy, cz);
 		if (this._trauma > 0) { cam.rotation.x += this._qp; cam.rotation.y += this._qw; cam.rotation.z += this._qr; }      // (o tremor de explosão: quake)
+		if (this._rk) cam.rotation.x += this._rk;                                     // (o coice do tiro: recoil)
 		// O "para cima" da câmera, recalculado A CADA QUADRO pelo giro de agora. O Babylon (TargetCamera) só o refaz quando rotation.z — a
 		// inclinação das curvas (roll, balanço ao dirigir) — MUDA: descendo do carro com o roll voltando a 0, ele ficava preso no rumo e
 		// na altura do olhar daquele instante, e quando a câmera a pé girava para outro lado a imagem inteira ficava TORTA (só se
@@ -398,7 +400,7 @@ class CompassCamera {
 		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._latch = null; this.carPitch = 0;
 		this._hPrev = null; this._yrS = 0;
 		this.lead = 0; this.roll = 0; this._shake = 0; this._kx = this._kz = this._kvx = this._kvz = 0;
-		this._trauma = 0; this._qp = this._qw = this._qr = this._qy = 0;
+		this._trauma = 0; this._qp = this._qw = this._qr = this._qy = 0; this._rk = this._rkv = 0;
 		const S = this._bs; S.x = S.z = S.vx = S.vz = S.r = S.vr = S.h = S.vh = S.ax = S.az = S.yr = 0; S.veh = null; this.bounceMul = 1;
 		this._chFoot = true; this._chBike = false; this._chRoof = H.footRoof; this._chLen = 0; this._chS = 0;
 		this.autoMul = CompassCamera.autoZoomGoal(null);
@@ -511,6 +513,12 @@ class CompassCamera {
 			this._qp = a * Q.pitch * N(t * Q.freq); this._qw = a * Q.yaw * N(t * Q.freq * 0.87 + 17.3);
 			this._qr = a * Q.roll * N(t * Q.freq * 0.71 + 41.9); this._qy = a * Q.lift * N(t * Q.freq * 1.13 + 73.1);
 		} else this._qp = this._qw = this._qr = this._qy = 0;
+		// coice do tiro: mola amortecida de volta ao centro (passo limitado: estável a qualquer FPS)
+		if (this._rk || this._rkv) {
+			const h = Math.min(dt, 1 / 30), R = CompassCamera.RECOIL;
+			this._rkv += (-R.stiff * this._rk - R.damp * this._rkv) * h; this._rk += this._rkv * h;
+			if (Math.abs(this._rk) + Math.abs(this._rkv) < 1e-5) this._rk = this._rkv = 0;
+		}
 		this._pose(this.target.x + sx + bo.x, this.target.z + sz + bo.z);
 	}
 
@@ -627,6 +635,14 @@ class CompassCamera {
 		this._trauma = Math.min(1, (this._trauma || 0) + trauma);
 		const l = Math.hypot(dx, dz);
 		if (l > 1e-3) { const k = CompassCamera.QUAKE.kick * Math.min(1, trauma) / l; this._kvx = (this._kvx || 0) + dx * k; this._kvz = (this._kvz || 0) + dz * k; }
+	}
+	// COICE DO TIRO (o jogador): o cano sobe — a câmera dá um tranco de arfagem para cima proporcional ao tranco da arma
+	// (Config.aim.kick: AK ~1°, escopeta ~4°) e volta sozinha por uma mola; rajada soma (o cano "sobe" na rajada e desce ao soltar).
+	// Ajustes › Balanço da câmera desligado: sem coice.
+	recoil(kick) {
+		if (!(kick > 0) || !CompassCamera.bounceOn) return;
+		this._rkv -= kick * CompassCamera.RECOIL.impulse;
+		if (this._rk < -CompassCamera.RECOIL.max) this._rk = -CompassCamera.RECOIL.max;
 	}
 	// O trauma de uma explosão de potência `power` (1 = carro) a `d` m do foco da câmera; 0 além de `R` m.
 	static blastTrauma(power, d, R) { return d >= R ? 0 : Math.min(1, power * (1 - d / R) * (1 - d / R) * 1.15 + 0.08 * (1 - d / R)); }
@@ -745,4 +761,6 @@ Object.defineProperty(CompassCamera, 'GROUND_SQUASH', { get: () => (CompassCamer
 CompassCamera.bounceOn = true;
 // O tremor de explosão (quake): ângulos em rad e altura em m no trauma 1; freq em rad/s (~4 e ~9,5 Hz); decay = trauma por s; kick =
 // velocidade inicial do tranco (m/s) para longe do estouro.
+// O coice do tiro (recoil): impulse = velocidade de arfagem (rad/s) por unidade de Config.aim.kick; mola stiff/damp; max = teto (rad).
+CompassCamera.RECOIL = { impulse: 9, stiff: 220, damp: 24, max: 0.12 };
 CompassCamera.QUAKE = { pitch: 0.05, yaw: 0.035, roll: 0.07, lift: 0.22, freq: 26, decay: 1.25, kick: 5 };      // balanço da câmera ao dirigir (Ajustes › Balanço da câmera: PauseMenu.applySettings)

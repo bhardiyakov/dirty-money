@@ -1474,6 +1474,7 @@ class Game {
 			const kick = Config.aim.kick[p.weapon];                             // o tranco da câmera (contra o tiro) e a vibração do controle
 			if (kick) {
 				this.camera.shake(kick, -Math.sin(angle), -Math.cos(angle));
+				this.camera.recoil(kick);                                        // o cano sobe (arfagem) e volta
 				if (this.input.usingPad) { const W = Weapons[p.weapon]; this.input.rumble(Math.min(1, kick * 3.5), Math.min(1, kick * 2.5), W && W.auto ? 45 : 90); }
 			}
 			Temper.onPlayerShot(this, pos, angle);                              // quem ele mirou e anda armado revida (antes do alerta: o resto foge)
