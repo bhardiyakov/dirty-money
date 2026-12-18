@@ -129,7 +129,9 @@ saindo de interior. O que passava de ~6 ms num quadro foi para fatias, pools ou 
 | Minimapa (camada do mapa) | 12–17 ms | `MapRenderer.drawViewSteps`: uma camada por quadro numa tela de trás, trocada no fim |
 | Mototáxi, pipas, pontos de mototáxi | 12–21 ms | pools: o ator/a pipa/a placa são reaproveitados, só ligam e desligam |
 | Barcos acordando | 17 ms | um barco acorda por quadro (`Boat.wakes`) |
-| Plaquinha do morador de rua | 10 ms | uma textura por frase, compartilhada |
+| Morador de rua sentando (plaquinha e entulho) | 10–15 ms | uma textura por frase, compartilhada; o canto dele vai para um pool e só muda de lugar |
+| Caixas de luz (`Power`) | 28 ms no 1º uso | montadas na carga |
+| Celular dos NPCs | compilação no 1º celular | as variantes (opaca e esmaecendo) compilam na carga |
 | Entrar em interior | 350–520 ms | a montagem acontece com a tela preta; a tela só clareia com os shaders da sala prontos (`_roomCompiled`) |
 
 Limites conhecidos: a montagem da sala (`Interior3D.build`) continua num quadro só, mas **com a tela preta** (o jogador vê
