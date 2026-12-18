@@ -255,6 +255,7 @@ const Rockets = {
             const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 4;
             P.emit(x, y, z, Math.sin(a) * s, (Math.random() - 0.3) * 3, Math.cos(a) * s, 1.4, 4.2 + Math.random() * 2, 2.2 + Math.random() * 1.4, 0.6, [0.14, 0.13, 0.13]);
         }
+        if (g.vfx) { const O = this._vfxOpt || (this._vfxOpt = { preset: 'air', scale: 1 }); O.scale = bl; g.vfx.spawnExplosion(VfxManager.at(x, y, z), O); }   // (as camadas de GPU: render/VfxManager.js)
         AudioFX.explosion(x, z);
         const c = g.camera && g.camera.target, fd = c ? Math.hypot(x - c.x, z - c.z) : 99;
         if (fd < 90) g.camera.shake(1.2 * (1 - fd / 90));

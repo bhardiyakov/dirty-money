@@ -1,0 +1,103 @@
+# Fogo e explosões na GPU (VfxManager)
+
+`src/render/VfxPresets.js` (os números) e `src/render/VfxManager.js` (o pool) desenham as explosões de carro, de foguete
+(`Rockets._airBoom`) e de barril/`boomAt`, e o fogo que fica no chão. O orçamento é fixo: tudo nasce na abertura do jogo e é
+reusado. No impacto nada é criado nem destruído.
+
+## As camadas
+
+| camada    | o que é                                         | textura          | mistura | capacidade (GPU) |
+|-----------|-------------------------------------------------|------------------|---------|------------------|
+| core      | o núcleo incandescente, ~0,2 s                  | flare 64 px      | aditiva | 12               |
+| fire      | a bola de fogo: o flipbook gira e esfria        | flipbook 4×4     | aditiva | 40               |
+| smoke     | a fumaça (as células mais soltas do flipbook)   | flipbook 4×4     | normal  | 28               |
+| sparks    | faíscas e estilhaços, esticados, caem a 9,81    | flare            | aditiva | 80               |
+| flame     | a chama do fogo contínuo (cilindro)             | flipbook 0–11    | aditiva | 40               |
+| fireSmoke | a fumaça do fogo contínuo                       | flipbook 6–15    | normal  | 24               |
+
+Luz opcional: até `BUDGET[nível].lights` PointLights (0 no Low/Medium, 1 no High, 2 no HD). Cada luz pega o clarão mais forte do
+quadro (intensidade que resta ÷ distância) e cai ao quadrado em `lightTime` (0,3 a 0,45 s).
+
+## O orçamento
+
+`VfxPresets.LIMITS` são os tetos duros, e `validate()` confere todo preset contra eles (o teste `vfx` exige a lista vazia):
+
+- partícula ≤ 10 m × escala ≤ 1,6;
+- vida ≤ 4 s;
+- janela de emissão ≤ 0,25 s;
+- capacidade ≤ 128 por sistema;
+- 12 explosões e 8 fogos no máximo;
+- nem nasce além de 380 m;
+- metade da densidade e nenhuma faísca além de 160 m.
+
+`VfxPresets.BUDGET[nível]`:
+
+| nível  | explosões | fogos | luzes | densidade | flipbook |
+|--------|-----------|-------|-------|-----------|----------|
+| low    | 4         | 3     | 0     | 0,5       | 256 px   |
+| medium | 6         | 4     | 0     | 0,75      | 256 px   |
+| high   | 8         | 6     | 1     | 1         | 512 px   |
+| hd     | 12        | 8     | 2     | 1         | 512 px   |
+
+Pool cheio: a vaga menos importante cede. A nota de cada vaga soma três termos:
+
+- 2 se já está apagando;
+- a fração da vida que já passou (`t/duração`);
+- a distância ÷ 160 m.
+
+Se a explosão NOVA for menos importante que a pior vaga, ela é descartada e a vaga fica com a que já estava.
+
+## Por que assim (o que o Babylon 6.40 faz por baixo)
+
+- **Vaga parada = custo zero.** A vaga sai de `scene.particleSystems` (troca com o último e pop) e volta no disparo. A cena nem anima
+  nem desenha o que não está na lista.
+- **O emissor é um Vector3.** Se o emissor fosse um nó (TransformNode), `RenderingGroup.renderParticles` só desenharia o sistema com
+  o nó entre as malhas ativas da câmera. Um nó sem malha nunca entra lá.
+- **A rajada na GPU.** `start()` não zera o relógio interno do `GPUParticleSystem`, então `targetStopDuration` só vale na primeira
+  vez. `reset()` libera os buffers, e o próximo impacto alocaria de novo. Por isso a rajada é feita assim:
+  - `activeParticleCount = n` e `emitRate = 1e5`: todas nascem no primeiro quadro desenhado;
+  - o `stop()` vem da janela do VfxManager, e só depois de um render (`settle()`).
+  
+  A GPU emite no draw: num quadro lento, com vários updates antes do desenho, um stop pelo relógio sozinho perderia a explosão inteira.
+- **Escala por disparo em `scaleX/Y`.** No GPU o gradiente de tamanho É o tamanho (absoluto). A potência da explosão vai em
+  `minScaleX..maxScaleY`, e o tamanho base fica em 1.
+- **Unidades do mundo.** `updateSpeed = 1/60`: a idade anda em segundos e a velocidade em m/s.
+- **Flipbook procedural.** Um canvas 4×4 de nuvens com semente fixa, enviado com `update(false)`: a linha de cima do canvas é a
+  célula 0, como os dois shaders esperam.
+- **Sem GPU.** `GPUParticleSystem.IsSupported` falso (sem transform feedback nem compute) faz o pool cair em `ParticleSystem` (CPU)
+  com metade da capacidade. A rajada vira `manualEmitCount`. O teste força esse caminho com `new VfxManager(scene, { forceCpu: true })`.
+- **Zero alocação no quadro.** `update()` e os `spawn*` não criam objetos: sem closures e sem `new Vector3`. A posição é copiada para
+  o ponto da vaga, e `VfxManager.at(x, y, z)` é um rascunho reusado. `stats()` devolve sempre o mesmo objeto.
+
+## Ajustes (onde mexer)
+
+- **Overdraw** (o custo que manda: partículas grandes e aditivas cobrindo a tela):
+  - os gradientes `size` de `fire`/`smoke`/`fireSmoke`;
+  - `LIMITS.maxParticleSize` e `maxScale`;
+  - `BUDGET.density` e as contagens de `EXPLOSIONS`.
+
+  A fumaça (mistura normal, vida longa) é a camada mais cara de perto.
+- **Luzes:** cada uma é um termo a mais no shader de TODO material iluminado, o tempo todo, mesmo apagada. Por isso elas nascem
+  ligadas com intensidade 0: ligar ou desligar uma luz no impacto recompilaria os materiais (o tranco). Para tirar o custo, zere
+  `BUDGET.high.lights`.
+- **Flipbook:** com 256 px as células têm 64 px; com 512 px, 128 px. Mais resolução só aparece com a explosão enchendo a tela, e a
+  memória é 4× (256 KB → 1 MB).
+- **Pool:** `BUDGET.explosions`/`fires`. Cada vaga são 4 (ou 2) sistemas parados fora da cena: o custo é só memória de GPU (capacidade ×
+  ~100 B).
+
+## O teste
+
+`tests/109_vfx.test.cjs` (`vfx`) confere:
+
+- os presets validados e a classe GPU;
+- o pool reusado: os mesmos `uniqueId`, e nenhum sistema novo em 30 explosões;
+- o teto: ativas ≤ orçamento, com reciclagem e descarte;
+- o descarte por distância;
+- o teto de luzes;
+- a volta ao repouso: nenhuma vaga ativa, nada na lista da cena, luzes em 0;
+- os fogos por id (mover, soltar, apagar);
+- o caminho CPU;
+- o `dispose()`: zero sistemas, luzes e texturas que sobram.
+
+No Chromium por software (~1 quadro/s), o Babylon deixa o `getAnimationRatio()` chegar a ~60. Uma partícula curta nasce e morre entre
+dois quadros desenhados, então o teste confere o estado e não os pixels.

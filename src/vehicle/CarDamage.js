@@ -62,6 +62,8 @@ class CarDamage {
 		this.fire = new GlowBatch(game.scene, 140, 'carFire', 'glow');   // clarões (aditivo): o brilho do fogo no chão e o da explosão
 		this.flameFx = new FireField(game.scene);                      // as chamas de verdade (línguas de fogo subindo)
 		this.groundFires = [];                                         // fogo no chão sem carro (helicóptero que caiu): { x, z, t, dur }
+		this._vfxOpt = { preset: 'large', scale: 1, intensity: 1 };    // (as opções do VfxManager, reusadas: o disparo não cria objeto)
+		this._vfxFire = 0;                                             // o id do próximo fogo no chão (VfxManager.spawnFireEmitter)
 		this.booms = [];               // explosões em andamento
 		this.time = 0;
 	}
@@ -210,6 +212,7 @@ class CarDamage {
 		}
 		for (let i = 0; i < 9; i++) g.combat.spark(x + (Math.random() - 0.5) * 4, 0.8 + Math.random() * 2, z + (Math.random() - 0.5) * 4, [1, 0.45 + Math.random() * 0.4, 0.12]);
 		this._burst(x, z, 1);
+		this._vfxBoom(x, 1.0, z, 'large', car.spec.blast || 1);
 		AudioFX.explosion(x, z);
 		const fd = hypot(x - g.camera.target.x, z - g.camera.target.z);
 		if (fd < 70) g.camera.shake(1.3 * (1 - fd / 70));
@@ -241,7 +244,13 @@ class CarDamage {
 		}
 		for (let i = 0; i < 16; i++) g.combat.spark(x + (Math.random() - 0.5) * 6, 0.8 + Math.random() * 3, z + (Math.random() - 0.5) * 6, [1, 0.45 + Math.random() * 0.4, 0.12]);
 		this._burst(x, z, 1.4);
-		if (fire) this.groundFires.push({ x, z, t: 0, dur: 45 + Math.random() * 20 });   // (os destroços ficam queimando no chão)
+		this._vfxBoom(x, 0.8, z, bl <= 1 ? 'small' : 'large', bl);
+		if (fire) {                                                   // (os destroços ficam queimando no chão)
+			const G = { x, z, t: 0, dur: 45 + Math.random() * 20, vfx: -1 };
+			const V = g.vfx, O = this._vfxOpt;
+			if (V) { O.preset = 'ground'; O.intensity = 1; O.scale = 1; G.vfx = ++this._vfxFire; if (!V.spawnFireEmitter(G.vfx, VfxManager.at(x, 0.2, z), O)) G.vfx = -1; }
+			this.groundFires.push(G);
+		}
 		AudioFX.explosion(x, z);
 		const fd = hypot(x - g.camera.target.x, z - g.camera.target.z);
 		if (fd < 90) g.camera.shake(1.8 * (1 - fd / 90));
@@ -251,6 +260,14 @@ class CarDamage {
 			if (g.policeManager) g.policeManager.alertNear({ x, z }, 110);
 		}
 		if (g.npcManager) g.npcManager.alertViolence({ x, z }, 55);
+	}
+
+	// As camadas de GPU da explosão (render/VfxManager.js: núcleo, bola de fogo, fumaça, faíscas e o clarão), por cima das chamas daqui.
+	_vfxBoom(x, y, z, preset, scale) {
+		const V = this.g.vfx, O = this._vfxOpt;
+		if (!V) return;
+		O.preset = preset; O.scale = scale; O.intensity = 1;
+		V.spawnExplosion(VfxManager.at(x, y, z), O);
 	}
 
 	// A bola de fogo da explosão: chamas grandes saindo para todos os lados e subindo, e uma chuva de brasas.
@@ -273,7 +290,7 @@ class CarDamage {
 			const G = this.groundFires[i];
 			G.t += dt;
 			const I = Math.max(0, 1 - G.t / G.dur);
-			if (I <= 0) { if (G.slot != null) this.fire.free(G.slot); this.groundFires.splice(i, 1); continue; }
+			if (I <= 0) { if (G.slot != null) this.fire.free(G.slot); if (G.vfx > 0 && this.g.vfx) this.g.vfx.releaseEmitter(G.vfx); this.groundFires.splice(i, 1); continue; }
 			if (hypot(G.x - f.x, G.z - f.z) > 75) continue;
 			G.acc = (G.acc || 0) + dt * 60 * I;
 			while (G.acc >= 1) { G.acc -= 1; const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 2.4; this.flameFx.emit(G.x + Math.sin(a) * r, G.z + Math.cos(a) * r, 0.1, (0.9 + Math.random()) * (0.5 + 0.5 * I), 0.5 + Math.random() * 0.4, 0.9, 1.3 + Math.random()); }

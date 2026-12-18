@@ -43,6 +43,7 @@ class Game {
 		this.weather = new Weather(this);            // chuva fraca/forte e tempestade com trovões (escurece o dia, molha a pista)
 		this.carLights = new CarLights(this.scene);
 		this.carDamage = new CarDamage(this);        // fumaça, fogo, explosão e carcaças
+		this.vfx = new VfxManager(this.scene);       // fogo e explosões na GPU, com pool e teto (render/VfxManager.js)
 		this.collisions = new Collisions(this);      // personagem × carro: empurrão e atropelamento
 		this.doors = new CarDoors(this);             // portas dos carros abrindo/fechando (entrar, roubar, sair)
 		this.lockpick = new Lockpick(this);          // mini-game de arrombar (roubo furtivo)
@@ -1013,6 +1014,7 @@ class Game {
 		if (this.colliderStream) this.colliderStream.update(dt, this.camera.target.x, this.camera.target.z);
 		Perf.lap('barcos/colisores');
 		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); NearMiss.update(this, dt); }
+		if (this.vfx) this.vfx.update(dt);
 		Perf.lap('veículos (dano/colisão)');
 		if (this.vehicleManager && dB) EngineAudio.update(this, dB);                 // ronco dos motores (o seu e o do trânsito perto)
 		Footsteps.update(this, dt);                                            // passos (presos à animação de andar/correr)
