@@ -222,3 +222,33 @@ num atributo (`impSlot` no impostor). Os donos ficam num `Map` (some o `_impSlot
 | Mata | 225 | 214 |
 
 O upload do banco do manto é ~1 KB por flush (as faixas só mudam quando a separação é refeita).
+
+### Os prédios de longe com fachada, e o fim do chiado no meio (`lod/FarProxy.js`, `render/Walls3D.js`)
+
+**Longe (FarProxy).** A caixa de cada prédio era uma cor chapada por face. Agora o plugin `FarFacade`, no material único do
+mapa de longe, pinta nela a grade de janelas DO PRÓPRIO prédio: a baia e o vão da janela do estilo dele (`Walls3D.STYLES`), a
+cor do vidro, a linha da laje, o térreo mais escuro e a sombra de contato no pé. A origem e o sentido da grade vêm de
+`Walls3D.faces`, a mesma das paredes de perto: quando o prédio passa de uma faixa para a outra, a janela fica no mesmo lugar.
+O telhado ganhou um tom por prédio (a laje velha, a nova).
+
+- **Custo.** Nenhuma textura e nenhum vértice a mais. Vai um `vec4` por vértice (`ffA`): `u` (baias), `v` (andares), a janela
+  e o vidro empacotados em inteiros de 20 bits (5 bits por campo, folga para a interpolação). Somam ~16 B por vértice (o chão
+  leva zeros). No fragmento são umas 30 operações, só nas paredes.
+- **O "leve blur".** Não há passe de pós-processamento. A janela é a integral exata do trem de pulsos ("1 dentro do vão")
+  sobre a pegada do pixel em baias e andares, alargada por `FarProxy.BLUR` = 1,5. É um filtro de caixa analítico
+  (antisserrilhado sem MSAA):
+  - de perto, a janela é nítida;
+  - mais longe, ela amacia;
+  - quando a pegada cobre a baia, ela vira a média (parede e vidro na proporção da área).
+  - Não há moiré nem cintilação ao girar. O tom sorteado de cada janela também some na média.
+- **À noite.** O plugin das janelas acesas (`CityLights`) usa a mesma janela já filtrada (`ffWin`, `ffCell`) no lugar da grade
+  genérica de 3,4 × 3,1 m.
+- `?fachadaLonge=0` desliga a fachada nova (para comparar).
+
+**Meio (Walls3D).** Entre 300 e 700 m os prédios de verdade chiavam: pontos pretos e brancos. Cada janela sorteia o que tem
+(folha fechada, cortina, ar-condicionado, o ladrilho do atlas) e, com a baia em 2 a 4 pixels, esse sorteio vira ruído; a
+textura com mip não filtra o sorteio. Agora o desenho da baia se funde na média quando ela fica pequena na tela:
+`smoothstep(0.15, 0.55, fw / BAY)`. A média é o material da parede (que já se desfaz sozinho em `w3det`) e o vidro pela
+janela FILTRADA: o mesmo filtro de caixa analítico da fachada de longe, sobre a UV da grade (`w3Box`). As fileiras de janelas
+seguem ali, suaves, e a passagem para o mapa de longe não muda de cara. O reflexo do vidro vai para a média dele. De perto nada
+muda. (Só em WebGL2: no WebGL1 o desenho já não tinha `fwidth`.)

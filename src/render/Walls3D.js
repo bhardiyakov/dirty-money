@@ -839,6 +839,9 @@ float w3n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
 float w3i(float a, float b, float c) { float r = mod(a * 37.0 + b * 101.0 + c * 59.0 + a * b * 13.0 + a * a * 7.0 + c * b * 3.0, 97.0); return (r > 96.5 ? 0.0 : r) / 97.0; }
 float w3box(vec2 p, vec2 a, vec2 b) { vec2 q = max(a - p, p - b); return max(q.x, q.y); }
 float w3det(float size, float fw) { return 1.0 - smoothstep(size * 0.1, size * 0.4, fw); }
+// a média do trem de pulsos (1 em [a, b] de cada período de 1) numa janela de meia largura e: o filtro de caixa analítico
+float w3I(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
+float w3Box(float x, float a, float b, float e) { return (w3I(x + e, a, b) - w3I(x - e, a, b)) / (2.0 * e); }
 vec4 w3bond(vec2 w, vec2 sz, float off, out vec2 f) {
     float row = floor(w.y / sz.y);
     float x = w.x / sz.x + off * mod(row, 2.0);
@@ -1066,7 +1069,7 @@ if (wfK.w > 5.0) {
     }
 #endif
 
-    vec3 w3R = vec3(0.0);
+    vec3 w3R = vec3(0.0), w3wall = col;
 #ifndef W3NOWIN
     // ---- a janela, a moldura, o peitoril, a verga, as venezianas, o ar
     vec3 frameC = wfT.rgb;
@@ -1202,6 +1205,21 @@ if (wfK.w > 5.0) {
     ao *= 0.68 + 0.32 * smoothstep(0.0, 0.9, yl);
     col = mix(col, col * vec3(0.7, 0.64, 0.56), (1.0 - smoothstep(0.0, 0.6, yl)) * 0.55 * wear);
     if (j > 0.5) ao *= 0.9 + 0.1 * smoothstep(0.0, 0.3, p.y);
+#ifndef W3NOWIN
+    // ---- LONGE: o desenho da baia (a janela sorteada, a folha, o ar, a moldura) vira a MÉDIA dela quando a baia cabe em poucos
+    // pixels — antes cada janela sorteava um claro ou um escuro e o prédio chiava (pontos pretos e brancos) a 300–700 m.
+    // A média: a parede (o material, que já se desfaz sozinho em w3det) e o vidro pela janela FILTRADA (a integral do vão sobre a
+    // pegada do pixel, como a fachada do mapa de longe — lod/FarProxy.js): as fileiras de janelas seguem ali, suaves, sem sorteio.
+    #ifdef WEBGL2
+    float w3far = smoothstep(0.15, 0.55, fw / BAY);
+    if (w3far > 0.0) {
+        vec2 eU = max(fwidth(U) * 0.75, vec2(0.02));
+        float ar = w3Box(U.x, wfW.x, wfW.y, eU.x) * w3Box(U.y, wfW.z, wfW.w, eU.y);
+        col = mix(col, mix(w3wall, wfG.rgb * 0.55 + 0.03, ar), w3far);
+        w3R = mix(w3R, vec3(0.16, 0.18, 0.21) * ar, w3far);
+    }
+    #endif
+#endif
     baseColor.rgb = col * ao;
     w3E = w3R * (1.0 - wfK.x) * 0.6;
 
