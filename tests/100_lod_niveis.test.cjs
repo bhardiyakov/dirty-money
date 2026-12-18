@@ -47,10 +47,11 @@ module.exports = {
             if (B) for (const t of B.types.values()) if (!palm || t.total > palm.total) palm = t;
             let tex = null;
             if (palm) {
-                const px = await palm.texture.readPixels();
+                // (a casa da espécie no atlas: GRID × GRID fotos de B.size px)
+                const px = await palm.texture.readPixels(), G = ImpostorBank.GRID, S = B.size * G, x0 = (palm.slot % G) * B.size, y0 = Math.floor(palm.slot / G) * B.size;
                 let opaque = 0, lum = 0;
-                for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 127) { opaque++; lum += px[i] + px[i + 1] + px[i + 2]; }
-                tex = { fill: opaque / (px.length / 4), lum: opaque ? lum / opaque / 3 : 0 };
+                for (let y = y0; y < y0 + B.size; y++) for (let x = x0; x < x0 + B.size; x++) { const i = (y * S + x) * 4; if (px[i + 3] > 127) { opaque++; lum += px[i] + px[i + 1] + px[i + 2]; } }
+                tex = { fill: opaque / (B.size * B.size), lum: opaque ? lum / opaque / 3 : 0 };
             }
             let split = 0, bad = 0;
             for (const e of Trees3D._lod) {
@@ -61,7 +62,7 @@ module.exports = {
             }
             const stamp = Trees3D._lodGrid.stamp;
             for (let i = 0; i < 20; i++) await new Promise((res) => requestAnimationFrame(res));
-            const m = palm && palm.mesh, kind = palm && palm.mesh.name;
+            const m = palm && palm.mesh, kind = palm && [...B.types.entries()].find(([, t]) => t === palm)[0];
             return {
                 stats: B && B.stats, kind, tex, split, bad, still: Trees3D._lodGrid.stamp === stamp,
                 mat: m ? { at: m.material.needAlphaTesting(), blend: m.material.needAlphaBlending(), cast: game.gameEngine.shadowGenerator.getShadowMap().renderList.includes(m), recv: m.receiveShadows } : null,

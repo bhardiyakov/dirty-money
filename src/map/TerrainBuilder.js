@@ -273,7 +273,7 @@ class TerrainBuilder {
             hi.renderingGroupId = 1; hi.alphaIndex = -1;
         }
         yield; mk(vegLo, 'vlo', vegLo.empty ? null : wb.props.loMaterial, { vertexColors: true });
-        if (vegHi.trees || vegLo.trees) { yield; yield* Trees3D.buildSteps(this.scene, [vegHi, vegLo], `terr_${ci}_${cj}`, wb.shadow, { lod: 0, casts: false }, chunk.meshes); }      // árvores 3D (etapa 5, uma malha por passo)
+        if (vegHi.trees || vegLo.trees) { yield; yield* Trees3D.buildSteps(this.scene, [vegHi, vegLo], `terr_${ci}_${cj}`, wb.shadow, { lod: 0, casts: false, cell: Infinity }, chunk.meshes); }      // árvores 3D (etapa 5, uma malha por passo)
         this._addColliders(chunk);
 
         this.stats.built++;
