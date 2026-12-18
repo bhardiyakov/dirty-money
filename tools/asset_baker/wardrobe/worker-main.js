@@ -156,6 +156,29 @@ async function runPack(m) {
 	await touch(done, raw, m.ck);
 	return done;
 }
+// REVISÃO DE ANIMAÇÕES (src/tools/AnimCatalog.js, animacoes.html): a lista de clipes do gerador e os quadros-chave de um clipe, numerados
+// como no jogo (o 3D reamostra a 30 qps, mas a fase é a mesma: quadro i = fase i/n).
+//   { type: 'clipList', job }                                   → { job, clipList: [{ name, fps, loop, n, dirs }] }
+//   { type: 'clipFrames', job, key, spec | npc (+ v), angles, k } → { job, key, fps, loop, n, W, H, rows: [[RGBA por quadro] por ângulo] }
+function runClipList(m) {
+	const out = [];
+	for (const [name, d] of Object.entries(G.CLIPS)) {
+		const n = typeof d.n === 'number' ? d.n : d.n && (d.n.none || d.n['*']);
+		out.push({ name, fps: d.fps, loop: !!d.loop, n: n || 0, dirs: d.dirs || 16 });
+	}
+	self.postMessage({ job: m.job, clipList: out });
+}
+function runClipFrames(m) {
+	const k = m.k || G.OUT_K, type = m.npc || HERO, spec = m.npc ? G.variantSpec(m.npc, m.v || 0) : Object.assign({}, G.PLAYER_DEFAULT, m.spec || {});
+	const R = G.rendererFor(spec, { k }), ramps = G.rampsFor(spec), [name, w0] = m.key.split(':');
+	const cd = G.clipDef(name, w0 || 'none', type, { hand: spec.hand || null }), rows = [], buf = [];
+	for (const a of m.angles || [-180]) {
+		const row = [];
+		for (const p of cd.poses) { const f = G.colorize(R.render(p, a), ramps); row.push(f); buf.push(f.buffer); }
+		rows.push(row);
+	}
+	self.postMessage({ job: m.job, key: m.key, fps: cd.fps, loop: !!cd.loop, n: cd.poses.length, W: G.frameFor(k), H: G.frameFor(k), rows }, buf);
+}
 function runPreview(m) {
 	const k = m.k || G.OUT_K, R = G.rendererFor(m.spec, { k }), pose = G.CLIPS.idle.fn(G.weaponFor(HERO, m.spec.weaponLook || 'none'))[0], ramps = G.rampsFor(m.spec), frames = [];
 	const D = m.dirs || 8;
@@ -304,6 +327,8 @@ async function run(m) {
 	try {
 		if (m.type === 'warm') { try { G.rendererFor(m.spec, { k: m.k || G.OUT_K }); } finally { self.postMessage({ warmed: true }); } }
 		else if (m.type === 'preview') runPreview(m);
+		else if (m.type === 'clipList') runClipList(m);
+		else if (m.type === 'clipFrames') runClipFrames(m);
 		else if (m.type === 'clips') { await runClips(m); self.postMessage({ job: m.job, done: true }); }
 		else if (m.type === 'pack') self.postMessage({ job: m.job, packed: await runPack(m) });
 		else if (m.type === 'char3d') { const c = c3Body(m); self.postMessage({ job: m.job, mid: m.mid, char3d: c }, (c.poly ? [c.poly.p1.buffer, c.poly.p2.buffer, c.poly.n1.buffer, c.poly.n2.buffer, c.poly.sk.buffer, c.poly.mt.buffer, c.poly.fp.buffer, c.poly.ux.buffer] : []).concat([c.p1.buffer, c.n1.buffer, c.p2.buffer, c.n2.buffer, c.sk.buffer, c.mt.buffer, c.fa.buffer, c.fb.buffer].concat(c.ramps ? [c.ramps.buffer] : []))); }

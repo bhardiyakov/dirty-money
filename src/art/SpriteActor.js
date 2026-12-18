@@ -135,7 +135,7 @@ class SpriteActor {
 	// Fixa o frame do clipe (animação dirigida por código). O update() volta a avançar daqui. (Prefira setPhase/setLean: o número de
 	// quadros dos clipes muda com o atlas.)
 	setFrame(f) {
-		if (!this.clip) return;
+		if (!this.clip || this.devHold) return;
 		f = Math.max(0, Math.min(this.clip.frames - 1, f | 0));
 		this.time = f;
 		this._lean = null;
@@ -151,9 +151,9 @@ class SpriteActor {
 		return Math.max(0, Math.min(1, this.time / c.frames));
 	}
 	// Põe o clipe na fase u (como `phase`): quadro e mistura com o próximo recalculados na hora (sem esperar o update).
-	setPhase(u) {
+	setPhase(u, dev = false) {
 		const c = this.clip;
-		if (!c) return;
+		if (!c || this.devHold && !dev) return;
 		const n = c.frames;
 		u = +u || 0;
 		this.time = (c.loop ? u - Math.floor(u) : Math.max(0, Math.min(1, u))) * n;
@@ -167,7 +167,7 @@ class SpriteActor {
 	// 0 → o do meio, −1 → o último, contínuo (com o gráfico suave, mistura os dois passos vizinhos). O update não mexe mais no quadro.
 	setLean(v) {
 		const c = this.clip;
-		if (!c) return;
+		if (!c || this.devHold) return;
 		const n = c.frames, p = ((1 - Math.max(-1, Math.min(1, +v || 0))) / 2) * (n - 1);
 		this._lean = c;
 		this.time = p; this.done = false;
@@ -189,7 +189,10 @@ class SpriteActor {
 	static get GAIT() { return /^(walk|run|sprint|walk_up|climb|scared|sneak|strafe|wade|walk_hold|run_hold|walk_pull|walk_heavy|run_heavy|limp|carry|walk_phone|walk_old|walk_swag|walk_drunk|walk_umb|baton_walk)$/; }
 
 	// Troca de clipe. Retorna false se o clipe não existe para essa arma.
+	// devHold (modo dev → ANIMAÇÕES, src/tools/DevAnim.js): o clipe fica preso no da prévia — o jogo pede outros e nada muda — e o
+	// ritmo dele é o da prévia (devHold.rate: 0 = pausado).
 	play(name, weapon = 'none', opts = {}) {
+		if (this.devHold && !opts.dev) return true;
 		this._rateK = 1;
 		const C = SpriteActor.CLIMB;
 		if ((name === 'walk' || name === 'run') && weapon === 'none' && this._slope > C.up) {
@@ -430,6 +433,7 @@ class SpriteActor {
 	update(dt, rate = 1) {
 		let c = this.clip;
 		if (!c) return;
+		if (this.devHold) rate = this.devHold.rate;
 		// 2,5D: o atlas do clipe foi trocado ou descartado (NpcArt.genOf: visual novo, dano sem uso que saiu…): o mesmo clipe, na mesma fase
 		if (c.npc && c.gen !== NpcArt.genOf(c.atlas)) {
 			if (!this.replay()) { this.clip = null; return; }               // (sem o clipe: para até o jogo pedir outro)

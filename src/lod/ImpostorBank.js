@@ -9,143 +9,36 @@
 //   • UMA malha de 2 quads cruzados (4 triângulos, unitária) com THIN INSTANCES — todas as plantas de todos os tipos no LOD4, no mundo
 //     inteiro. Cada instância leva a matriz da planta já com a caixa do tipo (largura, altura e base) e a casa do atlas (`impSlot`).
 //     (Antes: uma malha, um material e uma textura por tipo — ~17 desenhos por quadro em qualquer lugar do mapa.)
-//   Cada tipo tem uma faixa fixa no buffer, com folga: um flush remonta e envia só as faixas dos tipos que mudaram.
-//
-// Quem tem instâncias no LOD4 (um "dono": a entrada do LOD de uma célula) avisa com set(dono, tipo, matrizes, quantas); o lote é
-// remontado no máximo a cada `flushMs` (flush, todo quadro) e só se algo mudou.
+//   O lote (uma faixa fixa por tipo no buffer; set/remove/flush pelos donos — as entradas do LOD) é o do lod/ThinTypeBank.js.
 //
 //   const bank = new ImpostorBank(scene, { size, alphaCutOff, flushMs });
 //   bank.define(tipo, vertexData)            a foto e a casa do tipo (vertexData: positions, colors, indices — o modelo na origem)
 //   bank.set(dono, tipo, matrizes, n) · bank.remove(dono) · bank.flush(agoraMs) · bank.dispose()
 // ============================================================================
-class ImpostorBank {
+class ImpostorBank extends ThinTypeBank {
     static CAPTURE_LAYER = 0x10000000;      // (a câmera do jogo não vê esta camada: o modelo da foto nunca aparece na tela)
-    static FLOATS_PER_MATRIX = 16;
     static GRID = 8;                        // casas por lado do atlas (até 64 tipos)
     static MARGIN = 0.06;                   // margem transparente da foto, em fração da caixa (de cada lado)
 
     constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200 } = {}) {
-        this.scene = scene;
+        super(scene, { flushMs, attr: { kind: 'impSlot', size: 1 } });
         this.size = size;
         this.alphaCutOff = alphaCutOff;
-        this.flushMs = flushMs;
-        this.types = new Map();             // tipo → { slot, box, total, start, dirty, mesh, material, texture } (mesh/material/texture: os de todos)
-        this.order = [];                    // os tipos na ordem das faixas do buffer
-        this.owners = [];                   // donos com instâncias (owner._impSlot = índice aqui)
-        this.dirty = false;
-        this.lastFlush = 0;
-        this.data = null; this.slots = null; this.capacity = 0;
-        this.stats = { types: 0, instances: 0, flushes: 0 };
     }
-
-    has(typeKey) { return this.types.has(typeKey); }
 
     define(typeKey, vertexData) {
         if (this.types.has(typeKey) || this.order.length >= ImpostorBank.GRID * ImpostorBank.GRID) return;
         if (!this.mesh) this._shared();
-        const box = this._bounds(vertexData.positions), slot = this.order.length;
-        const type = { slot, box, total: 0, start: 0, cap: 0, fill: 0, dirty: false, mesh: this.mesh, material: this.material, texture: this.atlas };
-        this.types.set(typeKey, type);
-        this.order.push(type);
-        this._capture(typeKey, vertexData, box, slot);
-        this.stats.types++;
-    }
-
-    set(owner, typeKey, matrices, count) {
-        if (count <= 0 || !this.types.has(typeKey)) { this.remove(owner); return; }
-        if (owner._impSlot === undefined) { owner._impSlot = this.owners.length; this.owners.push(owner); }
-        else if (owner._impKey !== typeKey) this._mark(owner._impKey);
-        this._mark(typeKey);
-        owner._impKey = typeKey;
-        owner._impData = matrices;
-        owner._impCount = count;
-        this.dirty = true;
-    }
-
-    remove(owner) {
-        const slot = owner._impSlot;
-        if (slot === undefined) return;
-        this._mark(owner._impKey);
-        const last = this.owners.pop();
-        if (last !== owner) { this.owners[slot] = last; last._impSlot = slot; }
-        owner._impSlot = undefined;
-        owner._impCount = 0;
-        owner._impData = null;
-        this.dirty = true;
-    }
-
-    _mark(typeKey) { const t = this.types.get(typeKey); if (t) t.dirty = true; }
-
-    // Remonta o lote (todo quadro; só trabalha se algo mudou e já passou flushMs desde a última vez). Cada tipo tem a sua faixa fixa no
-    // buffer, com folga (cap ≥ 1,25 × o que usa; o resto da faixa fica com matrizes zeradas — quads de tamanho zero): só os tipos que
-    // mudaram são remontados e enviados. Um tipo que passa da faixa refaz a divisão toda (raro: a folga cresce junto).
-    flush(nowMs) {
-        if (!this.dirty || nowMs - this.lastFlush < this.flushMs) return false;
-        this.dirty = false;
-        this.lastFlush = nowMs;
-        const O = this.order;
-        const count = () => {
-            for (const t of O) if (t.dirty) t.total = 0;
-            for (const o of this.owners) { const t = this.types.get(o._impKey); if (t.dirty) t.total += o._impCount; }
-        };
-        count();
-        if (O.some((t) => t.dirty && t.total > t.cap)) { for (const t of O) t.dirty = true; count(); this._layout(); }
-        for (const t of O) if (t.dirty) t.fill = t.start;
-        for (const o of this.owners) { const t = this.types.get(o._impKey); if (t.dirty) this._append(t, o); }
-        const F = ImpostorBank.FLOATS_PER_MATRIX, m = this.mesh;
-        let instances = 0;
-        for (const t of O) {
-            instances += t.total;
-            if (!t.dirty || !t.cap) continue;
-            t.dirty = false;
-            const a = t.start * F, b = (t.start + t.cap) * F;
-            this.data.fill(0, (t.start + t.total) * F, b);
-            m.thinInstancePartialBufferUpdate('matrix', this.data.subarray(a, b), a);
-        }
-        m.isVisible = instances > 0;
-        this.stats.instances = instances;
-        this.stats.flushes++;
-        return true;
+        const b = this._bounds(vertexData.positions), slot = this.order.length;
+        // (o quad unitário: largura 2, altura 1, base em 0 — a caixa do tipo: meia largura, altura e base)
+        const type = this._addType(typeKey, { sx: b.halfWidth, sy: b.maxY - b.minY, sz: b.halfWidth, tx: 0, ty: b.minY, tz: 0 }, [slot]);
+        type.slot = slot; type.material = this.material; type.texture = this.atlas;
+        this._capture(typeKey, vertexData, b, slot);
     }
 
     dispose() {
-        if (this.mesh) { this.mesh.dispose(); this.material.dispose(); this.atlas.dispose(); this.mesh = null; }
-        this.types.clear(); this.order.length = 0;
-        for (const owner of this.owners) owner._impSlot = undefined;
-        this.owners.length = 0;
-    }
-
-    // ---- lote ------------------------------------------------------------------------------------------------------------------
-
-    // A divisão do buffer em faixas (uma por tipo, na ordem das casas), com folga; o buffer cresce se precisar.
-    _layout() {
-        let at = 0;
-        for (const t of this.order) { t.start = at; t.cap = t.total ? Math.max(32, Math.ceil(t.total * 1.25)) : 0; at += t.cap; }
-        const F = ImpostorBank.FLOATS_PER_MATRIX;
-        if (at * F > this.capacity) {
-            this.data = new Float32Array(Math.ceil(at * 1.25) * F); this.slots = new Float32Array(this.data.length / F); this.capacity = this.data.length;
-            this.mesh.thinInstanceSetBuffer('matrix', this.data, F, false);
-            this.mesh.thinInstanceSetBuffer('impSlot', this.slots, 1, false);
-        }
-        for (const t of this.order) this.slots.fill(t.slot, t.start, t.start + t.cap);
-        this.mesh.thinInstancePartialBufferUpdate('impSlot', this.slots.subarray(0, at), 0);
-        this.mesh.thinInstanceCount = at;
-    }
-
-    // As matrizes do dono com a caixa do tipo na frente (o quad unitário vira o do tipo: largura w, altura h, base y0):
-    // L × M, com L = escala (w, h, w) e a base em y — a linha 0 e a 2 de M vezes w, a 1 vezes h, a translação + y0 × a linha 1.
-    _append(type, owner) {
-        const src = owner._impData, dst = this.data, F = ImpostorBank.FLOATS_PER_MATRIX, b = type.box;
-        const w = b.halfWidth, h = b.maxY - b.minY, y0 = b.minY;
-        let o = type.fill * F;
-        for (let i = 0; i < owner._impCount; i++, o += F) {
-            const s = i * F;
-            for (let k = 0; k < 4; k++) {
-                dst[o + k] = src[s + k] * w; dst[o + 4 + k] = src[s + 4 + k] * h; dst[o + 8 + k] = src[s + 8 + k] * w;
-                dst[o + 12 + k] = src[s + 12 + k] + y0 * src[s + 4 + k];
-            }
-        }
-        type.fill += owner._impCount;
+        if (this.mesh) { this.material.dispose(); this.atlas.dispose(); }
+        super.dispose();
     }
 
     // ---- atlas, material e malha (de todos os tipos) -------------------------------------------------------------------------------

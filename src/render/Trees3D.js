@@ -286,7 +286,7 @@ const Trees3D = {
     _lodPrune() {
         this._lod = this._lod.filter((e) => {
             if (!e.m.isDisposed()) return true;
-            if (e._impSlot !== undefined) this._bank.remove(e);
+            this._banksRemove(e);
             return false;
         });
     },
@@ -310,7 +310,7 @@ const Trees3D = {
         const ladder = this._ladderOn(CULL) ? this._ladderFrame(cam, px, pz, FAR, MANTO, k) : null;
         for (let i = i0; i < i1; i++) {
             const e = L[i], m = e.m;
-            if (m.isDisposed()) { dead++; if (e._impSlot !== undefined) this._bank.remove(e); continue; }
+            if (m.isDisposed()) { dead++; this._banksRemove(e); continue; }
             // (a planta não anda: o centro e o raio da caixa ficam guardados na 1ª volta — antes cada volta lia a caixa de ~4.000 malhas e
             // o laço custava ~15 ms de uma vez, a cada 200 ms: um engasgo no aparelho fraco)
             if (e.cx === undefined) { const S = m.getBoundingInfo().boundingSphere, c = S.centerWorld; e.cx = c.x; e.cy = c.y; e.cz = c.z; e.r = S.radiusWorld; }
@@ -347,7 +347,9 @@ const Trees3D = {
             else if (st < 2) this._unfill(st === 0 ? m : e.far);      // (saiu do misto: a lista cheia de volta, sem cópia filtrada à toa)
         }
         if (dead > 200 / slices) { this._lodPrune(); this._lodI = 0; }
-        if (this._bank) this._bank.flush(performance.now());
+        const now = performance.now();
+        if (this._bank) this._bank.flush(now);
+        if (this._mBank) this._mBank.flush(now);
         // (outras malhas de instâncias no mesmo filtro — os postes de cada pedaço do mapa: cullAdd)
         if (CULL && this._extra && this._extra.length) {
             const X = this._extra, per2 = Math.ceil(X.length / slices);
@@ -364,7 +366,7 @@ const Trees3D = {
     },
     // ------------------------------------------------------------------ LOD EM 5 NÍVEIS (lod/LodLevels.js; Config.lodLevels)
     // Níveis da planta: LOD0 o modelo cheio (m) · LOD1 e LOD2 a gêmea de longe (far: a planta não tem um 3º modelo) · LOD3 o manto de
-    // copas (o assado da célula quando ela inteira está nele; o instanciado — _ladderMantoInst — quando a célula é separada planta a
+    // copas (o assado da célula quando ela inteira está nele; o banco do manto — lod/MantoBank.js, 1 desenho no mundo todo — quando a célula é separada planta a
     // planta) · LOD4 o impostor da espécie (lod/ImpostorBank.js: 1 desenho por espécie no mundo todo; sem copa — pedra, planta rígida —
     // nada) · OUT além da névoa (camera.maxZ): nada.
     // A CÉLULA (64–256 m) é decidida pelos dois extremos dela (a beirada mais perto e a mais longe): os dois no mesmo nível → a célula
@@ -419,10 +421,11 @@ const Trees3D = {
         e.lstate = level; e.sx = undefined;
         if (e.split) e.split.setAll(level);
         const target = level === 0 ? m : level <= 2 ? e.far || m : level === 3 ? e.manto || e.far || m : null;
-        this._ladderShow(m, target); this._ladderShow(e.far, target); this._ladderShow(e.manto, target); this._ladderShow(e.mantoInst, null);
+        this._ladderShow(m, target); this._ladderShow(e.far, target); this._ladderShow(e.manto, target);
         e.st = level === 0 ? 0 : level === 3 ? 2 : 1; e.isFar = level > 0;
         if (level === LodLevels.LOD4 && e.impKey) this._bank.set(e, e.impKey, e.src, e.src.length >> 4);
-        else if (e._impSlot !== undefined) this._bank.remove(e);
+        else if (this._bank) this._bank.remove(e);
+        if (this._mBank) this._mBank.remove(e);
     },
     _ladderShow(mesh, target) {
         if (!mesh) return;
@@ -435,38 +438,29 @@ const Trees3D = {
         if (e.lstate === 'split' && e.lstamp === L.grid.stamp) return;
         e.lstate = 'split'; e.lstamp = L.grid.stamp; e.st = 3; e.isFar = false;
         if (!e.split) e.split = new ThinLodSplitter(e.src);
-        const inst = this._ladderMantoInst(scene, e);
+        // (o manto por planta: o próprio manto da espécie, quando ele não é assado; senão o banco do manto — lod/MantoBank.js)
+        const inst = e.manto && !e.manto._bakeProxy ? e.manto : null, bank = e.manto && !inst ? this._mantoBankFor(scene, e.model) : null;
         if (!e.outs) {
-            e.outs = [this._tiBuffer(m), e.far ? this._tiBuffer(e.far) : null, inst ? this._tiBuffer(inst) : null, e.impKey ? new Float32Array(e.src.length) : null];
-            const far = e.far ? 1 : 0, manto = inst ? 2 : far;
+            e.outs = [this._tiBuffer(m), e.far ? this._tiBuffer(e.far) : null, inst ? this._tiBuffer(inst) : bank ? new Float32Array(e.src.length) : null, e.impKey ? new Float32Array(e.src.length) : null];
+            const far = e.far ? 1 : 0, manto = inst || bank ? 2 : far;
             e.route = new Int8Array([0, far, far, manto, e.impKey ? 3 : -1, -1]);
         }
         const counts = e.split.split(px, pz, L.bands, L.h, e.route, e.outs);
         this._tiUpload(m, e.outs[0], counts[0]);
         if (e.far) this._tiUpload(e.far, e.outs[1], counts[1]);
         if (inst) this._tiUpload(inst, e.outs[2], counts[2]);
+        if (bank) bank.set(e, e.model, e.outs[2], counts[2]);              // (0 plantas: set tira o dono)
         if (e.manto && e.manto !== inst) e.manto.isVisible = false;      // (o manto assado da célula: só com ela inteira no LOD3)
         if (e.impKey && counts[3] > 0) this._bank.set(e, e.impKey, e.outs[3], counts[3]);
-        else if (e._impSlot !== undefined) this._bank.remove(e);
+        else if (this._bank) this._bank.remove(e);
     },
-    // O manto INSTANCIADO de uma espécie numa célula (para separar planta a planta): o próprio manto, quando ele não é assado; senão um
-    // novo, criado na 1ª separação (só as células que a câmera atravessa ganham um) e descartado junto com a malha da planta.
-    // Política do LOD3: não projeta nem recebe sombra.
-    _ladderMantoInst(scene, e) {
-        if (e.manto && !e.manto._bakeProxy) return e.manto;
-        if (e.mantoInst !== undefined) return e.mantoInst;
-        const inst = e.manto ? this._farMesh(scene, e.m, e.model, e.src, e.srcLod, -2) : null;
-        if (inst) {
-            inst.receiveShadows = LodLevels.POLICY[LodLevels.LOD3].receiveShadows;
-            inst._cullGrid = true;      // (parado: o RenderCuller o põe na grade dele mesmo criado depois da carga)
-            e.m.onDisposeObservable.addOnce(() => inst.dispose());
-        }
-        return (e.mantoInst = inst);
+    _banksRemove(e) {
+        if (this._bank) this._bank.remove(e);
+        if (this._mBank) this._mBank.remove(e);
     },
     // Saiu do LOD de 5 níveis (desligado na hora): tudo de volta ao estado de partida da troca de sempre.
     _ladderLeave(e) {
-        if (e._impSlot !== undefined) this._bank.remove(e);
-        if (e.mantoInst) e.mantoInst.isVisible = false;
+        this._banksRemove(e);
         e.lstate = undefined; e.lvLo = 0; e.lvHi = 0; e.st = -1; e.sx = undefined;
         if (e.split) e.split.setAll(ThinLodSplitter.UNSET);
     },
@@ -649,9 +643,14 @@ const Trees3D = {
                         #endif`,
                 };
                 return {
+                    // (o banco do manto tem cor por instância: numa compilação sem INSTANCES — isReady(m) sem instâncias — o Babylon
+                    // usa instanceColor sem declarar)
                     CUSTOM_VERTEX_DEFINITIONS: `
                         #ifdef TREEWIND
                         varying vec2 trTone;
+                        #endif
+                        #if defined(INSTANCESCOLOR) && !defined(INSTANCES)
+                        attribute vec4 instanceColor;
                         #endif`,
                     CUSTOM_VERTEX_UPDATE_WORLDPOS: `
                         #ifdef TREEBAKED
@@ -688,6 +687,19 @@ const Trees3D = {
     // O MANTO DE COPAS: a folhagem da planta de longe (os vértices de folha e flor) numa bolha só, do tamanho dela e na cor média —
     // 20 triângulos. Sem folhagem (pedra, planta rígida): a de longe mesmo (e o manto não é criado: não seria mais leve).
     _mantoModel(scene, model) {
+        const M = this._mantoParams(scene, model);
+        if (!M) return this._model(scene, model, -1);
+        const g = { p: [], n: [], c: [], i: [] };
+        this.PARTS.blob(g, M.c, M.r, M.col, this._rng(model.length * 31 + 7), 0.12, 1, 'leaf');
+        const vd = new BABYLON.VertexData();
+        vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c); vd.indices = new Uint16Array(g.i);
+        return vd;
+    },
+    // A bolha do manto de uma espécie: o centro (c) e os raios (r) da folhagem do modelo de longe e a cor média dela (col); null sem
+    // folhagem (pedra, planta rígida).
+    _mantoParams(scene, model) {
+        const C = this._mantoP || (this._mantoP = {});
+        if (C[model] !== undefined) return C[model];
         const F = this._model(scene, model, -1), P = F.positions, Co = F.colors;
         let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, n = 0, r = 0, gg = 0, b = 0;
         for (let v = 0; v < P.length / 3; v++) {
@@ -697,12 +709,24 @@ const Trees3D = {
             if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z; if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z;
             r += Co[v * 4]; gg += Co[v * 4 + 1]; b += Co[v * 4 + 2]; n++;
         }
-        if (n < 12) return F;
+        return (C[model] = n < 12 ? null : { c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r: [(x1 - x0) * 0.47, (y1 - y0) * 0.47, (z1 - z0) * 0.47], col: [r / n, gg / n, b / n] });
+    },
+    // A bolha UNITÁRIA do banco do manto (lod/MantoBank.js): raio 1 na origem, branca (a cor vem por instância) com o sombreado no alfa.
+    _mantoUnit() {
         const g = { p: [], n: [], c: [], i: [] };
-        this.PARTS.blob(g, [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], [(x1 - x0) * 0.47, (y1 - y0) * 0.47, (z1 - z0) * 0.47], [r / n, gg / n, b / n], this._rng(model.length * 31 + 7), 0.12, 1, 'leaf');
+        this.PARTS.blob(g, [0, 0, 0], [1, 1, 1], [1, 1, 1], this._rng(4127), 0.12, 1, 'leaf');
+        for (let k = 0; k < g.c.length; k += 4) g.c[k] = g.c[k + 1] = g.c[k + 2] = 1;
         const vd = new BABYLON.VertexData();
         vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c); vd.indices = new Uint16Array(g.i);
         return vd;
+    },
+    // O banco do manto (criado na 1ª vez) com a espécie definida; null se a espécie não tem manto.
+    _mantoBankFor(scene, model) {
+        const M = this._mantoParams(scene, model);
+        if (!M) return null;
+        if (!this._mBank) this._mBank = new MantoBank(scene, this._mantoUnit(), this.material(scene), { flushMs: Config.lodLevels.impostor.flushMs, receiveShadows: LodLevels.POLICY[LodLevels.LOD3].receiveShadows });
+        if (!this._mBank.has(model)) this._mBank.define(model, { c: M.c, r: M.r, col: this.PARTS._grade(M.col, 0.6) });
+        return this._mBank;
     },
     _modelBuild(scene, model, sMain, sAll) {
         const g = { p: [], n: [], c: [], i: [] }, R = this._rng(model.length * 977 + model.charCodeAt(0) * 31);
