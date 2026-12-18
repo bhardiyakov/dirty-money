@@ -199,5 +199,26 @@ Centro −5%, Mata −2%, com 5–15% menos desenhos.
 
 O que ficou de fora: juntar os modelos cheios e de longe de espécies diferentes numa malha só. A geometria muda por espécie, e
 instâncias só repetem a mesma: seria preciso assar as plantas (memória: ~9 MB por célula só da gêmea de longe) ou ler os vértices
-de uma textura com preenchimento até o maior modelo (o custo de vértice dos arbustos subiria até 8×). O manto instanciado (uma
-bolha de 20 triângulos por espécie) é o próximo candidato a ir para um banco como o dos impostores.
+de uma textura com preenchimento até o maior modelo (o custo de vértice dos arbustos subiria até 8×).
+
+### O manto de copas num banco também (`lod/ThinTypeBank.js`, `lod/MantoBank.js`)
+
+O banco dos impostores virou uma base genérica, `ThinTypeBank`: uma malha thin-instanced para vários tipos, cada tipo com sua
+caixa (escala e deslocamento, multiplicados na matriz da instância), sua faixa fixa com folga no buffer e um valor por instância
+num atributo (`impSlot` no impostor). Os donos ficam num `Map` (some o `_impSlot` pendurado na entrada). Em cima dela:
+
+- `ImpostorBank` — o mesmo de antes (atlas 8×8, A2C), só sem o código de buffer.
+- `MantoBank` — o manto por planta (LOD3 quando a célula é separada planta a planta). Antes era uma malha instanciada por espécie
+  por célula (`_farMesh(-2)`, 4 a 17 desenhos conforme o lugar); agora é uma bolha unitária só (a mesma semente do manto), com a
+  caixa da espécie (centro e raios da copa) na matriz e a cor da espécie no atributo `color` (a cor da instância do Babylon,
+  multiplicada pela do vértice, que é branca: o sombreado fica no alfa, como no manto de antes). 1 desenho no mundo todo. O manto ASSADO da célula (célula inteira no
+  LOD3) continua como era.
+
+| Lugar (High) | Draws antes | Draws depois |
+|---|---|---|
+| Favela | 297 | 291 |
+| Centro | 281 | 272 |
+| Lagoa | 278 | 256 |
+| Mata | 225 | 214 |
+
+O upload do banco do manto é ~1 KB por flush (as faixas só mudam quando a separação é refeita).
