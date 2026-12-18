@@ -55,6 +55,7 @@ class CompassCamera {
 		this.lookHeld = false;     // o jogador segura o giro (botão do mouse, dedo ou analógico): a olhada não volta (Game._look)
 		this.lead = 0;             // (da câmera alta de antes: sempre 0 — o adianto da 3ª pessoa é _chLead)
 		this.autoMul = 1;          // zoom automático (a pé aproxima, veículo rápido afasta): ver setAutoZoom
+		this._trauma = 0; this._qt = 0; this._qp = this._qw = this._qr = this._qy = 0;      // o tremor de explosão (quake)
 		this.bounceMul = 1;        // pulso do zoom pelos trancos do asfalto (balanço ao dirigir)
 		this.roll = 0;             // inclinação (rad) somada ao giro nas curvas (balanço ao dirigir)
 		this._bs = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, pvx: 0, pvz: 0, ph: 0, h: 0, vh: 0, r: 0, vr: 0, yr: 0, bumpT: 0, t: 0, veh: null };
@@ -244,7 +245,8 @@ class CompassCamera {
 		}
 		// (dentro de um interior: o TETO — Interiors.update põe this.ceil — segura a câmera embaixo do forro, mirando o mesmo ponto)
 		if (this.ceil != null && !this.flat && cy > this.ceil) { cy = this.ceil; cam.rotation.x = Math.atan2(Math.max(0.05, cy - (this.lift || 0)), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
-		cam.position.set(cx, cy, cz);
+		cam.position.set(cx, cy + this._qy, cz);
+		if (this._trauma > 0) { cam.rotation.x += this._qp; cam.rotation.y += this._qw; cam.rotation.z += this._qr; }      // (o tremor de explosão: quake)
 		// O "para cima" da câmera, recalculado A CADA QUADRO pelo giro de agora. O Babylon (TargetCamera) só o refaz quando rotation.z — a
 		// inclinação das curvas (roll, balanço ao dirigir) — MUDA: descendo do carro com o roll voltando a 0, ele ficava preso no rumo e
 		// na altura do olhar daquele instante, e quando a câmera a pé girava para outro lado a imagem inteira ficava TORTA (só se
@@ -396,6 +398,7 @@ class CompassCamera {
 		this._carVeh = null; this._carYaw = 0; this.manual = false; this.manYaw = 0; this._lookIdle = 0; this._latch = null; this.carPitch = 0;
 		this._hPrev = null; this._yrS = 0;
 		this.lead = 0; this.roll = 0; this._shake = 0; this._kx = this._kz = this._kvx = this._kvz = 0;
+		this._trauma = 0; this._qp = this._qw = this._qr = this._qy = 0;
 		const S = this._bs; S.x = S.z = S.vx = S.vz = S.r = S.vr = S.h = S.vh = S.ax = S.az = S.yr = 0; S.veh = null; this.bounceMul = 1;
 		this._chFoot = true; this._chBike = false; this._chRoof = H.footRoof; this._chLen = 0; this._chS = 0;
 		this.autoMul = CompassCamera.autoZoomGoal(null);
@@ -500,6 +503,14 @@ class CompassCamera {
 			if (Math.abs(this._kx) + Math.abs(this._kz) + Math.abs(this._kvx) + Math.abs(this._kvz) < 1e-3) this._kx = this._kz = this._kvx = this._kvz = 0;
 			sx += this._kx || 0; sz += this._kz || 0;
 		}
+		// Tremor de explosão (quake): o trauma cai em linha reta e a amplitude é trauma² — o pico é forte e o fim some sem degrau
+		if (this._trauma > 0) {
+			const Q = CompassCamera.QUAKE, N = CompassCamera._noise;
+			this._trauma = Math.max(0, this._trauma - Q.decay * dt);
+			const a = this._trauma * this._trauma, t = (this._qt += dt);
+			this._qp = a * Q.pitch * N(t * Q.freq); this._qw = a * Q.yaw * N(t * Q.freq * 0.87 + 17.3);
+			this._qr = a * Q.roll * N(t * Q.freq * 0.71 + 41.9); this._qy = a * Q.lift * N(t * Q.freq * 1.13 + 73.1);
+		} else this._qp = this._qw = this._qr = this._qy = 0;
 		this._pose(this.target.x + sx + bo.x, this.target.z + sz + bo.z);
 	}
 
@@ -601,6 +612,26 @@ class CompassCamera {
 		const l = Math.hypot(dx, dz);
 		if (l > 1e-3) { const k = Math.min(0.9, mag * 0.9) / l; this._kvx = (this._kvx || 0) + dx * k * 9; this._kvz = (this._kvz || 0) + dz * k * 9; }
 	}
+
+	// TREMOR DE EXPLOSÃO, pelo "trauma" (Eiserloh, GDC 2016 — Juicing Your Cameras With Math): cada estouro SOMA trauma (0..1, teto 1),
+	// que cai em linha reta (QUAKE.decay por s); a amplitude é trauma², então perto é violento e longe só um arrepio, e o fim some liso.
+	// O movimento é RUÍDO SUAVE (senoides de frequências incomensuráveis, fase sorteada no 1º impacto), não um sorteio por quadro como
+	// shake(): numa câmera 3D quem vende o impacto é o GIRO — arfagem, guinada e rolagem — mais um leve sobe-e-desce. (dx, dz): a
+	// direção do estouro até a câmera — dá também o tranco para longe dele (a mola de shake). Ajustes › Balanço da câmera desligado:
+	// sem tremor (fica só o clarão do ScreenFx). Nada alocado: só números no objeto.
+	quake(trauma, dx = 0, dz = 0) {
+		if (!(trauma > 0)) return;
+		if (trauma >= 0.3 && typeof ScreenFx !== 'undefined') ScreenFx.punch(Math.min(1, trauma));      // (as cores se separam: render/ScreenFx.js)
+		if (!CompassCamera.bounceOn) return;
+		if (!(this._trauma > 0)) this._qt = Math.random() * 100;
+		this._trauma = Math.min(1, (this._trauma || 0) + trauma);
+		const l = Math.hypot(dx, dz);
+		if (l > 1e-3) { const k = CompassCamera.QUAKE.kick * Math.min(1, trauma) / l; this._kvx = (this._kvx || 0) + dx * k; this._kvz = (this._kvz || 0) + dz * k; }
+	}
+	// O trauma de uma explosão de potência `power` (1 = carro) a `d` m do foco da câmera; 0 além de `R` m.
+	static blastTrauma(power, d, R) { return d >= R ? 0 : Math.min(1, power * (1 - d / R) * (1 - d / R) * 1.15 + 0.08 * (1 - d / R)); }
+	// Ruído suave em -1..1: duas senoides de razão irracional (não repete e não tem o degrau de um sorteio por quadro).
+	static _noise(t) { return 0.62 * Math.sin(t) + 0.38 * Math.sin(t * 2.371 + 1.3); }
 
 	// Teleporta o foco (spawn, prisão): sem deslizar pelo mapa.
 	snapTo(pos) {
@@ -711,4 +742,7 @@ CompassCamera.current = null;      // the game camera (culling and batching outs
 // metres to the north, and a circle on the ground is squashed to sin(tilt). The 2.5D camera projects for real: both go away.
 Object.defineProperty(CompassCamera, 'NORTH_PER_METRE', { get: () => (CompassCamera.tilted ? 0 : 0.56) });
 Object.defineProperty(CompassCamera, 'GROUND_SQUASH', { get: () => (CompassCamera.tilted ? 1 : 0.83) });
-CompassCamera.bounceOn = true;      // balanço da câmera ao dirigir (Ajustes › Balanço da câmera: PauseMenu.applySettings)
+CompassCamera.bounceOn = true;
+// O tremor de explosão (quake): ângulos em rad e altura em m no trauma 1; freq em rad/s (~4 e ~9,5 Hz); decay = trauma por s; kick =
+// velocidade inicial do tranco (m/s) para longe do estouro.
+CompassCamera.QUAKE = { pitch: 0.05, yaw: 0.035, roll: 0.07, lift: 0.22, freq: 26, decay: 1.25, kick: 5 };      // balanço da câmera ao dirigir (Ajustes › Balanço da câmera: PauseMenu.applySettings)

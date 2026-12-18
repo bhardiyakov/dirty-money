@@ -13,7 +13,7 @@
 	"settings.minimap": "Minimapa",
 	"settings.prompts": "Dicas na tela",
 	"settings.camBounce": "Balanço da câmera",
-	"settings.camBounce.hint": "dirigindo, a câmera balança com arrancadas, freadas, curvas e buracos",
+	"settings.camBounce.hint": "dirigindo, a câmera balança com arrancadas, freadas, curvas e buracos; e treme com as explosões",
 	"settings.graphics": "Gráficos",
 	"settings.graphics.hint": "Low · Medium · High · HD (automático escolhe pelo aparelho) · em uso: {level} · vale ao reabrir o jogo",
 	"settings.graphics.flash": "Gráficos: {choice} — vale da próxima vez que abrir o jogo",

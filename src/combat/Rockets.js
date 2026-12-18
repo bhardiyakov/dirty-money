@@ -247,18 +247,18 @@ const Rockets = {
     _airBoom(x, y, z, bl) {
         const g = this.g, F = g.carDamage && g.carDamage.flameFx, P = g.carLights && g.carLights.puffs;
         for (let i = 0; i < 18; i++) g.combat.spark(x + (Math.random() - 0.5) * 3, y + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3, [1, 0.5 + Math.random() * 0.4, 0.15], 0.35);
-        if (F) for (let i = 0; i < 40 * bl; i++) {
+        if (F && !g.vfx) for (let i = 0; i < 40 * bl; i++) {      // (chamas e fumaça na CPU: só sem as camadas de GPU)
             const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 6;
             F.emit(x + Math.sin(a) * 0.5, z + Math.cos(a) * 0.5, y - 1 + Math.random() * 2, 1.6 + Math.random() * 2.2, 0.45 + Math.random() * 0.5, 1.0, 1.5 + Math.random() * 2.5, Math.sin(a) * s, Math.cos(a) * s);
         }
-        if (P) for (let i = 0; i < 16; i++) {
+        if (P && !g.vfx) for (let i = 0; i < 16; i++) {
             const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 4;
             P.emit(x, y, z, Math.sin(a) * s, (Math.random() - 0.3) * 3, Math.cos(a) * s, 1.4, 4.2 + Math.random() * 2, 2.2 + Math.random() * 1.4, 0.6, [0.14, 0.13, 0.13]);
         }
         if (g.vfx) { const O = this._vfxOpt || (this._vfxOpt = { preset: 'air', scale: 1 }); O.scale = bl; g.vfx.spawnExplosion(VfxManager.at(x, y, z), O); }   // (as camadas de GPU: render/VfxManager.js)
         AudioFX.explosion(x, z);
         const c = g.camera && g.camera.target, fd = c ? Math.hypot(x - c.x, z - c.z) : 99;
-        if (fd < 90) g.camera.shake(1.2 * (1 - fd / 90));
+        if (c) g.camera.quake(CompassCamera.blastTrauma(bl * 0.9, fd, 90), c.x - x, c.z - z);      // (o tremor de explosão: core/camera.js)
     },
 
     // Desenho: o corpo (cápsula escura ao longo do voo), a chama do motor e o rastro de fumaça.

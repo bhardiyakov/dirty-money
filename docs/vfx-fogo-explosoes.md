@@ -85,6 +85,21 @@ Se a explosão NOVA for menos importante que a pior vaga, ela é descartada e a 
 - **Pool:** `BUDGET.explosions`/`fires`. Cada vaga são 4 (ou 2) sistemas parados fora da cena: o custo é só memória de GPU (capacidade ×
   ~100 B).
 
+## Só a GPU, e o tremor de tela
+
+- **As chamas e a fumaça antigas (CPU) saíram das explosões.** `CarDamage._burst`, os `puffs` da explosão, as chamas e a fumaça do
+  fogo no chão e as de `Rockets._airBoom` só rodam sem o VfxManager (`!g.vfx`) ou, no fogo do chão, quando o pool não deu vaga
+  (`G.vfx < 0`). Medido no navegador dos testes: o update do dano dos veículos caiu de 16 ms para 6 ms nos 60 quadros depois de uma
+  explosão.
+- **Tremor de explosão** (`CompassCamera.quake(trauma, dx, dz)`, em `core/camera.js`), no modelo do "trauma" de Eiserloh (GDC 2016):
+  - cada estouro soma trauma (0..1), que cai em linha reta (`QUAKE.decay`, 1,25/s);
+  - a amplitude é trauma²: perto é forte, longe é só um arrepio, e o fim some liso;
+  - o movimento é ruído suave (senoides de frequências incomensuráveis), não um sorteio por quadro;
+  - a câmera GIRA (arfagem 2,9°, guinada 2°, rolagem 4° no trauma 1), sobe e desce 0,22 m e leva um tranco para longe do estouro;
+  - `CompassCamera.blastTrauma(potência, distância, raio)` dá o trauma; um carro a 12 m chega a ~0,86 (≈3,5° de rolagem);
+  - desligar **Ajustes › Balanço da câmera** tira o tremor (enjoo); o clarão do ScreenFx continua;
+  - os números ficam em `CompassCamera.QUAKE`.
+
 ## O teste
 
 `tests/109_vfx.test.cjs` (`vfx`) confere:
