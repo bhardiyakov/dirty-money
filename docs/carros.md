@@ -125,6 +125,61 @@ src/art/CarArt3D.js       carrega, monta as malhas, o shader e o ator (Car3DActo
 3. Modelo novo: também no `MODELS`/`POOLS` do `CarSheet` e no atlas 2D (`tools/carros`), que segue dando as medidas, a porta e a
    miniatura.
 
+## Acabamento realista: PBR, verniz, cidade refletida e LOD (dezembro/2026)
+
+`src/render/CarLook.js` (novo) guarda o que é COMPARTILHADO por todos os veículos 3D e a política de LOD. O shader de
+`src/art/CarArt3D.js` virou um modelo físico de luz, no mesmo material único.
+
+**Por que não `PBRMaterial`.** O carro já é UM `ShaderMaterial` para todos os modelos, com thin instances (um desenho por modelo).
+O shader de vértice faz as rodas rolarem e esterçarem, a suspensão, os amassados por região, as portas e os destroços, além da
+profundidade achatada do 2,5D. O `PBRMaterial` não faz nada disso sem reescrever tudo em plugins. Ele também não lê rugosidade,
+metal e verniz por vértice (o gerador grava assim) e custa várias vezes mais por pixel. A troca seria 5 materiais por carro
+(pintura, vidro, borracha, cromo, luzes): mais trocas de estado e o fim do "um material para todos". O mesmo resultado físico
+foi para dentro do shader que já existia:
+
+| peça | como ficou |
+|------|------------|
+| luz | GGX (Trowbridge-Reitz) + Smith-Schlick + Fresnel de Schlick para o sol; ambiente pelo *split-sum* em forma fechada (Karis, mobile) |
+| verniz | 2ª camada lisa (F0 0,04, rugosidade ~0,14) por cima da base: reflexo nítido nas bordas, e tira luz da base onde reflete |
+| pintura | sólida × metálica pela rugosidade/metal do gerador; o pigmento da metálica ainda espalha luz; flocos que acendem no sol (LOD 0) |
+| vidro | Fresnel do vidro sobre a película escura: de frente o interior, rasante vira espelho do céu e da cidade; sem refração, sem passada a mais |
+| faróis/lanternas | refletor cromado facetado ATRÁS da lente, refletindo na cor dela; aceso, as facetas variam o brilho |
+| ambiente (IBL) | dois cubos assados uma vez: a cidade em volta (prédios, janelas acesas, chão) nítida 32² e pré-filtrada 16² (cone de ~26°); a cor vem do céu da hora |
+| detalhe | uma textura 128² repetível: relevo da tinta, sujeira na parte de baixo, flocos, riscos; projetada no espaço do modelo (anda com o carro) |
+| relevo | por gradiente de superfície (Mikkelsen): a orientação sai da geometria, não existe mapa "invertido"; `CarLook.checkBump()` confere |
+| assentar no chão | sombra das caixas de roda e da parte de baixo no próprio shader; a sombra de contato ganhou as manchas dos 4 pneus (mesmo desenho) |
+
+**LOD** (`CarLook.lodOf`, distância ao foco da câmera; o carro do jogador e o da garagem são sempre 0):
+
+| LOD | distância | o que liga |
+|-----|-----------|------------|
+| 0 | < 32 m | tudo: cidade refletida, relevo, flocos, sujeira e riscos, refletor das lentes, sombra das caixas de roda |
+| 1 | 32–80 m | céu analítico (sem os cubos), refletor das lentes, sombra das caixas de roda |
+| 2 | > 80 m | céu analítico, sem detalhe; a suspensão anima a cada 3 quadros |
+
+O nível vai na própria instância (linha da pintura + 1024 × LOD): nem material, nem malha, nem desenho a mais.
+
+**Telemetria**: `CarLook.telemetry()` devolve carros por LOD, desenhos dos carros, materiais e texturas, desenhos e malhas do
+quadro, e o tempo de quadro. O painel `?perf` e a aba INFO do modo dev mostram a linha `CarLook.hudLine()`.
+
+**Medições** (Chromium com placa simulada, SwiftShader: vale a proporção, não os ms):
+
+- Custo por pixel do shader dos carros, tela cheia 1280×720, versão anterior 37 ms: LOD 0 +50%, LOD 1 +14%, LOD 2 +12%.
+  O primeiro desenho (cubo lido com viés de mip pela rugosidade, duas leituras de cubo e três de detalhe) dava +158%. Por isso os
+  cubos são pré-filtrados no CPU e lidos sem viés, só no LOD 0, e o detalhe é uma leitura só, também só no LOD 0.
+- Quadro inteiro, mesmo ponto, +60 carros na rua (~22 na tela, 16–17 desenhos de carro, LOD 4–5/11–13/4–5): 740 → 752 ms com a
+  câmera do jogo e 757 → 768 ms de perto (+1,5%, dentro do ruído desta máquina); desenhos 390 → 389 e 416 → 421; CPU igual.
+- Vídeo: as três texturas compartilhadas somam ~115 KB e são assadas em ~37 ms na abertura (uma vez). Nenhuma textura ou material de carro
+  nasce durante o jogo (o teste `carros_visual` confere).
+
+**Checklist antes/depois** (`node tests/run.cjs carros_visual` + `?perf` no navegador):
+
+- [ ] desenhos de carro = número de modelos na tela (+1 da sombra de contato), igual ao de antes;
+- [ ] materiais dos carros: 3 (`car3d`, `car3d` do ar, `carContact`), com qualquer número de carros;
+- [ ] texturas compartilhadas: 3 (`carEnvCube`, `carEnvBlur`, `carDetail`), ~115 KB, nada novo durante o jogo;
+- [ ] com o DevMode "+ carros" até a capacidade cair: os carros longe ficam no LOD 2 e o quadro não passa do teto
+  (no PC, `?perf`: "carros N (LOD a/b/c)").
+
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
 
 Cada carro 3D agora tem as **peças do próprio modelo**: as portas (2 ou 4, onde o modelo tem as emendas), o capô, o porta-malas (a

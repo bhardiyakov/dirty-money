@@ -351,6 +351,7 @@ class DevMode {
             `  sombra: ${s.shadowDraws} desenhos, ${f(s.shadowMs)} ms · ${(s.tris / 1000).toFixed(0)} mil triângulos na tela`,
             `  memória de vídeo (estimada): texturas ${f(s.texMB, 0)} MB (atlas dos personagens ${f(s.npcMB, 0)}) · geometria ${f(s.geoMB, 0)} MB`,
             `  ${s.res} (×${s.dpr}) · MSAA ${s.msaa || 'não'} · mapa de sombras ${s.shadowSize || 'desligado'} · preset ${s.preset}`,
+            typeof CarLook !== 'undefined' && CarLook.env ? '  ' + CarLook.hudLine() : '',
         ];
     }
 
