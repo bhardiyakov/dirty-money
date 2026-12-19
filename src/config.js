@@ -599,6 +599,9 @@ const Config = {
 		enginePower: 10000,    // "Empuxo" do motor; aceleração = enginePower/mass (~11 m/s²).
 		maxSpeed: 26,          // Velocidade máx. à frente (m/s).
 		maxReverse: 9,         // Velocidade máx. de ré (m/s).
+		pushSpeed: 1.25,       // EMPURRANDO um carro com o freio de estacionamento solto (Vehicle.shove): velocidade de quem empurra (m/s, popular)…
+		pushAccel: 1.1,        // …o embalo (m/s², devagar: o carro pesa)…
+		rollDrag: 0.55,        // …e, largado rolando, o atrito dos pneus que o para (m/s²).
 		bikeReverse: 1.4,      // moto e bicicleta "de ré": o piloto anda para trás com os pés no chão (m/s)
 		// Bicicleta do jogador no morro (Vehicle.drive): g = fração da gravidade ao longo da encosta (rolamento e ar descontados); roll =
 		// desaceleração solta no plano (m/s², só o rolamento: ela embala); na subida a máxima cai a 1/(1 + upK × inclinação), no mínimo minUp;
@@ -894,8 +897,13 @@ const Config = {
 		dmgK: 1.6,
 		dmgExp: 1.25,
 		tireChance: 0.05,      // Bala que acerta um carro DURANTE UMA PERSEGUIÇÃO (procurado): chance de furar o pneu mais perto.
+		tireReach: 0.65,       // Bala que pega a menos disto (m) do centro de uma roda acertou a roda (Combat._tireShot)…
+		tireLow: 0.85,         // …baixa (< 0,7 m do chão): chance de estourar o pneu…
+		tireNear: 0.3,         // …na altura da caixa de roda/para-lama.
 		cooldown: 0.3,         // s entre danos de batida do mesmo carro.
-		bulletMul: 0.5,        // Fração do dano da bala que o carro leva (viaturas inclusive).
+		bulletMul: 0.22,       // Fração do dano da bala que a lataria leva (viaturas inclusive): pistola ≈ 5, fuzil ≈ 7,5 por tiro.
+		shotFloor: 0.12,       // Bala (e chute/taco) sozinha não leva a vida abaixo desta fração: o carro fica fumaçando e todo furado, mas inteiro…
+		shotIgnite: 0.03,      // …e dali cada tiro tem esta chance de pegar no tanque e começar o fogo (Vehicle.takeDamage). Batida, fogo e explosivo não têm piso.
 		armorMul: 0.06,        // BLINDADOS (caveirão, tático — spec.armored): fração do dano que a chapa deixa passar…
 		armorFloor: 0.4,       // …e a vida nunca cai abaixo desta fração: não pegam fogo nem explodem (Vehicle.takeDamage).
 		driverHp: 100,         // Vida de quem dirige um carro de trânsito ou uma viatura: tiros pelo LADO DO MOTORISTA vão tirando (Combat._carShot).

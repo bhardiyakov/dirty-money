@@ -32,6 +32,12 @@ class Vehicle {
         this.slide = 0;                      // derrapagem por excesso de velocidade na curva (0..1): o pneu canta (AudioFX.screech)
         this.handbrake = false;              // FREIO DE MÃO (jogador: Espaço / RB / botão no celular — Game): trava a traseira (ver drive/_applyMotion)
         this._hb = false;                    // ...valendo neste quadro (carro do jogador, não moto/bicicleta/barco)
+        // FREIO DE ESTACIONAMENTO (puxado/solto — Game: Q dentro do carro): puxado, o carro parado não sai do lugar; solto e vazio, quem
+        // está a pé consegue EMPURRÁ-LO pela frente ou por trás (Collisions._player → shove; TrafficCar.update rola e para devagar).
+        this.parkBrake = true;
+        this._pbKeep = true;                 // o que o jogador escolheu por último (sair do carro deixa o freio assim)
+        this._push = 0;                      // s de empurrão ainda valendo (shove) e o sentido dele (_pushS: +1 para a frente, −1 para trás)
+        this._pushS = 0;
 
         // Vida e estado de destruição: amassa em 3 fases; com pouca vida solta fumaça; a 0 pega fogo e explode
         // (CarDamage cuida dos efeitos) e vira carcaça carbonizada.
@@ -204,9 +210,13 @@ class Vehicle {
     }
 
     setControlled(v) {
+        if (v && !this.controlled) this._pbKeep = this.parkBrake;                                  // (entrou: sair sem mexer deixa o freio como estava)
+        if (!v && this.controlled) { this.parkBrake = this._pbKeep; this._push = 0; }               // (saiu: o freio fica como o jogador deixou)
         if (v && !this.controlled && typeof CarCare !== 'undefined') { this.controlled = true; CarCare.onEnter(this); }      // peças, partida (vehicle/CarCare.js)
         this.controlled = v;
     }
+    // O jogador puxa/solta o freio de estacionamento (Game: Q · R3 · botão no celular). Devolve o estado novo.
+    toggleParkBrake() { this.parkBrake = this._pbKeep = !this.parkBrake; return this.parkBrake; }
 
     // ------------------------------------------------------------- vidros (tiro: Combat._carShot; soco no vidro: Game._smashWindow)
     // Vidro i (0 para-brisa, 1 traseiro, 2/3 janela da frente esq./dir., 4/5 de trás esq./dir.) estilhaçado: o carro 3D mostra o buraco.
@@ -238,8 +248,11 @@ class Vehicle {
     // Pegando fogo ou carcaça: não é mais dirigível/roubável.
     get destroyed() { return this.wrecked || this.burning > 0 || !!this.capsized; }      // (capotado: de teto para baixo, não anda nem é roubável)
 
-    // Dano (batida, tiro, atropelamento, explosão). source: quem causou ('player'|'police'|'crash'|'shot'|'env').
-    takeDamage(amount, source = 'env') {
+    // Dano (batida, tiro, atropelamento, explosão). source: quem causou ('player'|'police'|'crash'|'shot'|'env'); kind: 'shot' = bala,
+    // 'melee' = chute/taco (Combat). BALA NÃO EXPLODE CARRO (quase nunca): fura a lataria, quebra vidro, faz fumaça e amassa, mas
+    // sozinha só leva a vida até Config.crash.shotFloor — dali, cada tiro tem shotIgnite de pegar no tanque e começar o fogo. Quem
+    // explode carro é batida feia, fogo e explosivo.
+    takeDamage(amount, source = 'env', kind = null) {
         if (this.wrecked || amount <= 0) return;
         if (source && source !== 'env') this.lastHitBy = source;
         // BLINDADO (caveirão, tático): a chapa segura bala, batida, fogo e explosão — amassa um pouco, mas nunca pega fogo nem explode
@@ -250,7 +263,15 @@ class Vehicle {
             return;
         }
         if (this.controlled) amount *= 1 - (SkillTree.m.carDmg || 0);      // habilidade Lataria
-        if (this.cond && typeof CarCare !== 'undefined') CarCare.onDamage(this, amount, source);      // tiro no capô fura o radiador
+        if (kind === 'shot' || kind === 'melee') {
+            const floor = this.maxHp * Config.crash.shotFloor;
+            if (this.hp - amount < floor) {
+                amount = Math.max(0, this.hp - floor);
+                if (kind === 'shot' && this.hp - amount <= floor + 0.5 && Math.random() < Config.crash.shotIgnite) amount = this.hp;      // tanque furado: pega fogo
+                if (amount <= 0) return;
+            }
+        }
+        if (this.cond && typeof CarCare !== 'undefined') CarCare.onDamage(this, amount, kind === 'shot' ? 'shot' : source);      // tiro no capô fura o radiador
         this.hp = Math.max(0, this.hp - amount);
         const f = this.hp / this.maxHp;
         this.dent = f > 0.75 ? 0 : f > 0.5 ? 1 : f > 0.25 ? 2 : 3;
@@ -263,6 +284,33 @@ class Vehicle {
                 this.throwRider(0, 0, 6);                                // moto pegando fogo: o piloto é jogado longe
             }
         }
+    }
+
+    // ------------------------------------------------------- empurrar (freio de estacionamento solto)
+    // Dá para empurrar? Vazio (ninguém ao volante, ninguém mexendo nele), de rodas no chão, freio solto — motor quebrado não importa.
+    get pushable() {
+        return !this.parkBrake && !this.controlled && !this.hold && !this.isBike && !this.isBoat && !this.spec.boat && !this.wrecked &&
+            !(this.burning > 0) && !this.capsized && !this.tumble && (this.driver === false || this.mode === undefined) && !this.driverDead;
+    }
+    // Alguém a pé empurra pela frente (sgn −1: o carro vai para trás) ou por trás (+1): vale por um instante, renovado a cada quadro de
+    // contato (TrafficCar.update aplica — uma só força por quadro).
+    shove(sgn) { this._push = 0.15; this._pushS = sgn; }
+    // Rolando solto: empurrado, vai até Config.vehicle.pushSpeed (mais pesado, mais devagar); largado, o atrito dos pneus o para aos poucos.
+    // (A velocidade é a do próprio carro, integrada aqui — como a do jogador em drive: o atrito do chassi no Havok, ~6 m/s², comeria
+    // um embalo de 1 m/s² lido da física a cada passo. Se a medida destoa — encostou em algo —, vale a medida.)
+    _roll(dt) {
+        const V = Config.vehicle, pushing = this._push > 0;
+        if (pushing) this._push -= dt;
+        else if (this._resting()) { this._rollV = 0; return; }
+        const k = Math.sqrt(1300 / Math.max(800, this.spec.mass || 1300)), tgt = pushing ? this._pushS * V.pushSpeed * k : 0;
+        const forward = this._flatAxes(), right = this._rt, vel = this._v.copyFrom(this.velocity);
+        const meas = BABYLON.Vector3.Dot(vel, forward);
+        let v = this._rollV || 0;
+        if (Math.abs(meas - v) > 0.6) v = meas;
+        v = v < tgt ? Math.min(tgt, v + V.pushAccel * k * dt) : Math.max(tgt, v - V.rollDrag * dt);
+        this._rollV = v;
+        this._applyMotion(v, BABYLON.Vector3.Dot(vel, right), 0, dt, vel, forward, right);
+        this.braking = false; this.accelerating = false;
     }
 
     // ------------------------------------------------------- pneus (tiro: Combat)

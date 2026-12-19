@@ -232,6 +232,36 @@ anterior, no LOD 0: pintura +1%, pintura com faróis acesos +6%, vidro com dois 
 tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e cosseno) só para as lâmpadas acesas dos carros a até
 62 m. Nenhuma textura, material ou desenho a mais. Teste: `node tests/run.cjs carros_luzes`.
 
+## Peso na suspensão, empurrar o carro, vida contra tiros, estouro de pneu e gente nos bancos (dezembro/2026)
+
+- **Peso de quem senta** (`CarArt3D` `weigh`/`setOccupants`, `Game._seatBounce`): no meio do clipe `sitin` a carroceria afunda
+  ~2–3 cm daquele lado (motorista: esquerda) e volta balançando até assentar ~1 cm mais baixa por pessoa (`sagH`/`sagR`, alvos da
+  mola de `animate`). Levantar (`sitout`) devolve o tranco ao contrário. Quem entra ou sai sem clipe (o passageiro que desce, o
+  motorista arrancado) dá o tranco pela troca de ocupantes; o carro que chega perto já ocupado assenta sem tranco.
+- **Freio de estacionamento e empurrar** (`Vehicle.parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
+  com o freio puxado. Dentro do carro, **Q** (R3 no controle, botão "ESTACIONAMENTO" no ☰ do celular) puxa/solta; acelerar com ele
+  puxado solta sozinho, e sair depois de dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Com o freio solto e o
+  carro vazio (mesmo quebrado, sem motor), andar contra a frente ou a traseira **empurra** (`Collisions._player`): o carro embala até
+  `Config.vehicle.pushSpeed` (mais pesado, mais devagar), o jogador vai curvado no passo dele (`walk_heavy`) e, largado, o carro
+  rola e para pelo atrito (`rollDrag`). De lado não empurra (as rodas não rolam). A velocidade do empurrão é integrada no próprio
+  carro: lida do Havok a cada passo, o atrito do chassi (~6 m/s²) comeria o embalo.
+- **Vida contra tiros** (`Vehicle.takeDamage(amount, source, kind)`, `Config.crash.bulletMul/shotFloor/shotIgnite`): a bala tira
+  bem menos da lataria (0,22 do dano: pistola ≈ 5) e **sozinha não explode o carro** — leva a vida até 12% (todo furado, amassado,
+  fumaçando) e dali cada tiro tem 3% de pegar no tanque e começar o fogo. Chute e taco também param no piso. Batida feia, fogo
+  (molotov) e explosivo não têm piso: explodem como antes. A bala agora chega ao `CarCare` como tiro (o radiador furado volta a valer).
+- **Estouro de pneu** (`Combat._tireShot`, `AudioFX.tireBurst`, `SparkFx.blow`, `CarArt3D.jolt`): bala que pega a menos de
+  `tireReach` de uma roda acertou a roda — baixa (< 0,7 m), 85% de estourar; na altura do para-lama, 30%; na perseguição continua a
+  chance pequena em qualquer lugar. O estouro: estampido grave + chiado do ar, o canto cai de uma vez com um tranco na mola para
+  aquele lado, tiras de borracha e um anel de pó (parado) ou faíscas do aro (andando), e o carro passa a escorregar como antes.
+- **Gente nos bancos** (shader, `vOc`): perto (LOD 0–1) a forma de quem vai sentado — cabeça com cabelo em cima e atrás, pescoço,
+  tronco com a roupa, os braços (o motorista com as mãos no volante) — com pele, cabelo e roupa sorteados por carro e banco; na
+  penumbra da cabine, cor apagada e borda macia. **Longe** (LOD 2): um vulto borrado por banco. **Foco de roubo**
+  (`Game._carFocus`: o carro ao alcance do F a pé, ou o que está sendo aberto): nítido, com a cor e o volume de cada parte. Os bits
+  de quem vai dentro (motorista, passageiro, foco, sorteio) vão num varying à parte (`ic.w ÷ 524288`): somados aos outros bits o
+  número passava de 4 milhões e o erro da interpolação trocava bits (pontinhos pretos no vidro e na lanterna).
+
+Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
+
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
 
 Cada carro 3D agora tem as **peças do próprio modelo**: as portas (2 ou 4, onde o modelo tem as emendas), o capô, o porta-malas (a

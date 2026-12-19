@@ -703,7 +703,10 @@ class Player {
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
         this.actor.setSlope(this.speed > 0.3 ? this.slope : 0);
         const stgK = this._staggerTick(dt);                                          // (cambaleando: o passo falha um instante)
-        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (slow ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        const maxSpeed0 = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (slow ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        // EMPURRANDO um carro (Collisions → Vehicle.shove): o passo é o do carro que vai embalando — curvado, fazendo força
+        if (this._pushT > 0) this._pushT -= dt;
+        const maxSpeed = this._pushT > 0 ? Math.min(maxSpeed0, Config.vehicle.pushSpeed * 1.2) : maxSpeed0;
 
         // Acelera/desacelera rumo à velocidade alvo (frame-independent): na água embala e desliza; em terra, inércia e derrapagem.
         if (depth > 0) {
@@ -856,7 +859,7 @@ class Player {
                 if (this.actor.play(still ? 'carry_idle' : 'carry', 'none')) { this._syncSprite(); this.actor.update(dt, still ? 1 : Math.max(0.5, this.speed / (Config.anim.walk * Config.player.stride))); return; }
             }
             // Carregando peso (Bags): bolsa/maleta/mala na mão, mala puxada nas rodinhas, ou andar curvado de sobrecarga.
-            const cw = Bags.clipFor(this, clip, w);
+            const cw = this._pushT > 0 && clip === 'walk' && w === 'none' ? ['walk_heavy', 'none'] : Bags.clipFor(this, clip, w);      // (empurrando: curvado)
             if (cw && this.actor.play(cw[0], cw[1])) { this._syncSprite(); this.actor.update(dt, cw[0] === 'walk_heavy' ? rate / 0.55 : rate); return; }      // (walk_heavy: passada 0,55 × a do andar)
             this.actor.play(clip, w);
         }

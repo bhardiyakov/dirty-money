@@ -392,6 +392,20 @@ const SparkFx = {
         if (pf) for (let i = 0; i < 4; i++) pf.emit(x, 0.5, z, (Math.random() - 0.5) * 1.5 + v.x * 0.3, 0.6, (Math.random() - 0.5) * 1.5 + v.z * 0.3, 0.4, 1.8, 0.8 + Math.random() * 0.4, 0.4, [0.55, 0.55, 0.57]);
     },
 
+    // Estouro com o carro PARADO ou devagar (sem asfalto raspando, sem faísca): a borracha rasgada voa em tiras, o pó do chão sobe num
+    // anel baixo e o ar que escapa levanta um sopro cinza.
+    blow(game, x, z) {
+        if (this.chunks) for (let i = 0; i < 16; i++) {
+            const a = Math.random() * 6.28, s = 1.5 + Math.random() * 4.5;
+            this.chunks.emit(x, 0.3 + Math.random() * 0.3, z, Math.cos(a) * s, Math.sin(a) * s, 0.7 + Math.random() * 0.8, 0.06 + Math.random() * 0.12, 0, Math.random(), 0, Math.random(), (Math.random() - 0.5) * 20, null, 1.5 + Math.random() * 3);      // (g = 0: borracha)
+        }
+        const pf = game && game.carLights && game.carLights.puffs;
+        if (pf) for (let i = 0; i < 9; i++) {
+            const a = i / 9 * 6.28 + Math.random() * 0.5, s = 1.2 + Math.random() * 1.3;
+            pf.emit(x + Math.cos(a) * 0.2, 0.15, z + Math.sin(a) * 0.2, Math.cos(a) * s, 0.25 + Math.random() * 0.3, Math.sin(a) * s, 0.3, 1.5, 0.9 + Math.random() * 0.6, 0.45, i < 3 ? [0.6, 0.6, 0.62] : [0.62, 0.56, 0.46]);
+        }
+    },
+
     // Aro raspando no asfalto (todo quadro, roda furada, carro andando): leque mais curto e "sutil" para trás e para o lado de fora,
     // umas lasquinhas de vez em quando e fumaça cinza fina.
     trail(game, car, wx, wz, outX, outZ, dt) {
