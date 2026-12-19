@@ -335,12 +335,30 @@ compacto, picape média, táxi e esportivo (de lado com a porta tirada, em 3/4 a
   ponto vai para a beirada mais perto, até 30 cm, e no arco um chanfro): fechada, lisa e igual dos dois lados, com o mesmo sentido
   das faces (`quad`/`tri` pela convenção da malha). Capô e tampas seguem pelas arestas, mas o fecho falso não vira borda.
 - **Pintura/adesivo.** A malha não tem UV: a cor vem do material por vértice e a faixa/letreiro são estampas, cortadas pelo mesmo
-  contorno — a faixa do táxi continua na fresta fechada e sai com a porta aberta. A borda da porta é pintura; o batente é forro na
-  altura da janela e pintura embaixo.
+  contorno — a faixa do táxi continua na fresta fechada e sai com a porta aberta. A borda da porta e o batente do vão são pintura
+  (no capô e nas tampas o batente é forro na altura da janela e pintura embaixo).
 - Medidas antes → depois (todos os 39): retrovisor inteiro 39/39 → 39/39, pivôs idênticos, nenhuma porta além da dobradiça,
   portas que entram > 10 cm no casco no fim do curso 4 → 4; 311.622 → 335.815 triângulos (+7,8%, as arestas do contorno).
 - Limite que fica: a simplificação da malha (antes do corte) deixa lascas compridas no para-brisa e no teto de alguns modelos;
   coplanares, não aparecem, mas são elas que somam a maior parte dos triângulos novos ao serem cortadas.
+
+**Portas abertas, segunda passada** (mesmos seis modelos, a ~60°, de 3/4 pela frente e por trás):
+- **Dobradiça torta na porta de trás.** O pivô saía do fundo da caixa da porta, e a caixa da direita pegava a soleira de outro jeito:
+  a porta de trás direita girava 5–8 cm mais alta que a esquerda (sedã 0,38/0,43, táxi 0,38/0,46). Agora o pé da dobradiça é a
+  soleira do contorno (o mesmo dos dois lados) e o eixo sobe pela fresta da frente até a cintura. Sinal do giro (esquerda −, direita
+  +), curso (1,15 rad) e tipo conferidos porta a porta: iguais na frente e atrás.
+- **Lasca de vidro na porta.** O vigia do sedã/táxi e o para-brisa dobram a quina do pilar C/A e entravam no contorno: saíam com a
+  porta, uma ponta de vidro virada para baixo/frente fora da moldura. A porta só leva vidro de LADO (|n.x| ≥ 0,7).
+- **Pilar C picado.** Na porta de trás a linha do pilar C (`winEdge`) inclui a volta do vigia; o contorno subia por dentro do pilar e
+  levava um pedaço dele, em degraus. Com quatro portas, a borda de trás acima da cintura fica presa à reta da beira de trás do vidro
+  de lado (mínimos quadrados, 4 cm atrás): a porta termina reta e o vidro fixo fica no lugar. No esportivo (duas portas) o vidro fixo
+  da quina entrava na conta, então a regra só vale com porta de trás.
+- **Espessura.** A borda (5 cm) e o batente (17 cm) seguiam o normal da pele, que no tombamento acima da cintura aponta para cima:
+  com a porta aberta viam-se cunhas escuras em degrau no pilar A e na calha do teto. Na porta os dois vão na horizontal, para dentro,
+  e são pintura. A forração de dentro (o leque) cobria a janela inteira e a porta aberta parecia uma chapa preta: agora vai só até a
+  cintura (`clipBelow`), com o friso de cima fechando a espessura, e a janela fica aberta (vidro e moldura). Fechada nada muda por fora.
+- Medidas (39 modelos): retrovisor inteiro 39/39, pivô na chapa ± 5 mm, penetração > 10 cm em 0,2/0,5/0,9/1,15 rad igual
+  (8/5/5/4); nos seis modelos, zero a partir de 0,9 rad em todas as portas. 335.815 → 334.361 triângulos.
 
 **A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
 - **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —
