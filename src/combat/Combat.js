@@ -433,7 +433,7 @@ class Combat {
             const car = this._carAt(bx, bz, M.w);
             if (car) {
                 s.carHit = true;
-                if (M.car > 0.2 && car.takeDamage) car.takeDamage(M.dmg * M.car * s.dmgMul * (Config.crash.bulletMul || 1), 'player');
+                if (M.car > 0.2 && car.takeDamage) car.takeDamage(M.dmg * M.car * s.dmgMul * (Config.crash.bulletMul || 1), 'player', 'melee');
                 this.spark(bx, 1.0, bz, [1, 0.9, 0.5]);
                 AudioFX.hit(bx, bz);
                 if (M.car > 0.2 && this.game.camera) this.game.camera.shake(M.shake * 0.6);
@@ -578,17 +578,22 @@ class Combat {
     }
 
     // ------------------------------------------------------------------ efeitos
-    // Bala que acertou um carro durante uma PERSEGUIÇÃO (procurado): Config.crash.tireChance de pegar o pneu mais perto do ponto
-    // atingido — chuva de faíscas na roda, estouro, e o carro passa a escorregar (Vehicle.puncture / _applyMotion).
-    _tireShot(car, hx, hz) {
-        const g = this.game;
-        if (!car || !car.puncture || (car.spec && car.spec.armored) || !g.wanted || !(g.wanted.level > 0) || Math.random() >= Config.crash.tireChance) return;
-        const i = car.nearestWheel(hx, hz);
-        if (!car.puncture(i)) return;
-        const w = car.wheelWorld(i);
-        if (typeof SparkFx !== 'undefined') SparkFx.burst(g, w.x, w.z, car);        // leque de faíscas, lascas de borracha e fumaça
+    // Bala que acertou um carro: PEGOU NA RODA (o ponto atingido a menos de tireReach do pneu mais perto) — baixo, quase sempre;
+    // na altura da caixa de roda, tireNear —, ou, numa PERSEGUIÇÃO (procurado), Config.crash.tireChance em qualquer lugar. O pneu
+    // ESTOURA: o estampido e o chiado do ar, o canto do carro cai de uma vez com um tranco (CarArt3D.jolt), a borracha voa em tiras
+    // (andando: faíscas do aro no asfalto) e o carro passa a escorregar (Vehicle.puncture / _applyMotion).
+    _tireShot(car, hx, hz, hy = 1) {
+        const g = this.game, C = Config.crash;
+        if (!car || !car.puncture || (car.spec && car.spec.armored)) return;
+        const i = car.nearestWheel(hx, hz), w = car.wheelWorld(i), near = Math.hypot(w.x - hx, w.z - hz) < C.tireReach;
+        const p = near ? (hy < 0.7 ? C.tireLow : C.tireNear) : (g.wanted && g.wanted.level > 0 ? C.tireChance : 0);
+        if (Math.random() >= p || !car.puncture(i)) return;
+        const moving = car.speed > 4;
+        if (typeof SparkFx !== 'undefined') { if (moving) SparkFx.burst(g, w.x, w.z, car); else SparkFx.blow(g, w.x, w.z); }      // (andando: faíscas e lascas; parado: tiras e pó)
         this.spark(w.x, 0.4, w.z, [1, 0.85, 0.5], 0.15);                            // (clarão do estouro)
-        AudioFX.thud(w.x, w.z);
+        if (car.visual && car.visual.jolt) car.visual.jolt(i);
+        if (AudioFX.tireBurst) AudioFX.tireBurst(w.x, w.z); else AudioFX.thud(w.x, w.z);
+        if (this.game.camera && Math.hypot(w.x - g.player.position.x, w.z - g.player.position.z) < 12) this.game.camera.shake(0.12);
         const side = ['dianteiro esquerdo', 'dianteiro direito', 'traseiro esquerdo', 'traseiro direito'][i];
         if (car === g.activeCar && g.mode === 'car') { g._flash(`💥 Pneu ${side} furado! O carro vai escorregar`); g.input.rumble(0.8, 0.8, 260); }
         else if (car.role) g._flash('💥 Você furou o pneu da viatura!');
@@ -679,7 +684,7 @@ class Combat {
                 const C = hit.ref.cover;
                 if (typeof SparkFx === 'undefined' || SparkFx.hit(this.game, C.kind === 'car' ? 'metal' : 'concrete', C.x, 1.0, C.z, b.dirx, b.diry || 0, b.dirz)) this.spark(C.x, 1.0, C.z, [1, 0.85, 0.5]);
                 AudioFX.hit(C.x, C.z);
-                if (C.kind === 'car' && C.ref.takeDamage) C.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner);
+                if (C.kind === 'car' && C.ref.takeDamage) C.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner, 'shot');
                 b.on = false; g.off(base); g.off(base + 1); g.off(base + 2);
                 continue;
             }
@@ -689,9 +694,9 @@ class Combat {
                     if (typeof SparkFx === 'undefined' || SparkFx.hit(this.game, 'metal', hx, hy, hz, b.dirx, b.diry || 0, b.dirz)) this.spark(hx, hy, hz, [1, 0.9, 0.5]);      // (lataria: faísca em 60%)
                     AudioFX.hit(hx, hz);
                     // A lataria leva parte do dano (carros amassam, soltam fumaça e podem explodir a tiros).
-                    if (hit.ref.takeDamage) hit.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner);
+                    if (hit.ref.takeDamage) hit.ref.takeDamage(b.dmg * Config.crash.bulletMul, b.owner, 'shot');
                     this._carShot(hit.ref, b);                                    // vidro estilhaçado e quem dirige (lado do motorista)
-                    this._tireShot(hit.ref, hx, hz);
+                    this._tireShot(hit.ref, hx, hz, hy);
                 }
                 else {
                     const wasAlive = hit.ref.alive !== false || !!hit.ref.downed;          // (caído e vivo também sangra e marca na mira)

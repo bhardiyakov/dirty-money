@@ -2,8 +2,8 @@
 // CarDoors — a porta do motorista/passageiro dos carros abrindo e fechando.
 // A porta aberta é a LÂMINA do atlas (CarArt) girando em volta da dobradiça, em qualquer ângulo, mais o vão escuro que ela deixa na
 // lateral — dois quads do lote de portas (CarArt.doors: uma chamada de desenho para todas). CARRO 3D (CarArt3D — todos os modelos hoje):
-// a porta é a do PRÓPRIO MODELO (tools/carros3d/parts.js), girando na dobradiça dela — o forro, a borda e o interior aparecem
-// (CarParts.doorOpen; o modelo sem porta, como o ônibus, não anima nada). Aqui mora o estado: por carro com porta
+// a porta é a do PRÓPRIO MODELO (tools/carros3d/parts.js), girando na dobradiça dela — a borda aparece e, pela abertura, o interior
+// ESCURO e borrado (CarArt3D: o forro e os bancos são o tipo 13, a cabine escura o 14) (CarParts.doorOpen; o modelo sem porta, como o ônibus, não anima nada). Aqui mora o estado: por carro com porta
 // mexendo há { sign, t, target, blade, gap }, onde t é a abertura (0 fechada … 1 toda aberta). Fechada de vez, os quads voltam ao lote.
 //   set(car, sign, open)   abre/fecha a porta do lado `sign` (-1 esquerda / +1 direita)
 //   whenShut(car, fn)      chama fn quando a porta daquele carro estiver fechada (já, se já está)

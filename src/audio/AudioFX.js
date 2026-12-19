@@ -254,6 +254,12 @@ const AudioFX = {
         this._burst(x, z, { vol: vol * 0.3, dur: 0.6, f0: 2300, f1: 1800, maxDist: 70, type: 'bandpass', q: 6, att: 0.04 });
     },
 
+    // Pneu estourando (tiro — Combat._tireShot): o BANG seco e grave da câmara rasgando e o chiado do ar escapando.
+    tireBurst(x, z) {
+        this._burst(x, z, { vol: 0.85, dur: 0.2, f0: 2200, f1: 90, maxDist: 120 });
+        this._burst(x, z, { vol: 0.2, dur: 0.75, f0: 6000, f1: 3500, maxDist: 30, type: 'highpass', q: 0.6, delay: 0.06, att: 0.03 });
+    },
+
     roll(x, z) { this._burst(x, z, { vol: 0.16, dur: 0.32, f0: 700, f1: 160, maxDist: 26, q: 0.6, att: 0.04 }); },      // rolamento: roupa e corpo arrastando no chão
     hit(x, z) { this._burst(x, z, { vol: 0.22, dur: 0.07, f0: 5200, f1: 1200, maxDist: 45, type: 'bandpass', q: 1.5 }); },
     thud(x, z) { if (typeof SoundBank !== 'undefined' && SoundBank.play('punch', x, z, { vol: 0.5, maxDist: 40, rate: 0.9, jitter: 0.09 })) return; this._burst(x, z, { vol: 0.5, dur: 0.1, f0: 520, f1: 70, maxDist: 40 }); },

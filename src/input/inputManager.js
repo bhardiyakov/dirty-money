@@ -228,7 +228,7 @@ class InputManager {
         set('radionext', car && btn(15));                   // → no carro: próxima estação do rádio (Radio)
         set('radioprev', car && btn(14));                   // ← no carro: estação anterior
         set('h', car && !this.bikeMode && btn(10));         // L3 no carro/moto: buzina
-        set('q', foot && btn(11));                          // R3 a pé: agachar / cobertura (nadando: mergulhar)
+        set('q', (foot || (car && !this.bikeMode)) && btn(11));      // R3 a pé: agachar / cobertura (nadando: mergulhar) · no carro: freio de estacionamento
         set('roll', foot && btn(5));                        // RB a pé: rolar (esquiva)
         set('i', btn(8));                                   // Back/SHARE: inventário
         set(' ', (!car && rt) || (car && !this.bikeMode && btn(5)));      // RT: golpe/tiro (rajada segurando) · helicóptero: sobe · RB no carro: freio de mão

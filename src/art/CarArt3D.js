@@ -171,11 +171,14 @@ const CarArt3D = {
 		const D = this._defs[id], P = D.pack, body = this._read(D.body, D.q, P), wheel = D.wheel ? this._read(D.wheel, D.q, P) : null;
 		const rotors = (D.rotors || []).map((r) => ({ r, g: this._read(r.sec, D.q, P) }));
 		const W = wheel ? D.wheels : [];
-		const nv = body.nv + (wheel ? wheel.nv * W.length : 0) + rotors.reduce((a, o) => a + o.g.nv, 0);
-		const ni = body.ni + (wheel ? wheel.ni * W.length : 0) + rotors.reduce((a, o) => a + o.g.ni, 0);
+		// CABINE ESCURA (tipo 14): uma caixa por dentro dos vidros, do peitoril ao teto — só aparece com uma porta aberta (o shader a
+		// tira do quadro com tudo fechado): pela abertura se vê o escuro do interior, não o acabamento que o modelo não tem
+		const car = (D.kind || 'car') === 'car', cab = car && D.parts && (D.parts[9] || D.parts[10]) ? this.cabinOf(id) : null, CQ = cab ? cab.quads : [];
+		const nv = body.nv + (wheel ? wheel.nv * W.length : 0) + rotors.reduce((a, o) => a + o.g.nv, 0) + CQ.length * 4;
+		const ni = body.ni + (wheel ? wheel.ni * W.length : 0) + rotors.reduce((a, o) => a + o.g.ni, 0) + CQ.length * 12;
 		const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 4), pbr = new Float32Array(nv * 4), wc = new Float32Array(nv * 4);
 		const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-		const mats = D.mats;
+		const mats = D.mats, inner = mats.map((mt) => car && /^(forro|estofado)/.test(mt.n));      // (o forro e os bancos: o INTERIOR, tipo 13)
 		let v = 0, t = 0;
 		const put = (src, flip, c, part) => {
 			const base = v;
@@ -183,7 +186,7 @@ const CarArt3D = {
 				const s = flip ? -1 : 1, mt = mats[src.M[i]];
 				pos[v * 3] = src.P[i * 3] * src.q * s; pos[v * 3 + 1] = src.P[i * 3 + 1] * src.q; pos[v * 3 + 2] = src.P[i * 3 + 2] * src.q * s;
 				nor[v * 3] = src.N[i * 3] / 127 * s; nor[v * 3 + 1] = src.N[i * 3 + 1] / 127; nor[v * 3 + 2] = src.N[i * 3 + 2] / 127 * s;
-				col[v * 4] = mt.c[0]; col[v * 4 + 1] = mt.c[1]; col[v * 4 + 2] = mt.c[2]; col[v * 4 + 3] = mt.k;
+				col[v * 4] = mt.c[0]; col[v * 4 + 1] = mt.c[1]; col[v * 4 + 2] = mt.c[2]; col[v * 4 + 3] = inner[src.M[i]] ? 13 : mt.k;
 				pbr[v * 4] = mt.r; pbr[v * 4 + 1] = mt.m; pbr[v * 4 + 2] = mt.cc; pbr[v * 4 + 3] = mt.s || 0;
 				if (c) { wc[v * 4] = c[0]; wc[v * 4 + 1] = c[1]; wc[v * 4 + 2] = c[2]; wc[v * 4 + 3] = part; }
 				else if (src.T) wc[v * 4 + 3] = src.T[i];                     // (peça da carroceria: 7 capô … 16 porta traseira dir.; o pivô vem do modelo)
@@ -194,6 +197,17 @@ const CarArt3D = {
 		// a roda do arquivo é a da DIREITA; a da esquerda é ela girada 180° em volta do eixo vertical (x, z → -x, -z), como no glTF
 		for (const c of W) put(wheel, !c[4], c, 1 + (c[3] ? 0 : 2) + (c[4] ? 1 : 0));
 		for (const { r, g } of rotors) put(g, false, r.c, r.axis === 'y' ? 5 : 6);
+		for (const Q of CQ) {                                                         // (dos dois lados: a parede é vista de fora e de dentro)
+			const b = v, e1 = [0, 1, 2].map((c) => Q[1][c] - Q[0][c]), e2 = [0, 1, 2].map((c) => Q[3][c] - Q[0][c]);
+			let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+			const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map((x) => x / l);
+			for (const q of Q) {
+				pos[v * 3] = q[0]; pos[v * 3 + 1] = q[1]; pos[v * 3 + 2] = q[2]; nor[v * 3] = n[0]; nor[v * 3 + 1] = n[1]; nor[v * 3 + 2] = n[2];
+				col[v * 4] = 0.06; col[v * 4 + 1] = 0.062; col[v * 4 + 2] = 0.07; col[v * 4 + 3] = 14; pbr[v * 4] = 0.9; v++;
+			}
+			idx[t++] = b; idx[t++] = b + 1; idx[t++] = b + 2; idx[t++] = b; idx[t++] = b + 2; idx[t++] = b + 3;
+			idx[t++] = b; idx[t++] = b + 2; idx[t++] = b + 1; idx[t++] = b; idx[t++] = b + 3; idx[t++] = b + 2;
+		}
 		return (this._models[id] = this._mesh(id, D, W, pos, nor, col, pbr, wc, idx));
 	},
 	// Malha SÓ DA PEÇA `code` do modelo (o destroço: na 1ª vez que aquela peça cai) — os vértices da carroceria com aquela peça e os
@@ -251,6 +265,62 @@ const CarArt3D = {
 		return m;
 	},
 
+	// ONDE ESTÃO AS LÂMPADAS do modelo (m sem a escala, do lado direito — o esquerdo é o espelho), tiradas dos PRÓPRIOS vértices de
+	// cada lente: farol (tipo 6, na frente), lanterna (7, atrás), setas (8) e ré (9). x/y = o miolo da lente, z = a ponta dela (a
+	// superfície de fora), xo = a borda de fora, h = a altura da lente. null = o modelo não tem aquela lâmpada. Uma vez por modelo.
+	lampsOf(id) {
+		const D = this._defs[id];
+		if (!D) return null;
+		if (D._lamps !== undefined) return D._lamps;
+		const b = this._read(D.body, D.q, D.pack), acc = {};
+		for (let i = 0; i < b.nv; i++) {
+			let k = D.mats[b.M[i]].k;
+			if (k === 4 && /^farol/.test(D.mats[b.M[i]].n)) k = 10;                  // (o refletor do farol: o farol de quem não tem lente acesa — o superesportivo)
+			if (k < 6 || k > 10) continue;
+			const x = Math.abs(b.P[i * 3] * b.q), y = b.P[i * 3 + 1] * b.q, z = b.P[i * 3 + 2] * b.q, f = z >= 0;
+			const key = 'htsrb'[k - 6] + (f ? 'F' : 'R'), a = acc[key] || (acc[key] = { n: 0, x: 0, y: 0, ze: f ? -9 : 9, xo: 0, y0: 9, y1: -9 });
+			a.n++; a.x += x; a.y += y; a.ze = f ? Math.max(a.ze, z) : Math.min(a.ze, z); a.xo = Math.max(a.xo, x); a.y0 = Math.min(a.y0, y); a.y1 = Math.max(a.y1, y);
+		}
+		const out = (a) => (a && a.n >= 8 ? { x: a.x / a.n, y: a.y / a.n, z: a.ze, xo: a.xo, h: a.y1 - a.y0 } : null);
+		const tail = out(acc.tR);
+		// (sem farol nenhum na malha — o superesportivo de faróis escamoteáveis: na ponta da frente, na altura e no afastamento da lanterna)
+		const head = out(acc.hF) || out(acc.bF) || (tail && D.max ? { x: tail.x, y: tail.y * 0.92, z: D.max[2] * 0.97, xo: tail.xo, h: Math.min(tail.h, 0.08) } : null);
+		return (D._lamps = { head, tail, sigF: out(acc.sF), sigR: out(acc.sR), rev: out(acc.rR) });
+	},
+
+	// A CABINE do modelo (m sem a escala), pelos vidros: a faixa de baixo (o peitoril) e a de cima (o teto) — onde começa e acaba o
+	// vidro (z) e a meia largura (x) em cada altura. Dá a caixa escura do interior (quads) e o lugar da CABEÇA do motorista (banco da
+	// esquerda) e do passageiro (o mesmo, espelhado): seat = (x, y, z, raio). null = sem vidro (moto, barco).
+	cabinOf(id) {
+		const D = this._defs[id];
+		if (!D) return null;
+		if (D._cab !== undefined) return D._cab;
+		const b = this._read(D.body, D.q, D.pack), G = [];
+		let y0 = 9, y1 = -9;
+		for (let i = 0; i < b.nv; i++) {
+			if (D.mats[b.M[i]].k !== 3) continue;
+			const y = b.P[i * 3 + 1] * b.q;
+			G.push(Math.abs(b.P[i * 3] * b.q), y, b.P[i * 3 + 2] * b.q); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+		}
+		if (G.length < 30 || y1 - y0 < 0.2) return (D._cab = null);
+		const band = (a, c) => {
+			const o = { z0: 9, z1: -9, hw: 0 };
+			for (let i = 0; i < G.length; i += 3) {
+				const y = G[i + 1];
+				if (y < y0 + (y1 - y0) * a || y > y0 + (y1 - y0) * c) continue;
+				o.z0 = Math.min(o.z0, G[i + 2]); o.z1 = Math.max(o.z1, G[i + 2]); o.hw = Math.max(o.hw, G[i]);
+			}
+			return o;
+		};
+		const lo = band(0, 0.25), hi = band(0.75, 1), i = 0.06;
+		const yb = y0 - 0.04, yt = y1 - 0.03, a = lo.hw - i, c = hi.hw - i;
+		const L = [[-a, yb, lo.z0 + i], [-a, yb, lo.z1 - i], [-c, yt, hi.z1 - i], [-c, yt, hi.z0 + i]];
+		const R = L.map((p) => [-p[0], p[1], p[2]]);
+		const quads = [L, R, [L[3], L[2], R[2], R[3]], [L[1], R[1], R[2], L[2]], [L[0], L[3], R[3], R[0]]];      // lados, teto, frente, trás
+		const hz = Math.max(hi.z0 + 0.3, hi.z1 - 0.5);
+		return (D._cab = { y0, y1, lo, hi, quads, seat: [hi.hw * 0.5, y0 + (y1 - y0) * 0.45, hz, 0.11] });
+	},
+
 	// As peças do modelo nos uniformes: partP[k] = (pivô, ângulo máximo ou comprimento), partA[k] = (eixo, tipo), k = peça − 7.
 	PARTS: { hood: 7, trunk: 8, dFL: 9, dFR: 10, dRL: 11, dRR: 12, bumpF: 13, bumpR: 14, rearL: 15, rearR: 16 },
 	_uniforms(D, dims, m) {
@@ -261,7 +331,11 @@ const CarArt3D = {
 			pp[k] = P.p[0]; pp[k + 1] = P.p[1]; pp[k + 2] = P.p[2]; pp[k + 3] = P.t === 2 ? P.w : P.m;
 			pa[k] = P.a[0]; pa[k + 1] = P.a[1]; pa[k + 2] = P.a[2]; pa[k + 3] = P.t;
 		}
-		return { dims: new BABYLON.Vector4(dims[0], dims[1], dims[2], dims[3]), ax: new BABYLON.Vector4(m.zf, m.zr, D.max[2], D.min[2]), pp, pa };
+		// (as lâmpadas — a luz delas na própria lataria — e a cabeça de quem vai sentado — a silhueta no vidro)
+		const LM = this._defs[m.id] && (D.kind || 'car') === 'car' ? this.lampsOf(m.id) : null, C = (D.kind || 'car') === 'car' && this._defs[m.id] ? this.cabinOf(m.id) : null;
+		const lv = (l) => (l ? new BABYLON.Vector4(l.x, l.y, l.z, 1) : new BABYLON.Vector4(0, -9, 0, 0)), st = C ? C.seat : [0, 0, 0, 0];
+		return { dims: new BABYLON.Vector4(dims[0], dims[1], dims[2], dims[3]), ax: new BABYLON.Vector4(m.zf, m.zr, D.max[2], D.min[2]), pp, pa,
+			lmH: lv(LM && LM.head), lmT: lv(LM && LM.tail), cab: new BABYLON.Vector4(st[0], st[1], st[2], st[3]) };
 	},
 
 	// PEÇAS DA TUNAGEM em 3D: caixas montadas no próprio modelo, numa malha extra com os mesmos atributos do carro (sobe, desce e
@@ -439,8 +513,9 @@ const CarArt3D = {
 			varying vec4 vPD;         // rugosidade, metal, verniz, amassado
 			varying vec4 vLP;         // posição de repouso (modelo / roda) + qual roda
 			varying vec4 vLt;         // faróis, lanternas, bits, -
-			varying vec4 vDm;         // medidas do modelo
-			varying float vBase;      // altura da base (barco: a linha d'água)
+			varying vec4 vEyeB;       // o OLHO no espaço do modelo (m sem a escala: a silhueta de quem está dentro) + a altura da base (barco: a linha d'água)
+			varying float vOc;        // quem vai dentro (os bits de 524288 para cima de ic.w ÷ 524288: motorista 1, passageiro 2, foco 4, sorteio 8/16)
+			uniform vec3 eye;
 
 			float h3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 			float vnoise(vec3 p) {
@@ -472,7 +547,13 @@ const CarArt3D = {
 				float pk = part > 6.5 ? part - 7.0 : -1.0;
 				if ((dbr > -0.5 && abs(pk - dbr) > 0.5) || (pk > -0.5 && dbr < -0.5 && bit(gone, exp2(pk)) > 0.5)) {
 					gl_Position = vec4(0.0, 0.0, 2.0, 1.0);                       // (a peça que não está aqui: fora do recorte)
-					vNK = vec4(0.0); vWS = vec4(0.0); vCR = vec4(0.0); vPD = vec4(0.0); vLP = vec4(0.0); vLt = vec4(0.0); vDm = dmU; vBase = 0.0;
+					vNK = vec4(0.0); vWS = vec4(0.0); vCR = vec4(0.0); vPD = vec4(0.0); vLP = vec4(0.0); vLt = vec4(0.0); vEyeB = vec4(0.0);
+					return;
+				}
+				// a CABINE escura (tipo 14): só com alguma porta aberta (fechada, nem entra no quadro)
+				if (color.a > 13.5 && abs(pa.x) + abs(pa.y) + abs(pa.z) + abs(pa.w) < 0.02) {
+					gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+					vNK = vec4(0.0); vWS = vec4(0.0); vCR = vec4(0.0); vPD = vec4(0.0); vLP = vec4(0.0); vLt = vec4(0.0); vEyeB = vec4(0.0);
 					return;
 				}
 				if (part > 4.5 && part < 6.5) {
@@ -550,7 +631,8 @@ const CarArt3D = {
 				if (squash > 0.5) {
 					float base = finalWorld[3].y;
 					// (estampa: um pouco mais perto da câmera que a lataria logo abaixo — não "briga" com ela nem afunda depois da simplificação)
-					vec4 dp = viewProjection * vec4(wp.x, base + 0.3 + 0.17 * clamp((wp.y - base) / 3.5, 0.0, 1.0) + pbr.w * 0.002, wp.z, 1.0);
+					// (o INTERIOR — forro, bancos, a cabine escura — fica bem atrás na fatia: o vidro na frente dele não "briga" pelo pixel)
+					vec4 dp = viewProjection * vec4(wp.x, base + 0.3 + 0.17 * clamp((wp.y - base) / 3.5, 0.0, 1.0) + pbr.w * 0.002 - (color.a > 12.5 ? 0.035 : 0.0), wp.z, 1.0);
 					gl_Position.z = dp.z / dp.w * gl_Position.w;
 				}
 				vNK = vec4(normalize((finalWorld * vec4(n, 0.0)).xyz), color.a);
@@ -560,9 +642,15 @@ const CarArt3D = {
 				vCR = vec4(color.rgb, ib.z);
 				vPD = vec4(pbr.xyz, dent);
 				vLP = vec4(position, part);
-				vLt = vec4(ic.y, ic.z, ic.w, 1.0 - fq / 255.0);
-				vDm = dmU;
-				vBase = finalWorld[3].y;
+				// (os bits de quem vai dentro num varying à parte, pequeno: com tudo junto o número passa de 4 milhões e o erro da
+				// interpolação troca bits — pontinhos pretos no vidro e na lanterna)
+				float hiB = floor(ic.w / 524288.0);
+				vOc = hiB;
+				vLt = vec4(ic.y, ic.z, ic.w - hiB * 524288.0, 1.0 - fq / 255.0);
+				// (o olho levado para o modelo: a matriz é giro × escala uniforme — a inversa é a transposta ÷ escala²)
+				vec3 de = eye - finalWorld[3].xyz;
+				float k2 = max(dot(finalWorld[0].xyz, finalWorld[0].xyz), 1e-6);
+				vEyeB = vec4(vec3(dot(de, finalWorld[0].xyz), dot(de, finalWorld[1].xyz), dot(de, finalWorld[2].xyz)) / k2, finalWorld[3].y);
 			}`;
 		BABYLON.Effect.ShadersStore.car3dFragmentShader = `
 			#extension GL_OES_standard_derivatives : enable
@@ -573,8 +661,12 @@ const CarArt3D = {
 			varying vec4 vPD;
 			varying vec4 vLP;
 			varying vec4 vLt;
-			varying vec4 vDm;
-			varying float vBase;
+			varying vec4 vEyeB;
+			varying float vOc;
+			uniform vec4 dmU;         // medidas do modelo (ver o vértice)
+			uniform vec4 lmH;         // o miolo do FAROL do modelo (lado direito, m sem a escala) + 1 = tem (e o da LANTERNA, abaixo)
+			uniform vec4 lmT;         // o miolo da LANTERNA
+			uniform vec4 cabU;        // a CABEÇA de quem vai no banco da frente (x do lado direito, y, z, raio) — 0 = sem cabine
 			uniform sampler2D paints;
 			uniform float paintRows;
 			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
@@ -637,12 +729,38 @@ const CarArt3D = {
 				return normalize(abs(det) * n - g);
 			}
 
+			// O raio do olho (o, d) passa a quanto (em raios) do elipsoide de centro c e semieixos r? → 1 = bate em cheio, 0 = passa longe
+			// (borda macia: a silhueta borrada de quem está lá dentro, sem malha nenhuma). Só conta o que está DEPOIS do vidro (t > 0).
+			float hitE(vec3 o, vec3 d, vec3 c, vec3 r) {
+				vec3 q = (o - c) / r, v = d / r;
+				float t = max(-dot(q, v) / dot(v, v), 0.0);
+				return 1.0 - smoothstep(0.7, 1.15, length(q + v * t));
+			}
+			// o mesmo, com a borda escolhida (e0..e1: nítido perto de 1) e, em P, o ponto do raio mais perto do centro e em m o quanto
+			// ele está "por dentro" (1 no meio, 0 na borda): o volume arredondado da parte do corpo
+			float hitP(vec3 o, vec3 d, vec3 c, vec3 r, float e0, float e1, out vec3 P, out float m) {
+				vec3 q = (o - c) / r, v = d / r;
+				float t = max(-dot(q, v) / dot(v, v), 0.0), l = length(q + v * t);
+				P = o + d * t; m = sqrt(max(0.0, 1.0 - l * l));
+				return 1.0 - smoothstep(e0, e1, l);
+			}
+			// tom de pele, cabelo e roupa de quem vai sentado (s = sorteio por carro e banco, 0..1)
+			vec3 skinC(float s) { return s < 0.25 ? vec3(0.78, 0.6, 0.48) : s < 0.5 ? vec3(0.62, 0.44, 0.32) : s < 0.75 ? vec3(0.45, 0.3, 0.2) : vec3(0.3, 0.2, 0.14); }
+			vec3 hairC(float s) { return s < 0.45 ? vec3(0.04, 0.035, 0.03) : s < 0.75 ? vec3(0.16, 0.1, 0.06) : s < 0.9 ? vec3(0.45, 0.34, 0.2) : vec3(0.5, 0.5, 0.5); }
+			vec3 shirtC(float s) {
+				float k = floor(s * 8.0);
+				return k < 1.0 ? vec3(0.85, 0.85, 0.82) : k < 2.0 ? vec3(0.08, 0.08, 0.09) : k < 3.0 ? vec3(0.12, 0.22, 0.5) : k < 4.0 ? vec3(0.6, 0.12, 0.1) :
+					k < 5.0 ? vec3(0.95, 0.75, 0.1) : k < 6.0 ? vec3(0.15, 0.4, 0.2) : k < 7.0 ? vec3(0.4, 0.4, 0.42) : vec3(0.2, 0.55, 0.75);
+			}
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (vLt.w < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > vLt.w) discard;      // ESMAECER: pontilhado ordenado 4×4 (borda do raio da vida, nascimento)
-				vec4 dims = vDm;
-				if (dims.w < -0.5 && vWS.y < vBase - 0.02) discard;                 // barco: o casco abaixo da linha d'água fica na água
+				vec4 dims = dmU;
+				if (dims.w < -0.5 && vWS.y < vEyeB.w - 0.02) discard;                 // barco: o casco abaixo da linha d'água fica na água
 				float kind = floor(vNK.w + 0.5);
+				// os BITS da instância (setas, pneus, vidros, lâmpadas quebradas, ocupantes) inteiros: o varying chega com o erro da
+				// interpolação (com valores na casa do milhão, frações que viravam outro bit — vidro "quebrado" em pontinhos)
+				float BT = floor(vLt.z + 0.5), OC = floor(vOc + 0.5);
 				vec3 N = normalize(vNK.xyz);
 				vec3 V = normalize(eye - vWS.xyz);
 				// linha da pintura + 1024 × LOD (CarLook.lodOf: 0 perto/jogador, 1 meia distância, 2 longe)
@@ -672,9 +790,9 @@ const CarArt3D = {
 				// da frente esq./dir., 4/5 de trás esq./dir. Qual vidro é este pixel: o lateral fica perto da lateral, o resto, na frente
 				// ou atrás do meio. Quebrado: o buraco escuro do interior com as trincas (células de Worley) e cacos claros na moldura.
 				float broken = 0.0;
-				if (glass > 0.5 && vLt.z >= 511.5) {
+				if (glass > 0.5 && BT >= 511.5) {
 					float wi = abs(L.x) > dims.z * 0.66 || abs(L.z) < dims.x * 0.18 ? (L.x < 0.0 ? 2.0 : 3.0) + (L.z < -dims.x * 0.05 ? 2.0 : 0.0) : (L.z > 0.0 ? 0.0 : 1.0);
-					broken = bit(vLt.z, 512.0 * pow(2.0, wi));
+					broken = bit(BT, 512.0 * pow(2.0, wi));
 					if (broken > 0.5) {
 						vec2 w = worley(vec2(L.x + L.y * 0.7, L.z + L.y * 0.5) * 11.0);
 						float edge = 1.0 - smoothstep(0.0, 0.08, w.y - w.x), shard = step(0.62, h2(floor(vec2(L.x + L.y * 0.7, L.z + L.y * 0.5) * 11.0 + 0.5)));
@@ -767,8 +885,70 @@ const CarArt3D = {
 					// VIDRO: Fresnel do vidro (F0 = 0,04) sobre a película escura — de frente vê o interior, rasante vira espelho do
 					// céu e da cidade; o sol é um brilho nítido (o disco dele, não um ponto). Sem refração (nenhuma passada a mais).
 					float F = 0.07 + 0.93 * pow(1.0 - NV, 4.0);
-					vec3 inside = c * (0.5 + 0.45 * lit) * ao;
+					// a película mais CLARA: vê-se o interior em penumbra (o céu entrando pelos outros vidros) e, contra ele, a SILHUETA
+					// escura de quem vai sentado — motorista no banco da esquerda (bit 524288 de ic.w), passageiro na direita (1048576):
+					// cabeça e ombros, analíticos (hitE), seguindo o olho através do vidro
+					vec3 inside = (c * 1.2 + vec3(0.16, 0.17, 0.18)) * (0.55 + 0.5 * lit) * ao;
+					if (cabU.w > 0.0 && OC > 0.5 && glass > 0.5) {
+						vec3 rd = normalize(L - vEyeB.xyz), ro = L, hd = cabU.xyz, r = vec3(cabU.w);
+						vec3 dark = vec3(0.045, 0.04, 0.038) * (0.6 + 0.4 * lit);
+						if (lod > 1.5) {
+							// LONGE: só um vulto por banco (uma elipse borrada: cabeça e tronco juntos)
+							float occ = 0.0;
+							if (bit(OC, 1.0) > 0.5) occ = hitE(ro, rd, vec3(-hd.x, hd.y - cabU.w * 1.6, hd.z - cabU.w * 0.2), r * vec3(1.5, 3.0, 1.2));
+							if (bit(OC, 2.0) > 0.5) occ = max(occ, hitE(ro, rd, vec3(hd.x, hd.y - cabU.w * 1.6, hd.z - cabU.w * 0.2), r * vec3(1.5, 3.0, 1.2)));
+							inside = mix(inside, dark, occ * 0.75);
+						} else {
+							// PERTO: a FORMA de quem vai sentado — cabeça com cabelo, pescoço, ombros e tronco com a roupa, os braços (o
+							// motorista com as mãos no volante) — na penumbra da cabine: cor apagada e borda macia. FOCO (bit 2097152: o
+							// carro que o jogador está para roubar — Game._carFocus): nítido, com a cor e o volume de cada parte.
+							float fc = bit(OC, 4.0), e0 = mix(0.72, 0.9, fc), e1 = mix(1.12, 1.02, fc);
+							float sd0 = bit(OC, 8.0) + 2.0 * bit(OC, 16.0), rowS = rw - lod * 1024.0;
+							float amb = (0.22 + 0.4 * lit) * mix(0.55, 1.0, fc);
+							for (int i = 0; i < 2; i++) {
+								float sd = i == 0 ? -1.0 : 1.0;
+								if (bit(OC, i == 0 ? 1.0 : 2.0) < 0.5) continue;
+								float sk = fract(sin(rowS * 12.9898 + sd0 * 78.233 + sd * 37.719) * 43758.5453);
+								vec3 h = vec3(hd.x * sd, hd.y, hd.z), P; float m, cv;
+								vec3 pc = vec3(0.0); float occ = 0.0;
+								// tronco e ombros (a roupa)
+								cv = hitP(ro, rd, h + vec3(0.0, -cabU.w * 3.2, -cabU.w * 0.35), r * vec3(2.0, 2.1, 1.2), e0, e1, P, m);
+								pc = mix(pc, shirtC(fract(sk * 7.31)) * (0.55 + 0.45 * m), cv); occ = max(occ, cv);
+								// braços: o motorista estica até o volante, o passageiro deixa caídos
+								vec3 ar = i == 0 ? vec3(cabU.w * 1.55, -cabU.w * 3.0, cabU.w * 1.7) : vec3(cabU.w * 1.75, -cabU.w * 3.7, cabU.w * 0.2);
+								vec3 rr = i == 0 ? r * vec3(0.45, 0.5, 1.9) : r * vec3(0.48, 1.5, 0.55);
+								for (int j = 0; j < 2; j++) {
+									vec3 c2 = h + vec3(j == 0 ? -ar.x : ar.x, ar.y, ar.z);
+									cv = hitP(ro, rd, c2, rr, e0, e1, P, m);
+									vec3 ac = mix(shirtC(fract(sk * 7.31)), skinC(sk), i == 0 ? smoothstep(c2.z, c2.z + rr.z, P.z) : 1.0 - smoothstep(c2.y - rr.y, c2.y, P.y));      // (a mão de fora da manga)
+									pc = mix(pc, ac * (0.55 + 0.45 * m), cv); occ = max(occ, cv);
+								}
+								// pescoço e cabeça (pele), com o cabelo em cima e atrás
+								cv = hitP(ro, rd, h + vec3(0.0, -cabU.w * 1.25, -cabU.w * 0.12), r * vec3(0.42, 0.6, 0.42), e0, e1, P, m);
+								pc = mix(pc, skinC(sk) * (0.5 + 0.4 * m), cv); occ = max(occ, cv);
+								cv = hitP(ro, rd, h, r * vec3(0.85, 1.1, 0.95), e0, e1, P, m);
+								float hair = max(smoothstep(-0.05, 0.3, (P.y - h.y) / cabU.w), 1.0 - smoothstep(-0.5, -0.05, (P.z - h.z) / cabU.w));      // (smoothstep sempre crescente: invertido é indefinido — pontinhos pretos)
+								pc = mix(pc, mix(skinC(sk) * (0.55 + 0.45 * m), hairC(fract(sk * 3.77)) * (0.6 + 0.4 * m), hair), cv); occ = max(occ, cv);
+								inside = mix(inside, mix(dark, pc * amb, mix(0.35, 1.0, fc)), occ * mix(0.85, 0.97, fc));
+							}
+						}
+					}
 					col = mix(inside, envC(R, 0.02, day, lod), F) + sun * specSun(nh, NL, NV, 0.02) * (0.04 + 0.96 * fs);
+				} else if (kind > 12.5) {
+					// INTERIOR (forro, bancos, a cabine escura com a porta aberta): escuro, sem brilho, só manchas BORRADAS de claro e escuro
+					// (volumes que se adivinham — o acabamento de dentro, que o modelo não tem, não aparece)
+					float bl = n2(L.zy * 2.3 + L.x * 1.7) * 0.6 + n2(L.zy * 5.1 - L.x * 3.0) * 0.4;
+					float det = 0.0;
+					if (kind > 13.5 && cabU.w > 0.0) {
+						// (na cabine: o ENCOSTO com o apoio de cabeça e, do lado do motorista, o VOLANTE — desfocados, só a forma)
+						float zb = cabU.z - cabU.w * 1.6;
+						det = (1.0 - smoothstep(0.55, 1.2, length(vec2((L.z - zb) / 0.2, (L.y - cabU.y + 0.42) / 0.5)))) * 0.8;
+						det = max(det, 1.0 - smoothstep(0.5, 1.25, length(vec2((L.z - zb) / 0.13, (L.y - cabU.y) / 0.12))));
+						float wr = length(vec2(L.z - cabU.z - 0.48, (L.y - cabU.y + 0.3) * 1.3));
+						if (L.x < 0.0) det = max(det, 0.7 * (1.0 - smoothstep(0.025, 0.09, abs(wr - 0.16))));
+					}
+					col = mix(vec3(0.045, 0.047, 0.053), c * 0.5 + 0.03, 0.35) * (0.55 + 0.9 * bl) + vec3(0.075, 0.078, 0.085) * det;
+					col *= (0.6 + 0.4 * lit) * ao * (0.8 + 0.35 * smoothstep(dims.y * 0.45, dims.y * 0.95, L.y));      // (o teto, perto da luz que entra, um tico mais claro)
 				} else {
 					// LATARIA, plásticos, cromados: base GGX (ambiente pelo split-sum + o sol) e, por cima, o VERNIZ (2ª camada lisa,
 					// F0 = 0,04) que tira luz da base onde reflete — a pintura escurece nas bordas e ganha o reflexo nítido
@@ -804,11 +984,24 @@ const CarArt3D = {
 					facet = 0.9 + 0.2 * smoothstep(0.35, 0.0, length(fc));
 				}
 				col *= tint * vWS.w;
+				// ---- A LUZ DAS LÂMPADAS NA PRÓPRIA LATARIA (LOD 0/1): o farol aceso clareia o para-choque e o capô em volta da lente, a
+				// lanterna tinge de vermelho a traseira — forte à noite, quase nada de dia (o sol apaga). Pela distância ao miolo da lente
+				// do modelo (lmH/lmT, CarArt3D.lampsOf); o farol/lanterna quebrado (bits 32768..) não acende nada daquele lado.
+				vec3 lq = vec3(abs(L.x), L.y, L.z);
+				float lnk = 0.25 + 0.75 * (1.0 - day);
+				if (lod < 1.5 && vLP.w < 0.5 && glass < 0.5 && kind < 5.5 && vLt.x + vLt.y > 0.01) {
+					float sideB = L.x < 0.0 ? 1.0 : 2.0, brk = BT >= 32767.5 ? 1.0 : 0.0;
+					vec3 dH = (lq - lmH.xyz) * vec3(1.0, 1.7, 0.8), dT = (lq - lmT.xyz) * vec3(1.0, 1.7, 0.8);
+					float eH = vLt.x * lmH.w * exp(-dot(dH, dH) * 26.0) * (1.0 - brk * bit(BT, 32768.0 * sideB));
+					float eT = vLt.y * lmT.w * exp(-dot(dT, dT) * 30.0) * (1.0 - brk * bit(BT, 131072.0 * sideB));
+					col += (c * 0.7 + 0.1) * (vec3(1.0, 0.9, 0.72) * eH * 0.9 + vec3(1.0, 0.12, 0.08) * eT * 1.1) * lnk * (1.0 - fx.r);
+				}
 				// ---- luzes acesas (não escurecem com a noite), carcaça queimada não acende nada
 				float on = 0.0; vec3 ec = vec3(0.0);
-				float fl = vLt.z, siren = step(0.5, bit(fl, 8.0) + bit(fl, 16.0));       // giroflex ligado: a fase apagada ainda brilha um pouco
-				if (is(kind, 6.0)) { on = vLt.x; ec = vec3(1.0, 0.95, 0.82) * 1.5; }
-				else if (is(kind, 7.0)) { on = vLt.y; ec = vec3(1.0, 0.1, 0.07) * (0.7 + vLt.y * 0.9); }
+				float fl = BT, siren = step(0.5, bit(fl, 8.0) + bit(fl, 16.0));       // giroflex ligado: a fase apagada ainda brilha um pouco
+				// (farol e lanterna: o MIOLO da lente — a lâmpada — mais quente e mais forte que a borda; de noite o contraste cresce)
+				if (is(kind, 6.0)) { on = vLt.x; vec3 d = lq - lmH.xyz; ec = vec3(1.0, 0.95, 0.82) * (1.35 + (0.5 + 0.6 * lnk) * exp(-dot(d, d) * 90.0) * lmH.w); }
+				else if (is(kind, 7.0)) { on = vLt.y; vec3 d = lq - lmT.xyz; ec = vec3(1.0, 0.1, 0.07) * (0.7 + vLt.y * 0.9) * (1.0 + 0.5 * lnk * exp(-dot(d, d) * 90.0) * lmT.w); }
 				else if (is(kind, 8.0)) { on = L.x < 0.0 ? bit(fl, 1.0) : bit(fl, 2.0); ec = vec3(1.0, 0.58, 0.08) * 1.6; }
 				else if (is(kind, 9.0)) { on = bit(fl, 4.0); ec = vec3(1.0, 1.0, 0.96) * 1.3; }
 				else if (is(kind, 10.0)) { on = siren * (0.3 + 0.7 * bit(fl, 8.0)); ec = vec3(0.25, 0.5, 1.0) * 2.0; }
@@ -833,7 +1026,7 @@ const CarArt3D = {
 	_material() {
 		const m = new BABYLON.ShaderMaterial('car3d', this._scene, { vertex: 'car3d', fragment: 'car3d' }, {
 			attributes: ['position', 'normal', 'color', 'pbr', 'wc', 'ia', 'ib', 'ic', 'pa', 'pb', 'pc'],
-			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'lookAmp'],
+			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'lookAmp', 'lmH', 'lmT', 'cabU'],
 			samplers: ['paints', 'envMap', 'envBlur', 'detailTex'],
 		});
 		m.setTexture('paints', this._paints);
@@ -858,6 +1051,7 @@ const CarArt3D = {
 			const e = m.getEffect(), c = mesh && mesh._car;
 			if (!e || !c) return;
 			e.setVector4('dmU', c.dims); e.setVector4('axU', c.ax); e.setArray4('partP', c.pp); e.setArray4('partA', c.pa);
+			e.setVector4('lmH', c.lmH); e.setVector4('lmT', c.lmT); e.setVector4('cabU', c.cab);
 		});
 		return m;
 	},
@@ -1071,6 +1265,14 @@ class Car3DActor {
 		this.lampGeom = this.kind === 'moto' ? { y: D.h * this.k * 0.72, roof: D.h * this.k, x: 0.04 * this.k, zF: this.hl * 0.88, zR: -this.hl * 0.92 }
 			: this.kind === 'boat' ? { y: D.h * this.k * 0.6, roof: D.h * this.k, x: this.hw * 0.5, zF: this.hl * 0.9, zR: -this.hl * 0.95 }
 			: { y: D.h * this.k * 0.42, roof: D.h * this.k, x: this.hw * 0.68, zF: this.hl * 0.96, zR: -this.hl * 0.96 };
+		// ... e, no carro e na moto, a lente DE VERDADE de cada modelo (CarArt3D.lampsOf): o farol e a lanterna têm cada um a sua altura,
+		// o seu afastamento e a sua ponta (yR/xR = as da lanterna; xo = a borda de fora do farol, onde fica a seta)
+		const LM = (this.kind === 'car' || this.kind === 'moto') && CarArt3D.lampsOf(modelId), Gk = this.lampGeom, k = this.k;
+		Gk.yR = Gk.y; Gk.xR = Gk.x; Gk.xo = Gk.x + 0.3 * k; Gk.hH = 0.14 * k; Gk.hT = 0.14 * k;
+		if (LM && LM.head) { Gk.x = LM.head.x * k; Gk.y = LM.head.y * k; Gk.zF = LM.head.z * k; Gk.xo = LM.head.xo * k; Gk.hH = Math.max(0.06, LM.head.h) * k; }
+		if (LM && LM.tail) { Gk.xR = LM.tail.x * k; Gk.yR = LM.tail.y * k; Gk.zR = LM.tail.z * k; Gk.hT = Math.max(0.06, LM.tail.h) * k; }
+		else if (LM && LM.head) { Gk.xR = Gk.x; Gk.yR = Gk.y; }
+		Gk.real = !!(LM && LM.head);
 		// the tailpipe's mouth (CarLights puts the exhaust smoke there; m from the centre: x = right, y = above the road, z = forward):
 		// a car's under the rear bumper on the left; a motorbike's beside the rear wheel on the right, a little higher
 		const G = this.lampGeom, R = this.R;
@@ -1104,7 +1306,28 @@ class Car3DActor {
 		this.pc = [0, 0, 0, 0];                     // amassado: frente, traseira, esquerda, direita (0..1)
 		this.gone = 0;                              // bit k = a peça 7 + k caiu
 		this.lampBits = 0;                          // 32768 farol esq., 65536 dir., 131072 lanterna esq., 262144 dir.
+		this.occ = 0;                               // quem vai dentro (a silhueta no vidro): 524288 motorista, 1048576 passageiro
+		this.focus = false;                         // FOCO (Game._carFocus: o carro que o jogador está para roubar): quem vai dentro aparece nítido
+		this.seed = (CarArt3D._seq = (CarArt3D._seq || 0) + 1) * 5 & 3;     // sorteio de pele, cabelo e roupa de quem vai sentado (junto da linha da pintura; sem Math.random: não mexe na sequência dos testes)
+		this.occX = 0;
+		this.sagH = 0; this.sagR = 0; this._wT = 0;  // PESO de quem vai dentro (setOccupants/weigh): a carroceria assenta mais baixa e pende para o lado
 		CarArt3D.live.add(this);
+	}
+
+	// Onde está AGORA o ponto (x, y, z) da carroceria (m na escala, a partir do centro no chão: x = direita, z = frente), com ela
+	// balançando na suspensão — a MESMA conta do shader (mergulho, rolagem, guinada, sobe e desce): o brilho das lâmpadas acompanha
+	// a frente que mergulha na freada. Escreve em o (x, y, z) e devolve o.
+	bodyPoint(x, y, z, o) {
+		if (this.kind !== 'car' || this.tRoll || this.tPitch || this.tLift) { o.x = x; o.y = y; o.z = z; return o; }
+		const R = this.R;
+		let px = x, py = y - R, pz = z, c = Math.cos(this.pitch), s = Math.sin(this.pitch), t;
+		t = py * c - pz * s; pz = pz * c + py * s; py = t;                          // rx (mergulho)
+		c = Math.cos(this.roll); s = Math.sin(this.roll);
+		t = px * c - py * s; py = px * s + py * c; px = t;                          // rz (rolagem)
+		c = Math.cos(this.yaw); s = Math.sin(this.yaw);
+		t = px * c + pz * s; pz = pz * c - px * s; px = t;                          // ry (guinada)
+		o.x = px; o.y = py + R + this.heave - this.lower; o.z = pz;
+		return o;
 	}
 
 	setPosition(x, z) { this.x = x; this.z = z; this._placed = true; }
@@ -1129,6 +1352,35 @@ class Car3DActor {
 		const L = this.lamps;
 		L.head = head; L.tail = tail;
 		L.bits = (sigL ? 1 : 0) + (sigR ? 2 : 0) + (reverse ? 4 : 0) + (siren === 1 ? 8 : siren === 2 ? 16 : 0);
+	}
+
+	// Quem vai sentado (CarLights, a cada quadro, só os carros perto): a silhueta do motorista e a do passageiro atrás do vidro.
+	// Cada um PESA: o carro assenta ~1 cm por pessoa e pende para o lado dela (motorista à esquerda); quem entra ou sai sem passar por
+	// weigh (o passageiro que desce, o motorista arrancado) ainda dá o seu tranco na mola.
+	setOccupants(driver, passenger) {
+		this.occX = driver || passenger ? (this.focus ? 2097152 : 0) + 4194304 * (this.seed & 3) : 0;      // (o foco e o sorteio das roupas: o shader)
+		const occ = (driver ? 524288 : 0) + (passenger ? 1048576 : 0);
+		if (occ === this.occ && this._occSeen) return;
+		const dD = (driver ? 1 : 0) - (this.occ & 524288 ? 1 : 0), dP = (passenger ? 1 : 0) - (this.occ & 1048576 ? 1 : 0);
+		this.occ = occ;
+		this.sagH = -(driver ? 0.012 : 0) - (passenger ? 0.011 : 0);
+		this.sagR = (driver ? 0.007 : 0) - (passenger ? 0.0065 : 0);
+		if (!this._occSeen) { this._occSeen = true; this.heave = this.sagH; this.roll = this.sagR; return; }      // (chegou perto já ocupado: sem tranco)
+		if (performance.now() - this._wT > 3000) { if (dD) this.weigh(-1, dD * 0.7); if (dP) this.weigh(1, dP * 0.7); }
+	}
+	// Pneu i ESTOUROU (tiro): o canto cai de uma vez e o carro inteiro dá um tranco para aquele lado antes de assentar no aro
+	// (o aro baixa pelo bit de pneu furado; o tranco é a mola — 0 diant. esq., 1 diant. dir., 2 tras. esq., 3 tras. dir.).
+	jolt(i) {
+		if (this.kind !== 'car') return;
+		const left = i % 2 === 0, front = i < 2;
+		this._vh -= 0.55; this._vr += left ? 0.75 : -0.75; this._vp += front ? 0.45 : -0.45;
+	}
+	// Alguém senta (m > 0) ou levanta (m < 0) do lado side (−1 esquerda/motorista, +1 direita): o tranco na suspensão — a carroceria
+	// afunda de uma vez daquele lado e volta balançando até assentar no peso novo (Game._enterCar no `sitin`, _climbOut no `sitout`).
+	weigh(side, m = 1) {
+		if (this.kind !== 'car') return;
+		this._vh -= 0.7 * m; this._vr -= side * 0.36 * m; this._vp += 0.05 * m;      // (banco da frente: o nariz desce um tico)
+		this._wT = performance.now();
 	}
 
 	// Pneus furados (Vehicle.flat: [diant. esq., diant. dir., tras. esq., tras. dir.]): o aro desce e aquele canto afunda.
@@ -1167,7 +1419,7 @@ class Car3DActor {
 		let fp = 0, fr = 0;
 		if (F) { fp = ((F[2] + F[3]) - (F[0] + F[1])) * 0.012; fr = ((F[0] + F[2]) - (F[1] + F[3])) * 0.018; }
 		const tp = lim(-aF * 0.0042, 0.05) + fp;                       // freando (aF < 0) o nariz desce
-		const tr = lim(aL * 0.0068, 0.07) + fr;                        // curva para a direita (aL > 0): teto vai para a esquerda (fora)
+		const tr = lim(aL * 0.0068, 0.07) + fr + this.sagR;                        // curva para a direita (aL > 0): teto vai para a esquerda (fora)
 		const ty = yr === null ? 0 : lim(-yr * 0.022, 0.045);          // a carroceria gira um pouco atrasada em relação ao chassi
 		this._vp += (150 * (tp - this.pitch) - 9 * this._vp) * h; this.pitch += this._vp * h;
 		this._vr += (120 * (tr - this.roll) - 6.5 * this._vr) * h; this.roll += this._vr * h;
@@ -1182,7 +1434,7 @@ class Car3DActor {
 				this._vp += (Math.random() - 0.5) * 0.5 * k; this._vr += (Math.random() - 0.5) * 0.35 * k;
 			}
 		}
-		this._vh += (-260 * this.heave - 13 * this._vh) * h; this.heave += this._vh * h;
+		this._vh += (-260 * (this.heave - this.sagH) - 13 * this._vh) * h; this.heave += this._vh * h;
 	}
 
 	// Moto e barco: rodas (moto) e o veículo inteiro inclinando por molas. Moto: deita para dentro da curva (setLean) e mergulha na
@@ -1242,7 +1494,7 @@ class Car3DActor {
 		const A = m.inst, L = this.lamps, q = i * CarArt3D.STRIDE, PA = this.pa, PB = this.pb, PC = this.pc;
 		A[q] = this.spin; A[q + 1] = this.steer; A[q + 2] = this.pitch; A[q + 3] = this.roll;                       // ia
 		A[q + 4] = (this.heave - this.lower) / k; A[q + 5] = this.yaw; A[q + 6] = this.variant; A[q + 7] = this.dent + 4 * this.gone;    // ib
-		A[q + 8] = this.shade; A[q + 9] = L.head; A[q + 10] = L.tail; A[q + 11] = L.bits + this.flatBits + this.glassBits + this.lampBits;      // ic
+		A[q + 8] = this.shade; A[q + 9] = L.head; A[q + 10] = L.tail; A[q + 11] = L.bits + this.flatBits + this.glassBits + this.lampBits + this.occ + this.occX;      // ic
 		A[q + 12] = PA[0]; A[q + 13] = PA[1]; A[q + 14] = PA[2]; A[q + 15] = PA[3];                                 // pa
 		A[q + 16] = PB[0]; A[q + 17] = PB[1]; A[q + 18] = PB[2]; A[q + 19] = PB[3];                                 // pb
 		A[q + 20] = PC[0]; A[q + 21] = PC[1]; A[q + 22] = PC[2]; A[q + 23] = PC[3];                                 // pc

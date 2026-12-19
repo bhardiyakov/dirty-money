@@ -840,6 +840,12 @@ class Game {
 			const car = this.activeCar;
 			if (car.spec && car.spec.bike === 'bike') this._pedal(car, dt);    // bicicleta: o sprint pedala forte (e gasta fôlego)
 			car.handbrake = !frozenUI && !!this.input.keys[' '];                // FREIO DE MÃO: Espaço · RB no controle · botão no celular (Vehicle.drive)
+			// FREIO DE ESTACIONAMENTO (Q · R3 · botão no celular): solto, o carro desce vazio e dá para empurrá-lo a pé (Collisions);
+			// acelerar com ele puxado solta sozinho — e sair depois de dirigir puxa de novo
+			if (!car.isBike && !car.isBoat && !car.spec.boat) {
+				if (!frozenUI && this.input.consumePress('q')) this._flash(car.toggleParkBrake() ? '🅿️ Freio de mão puxado' : '🅿️ Freio de mão solto — saia e empurre o carro');
+				else if (car.parkBrake && Math.abs(axis.z) > 0.2 && !car.engineDead) { car.parkBrake = false; car._pbKeep = true; }
+			}
 			if (!frozenUI && (this.input.consumePress('r') || this.input.consumePress('radionext'))) Radio.step(this, 1);      // rádio: R · → no controle · ⋯ › RÁDIO
 			if (!frozenUI && this.input.consumePress('radioprev')) Radio.step(this, -1);                                        // ...← no controle
 			if (StreetRacing.control(this, car, axis, dt)) car.drive(0, 0, dt);      // corrida: parado no grid até o VAI! (e na largada queimada)
@@ -924,6 +930,7 @@ class Game {
 		Perf.lap('mundo (água/sombra)');
 
 		// --- Hijack (entrar/sair do carro) ---
+		this._carFocus(dt);
 		if (this.physicsReady && this.input.consumePress('f')) this._toggleHijack();
 		if (this.physicsReady && this.input.consumePress('g')) this._lockpickKey();
 		const crouchKey = this.input.consumePress('q'), rollKey = this.input.consumePress('roll');      // (consumidas sempre: Q no helicóptero gira)
@@ -1014,7 +1021,7 @@ class Game {
 		if (this.boats) this.boats.update(dt, this);
 		if (this.colliderStream) this.colliderStream.update(dt, this.camera.target.x, this.camera.target.z);
 		Perf.lap('barcos/colisores');
-		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); NearMiss.update(this, dt); }
+		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); this._passengerTick(dt); NearMiss.update(this, dt); }
 		if (this.vfx) this.vfx.update(dt);
 		Perf.lap('veículos (dano/colisão)');
 		if (this.vehicleManager && dB) EngineAudio.update(this, dB);                 // ronco dos motores (o seu e o do trânsito perto)
@@ -1953,8 +1960,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (sc) {
 			const dur = sc.fps > 0 ? sc.frames / sc.fps : SI.n / SI.fps, A = CarDoors.axes(car);     // (a duração do clipe do ATLAS — o visual guardado pode ser de outra versão)
 			const seat = () => { const q = door(); return { x: q.x - A.rx * sign * SI.travel, z: q.z - A.rz * sign * SI.travel }; };
-			steps.push({ clip: 'sitin', weapon: side, face: atDoor, timer: dur, glide: seat, onStart: () => { pl.boarding = car; pl.setCarClip(car, dur); } });
-		} else steps.push({ clip: 'enter', face: atDoor });
+			steps.push({ clip: 'sitin', weapon: side, face: atDoor, timer: dur, glide: seat, onStart: () => { pl.boarding = car; pl.setCarClip(car, dur); this._seatBounce(car, sign, 1, dur * 0.5); } });
+		} else steps.push({ clip: 'enter', face: atDoor, onStart: () => this._seatBounce(car, sign, 1, 0.3) });
 		const ok = pl.runSequence(steps, {
 			face: door().face,
 			onDone: () => this._enteredCar(car, sign),
@@ -1962,6 +1969,29 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		});
 		if (!ok) { car.hold = false; return; }
 		this._flash(driver ? 'Roubando o carro…' : (how === 'smash' ? 'Quebrando o vidro!' : (how === 'pick' ? 'Arrombando a fechadura…' : 'Entrando no carro…')));
+	}
+
+	// FOCO de roubo: o carro ao alcance do jogador a pé (o do F) — ou o que ele está abrindo — mostra quem vai dentro NÍTIDO, com a
+	// cor da pele, do cabelo e da roupa (CarArt3D: bit de foco); os outros, só o vulto na penumbra. A busca roda a cada 0,2 s.
+	_carFocus(dt) {
+		this._focusT = (this._focusT || 0) - dt;
+		const b = this.player.boarding;
+		if (this._focusT > 0 && !b) return;
+		this._focusT = 0.2;
+		const car = b || (this.mode === 'player' ? this._hijackTarget(false) : null), v = car && car.visual, old = this._focusV;
+		if (old === v) return;
+		if (old) old.focus = false;
+		if (v && 'focus' in v) v.focus = true;
+		this._focusV = v && 'focus' in v ? v : null;
+	}
+
+	// O PESO de quem senta (m = 1) ou levanta (m = −1) do banco do lado sign, daqui a `delay` s: a carroceria afunda daquele lado e
+	// assenta balançando (CarArt3D weigh). A marca já agora: a troca de ocupantes que vem junto não dá um segundo tranco.
+	_seatBounce(car, sign, m, delay) {
+		const v = car.visual;
+		if (!v || !v.weigh) return;
+		v._wT = performance.now();
+		this._delayed.push({ t: delay, fn: () => v.weigh(sign, m) });
 	}
 
 	// Entrou: some do mundo, a porta fecha e só então o carro é seu.
@@ -2324,6 +2354,37 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this._flash(water ? `Pulou na água, ao lado d${boat.spec.id === 'lancha' ? 'a' : 'o'} ${boat.spec.name.toLowerCase()}` : `Desceu d${boat.spec.id === 'lancha' ? 'a' : 'o'} ${boat.spec.name.toLowerCase()}`);
 	}
 
+	// PASSAGEIRO (TrafficCar.passenger): sem o motorista no comando — arrancado no roubo, desceu para brigar (RoadRage), morreu ao volante
+	// — ou com o JOGADOR ao volante, ele quer sair: depois de um susto (0,5–1,3 s), desce assim que o carro estiver PARADO (andando,
+	// espera: se você arrancou antes, ele sai na primeira parada) e foge a pé, do lado da calçada (Casualty sem arremesso).
+	_passengerTick(dt) {
+		for (const car of this.vehicleManager.vehicles) {
+			if (!car.passenger) continue;
+			if (car.destroyed || car.wrecked) { car.passenger = false; continue; }
+			if (car.driver !== false && !car.driverDead && !car.controlled) { car._paxT = undefined; continue; }
+			if (car._paxT === undefined) car._paxT = 0.5 + Math.random() * 0.8;
+			if ((car._paxT -= dt) > 0 || car.speed > 0.8) continue;
+			this._ejectPassenger(car);
+		}
+	}
+
+	// O passageiro desce do banco da direita (a porta abre e fecha, se ninguém mais mexe nela) e foge do jogador.
+	_ejectPassenger(car) {
+		car.passenger = false; car._paxT = undefined;
+		const D = typeof DoorSheet !== 'undefined' && DoorSheet.SPEC[car.spec.id];
+		if (!D) return;
+		const A = CarDoors.axes(car), c = car.position, along = D.h - D.len * 0.5;
+		const at = (s) => ({ x: c.x + A.fx * along + A.rx * s * (car.halfW + 0.45), z: c.z + A.fz * along + A.rz * s * (car.halfW + 0.45) });
+		let sign = 1, q = at(1);
+		if (!MapGeo.isLand(q.x, q.z) || CityGrid.blockedAt(q.x, q.z)) { sign = -1; q = at(-1); }      // (direita na parede: pula para o outro lado)
+		this.casualties.push(new Casualty(this, q, {
+			variant: 2 + (car.id * 7 + 3) % this.sprites.civilianVariants, sheet: car.id % 2 ? 'civA' : 'civB',
+			threat: this.player.position, walkOut: true, face: Math.atan2(A.rx * sign, A.rz * sign),
+		}));
+		if (!this.doors.state.has(car) && !car.isBike) { this.doors.set(car, sign, true); this._delayed.push({ t: 0.9, fn: () => this.doors.close(car) }); }
+		this.paxOut = (this.paxOut || 0) + 1;                                  // (quantos passageiros já desceram: o teste confere)
+	}
+
 	// Todo carro (menos o abandonado) tem alguém ao volante: sai pela porta do lado do ladrão, como ragdoll.
 	_yankDriver(car, sign = null) {
 		if (car.driver === false) return;
@@ -2463,6 +2524,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const A = CarDoors.axes(car), d0 = this.doors.doorPoint(car, sign), dur = sc.fps > 0 ? sc.frames / sc.fps : SI.n / SI.fps;     // (a duração do clipe do atlas)
 		car.setControlled(false);
 		car.hold = true;
+		this._seatBounce(car, sign, -1, dur * 0.45);                       // (levantou do banco: a carroceria sobe de volta)
 		this.mode = 'player';
 		this.activeCar = null;
 		pl.teleport(new BABYLON.Vector3(d0.x - A.rx * sign * SI.travel, 0, d0.z - A.rz * sign * SI.travel));     // no banco

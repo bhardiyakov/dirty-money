@@ -68,6 +68,7 @@ class CarLights {
         // the body — hidden, instead of its glow showing through the car.
         const cy = CompassCamera.yaw || 0, tcx = -Math.sin(cy), tcz = -Math.cos(cy);
         const facing = (dx, dz) => Math.max(0, Math.min(1, (dx * tcx + dz * tcz + 0.1) / 0.45));
+        const cam = this.glow.mesh.getScene().activeCamera, eye = this._eye = cam ? cam.globalPosition : null;
 
         for (const car of cars) {
             const p = car.position;
@@ -89,6 +90,9 @@ class CarLights {
             // 3D car: the glows sit on the model's own lamps (height, spacing, nose/tail) and stay small (the lamp materials light up
             // too); drawn car: the lamps of the sheet, at the height of the sprite plane.
             const G3 = vis && vis.lampGeom, L = G3 || s.lamps, gk = G3 ? 0.6 : 1;
+            // (3D com as lentes do modelo: cada brilho é um halo REDONDO de frente para a câmera, no miolo da lente, acompanhando a
+            // carroceria na suspensão — CarArt3D.lampsOf / Car3DActor.bodyPoint; de noite o halo abre, de dia fica só o miolo)
+            const real = !!(G3 && G3.real && eye && vis.bodyPoint), nk = Math.min(1, Math.max(0, (night - 0.15) / 0.55));
             const alive = car.mode !== 'parked' && car.mode !== 'abandoned' && !car.destroyed;
 
             // ---- Faróis: ligados à noite para quem está em uso (circulando, dirigido pelo jogador, viatura)
@@ -103,7 +107,10 @@ class CarLights {
             for (let k = 0; k < 2; k++) {
                 const sx = k === 0 ? -L.x : L.x;
                 // (só o quad ACESO é reposicionado: de dia os faróis e as setas apagados não reenviam posição à placa a cada quadro)
-                if (hI * front > 0.02 && hOK[k]) { g.place(s.hl[k], p.x + fx * (L.zF + out) + rx * sx, hy, p.z + fz * (L.zF + out) + rz * sx, 1.7 * gk); g.color(s.hl[k], 1.0, 0.94, 0.75, 0.5 * hI * front); } else g.off(s.hl[k]);
+                if (hI * front > 0.02 && hOK[k]) {
+                    if (real) { const q = this._lamp(vis, sx, G3.y, G3.zF + 0.03, p, fx, fz, el); this._halo(s.hl[k], q, Math.min(1.4, G3.hH * (5 + 7 * nk))); g.color(s.hl[k], 1.0, 0.95, 0.8, (0.45 + 0.3 * nk) * hI * front); }
+                    else { g.place(s.hl[k], p.x + fx * (L.zF + out) + rx * sx, hy, p.z + fz * (L.zF + out) + rz * sx, 1.7 * gk); g.color(s.hl[k], 1.0, 0.94, 0.75, 0.5 * hI * front); }
+                } else g.off(s.hl[k]);
             }
             // Um cone por farol, em "V" RETO: o vértice fica na própria lâmpada e o feixe abre simetricamente ao longo do vetor
             // frente do carro (o eixo do feixe é paralelo ao do carro, sem desviar para fora). Os dois se sobrepõem à frente.
@@ -111,7 +118,8 @@ class CarLights {
                 const side = k === 0 ? -1 : 1;
                 if (HB && hI > 0.02 && hOK[k] && G3) {          // (feixe 3D: só nos veículos 3D; a ponta na lâmpada, descendo de leve)
                     const len = (car.isBike ? 20 : 28) * (0.6 + 0.4 * Math.min(1, night + 0.3)), dy = -0.075, il = 1 / Math.hypot(1, dy);
-                    HB.add(p.x + fx * (L.zF + 0.15) + rx * L.x * side, hy, p.z + fz * (L.zF + 0.15) + rz * L.x * side, fx * il, dy * il, fz * il,
+                    const q = real ? this._lamp(vis, L.x * side, G3.y, G3.zF + 0.08, p, fx, fz, el) : null;
+                    HB.add(q ? q.wx : p.x + fx * (L.zF + 0.15) + rx * L.x * side, q ? q.wy : hy, q ? q.wz : p.z + fz * (L.zF + 0.15) + rz * L.x * side, fx * il, dy * il, fz * il,
                         len, car.isBike ? 2.6 : 4.2, 1.0, 0.9, 0.66, (hazard ? 0.6 : 0.62) * hI * (0.35 + 0.65 * Math.min(1, night)));
                     c.off(s.cone[k]);
                 } else if (false && hI > 0.02) {                                    // feixe em cone DESLIGADO (so o brilho do farol e a poça de luz no chão)
@@ -136,19 +144,24 @@ class CarLights {
                 const sx = k === 0 ? -L.x : L.x;
                 // Seta traseira: o lado da curva pisca em âmbar no lugar da lanterna.
                 if (rear <= 0.02 || !tOK[k]) { g.off(s.tl[k]); continue; }
-                g.place(s.tl[k], p.x + fx * (L.zR - out) + rx * sx, hy, p.z + fz * (L.zR - out) + rz * sx, (braking ? 2.0 : 1.2) * gk);
+                if (real) this._halo(s.tl[k], this._lamp(vis, k === 0 ? -G3.xR : G3.xR, G3.yR, G3.zR - 0.03, p, fx, fz, el), Math.min(braking ? 1.1 : 0.8, G3.hT * (braking ? 4 + 4 * nk : 3 + 3 * nk)));
+                else g.place(s.tl[k], p.x + fx * (L.zR - out) + rx * sx, hy, p.z + fz * (L.zR - out) + rz * sx, (braking ? 2.0 : 1.2) * gk);
                 if (hazard) {
                     g.color(s.tl[k], 1.0, 0.62, 0.08, 0.95 * rear);
                 } else if (car.signal === (k === 0 ? -1 : 1) && alive && !pedal) {
                     if (blink) g.color(s.tl[k], 1.0, 0.62, 0.08, 0.95 * rear); else g.off(s.tl[k]);
-                } else if (tI > 0.02) g.color(s.tl[k], 1.0, 0.1, 0.07, 0.95 * tI * rear);
+                } else if (tI > 0.02) g.color(s.tl[k], 1.0, 0.1, 0.07, (real ? (braking ? 0.55 : 0.35) * (0.35 + 0.65 * nk) : 0.95) * tI * rear);      // (3D: a lente já acende; o halo é o brilho no ar, forte de noite)
                 else g.off(s.tl[k]);
             }
 
             // ---- Setas dianteiras: lado da curva, um pouco para fora do farol.
             for (let k = 0; k < 2; k++) {
                 const side = k === 0 ? -1 : 1;
-                if (front > 0.02 && (hazard || (car.signal === side && blink && alive && !pedal))) { g.place(s.sig[k], p.x + fx * (L.zF - 0.45) + rx * side * (L.x + 0.62), hy, p.z + fz * (L.zF - 0.45) + rz * side * (L.x + 0.62), 0.7 * gk); g.color(s.sig[k], 1.0, 0.62, 0.08, 0.95 * front); } else g.off(s.sig[k]);
+                if (front > 0.02 && (hazard || (car.signal === side && blink && alive && !pedal))) {
+                    if (real) this._halo(s.sig[k], this._lamp(vis, side * G3.xo, G3.y, G3.zF - 0.02, p, fx, fz, el), 0.5 + 0.4 * nk);    // (na borda de fora do farol)
+                    else g.place(s.sig[k], p.x + fx * (L.zF - 0.45) + rx * side * (L.x + 0.62), hy, p.z + fz * (L.zF - 0.45) + rz * side * (L.x + 0.62), 0.7 * gk);
+                    g.color(s.sig[k], 1.0, 0.62, 0.08, 0.95 * front);
+                } else g.off(s.sig[k]);
             }
 
             // ---- Giroflex (viaturas em perseguição) + reflexo colorido no chão.
@@ -185,6 +198,9 @@ class CarLights {
                 const sigOn = (side) => hazard || (car.signal === side && blink && alive && !pedal);
                 const rev = (alive || car.controlled) && !car.destroyed && car.forwardSpeed < -0.4;
                 vis.setLamps(hI, tI, sigOn(-1), sigOn(1), car.sirenOn ? (sirenPhase ? 1 : 2) : 0, rev);
+                // ... e quem vai sentado: o motorista (o jogador ao volante, ou o da cidade — o carro largado/estacionado não tem) e o
+                // passageiro (TrafficCar.passenger) — as silhuetas atrás do vidro
+                if (vis.setOccupants) vis.setOccupants(!car.destroyed && (car.controlled || (car.driver !== false && car.mode !== 'parked' && car.mode !== 'abandoned') || !!car.driverDead), !car.destroyed && !!car.passenger);
             }
 
             // ---- Fumaça do escapamento: sai da BOCA do cano (carro 3D: embaixo do para-choque, à esquerda; moto: ao lado da roda de
@@ -239,6 +255,22 @@ class CarLights {
         c.flush();
     }
 }
+
+// O ponto (x, y, z) da carroceria do carro 3D no mundo (m; x = direita, z = frente), com a suspensão (Car3DActor.bodyPoint): wx/wy/wz.
+// (um objeto só, reaproveitado: sem alocar por lâmpada por quadro)
+CarLights.prototype._lamp = function (vis, x, y, z, p, fx, fz, el) {
+    const q = vis.bodyPoint(x, y, z, this._q || (this._q = { x: 0, y: 0, z: 0, wx: 0, wy: 0, wz: 0 }));
+    q.wx = p.x + fz * q.x + fx * q.z; q.wy = el + q.y; q.wz = p.z - fx * q.x + fz * q.z;
+    return q;
+};
+// Halo da lâmpada: redondo, DE FRENTE para a câmera e puxado 0,6 m na direção dela (na mesma linha de visão — o lugar na tela não muda):
+// a profundidade achatada dos carros (CarArt3D) não corta a metade de baixo dele e a lente continua por baixo do miolo.
+CarLights.prototype._halo = function (i, q, size) {
+    const e = this._eye;
+    let vx = e.x - q.wx, vy = e.y - q.wy, vz = e.z - q.wz;
+    const l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1, k = Math.min(0.6, l * 0.5) / l;
+    this.glow.billboard(i, q.wx + vx * k, q.wy + vy * k, q.wz + vz * k, size, e);
+};
 
 // Cores da fumaça do escapamento: cinza claro em marcha lenta, mais escura acelerando forte.
 CarLights.EXHAUST = [0.78, 0.79, 0.82];

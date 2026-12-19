@@ -65,6 +65,7 @@ class TouchControls {
             ['RECARREGAR', '🔄', 'r', 'foot', false, 'acao'], ['KIT MÉDICO', '✚', 'm', 'foot', false, 'acao'], ['FURTAR', '🫳', 'c', 'foot', false, 'acao'],
             ['MÁSCARA', '🥷', 'k', 'foot', false, 'acao'], ['ARROMBAR', '🔓', 'g', 'foot', false, 'acao'],
             ['FARÓIS', '💡', 'l', 'car', false, 'veic'], ['RÁDIO', '📻', 'r', 'car', false, 'veic'], ['GIRAR', '↺', 'q', 'heli', true, 'veic'],
+            ['ESTACIONAMENTO', 'Ⓟ', 'q', 'car', false, 'veic', (g) => g.activeCar && !g.activeCar.isBike && !g.activeCar.isBoat],
             ['ZOOM +', '➕', 'z', 'all', true, 'cam'], ['ZOOM −', '➖', 'x', 'all', true, 'cam'],
         ];
     }

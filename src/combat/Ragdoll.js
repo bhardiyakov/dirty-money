@@ -266,6 +266,12 @@ class Casualty {
         this.dead = false;
         this.heading = 0;
         this.power = opts.power || 0;
+        if (opts.walkOut) {                                                     // DESCEU andando (o passageiro): sem arremesso, já foge
+            this.rag = null; this._knock = null; this.heading = opts.face || 0;
+            this.actor.setPosition(this.pos.x, this.pos.z); this.actor.setHeading(this.heading);
+            this._up();
+            return;
+        }
         this._knock = !opts.lethal && typeof Injury !== 'undefined' ? Injury.knock({ power: this.power, kind: 'crash' }) : null;
         this.rag = new Ragdoll({
             actor: this.actor, pos: this.pos,

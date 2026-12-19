@@ -180,6 +180,88 @@ quadro, e o tempo de quadro. O painel `?perf` e a aba INFO do modo dev mostram a
 - [ ] com o DevMode "+ carros" até a capacidade cair: os carros longe ficam no LOD 2 e o quadro não passa do teto
   (no PC, `?perf`: "carros N (LOD a/b/c)").
 
+## Faróis nas lentes, vidros com gente dentro e interior escuro (dezembro/2026)
+
+**Faróis e lanternas no lugar certo, em 3D.** O brilho aceso vinha da folha 2D (`CarSheet.lamps`) ou de uma conta genérica igual
+para todos os modelos (altura = 42% do carro, afastamento = 68% da meia largura): no 3D ele flutuava fora da lente, e o quad ficava
+DEITADO no chão (o visual 2,5D). Agora:
+
+- `CarArt3D.lampsOf(id)` lê, uma vez por modelo, os vértices das próprias lentes no binário: farol (tipo 6, na frente), lanterna
+  (7, atrás), setas (8) e ré (9). Dá o miolo de cada lente (x, y), a ponta dela (z), a borda de fora (onde fica a seta) e a altura.
+  Cada modelo tem a sua geometria: o fusca tem os faróis altos e pequenos, a SUV largos, a lanterna da perua fica baixa. O
+  superesportivo não tem lente de farol (escamoteável): o brilho vai para a ponta da frente, na altura da lanterna.
+- `Car3DActor.lampGeom` ganhou a lanterna separada do farol (`yR`, `xR`, `zR`, `hH`, `hT`, `xo`; `real` = veio da malha).
+- `Car3DActor.bodyPoint(x, y, z, o)` faz a mesma conta da suspensão do shader (mergulho, rolagem, guinada, sobe e desce): o brilho
+  acompanha a frente que mergulha na freada.
+- `CarLights` põe cada brilho (farol, lanterna, freio, setas e a ponta do feixe `HeadBeams`) no miolo da lente, como halo REDONDO de
+  frente para a câmera (`GlowBatch.billboard`). O halo é puxado 0,6 m na direção do olho, na mesma linha de visão: o lugar na tela
+  não muda, e a profundidade achatada do carro não corta a metade de baixo dele. De dia fica só o miolo; à noite o halo abre.
+- No shader, o farol e a lanterna acesos ILUMINAM a lataria em volta da lente (luz branca no para-choque e no capô, vermelha na
+  traseira), forte à noite e quase nada de dia. O miolo da lente (a lâmpada) brilha mais que a borda. O lado com a lâmpada quebrada
+  não acende. Uniformes por modelo `lmH`/`lmT`, só no LOD 0/1.
+
+**Vidros mais claros, com a silhueta de quem vai dentro.** A película escura virou penumbra: vê-se o interior. Contra ele, a
+silhueta de quem está sentado: o motorista no banco da esquerda e o passageiro na direita (cabeça e ombros, borrados). Não há malha
+nenhuma: o raio do olho entra pelo vidro, no espaço do modelo, e o shader vê se ele passa por elipsoides analíticos (`hitE`). O
+lugar da cabeça sai da cabine de cada modelo (`CarArt3D.cabinOf`, pelos vértices dos vidros: peitoril, teto, para-brisa e vidro
+traseiro), no uniforme `cabU`. Quem está dentro vai em dois bits da instância (`ic.w`: 524288 motorista, 1048576 passageiro). O
+`CarLights` liga os bits pelo carro: o jogador ao volante ou o motorista da cidade, e o `TrafficCar.passenger`. Estacionado e
+largado ficam vazios. O olho em espaço de modelo usa o varying que era das medidas (`vDm` virou o uniforme `dmU` no fragmento):
+o número de varyings não mudou.
+- (Bug encontrado no caminho: os bits da instância chegam ao fragmento com o erro da interpolação. Com valores na casa do milhão,
+  esse erro trocava bits, e o vidro aparecia "quebrado" em pontinhos. O fragmento agora arredonda: `BT = floor(vLt.z + 0.5)`.)
+
+**Porta aberta: interior escuro e borrado.** O modelo não tem acabamento por dentro: com a porta aberta apareciam bancos brancos,
+o forro claro e buracos para o outro lado. Agora:
+
+- o forro e os bancos (`forro`, `estofado*`) viraram o tipo 13, "interior": escuro, fosco, com manchas largas;
+- cada carro com porta ganhou uma CABINE ESCURA (tipo 14): uma caixa por dentro dos vidros, do peitoril ao teto, montada da
+  cabine do modelo (20 vértices). Ela só entra no quadro com alguma porta aberta (no vértice, pelos ângulos `pa`); fechada, nem é
+  rasterizada. Pela abertura aparece o escuro, com o encosto, o apoio de cabeça e o volante só como formas desfocadas;
+- o interior fica um pouco atrás na fatia de profundidade achatada: o vidro na frente dele não "briga" pelo pixel.
+
+**Passageiro (jogo).** `Config.traffic.passenger` (0,3) dos carros que entram circulando levam alguém no banco da direita
+(`TrafficCar.rollPassenger`, no nascimento e na realocação; o estacionado não tem). Na fuga ou no roubo saem os DOIS: o motorista
+arrancado (ragdoll, como antes) e o passageiro, que desce andando pela porta da direita (pela esquerda se a direita der na
+parede) e foge (`Casualty` com `walkOut`). `Game._passengerTick` cuida de todos os casos com uma regra só: sem motorista no comando
+(arrancado, desceu para brigar, morreu ao volante) ou com o JOGADOR ao volante, o passageiro quer sair. Depois de um susto de
+0,5 a 1,3 s, ele desce assim que o carro estiver parado. Se você arrancou antes disso, ele espera e sai na primeira parada.
+
+**Medições** (Chromium com SwiftShader, vale a proporção): custo por pixel do shader dos carros, tela cheia, contra a versão
+anterior, no LOD 0: pintura +1%, pintura com faróis acesos +6%, vidro com dois ocupantes +13% (só nos pixels de vidro). No LOD 1
+tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e cosseno) só para as lâmpadas acesas dos carros a até
+62 m. Nenhuma textura, material ou desenho a mais. Teste: `node tests/run.cjs carros_luzes`.
+
+## Peso na suspensão, empurrar o carro, vida contra tiros, estouro de pneu e gente nos bancos (dezembro/2026)
+
+- **Peso de quem senta** (`CarArt3D` `weigh`/`setOccupants`, `Game._seatBounce`): no meio do clipe `sitin` a carroceria afunda
+  ~2–3 cm daquele lado (motorista: esquerda) e volta balançando até assentar ~1 cm mais baixa por pessoa (`sagH`/`sagR`, alvos da
+  mola de `animate`). Levantar (`sitout`) devolve o tranco ao contrário. Quem entra ou sai sem clipe (o passageiro que desce, o
+  motorista arrancado) dá o tranco pela troca de ocupantes; o carro que chega perto já ocupado assenta sem tranco.
+- **Freio de estacionamento e empurrar** (`Vehicle.parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
+  com o freio puxado. Dentro do carro, **Q** (R3 no controle, botão "ESTACIONAMENTO" no ☰ do celular) puxa/solta; acelerar com ele
+  puxado solta sozinho, e sair depois de dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Com o freio solto e o
+  carro vazio (mesmo quebrado, sem motor), andar contra a frente ou a traseira **empurra** (`Collisions._player`): o carro embala até
+  `Config.vehicle.pushSpeed` (mais pesado, mais devagar), o jogador vai curvado no passo dele (`walk_heavy`) e, largado, o carro
+  rola e para pelo atrito (`rollDrag`). De lado não empurra (as rodas não rolam). A velocidade do empurrão é integrada no próprio
+  carro: lida do Havok a cada passo, o atrito do chassi (~6 m/s²) comeria o embalo.
+- **Vida contra tiros** (`Vehicle.takeDamage(amount, source, kind)`, `Config.crash.bulletMul/shotFloor/shotIgnite`): a bala tira
+  bem menos da lataria (0,22 do dano: pistola ≈ 5) e **sozinha não explode o carro** — leva a vida até 12% (todo furado, amassado,
+  fumaçando) e dali cada tiro tem 3% de pegar no tanque e começar o fogo. Chute e taco também param no piso. Batida feia, fogo
+  (molotov) e explosivo não têm piso: explodem como antes. A bala agora chega ao `CarCare` como tiro (o radiador furado volta a valer).
+- **Estouro de pneu** (`Combat._tireShot`, `AudioFX.tireBurst`, `SparkFx.blow`, `CarArt3D.jolt`): bala que pega a menos de
+  `tireReach` de uma roda acertou a roda — baixa (< 0,7 m), 85% de estourar; na altura do para-lama, 30%; na perseguição continua a
+  chance pequena em qualquer lugar. O estouro: estampido grave + chiado do ar, o canto cai de uma vez com um tranco na mola para
+  aquele lado, tiras de borracha e um anel de pó (parado) ou faíscas do aro (andando), e o carro passa a escorregar como antes.
+- **Gente nos bancos** (shader, `vOc`): perto (LOD 0–1) a forma de quem vai sentado — cabeça com cabelo em cima e atrás, pescoço,
+  tronco com a roupa, os braços (o motorista com as mãos no volante) — com pele, cabelo e roupa sorteados por carro e banco; na
+  penumbra da cabine, cor apagada e borda macia. **Longe** (LOD 2): um vulto borrado por banco. **Foco de roubo**
+  (`Game._carFocus`: o carro ao alcance do F a pé, ou o que está sendo aberto): nítido, com a cor e o volume de cada parte. Os bits
+  de quem vai dentro (motorista, passageiro, foco, sorteio) vão num varying à parte (`ic.w ÷ 524288`): somados aos outros bits o
+  número passava de 4 milhões e o erro da interpolação trocava bits (pontinhos pretos no vidro e na lanterna).
+
+Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
+
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
 
 Cada carro 3D agora tem as **peças do próprio modelo**: as portas (2 ou 4, onde o modelo tem as emendas), o capô, o porta-malas (a

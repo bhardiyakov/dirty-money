@@ -83,7 +83,7 @@ class TrafficManager {
         if (this.shadow) this.shadow.addShadowCaster(car.body);
         this.vm.vehicles.push(car);
         car.baseMode = mode;
-        if (mode === 'drive') car.startRoute(place.point.x, place.point.z, d, place);
+        if (mode === 'drive') { car.startRoute(place.point.x, place.point.z, d, place); car.rollPassenger(); }
         else car.park();
         return car;
     }
@@ -356,7 +356,7 @@ class TrafficManager {
             if (car.clearDeadDriver) car.clearDeadDriver();                     // (outro carro, outro motorista: sem corpo nem buzina presa)
             car.fixGlass();
             if (this.game && this.game.doors) this.game.doors.reset(car);        // (porta aberta/alarme não vão junto)
-            if (mode === 'drive') { car.mode = 'drive'; car.startRoute(cand.point.x, cand.point.z, cand.d, cand); }
+            if (mode === 'drive') { car.mode = 'drive'; car.startRoute(cand.point.x, cand.point.z, cand.d, cand); if (car.rollPassenger) car.rollPassenger(); }
             else car.park();
             return true;
         }

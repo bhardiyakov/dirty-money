@@ -133,7 +133,12 @@ class Collisions {
         // Empurra para fora pelo lado de menor penetração.
         const penF = ctx.hl + r - Math.abs(L.lf), penR = ctx.hw + r - Math.abs(L.lr);
         const p = pl.position;
-        if (penF < penR) { const s = Math.sign(L.lf) || 1, m = (penF + 0.02) * s; p.x += ctx.fx * m; p.z += ctx.fz * m; }
+        if (penF < penR) {
+            const s = Math.sign(L.lf) || 1, m = (penF + 0.02) * s; p.x += ctx.fx * m; p.z += ctx.fz * m;
+            // Freio de estacionamento SOLTO: andando contra a frente ou a traseira (e não de lado, onde as rodas não rolam), ele empurra
+            const into = -(pl.velocity.x * ctx.fx + pl.velocity.z * ctx.fz) * s;
+            if (into > 0.3 && !pl.action && ctx.car.pushable) { ctx.car.shove(-s); pl._pushT = 0.2; }
+        }
         else { const s = Math.sign(L.lr) || 1, m = (penR + 0.02) * s; p.x += ctx.rx * m; p.z += ctx.rz * m; }
         MapGeo.resolveCircle(p, r, false, true);                                              // sem empurrar para dentro de prédio
         pl._syncSprite();
