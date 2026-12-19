@@ -1382,6 +1382,11 @@ class Car3DActor {
 		this._vh -= 0.7 * m; this._vr -= side * 0.36 * m; this._vp += 0.05 * m;      // (banco da frente: o nariz desce um tico)
 		this._wT = performance.now();
 	}
+	// A porta do lado side BATEU fechando (CarDoors, k 0..1 a força): a carroceria leva o tranco — encolhe um tico e balança para lá.
+	slam(side, k = 1) {
+		if (this.kind !== 'car') return;
+		this._vh -= 0.12 * k; this._vr += side * 0.3 * k;
+	}
 
 	// Pneus furados (Vehicle.flat: [diant. esq., diant. dir., tras. esq., tras. dir.]): o aro desce e aquele canto afunda.
 	// Vidros quebrados por tiro (Vehicle.glass: bit i = vidro i — ver o shader): estilhaçados, o interior escuro aparece.

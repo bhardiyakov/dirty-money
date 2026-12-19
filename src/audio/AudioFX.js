@@ -272,10 +272,10 @@ const AudioFX = {
         this._burst(x, z, { vol: 0.32, dur: 0.5, f0: 6200, f1: 2400, maxDist: 60, type: 'bandpass', q: 3 });
     },
 
-    // Porta do carro: abrindo (rangido leve) ou batendo ao fechar (pancada seca).
-    door(x, z, open) {
+    // Porta do carro: abrindo (o estalo da trava) ou batendo ao fechar (pancada seca; k 0..1: a força da batida).
+    door(x, z, open, k = 1) {
         if (open) this._burst(x, z, { vol: 0.22, dur: 0.1, f0: 1500, f1: 350, maxDist: 35, type: 'bandpass', q: 1.4 });
-        else if (typeof SoundBank === 'undefined' || !SoundBank.play('car_bump', x, z, { vol: 0.42, maxDist: 55, jitter: 0.05 })) this._burst(x, z, { vol: 0.5, dur: 0.13, f0: 1100, f1: 90, maxDist: 55 });
+        else if (typeof SoundBank === 'undefined' || !SoundBank.play('car_bump', x, z, { vol: 0.42 * k, maxDist: 55, jitter: 0.05 })) this._burst(x, z, { vol: 0.5 * k, dur: 0.13, f0: 1100, f1: 90, maxDist: 55 });
     },
 
     // Alarme de carro: bipes alternando dois tons (chame a cada ~0,28 s alternando `hi`).

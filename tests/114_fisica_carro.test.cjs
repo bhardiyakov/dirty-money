@@ -52,9 +52,14 @@ module.exports = {
         };
         const W0 = await walk(2);
         c.ok(Math.abs(W0.d) < 0.15, `freio de estacionamento puxado: o carro não sai do lugar (${W0.d.toFixed(2)} m)`);
-        // dentro do carro: Q solta o freio; saindo, ele fica solto
+        // dentro do carro, com o freio puxado: acelerar não tira o carro do lugar (e o freio continua puxado)
+        const P0 = await page.evaluate(() => { const { car } = window._t; car.setControlled(true); car.engineDead = false; car.hotwire = 0; game.activeCar = car; game.mode = 'car'; game.player.setVisible(false); return { x: car.position.x, z: car.position.z }; });
+        await page.keyboard.down('w'); await gameWait(page, 2, 120000); await page.keyboard.up('w');
+        const PB = await page.evaluate((p0) => { const { car } = window._t; return { d: Math.hypot(car.position.x - p0.x, car.position.z - p0.z), pb: car.parkBrake }; }, P0);
+        c.ok(PB.d < 0.1 && PB.pb, `freio de mão puxado: acelerando, o carro não anda (${PB.d.toFixed(2)} m) e o freio continua puxado`);
+        // Q solta o freio; saindo, ele fica solto
         const Q = await page.evaluate(async () => {
-            const { car } = window._t; car.setControlled(true); game.activeCar = car; game.mode = 'car';
+            const { car } = window._t;
             game.input.justPressed['q'] = true;
             await new Promise((r) => setTimeout(r, 400));
             const solto = !car.parkBrake;

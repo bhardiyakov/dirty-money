@@ -240,7 +240,8 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
   motorista arrancado) dá o tranco pela troca de ocupantes; o carro que chega perto já ocupado assenta sem tranco.
 - **Freio de estacionamento e empurrar** (`Vehicle.parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
   com o freio puxado. Dentro do carro, **Q** (R3 no controle, botão "ESTACIONAMENTO" no ☰ do celular) puxa/solta; acelerar com ele
-  puxado solta sozinho, e sair depois de dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Com o freio solto e o
+  puxado **não anda** (o acelerador não vale nada e o carro nem rola na ladeira; a tela lembra como soltar), e sair depois de
+  dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Carro do trânsito andando vai com ele solto; estacionado, puxado. Com o freio solto e o
   carro vazio (mesmo quebrado, sem motor), andar contra a frente ou a traseira **empurra** (`Collisions._player`): o carro embala até
   `Config.vehicle.pushSpeed` (mais pesado, mais devagar), o jogador vai curvado no passo dele (`walk_heavy`) e, largado, o carro
   rola e para pelo atrito (`rollDrag`). De lado não empurra (as rodas não rolam). A velocidade do empurrão é integrada no próprio
@@ -261,6 +262,43 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
   número passava de 4 milhões e o erro da interpolação trocava bits (pontinhos pretos no vidro e na lanterna).
 
 Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
+
+## Rig das portas: corte, batente, dobradiça e a folha com física (dezembro/2026)
+
+Rig de **todos** os 39 modelos verificado: onde cada porta está, o que vai com ela, onde a dobradiça gira e o que ela atravessa
+aberta. As ferramentas da verificação decodificam o `carros3d.js` e: contam os pedaços soltos de cada porta, a lataria lateral
+que fica no vão, o quanto a porta vai além da dobradiça e quanto dela entra no volume do carro ao abrir (casco por fatia z/y);
+desenham cada modelo de lado (porta tirada), de cima e em 3/4 com a porta aberta; e fotografam no jogo a galeria com as portas
+esquerdas abertas.
+
+O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
+- **Triângulo comprido indo com a porta.** A peça era escolhida pelo centro do triângulo: a soleira sob o para-lama, o friso do
+  teto, a aba do arco de roda e adesivos longos tinham o centro na porta e iam junto, deixando um rasgo na lataria — em táxi,
+  viatura, ambulância, picape média, kombi e caveirão a porta levava pedaço de até **1,3 m à frente da dobradiça**. Agora todos os
+  vértices do triângulo precisam estar no vão da porta (folga de 4 cm) e fora do arco da roda (`triIn`); o que passa fica na
+  carroceria. Resultado: nenhum modelo com porta além da dobradiça. A beira do teto também fica na carroceria (vértice acima do
+  teto − 2 cm não é porta): a borda de cima da porta de trás, junto à coluna C, sai reta, sem serrilhado.
+- **Adesivo e faixa inteiros.** O que é estampado por cima (faixa, friso, letreiro da viatura) não era cortado nas frestas e ia
+  todo com a porta ou todo com a carroceria. As frestas das portas agora cortam tudo (`splitPlane(..., all)`).
+- **Ombro da porta ficando para trás.** O peitoril inclinado na cintura (normal ~45° para cima) era tomado por teto e ficava na
+  carroceria, uma faixa boiando no vão. Virado para cima, só o ombro na altura da cintura (±12 cm) vai com a porta.
+- **Faixa do capô / borracha do meio na porta** (esportivo, muscle, SUV): perto do meio do carro (< 35% da meia largura) não é porta.
+- **Vão sem fundo.** Aberta a porta, entre a pele e o interior não havia nada — via-se através (céu, chão). Cada porta ganhou o
+  **batente** (`insides`): a volta do vão, da pele 17 cm para dentro, virada para o meio do vão (pintura embaixo, forro na janela).
+- **Dobradiça**: medida em todos — no canto de fora da frente da porta, eixo pela fresta da frente (vertical na maioria, inclinado
+  onde a fresta inclina), 66° de abertura; aberta, a porta não entra no volume do carro (o eixo inclinado pela borda da porta,
+  testado, entrava mais). A porta lateral do furgão corre; a do caveirão gira.
+
+**A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
+- **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —
+  embala, perde força no fim, passa e bate no **limitador**, que devolve 30% da velocidade; ela volta um pouco e assenta aberta.
+- **Fechando**: o empurrão acelera a folha (12/s²) até o **batente**: a pancada sai mais forte quanto mais rápida a batida
+  (`AudioFX.door(x, z, false, k)`), a carroceria leva o tranco para o lado da porta (`Car3DActor.slam`) e só então `whenShut` avisa
+  (o jogador termina de entrar). Fechar uma porta mal aberta encosta devagar e quase não faz barulho.
+
+Teste: `tests/115_portas_carro.test.cjs` (`portas_carro`) — o rig de todos os modelos (nada à frente da dobradiça nem no meio do
+carro, pele de dentro e batente em toda porta) e, no jogo, a trava, o limitador, a aceleração até a batida e o tranco (a física da
+porta é passada a 60 quadros por segundo dentro da página — o navegador sem placa roda a poucos quadros e o relógio não serve).
 
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
 
