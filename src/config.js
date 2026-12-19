@@ -169,6 +169,13 @@ const Config = {
 		// baixo do horizonte; pitchMin..pitchMax pelo mouse/analógico ↕ — de quase rente ao chão, vendo o horizonte, a quase de cima); seguir: depois de followDelay s sem mexer, andando, ela vai às costas do
 		// personagem (followRate 1/s até followSpeed m/s; parada abaixo de followMinSpeed; |rumo − câmera| > noFlip rad = vindo na direção
 		// dela: não dá meia-volta). lookPitchMouse: graus por px arrastado; lookPitchPad: graus/s com o analógico no fim.
+		// ARMA DE FOGO NA MÃO (a pé): a câmera vai para o OMBRO, como num jogo de tiro em 3ª pessoa (PUBG, Fortnite) — o retículo fica FIXO no
+		// centro da tela e quem mira é a própria câmera (mouse travado no PC, analógico direito no controle, dedo no lado direito ou no botão
+		// ATIRAR no celular). back = m atrás do ombro (mirando — ADS: adsBack); side = m para a direita (o retículo passa ao lado da cabeça);
+		// height = m do chão ao ombro; pitch = olhar inicial (graus para baixo; pitchMin..pitchMax: de olhar para o alto a olhar o chão);
+		// adsFov = × do campo de visão mirando; adsLook = × da sensibilidade mirando; blend = rapidez (1/s) de ida e volta do ombro;
+		// lockMouse = rad por px com o mouse travado (pointer lock); stickFire = rad/s do botão ATIRAR arrastado até a borda (celular).
+		shoulder: { on: true, back: 2.9, adsBack: 2.0, side: 0.65, adsSide: 0.75, height: 1.6, pitch: 4, pitchMin: -40, pitchMax: 62, adsFov: 0.72, adsLook: 0.55, blend: 9, lockMouse: 0.0024, stickFire: 1.6 },
 		foot3p: { on: true, pitch: 11, pitchMin: 2, pitchMax: 68, followDelay: 1.0, followRate: 1.1, followSpeed: 4, followMinSpeed: 0.8, noFlip: 2.5, lookPitchMouse: 0.25, lookPitchPad: 60 },
 	},
 
@@ -447,6 +454,9 @@ const Config = {
 		// GunFeel (combat/GunFeel.js): aimFov = quanto o FOV fecha mirando; fovKick = soco de FOV por tiro (mola: spring/damping); hitstop = micro-pausa
 		// (s de tempo real) em abate/crítico; mark = s do marcador de acerto na mira.
 		feel: { aimFov: 0.045, fovKick: 0.02, spring: 150, damping: 15, hitstop: { kill: 0.06, crit: 0.05 }, mark: 0.22 },
+		// COICE QUE SOBE A MIRA (câmera de ombro): cada tiro levanta o olhar kick × climb graus (e o desvia de lado até × climbYaw) — numa
+		// rajada a mira sobe e o jogador puxa para baixo para segurar o spray. Mirando (ADS) sobe × climbAds; a pontaria tira até climbSkill.
+		climb: 11, climbYaw: 0.35, climbAds: 0.7, climbSkill: 0.4,
 		kick: { pistol: 0.07, pistol_sil: 0.05, revolver: 0.12, smg: 0.035, rifle: 0.045, ak47: 0.05, shotgun: 0.2, minigun: 0.025 },
 	},
 	// POSTURA E INTERRUPÇÃO (combat/Posture.js, FightState): quem briga tem uma barra oculta de EQUILÍBRIO (max: civil / durão — assaltante,

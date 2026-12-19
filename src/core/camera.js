@@ -57,6 +57,9 @@ class CompassCamera {
 		this.autoMul = 1;          // zoom automático (a pé aproxima, veículo rápido afasta): ver setAutoZoom
 		this._trauma = 0; this._qt = 0; this._qp = this._qw = this._qr = this._qy = 0;      // o tremor de explosão (quake)
 		this._rk = 0; this._rkv = 0;        // o coice do tiro (recoil): arfagem (rad, − = o cano sobe) e a velocidade dela
+		this.shoulderOn = false;   // a pé com arma de fogo na mão (Aim, a cada quadro): a câmera vai para o OMBRO — Config.camera.shoulder
+		this.ads = false;          // mirando (botão direito / LT / MIRA do celular): mais perto do ombro e o campo de visão fechado
+		this._sh = 0; this._adsK = 0;       // (as passagens órbita → ombro e quadril → mira, 0..1, suaves)
 		this.bounceMul = 1;        // pulso do zoom pelos trancos do asfalto (balanço ao dirigir)
 		this.roll = 0;             // inclinação (rad) somada ao giro nas curvas (balanço ao dirigir)
 		this._bs = { x: 0, z: 0, vx: 0, vz: 0, ax: 0, az: 0, pvx: 0, pvz: 0, ph: 0, h: 0, vh: 0, r: 0, vr: 0, yr: 0, bumpT: 0, t: 0, veh: null };
@@ -176,7 +179,7 @@ class CompassCamera {
 		this._chReach = (top > 0.02 ? Math.min(this._chaseFar(), hgt / Math.tan(top) - hgt / Math.tan(ec)) : this._chaseFar()) + (this.airAlt || 0) * (this.airK || 0) * 2 + 10;
 		this._chLead = hgt / Math.tan(ec) - back;
 		this._dist = D;
-		cam.fov = fc * (typeof GunFeel !== 'undefined' ? GunFeel.fovMul() : 1);
+		cam.fov = fc * (typeof GunFeel !== 'undefined' ? GunFeel.fovMul() : 1) * (1 + (C.shoulder.adsFov - 1) * this._adsK);
 		// (perto de uma parede — _collide — o plano de corte encolhe junto: a câmera chega a ~1 m da cabeça dele)
 		cam.minZ = Math.max(0.15, Math.min(H.minZ, (this._collNear || H.minZ)));
 		// (voando: o avião fica a 6+ m da câmera — o plano de perto em 4 m triplica a precisão da profundidade lá a 1–2 km, onde o mapa
@@ -228,6 +231,17 @@ class CompassCamera {
 		// (relevo: o "chão" do centro da tela está na altura do morro onde o alvo está — this.lift, suavizado em follow)
 		const hd = D * Math.cos(e);
 		let cx = x - hd * Math.sin(yaw), cz = z - hd * Math.cos(yaw), cy = D * Math.sin(e) + (this.lift || 0);
+		// OMBRO (Config.camera.shoulder): o raio do centro da tela passa pelo ombro direito dele (o retículo fixo no centro é a mira), na
+		// direção do olhar do ombro (FootCamera.aimPitch); a câmera fica `back` m atrás desse ponto. Na passagem, mistura com a órbita.
+		const sh = this._sh;
+		if (sh > 0) {
+			const S = Config.camera.shoulder, a = this._adsK, pe = FootCamera.aimPitch * Math.PI / 180, cp = Math.cos(pe);
+			const side = S.side + (S.adsSide - S.side) * a, bk = S.back + (S.adsBack - S.back) * a, sY = Math.sin(yaw), cY = Math.cos(yaw);
+			const px = x + cY * side, pz = z - sY * side, py = (this.lift || 0) + S.height;
+			const k = sh * sh * (3 - 2 * sh);
+			cx += (px - sY * cp * bk - cx) * k; cz += (pz - cY * cp * bk - cz) * k; cy += (py + Math.sin(pe) * bk - cy) * k;
+			cam.rotation.x = e + (pe - e) * k;
+		}
 		// NÃO ATRAVESSA PAREDE: vem para a frente do sólido entre a cabeça dele e ela (o olhar continua o mesmo)
 		const k = this._collide(cx, cy, cz);
 		if (k < 1) { const px = this._pivX, pz = this._pivZ, py = (this.lift || 0) + this._pivH; cx = px + (cx - px) * k; cy = py + (cy - py) * k; cz = pz + (cz - pz) * k; }
@@ -242,10 +256,10 @@ class CompassCamera {
 			const fl = this._gFloor = !near ? g : f + (g - f) * (1 - Math.exp(-(g > f ? 14 : 4) * dt));
 			this._gfx = cx; this._gfz = cz;
 			const fl2 = Math.max(fl, this._groundAt(cx, cz) + 0.35);                  // (nunca dentro do morro, nem no meio da subida suave)
-			if (fl2 > cy) { cy = fl2; cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
+			if (fl2 > cy) { cy = fl2; if (!sh) cam.rotation.x = Math.atan2(cy - (this.lift || 0), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		}
 		// (dentro de um interior: o TETO — Interiors.update põe this.ceil — segura a câmera embaixo do forro, mirando o mesmo ponto)
-		if (this.ceil != null && !this.flat && cy > this.ceil) { cy = this.ceil; cam.rotation.x = Math.atan2(Math.max(0.05, cy - (this.lift || 0)), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
+		if (this.ceil != null && !this.flat && cy > this.ceil) { cy = this.ceil; if (!sh) cam.rotation.x = Math.atan2(Math.max(0.05, cy - (this.lift || 0)), Math.max(0.5, Math.hypot(cx - x, cz - z))); }
 		cam.position.set(cx, cy + this._qy, cz);
 		if (this._trauma > 0) { cam.rotation.x += this._qp; cam.rotation.y += this._qw; cam.rotation.z += this._qr; }      // (o tremor de explosão: quake)
 		if (this._rk) cam.rotation.x += this._rk;                                     // (o coice do tiro: recoil)
@@ -432,6 +446,11 @@ class CompassCamera {
 			const G = vehicle.visual && vehicle.visual.lampGeom;                     // (van, ônibus, caminhão: a câmera sobe e recua junto)
 			this._chRoof = vehicle.camRoof || (G && G.roof ? G.roof : 1.9); this._chLen = vehicle.camLen || (vehicle.visual && vehicle.visual.hl ? vehicle.visual.hl * 2 : 5.5);
 		}
+		// OMBRO (arma de fogo na mão a pé) e MIRA: as passagens, suaves (no veículo, fora na hora)
+		const SH = C.shoulder, shWant = foot && this.shoulderOn && SH.on && typeof FootCamera !== 'undefined' && FootCamera.aim ? 1 : 0, kb = 1 - Math.exp(-SH.blend * dt);
+		this._sh = vehicle ? 0 : this._sh + (shWant - this._sh) * kb;
+		this._adsK = vehicle ? 0 : this._adsK + ((shWant && this.ads ? 1 : 0) - this._adsK) * kb;
+		if (Math.abs(this._sh - shWant) < 0.002) this._sh = shWant;
 		// quem ela segue (a colisão testa o caminho da cabeça dele até ela): a pé, a altura da cabeça; no veículo, perto do teto
 		this._pivX = targetPos.x; this._pivZ = targetPos.z; this._pivH = this._chFoot ? H.collide.head : Math.max(1.2, (this._chRoof || 1.9) * 0.85);
 		if (!this.flat && (vehicle || foot)) this._applyFov();
@@ -468,7 +487,7 @@ class CompassCamera {
 		}
 		const d = wrap(goalYaw - this.yaw);
 		// interiores pintados: norte em cima na hora (e, ao sair, a direção de antes na hora — atrás da transição); no resto, suave
-		if (this.flat || this._wasFlat) this.yaw = goalYaw;
+		if (this.flat || this._wasFlat || (this._sh > 0 && !vehicle)) this.yaw = goalYaw;      // (no ombro a câmera É a mira: sem atraso)
 		else this.yaw = wrap(this.yaw + d * (1 - Math.exp(-C.yawLerp * dt)));
 		this._wasFlat = this.flat;
 		if (Math.abs(wrap(goalYaw - this.yaw)) < 1e-4) this.yaw = goalYaw;
@@ -477,7 +496,7 @@ class CompassCamera {
 		// O centro da tela fica _chLead m à frente de quem ela segue — no veículo, para a frente DELE, e some conforme o jogador olha em
 		// volta (o giro é em torno do veículo: girando a câmera dirigindo, o carro não descreve um arco pela tela).
 		const la = vehicle && this._carVeh ? this._carYaw : this.yaw, lk = vehicle && this._carVeh ? Math.max(0, Math.cos(this.lookYaw)) : 1;
-		const sy = Math.sin(la), cy = Math.cos(la), L = (vehicle || foot ? this._chLead : 0) * lk;
+		const sy = Math.sin(la), cy = Math.cos(la), L = (vehicle || foot ? this._chLead : 0) * lk * (1 - this._sh);      // (no ombro: sem adianto)
 		if (!this.tilted) this.camera.upVector.set(Math.sin(this.yaw + this.roll), 0, Math.cos(this.yaw + this.roll));
 		const t = 1 - Math.exp(-C.followLerp * dt);
 		this.target.x += (targetPos.x + sy * L - this.target.x) * t;

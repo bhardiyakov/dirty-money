@@ -738,8 +738,9 @@ class Game {
 		inp.pitchStick = up;
 		const dy = this._lookDY || 0;
 		let dp = up ? dy * C.foot3p.lookPitchMouse : 0;
-		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
-		const S = inp.lookSens || 1;                                                    // Ajustes: sensibilidade e inversão da câmera
+		const sh = !!(this.aim && this.aim.shoulder);                                   // (câmera de ombro: o analógico mira em diagonal também)
+		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (sh || Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
+		const S = (inp.lookSens || 1) * (this.aim ? this.aim.lookMul() : 1);           // Ajustes: sensibilidade e inversão da câmera (mirando: mais fina)
 		dp *= S * (inp.lookInvY ? -1 : 1); d *= S * (inp.lookInvX ? -1 : 1);
 		if (dp && !CompassCamera.locked()) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
 		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (up && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);

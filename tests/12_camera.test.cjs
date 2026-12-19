@@ -63,16 +63,30 @@ module.exports = {
         const dx = mv1.x - mv.x0, dz = mv1.z - mv.z0, dl = Math.hypot(dx, dz) || 1, dot = (dx * mv.f.x + dz * mv.f.z) / dl;
         c.ok(dl > 1 && dot > 0.85, `W anda para onde a câmera olha (3ª pessoa: relativo à câmera), girada a ${(mv.yaw * 57.3).toFixed(0)}° (${dl.toFixed(1)} m, alinhado ${dot.toFixed(2)})`);
 
-        // 4) com arma de fogo na mão o botão direito é a mira (não gira); o do meio gira
+        // 4) com arma de fogo na mão (câmera de ombro, como nos jogos de tiro): o 1º clique no jogo TRAVA o mouse (pointer lock — não
+        //    atira) e daí em diante mexer o mouse gira a câmera, sem botão nenhum. (Sem o navegador travar — algum headless —, o do meio
+        //    arrastando ainda gira.)
         await page.evaluate(() => { game.player.weapon = 'pistol'; });
         await gameWait(page, 0.2);
         const g0 = await cam();
         await drag('right', 150);
+        const lk = await page.evaluate(() => ({ want: game.input.wantLock, locked: game.input.locked, shots: game.aim.hits, k: Config.camera.shoulder.lockMouse * (game.input.lookSens || 1) }));
         const g1 = await cam();
-        await drag('middle', 150);
-        const g2 = await cam();
-        c.ok(Math.abs(wrap(g1.yaw - g0.yaw)) < 0.01, 'com arma de fogo, o botão direito arrastando é a mira (não gira)');
-        c.ok(Math.abs(wrap(g2.yaw - g1.yaw) - 150 * K.mouse) < 0.05, 'com arma de fogo, o botão do meio arrastando gira');
+        c.ok(lk.want, 'com arma de fogo no PC, o jogo pede o mouse travado (pointer lock)');
+        if (lk.locked) {
+            await page.mouse.move(640, 300); for (let i = 1; i <= 8; i++) await page.mouse.move(640 + 150 * i / 8, 300);
+            await gameWait(page, 0.15);
+            const g2 = await cam();
+            c.ok(Math.abs(wrap(g2.yaw - g1.yaw)) > 0.05, `mouse travado: mexer (sem botão) gira a câmera (${(wrap(g2.yaw - g1.yaw) * 57.3).toFixed(0)}°)`);
+        } else {
+            await drag('middle', 150);
+            const g2 = await cam();
+            c.ok(Math.abs(wrap(g1.yaw - g0.yaw)) < 0.01 && Math.abs(wrap(g2.yaw - g1.yaw) - 150 * K.mouse) < 0.05, 'sem travar o mouse: o direito é a mira, o do meio arrastando gira');
+        }
+        await page.evaluate(() => { game.player.weapon = 'none'; });
+        await gameWait(page, 0.2);
+        c.ok(await page.evaluate(() => !game.input.wantLock && !game.input.locked), 'guardou a arma: o mouse é solto');
+        await page.evaluate(() => { game.player.weapon = 'pistol'; });
 
         // 5) controle: o analógico direito gira; mirando (LT com a arma) ele aponta e a câmera fica
         await page.evaluate(() => {
@@ -93,15 +107,17 @@ module.exports = {
         await page.evaluate(() => { window.__pad.b[6] = true; window.__pad.ax[2] = 1; });      // LT + analógico direito
         await gameWait(page, 0.5);
         const p2 = await cam();
-        const aim = await page.evaluate(() => ({ src: game.aim.source, stick: game.input.stickAim }));
-        await gameWait(page, 0.3);
+        const aim = await page.evaluate(() => ({ src: game.aim.source, stick: game.input.stickAim, sh: game.aim.shoulder, ads: game.camera.ads }));
+        const tq = await gameWait(page, 0.3);
         const p3 = await cam();
         await page.evaluate(() => { window.__pad.b = {}; window.__pad.ax = [0, 0, 0, 0]; });
         await gameWait(page, 0.3);
         await page.evaluate(() => { navigator.getGamepads = () => []; game.input._lastPadCheck = 0; });
         await gameWait(page, 0.2);
         await page.evaluate(() => { navigator.getGamepads = window.__padGet; game.player.weapon = 'none'; });
-        c.ok(aim.stick && aim.src === 'stick' && Math.abs(wrap(p3.yaw - p2.yaw)) < 0.01, `controle: mirando com LT, o analógico direito aponta e a câmera fica (${JSON.stringify(aim)})`);
+        // (câmera de ombro, como nos jogos de tiro: o retículo fica no centro e o analógico direito segue girando a câmera — mirando, mais devagar)
+        const rate = wrap(p3.yaw - p2.yaw) / tq;
+        c.ok(!aim.stick && aim.sh && aim.ads && aim.src === 'stick' && rate > 0.05 && rate < K.pad * 0.8, `controle: mirando com LT, o analógico direito gira a câmera mais devagar (${(rate * 57.3).toFixed(0)}°/s, ${JSON.stringify(aim)})`);
 
         // 6) de moto: a olhada em volta volta para trás dela; ao descer, a câmera fica de onde estava
         const rode = await page.evaluate(() => {
