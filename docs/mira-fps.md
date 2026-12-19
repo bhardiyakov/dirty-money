@@ -20,8 +20,12 @@ Com arma de fogo na mão, a pé, o jogo vira um tiro em 3ª pessoa, como PUBG ou
   - o giro fica mais fino (`adsLook` 0,55);
   - a dispersão cai com o tempo parado mirando, a mira firme de antes (`Aim.spreadMul`);
   - o corpo vira para a mira e anda de lado.
-- **Do quadril**: parado ou andando, o corpo fica de frente para a mira. Correndo (sprint), ele vai livre. Ao atirar, vira para o
-  retículo e fica assim por 0,8 s.
+- **Arma na mão = sempre de frente para onde a câmera olha.** Quem dá a direção do corpo é a câmera, nunca o ponto mirado. Do
+  quadril ele trota e corre normal para a frente; de lado ou de costas, anda sem correr (`Player.aimRun`).
+- **O tiro nunca vira para trás.** O tiro vai ao ponto do raio do centro, no máximo `Aim.SHOT_CONE` (0,6 rad) para o lado da
+  direção da câmera. Passou disso (uma parede rente, algo atrás dele), sai reto para a frente. Quem está atrás da câmera não conta
+  como alvo (a projeção o espelharia no meio da tela). E o raio da mira ignora a construção em que ele mesmo está: embaixo de
+  uma palafita, o raio caía "dentro" dela logo ao lado dele e o tiro, e o corpo, viravam para trás.
 - **Atrito no controle**: com alguém sob o retículo, o giro fica 30% mais lento. A mira não é puxada para o alvo; só fica mais fácil
   parar em cima dele.
 

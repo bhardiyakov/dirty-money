@@ -89,6 +89,38 @@ module.exports = {
         c.ok(w(T1 - T.y0) > 0.1, `celular: arrastar o dedo no ATIRAR gira a câmera (${(w(T1 - T.y0) * 57.3).toFixed(1)}°)`);
         c.ok(w(T3.y - T2) > 0.1, `celular: o dedo além da borda do ATIRAR segue girando (${(w(T3.y - T2) * 57.3).toFixed(1)}° em 0,4 s)`);
 
+        // 5b) atirando, o corpo NUNCA vira para trás: alguém atrás da câmera (a projeção o espelha no meio da tela) não é alvo, o tiro
+        //     sai para onde a câmera olha e o corpo fica de frente para ela — mesmo girando a câmera 180°
+        const B = await page.evaluate(async () => {
+            const p = game.player, P = p.position, cy = game.camera.yaw, w = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+            const n = game.npcManager.npcs.find((q) => q.alive && q.position);
+            const keep = n ? { x: n.position.x, z: n.position.z } : null;
+            if (n) { n.position.x = P.x - Math.sin(cy) * 7; n.position.z = P.z - Math.cos(cy) * 7; }      // 7 m atrás, na linha da câmera
+            await new Promise((r) => setTimeout(r, 300));
+            const tgt = game.aim.target === n;
+            const out = { tgt, shots: [] };
+            for (let i = 0; i < 6; i++) {
+                game._fireCd = 0; game.reloading = 0;
+                game._onAttack('shoot');
+                out.shots.push(Math.abs(w(p.root.rotation.y - game.camera.yaw)));
+                await new Promise((r) => setTimeout(r, 60));
+            }
+            // o ponto mirado colado ao lado/atrás dele (parede rente, embaixo de uma palafita): o tiro sai reto para a frente
+            const A = game.aim, cyy = game.camera.yaw;
+            A.point3 = { x: P.x - Math.sin(cyy) * 0.6, y: 1, z: P.z - Math.cos(cyy) * 0.6 };
+            out.back = Math.abs(w(A.shotAngle(P.x, P.z, p.root.rotation.y) - cyy));
+            game.camera.turn(Math.PI);
+            await new Promise((r) => setTimeout(r, 900));
+            out.turned = Math.abs(w(p.root.rotation.y - game.camera.yaw));
+            out.aimRun = p.aimRun;
+            if (n && keep) { n.position.x = keep.x; n.position.z = keep.z; }
+            return out;
+        });
+        c.ok(!B.tgt, 'quem está atrás da câmera não vira alvo (não é espelhado no centro da tela)');
+        c.ok(Math.max(...B.shots) < 0.65, `atirando: o corpo fica para onde a câmera olha (desvio máx. ${(Math.max(...B.shots) * 57.3).toFixed(0)}°)`);
+        c.ok(B.back < 0.01, `ponto mirado atrás dele: o tiro sai para onde a câmera olha (${(B.back * 57.3).toFixed(0)}°)`);
+        c.ok(B.turned < 0.2 && B.aimRun, `câmera girada 180°: o corpo vira junto, de frente para ela (${(B.turned * 57.3).toFixed(0)}°), e ainda corre do quadril`);
+
         // 6) guardou a arma: volta a órbita e o mouse é solto
         await page.evaluate(() => { game.player.weapon = 'none'; });
         await gameWait(page, 1.2);
