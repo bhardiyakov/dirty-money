@@ -140,6 +140,7 @@ const RenderStats = {
                 `malhas ${s.activeMeshes}/${s.meshes} · ${(s.tris / 1000).toFixed(0)} mil triângulos`,
                 `texturas ${f(s.texMB, 0)} MB (personagens ${f(s.npcMB, 0)}) · geometria ${f(s.geoMB, 0)} MB · heap ${s.heapCoarse ? '≈' : ''}${f(s.heapMB, 0)} MB`,
                 `${s.preset} · ${s.res} (×${s.dpr}) · MSAA ${s.msaa || 'não'} · sombra ${s.shadowSize || 'não'}`,
+                typeof CarLook !== 'undefined' && CarLook.env ? CarLook.hudLine() : '',
             ].join('\n');
         }, 250);
     },

@@ -92,6 +92,7 @@ const CarArt3D = {
 		this._scene = scene;
 		this._models = {};
 		this._paints = CarArt._paintTable(scene);
+		CarLook.init(scene);                       // ambiente e detalhe assados (render/CarLook.js)
 		this._register();
 		this.material = this._material();
 		this.materialAir = this._material();       // (helicópteros: no grupo 2, sem a profundidade achatada)
@@ -564,6 +565,7 @@ const CarArt3D = {
 				vBase = finalWorld[3].y;
 			}`;
 		BABYLON.Effect.ShadersStore.car3dFragmentShader = `
+			#extension GL_OES_standard_derivatives : enable
 			precision highp float;
 			varying vec4 vNK;
 			varying vec4 vWS;
@@ -583,6 +585,11 @@ const CarArt3D = {
 			uniform vec3 tint;        // cor ambiente dos sprites (dia/noite)
 			uniform vec3 skyZ;        // o céu da hora (render/SkyDome.js): zênite...
 			uniform vec4 skyH;        // ...e horizonte, w = 1 com o domo (0 = o céu fixo de antes)
+			uniform vec4 axU;         // eixos das rodas (z) e as pontas do modelo — a sombra das caixas de roda
+			uniform samplerCube envMap;    // a cidade em volta, assada (render/CarLook.js): R prédios, G janelas acesas, B chão — nítida
+			uniform samplerCube envBlur;   // ... e pré-filtrada (cone de ~26°) para as superfícies ásperas
+			uniform sampler2D detailTex;   // detalhe repetível: R relevo da tinta, G sujeira, B flocos, A riscos
+			uniform float lookAmp;         // m de relevo para R = 1
 
 			float h2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 			float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -599,13 +606,35 @@ const CarArt3D = {
 				}
 				return vec2(d1, d2);
 			}
-			// céu refletido: horizonte claro, zênite azul, chão escuro abaixo, o sol aparece como um brilho
-			// (com o domo do céu: as cores dele — o pôr do sol laranja e a noite azul-escura aparecem na lataria e nos vidros)
-			vec3 sky(vec3 r, float day) {
+			// AMBIENTE refletido: céu da hora (com o domo: o pôr do sol laranja e a noite azul-escura aparecem na lataria e nos vidros),
+			// chão escuro abaixo e — LOD 0 — a CIDADE dos cubos assados: prédios na cor do horizonte escurecida, janelas acesas à noite;
+			// liso lê o cubo nítido, áspero o pré-filtrado. O sol não entra aqui: é o lobo GGX, à parte.
+			vec3 envC(vec3 r, float rough, float day, float lod) {
 				vec3 hz = mix(vec3(0.8, 0.86, 0.92) * (0.35 + 0.65 * day), skyH.rgb, skyH.w);
 				vec3 zn = mix(vec3(0.4, 0.54, 0.74) * (0.35 + 0.65 * day), skyZ, skyH.w);
-				vec3 c = r.y > 0.0 ? mix(hz, zn, pow(r.y, 0.6)) : mix(hz * 0.62, hz * 0.24, min(1.0, -r.y * 3.0));
-				return c + sunC * pow(max(dot(r, sunL), 0.0), 90.0) * 2.5;
+				vec3 up = mix(hz, zn, pow(max(r.y, 0.0), 0.6)), grd = mix(hz * 0.62, hz * 0.24, min(1.0, -r.y * 3.0));
+				if (lod > 0.5) return r.y > 0.0 ? up : grd;
+				vec4 m = rough < 0.15 ? textureCube(envMap, r) : textureCube(envBlur, r);
+				vec3 c = mix(up, grd, m.b);
+				c = mix(c, hz * (0.3 + 0.14 * day), min(1.0, m.r * 1.15));
+				return c + vec3(1.0, 0.76, 0.42) * m.g * (1.0 - day) * 1.6;
+			}
+			// GGX (Trowbridge-Reitz) + visibilidade de Smith-Schlick + Fresnel de Schlick; a = rugosidade²
+			float ggxD(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159265 * d * d); }
+			float visS(float nl, float nv, float a) { float k = a * 0.5; return 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }
+			float specSun(float nh, float nl, float nv, float a) { return min(ggxD(nh, a) * visS(nl, nv, a) * nl, 24.0); }
+			// a integral do ambiente (split-sum) em forma fechada — Karis, "Physically Based Shading on Mobile": F0 × x + y
+			vec2 envBRDF(float rough, float nv) {
+				vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+				float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+				return vec2(-1.04, 1.04) * a + r.zw;
+			}
+			// relevo por GRADIENTE DE SUPERFÍCIE (Mikkelsen): a orientação vem da própria geometria — CarLook.checkBump confere a conta
+			vec3 bumpN(vec3 n, vec3 dpx, vec3 dpy, float dhx, float dhy) {
+				vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+				float det = dot(dpx, r1);
+				vec3 g = sign(det) * (dhx * r1 + dhy * r2);
+				return normalize(abs(det) * n - g);
 			}
 
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
@@ -616,7 +645,21 @@ const CarArt3D = {
 				float kind = floor(vNK.w + 0.5);
 				vec3 N = normalize(vNK.xyz);
 				vec3 V = normalize(eye - vWS.xyz);
-				float row = (floor(vCR.w + 0.5) + 0.5) / paintRows;
+				// linha da pintura + 1024 × LOD (CarLook.lodOf: 0 perto/jogador, 1 meia distância, 2 longe)
+				float rw = floor(vCR.w + 0.5), lod = floor(rw / 1024.0);
+				float row = (rw - lod * 1024.0 + 0.5) / paintRows;
+				// DETALHE (LOD 0): UMA leitura, projetada no espaço do modelo — laterais/frente ou teto, pelo normal — então o desenho anda
+				// com o carro, não escorrega pelo mundo. As derivadas do relevo ficam dentro do mesmo if: o LOD é o mesmo no carro inteiro,
+				// então o quadrado 2×2 de pixels só se divide na borda entre dois carros de LOD diferente (e lá o relevo nem aparece).
+				vec4 dd = vec4(0.5, 0.0, 0.0, 0.0);
+				vec3 dpx = vec3(0.0), dpy = vec3(0.0);
+				float dhx = 0.0, dhy = 0.0;
+				if (lod < 0.5) {
+					vec3 Lm = vLP.xyz;
+					dd = texture2D(detailTex, (abs(N.y) > 0.7 ? Lm.xz : vec2(Lm.x + Lm.z, Lm.y)) * 0.5);
+					float hb = dd.r * lookAmp;
+					dpx = dFdx(vWS.xyz); dpy = dFdy(vWS.xyz); dhx = dFdx(hb); dhy = dFdy(hb);
+				}
 				vec3 fx = texture2D(paints, vec2(0.625, row)).rgb;         // r = carcaça queimada, g = desbotada, b = acabamento (tunagem)
 				vec3 c = vCR.rgb;
 				float rough = vPD.x, metal = vPD.y, coat = vPD.z, dent = vPD.w;
@@ -686,6 +729,26 @@ const CarArt3D = {
 					c = glass > 0.5 ? vec3(0.03) : vec3(0.07, 0.06, 0.055) + l * vec3(0.07, 0.06, 0.05);
 					rough = 0.95; metal = 0.0; coat = 0.0; glass *= 0.2;
 				}
+				// ---- SUJEIRA e riscos (LOD 0): barro na parte de baixo (mais no carro velho), riscos finos no carro batido ou velho
+				if (painted && lod < 0.5 && vLP.w < 0.5) {
+					float low = 1.0 - smoothstep(dims.w * 0.5, dims.y * 0.55, L.y);
+					float grime = dd.g * low * (0.3 + 0.7 * fx.g);
+					c = mix(c, c * 0.5 + vec3(0.05, 0.043, 0.035), grime * 0.6);
+					rough = mix(rough, 0.85, grime * 0.7); coat *= 1.0 - grime * 0.8;
+					c = mix(c, c * 0.55 + vec3(0.14), dd.a * min(1.0, fx.g * 0.7 + dent * 0.25));
+				}
+				// ---- relevo fino da tinta (LOD 0): só na lataria pintada, o verniz ondula de leve
+				vec3 Ng = N;
+				if (lod < 0.5 && painted) N = bumpN(N, dpx, dpy, dhx, dhy);
+				// ---- SOMBRA DE OCLUSÃO (LOD 0/1): caixas de roda (perto do arco em volta de cada eixo, nas laterais) e a parte de baixo
+				float ao = 1.0;
+				if (lod < 1.5 && vLP.w < 0.5 && dims.w > 0.05) {
+					float R0 = dims.w;
+					float dw = min(length(vec2(L.y - R0, L.z - axU.x)), length(vec2(L.y - R0, L.z - axU.y)));
+					float well = (1.0 - smoothstep(R0 * 1.02, R0 * 1.5, dw)) * smoothstep(dims.z * 0.35, dims.z * 0.75, abs(L.x));
+					float under = (1.0 - smoothstep(R0 * 0.4, R0 * 1.5, L.y)) * clamp(0.6 - 0.4 * Ng.y, 0.0, 1.0);
+					ao = 1.0 - 0.7 * well - 0.3 * under;
+				}
 				// ---- luz: céu (hemisfério) + sol, relativa a uma superfície plana voltada para cima (o teto fica com a cor do material,
 				// como no desenho, as laterais e as rampas clareiam ou escurecem conforme o lado do sol)
 				float sh = clamp((vWS.w - 0.62) / 0.38, 0.0, 1.0);
@@ -694,22 +757,51 @@ const CarArt3D = {
 				float skyA = 0.6 + 0.4 * N.y;
 				float dif = max(dot(N, sunL), 0.0), dif0 = max(sunL.y, 0.0);
 				float lit = (0.7 * skyA + 1.3 * sunI * dif) / (0.7 + 1.3 * sunI * dif0);
-				float NV = clamp(dot(N, V), 0.0, 1.0);
+				float NV = clamp(dot(N, V), 0.001, 1.0);
 				vec3 R = reflect(-V, N);
-				vec3 env = sky(R, day);
 				vec3 Hh = normalize(sunL + V);
-				float nh = max(dot(N, Hh), 0.0);
+				float nh = max(dot(N, Hh), 0.0), NL = max(dot(N, sunL), 0.0), VH = max(dot(V, Hh), 0.0);
+				float fv = pow(1.0 - NV, 5.0), fs = pow(1.0 - VH, 5.0);
 				vec3 col;
 				if (glass > 0.5) {
-					float F = 0.08 + 0.85 * pow(1.0 - NV, 3.0);
-					col = c * (0.55 + 0.45 * lit) + env * F * 0.9 + sun * pow(nh, 400.0) * 2.0;
+					// VIDRO: Fresnel do vidro (F0 = 0,04) sobre a película escura — de frente vê o interior, rasante vira espelho do
+					// céu e da cidade; o sol é um brilho nítido (o disco dele, não um ponto). Sem refração (nenhuma passada a mais).
+					float F = 0.07 + 0.93 * pow(1.0 - NV, 4.0);
+					vec3 inside = c * (0.5 + 0.45 * lit) * ao;
+					col = mix(inside, envC(R, 0.02, day, lod), F) + sun * specSun(nh, NL, NV, 0.02) * (0.04 + 0.96 * fs);
 				} else {
-					float F0 = mix(0.04, 0.85, metal);
-					float F = (F0 + (1.0 - F0) * pow(1.0 - NV, 5.0)) * (1.0 - 0.75 * rough);
-					vec3 spec = env * mix(vec3(F), c * F * 1.3, metal) + env * coat * (0.04 + 0.4 * pow(1.0 - NV, 4.0));
-					float hl = pow(nh, mix(700.0, 10.0, rough)) * (1.0 - rough) * 1.6 + coat * pow(nh, 1200.0) * 1.2;
-					col = c * clamp(lit, 0.35, 1.7) * (1.0 - 0.7 * metal) + spec + sun * hl;
-					if (glass > 0.0) col = mix(col, c + env * 0.08, 0.5);
+					// LATARIA, plásticos, cromados: base GGX (ambiente pelo split-sum + o sol) e, por cima, o VERNIZ (2ª camada lisa,
+					// F0 = 0,04) que tira luz da base onde reflete — a pintura escurece nas bordas e ganha o reflexo nítido
+					// UMA leitura da cidade por pixel: com verniz, é o reflexo nítido dele (a base embaixo, borrada de qualquer jeito, fica
+					// com o céu analítico); sem verniz (cromado, plástico), é o da própria base na rugosidade dela
+					float a = max(rough * rough, 0.012);
+					bool coated = coat > 0.01;
+					vec3 envR = envC(R, coated ? 0.03 : rough, day, lod);
+					vec3 F0 = mix(vec3(0.04), c, metal);
+					vec2 ab = envBRDF(rough, NV);
+					vec3 spec = (coated ? envC(R, rough, day, 1.0) : envR) * (F0 * ab.x + ab.y) * ao;
+					spec += sun * specSun(nh, NL, NV, a) * (F0 + (1.0 - F0) * fs);
+					// (pintura metálica: o pigmento entre os flocos ainda espalha luz — só o cromado de verdade perde o difuso inteiro)
+					col = c * clamp(lit, 0.35, 1.7) * (1.0 - metal * (painted ? 0.6 : 1.0)) * ao + spec;
+					// flocos metálicos (LOD 0): pontinhos que acendem com o sol, só na pintura metálica/perolizada
+					if (lod < 0.5 && painted && metal > 0.2) col += sun * c * pow(dd.b, 14.0) * 5.0 * ggxD(nh, 0.3) * 0.12 * metal;
+					if (coated) {
+						float Fc = (0.04 + 0.96 * fv) * coat;
+						vec3 cc = envR * ao * Fc + sun * specSun(nh, NL, NV, 0.02) * (0.04 + 0.96 * fs) * coat;
+						col = col * (1.0 - Fc) + cc;
+					}
+					if (glass > 0.0) col = mix(col, c + envC(R, 0.1, day, lod) * 0.08, 0.5);
+				}
+				// ---- LENTES (LOD 0/1): o REFLETOR cromado facetado atrás da lente — apagada, brilha com o céu; acesa, as facetas variam
+				float facet = 1.0;
+				if (lod < 1.5 && kind > 5.5 && kind < 9.5) {
+					// (o refletor é visto ATRAVÉS da lente: o reflexo sai na cor dela — vermelho na lanterna, âmbar na seta)
+					vec2 fc = fract(vec2(L.x * 70.0, L.y * 70.0 + L.z * 35.0)) - 0.5;
+					vec3 Nf = normalize(N + vec3(fc.x, fc.y, -fc.x * 0.5) * 0.5);
+					vec3 tintL = c / max(max(c.r, max(c.g, c.b)), 0.05);
+					vec3 refl = (envC(reflect(-V, Nf), 0.15, day, lod) * 0.55 + sun * pow(max(dot(Nf, Hh), 0.0), 60.0)) * tintL;
+					col = mix(col, c * 0.45 * lit + refl * 0.6, 0.6);
+					facet = 0.9 + 0.2 * smoothstep(0.35, 0.0, length(fc));
 				}
 				col *= tint * vWS.w;
 				// ---- luzes acesas (não escurecem com a noite), carcaça queimada não acende nada
@@ -732,7 +824,7 @@ const CarArt3D = {
 						col = mix(col * 0.3, vec3(0.5, 0.52, 0.55) * tint, (1.0 - smoothstep(0.0, 0.06, w.y - w.x)) * 0.8);
 					}
 				}
-				col = mix(col, ec, clamp(on, 0.0, 1.0) * (1.0 - fx.r));
+				col = mix(col, ec * facet, clamp(on, 0.0, 1.0) * (1.0 - fx.r));
 				if (fogP.z > 0.5) col = mix(col, fogC, clamp((length(vWS.xyz - eye) - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (perseguição: a névoa de distância)
 				gl_FragColor = vec4(col, 1.0);
 			}`;
@@ -741,10 +833,14 @@ const CarArt3D = {
 	_material() {
 		const m = new BABYLON.ShaderMaterial('car3d', this._scene, { vertex: 'car3d', fragment: 'car3d' }, {
 			attributes: ['position', 'normal', 'color', 'pbr', 'wc', 'ia', 'ib', 'ic', 'pa', 'pb', 'pc'],
-			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA'],
-			samplers: ['paints'],
+			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'lookAmp'],
+			samplers: ['paints', 'envMap', 'envBlur', 'detailTex'],
 		});
 		m.setTexture('paints', this._paints);
+		m.setTexture('envMap', CarLook.env);              // (as texturas do acabamento: UMA de cada para todos os carros)
+		m.setTexture('envBlur', CarLook.envBlur);
+		m.setTexture('detailTex', CarLook.detail);
+		m.setFloat('lookAmp', CarLook.AMP);
 		m.setFloat('paintRows', this._paints._rows);
 		m.setFloat('squash', this.squash);
 		m.setVector3('eye', new BABYLON.Vector3(0, 100, 0));
@@ -781,7 +877,10 @@ const CarArt3D = {
 		const r2 = reach * reach;
 		const S = this.studio, chase = !S && typeof CompassCamera !== 'undefined' && CompassCamera.chase >= 0.5;
 		const ct = !S && this.contactOn ? this._contactMesh() : null, fade = chase && typeof Zones !== 'undefined', now = performance.now();
+		const g = typeof game !== 'undefined' ? game : null, hero = g && g.activeCar ? g.activeCar.visual : null;
+		const heroA = hero && hero.body ? hero.body : hero;               // (moto/bicicleta: o veículo do RiderActor)
 		let nc = 0;
+		CarLook.resetCounts();
 		if (ct) ct.n = 0;
 		for (const a of this.live) {
 			if (!a.visible || !a._placed || (S && !a.studio)) continue;               // (estúdio da tunagem: só o carro da plataforma)
@@ -795,10 +894,14 @@ const CarArt3D = {
 			if (m.n >= m.cap) this._grow(m, m.cap * 2);
 			a._write(m, m.n++);
 			if (k < 1) this._fadeInst(m, m.n - 1, k);
+			// LOD (render/CarLook.js): o carro do jogador e o da garagem são sempre 0; o nível vai junto da linha da pintura (ib.z)
+			a._lod = CarLook.lodOf(dx * dx + dz * dz, a === heroA || !!S);
+			CarLook.counts[a._lod]++;
+			if (a._lod) this._lodInst(m, m.n - 1, a._lod);
 			if (ct && (a.kind === 'car' || a.kind === 'moto') && !a.fallen && a.tLift < 0.3 && k > 0.5) nc = this._contactWrite(ct, nc, a);
 			if ((a.wing || a.kit) && a.kind === 'car') {                       // peças da tunagem: outras malhas, com os mesmos atributos do carro
-				if (a.wing) { const w = M[a.modelId + '#w' + a.wing] || this._wing(a.modelId, a.wing); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); }
-				if (a.kit) { const w = M[a.modelId + '#k' + a.kit] || this._kit(a.modelId, a.kit); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); }
+				if (a.wing) { const w = M[a.modelId + '#w' + a.wing] || this._wing(a.modelId, a.wing); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); if (a._lod) this._lodInst(w, w.n - 1, a._lod); }
+				if (a.kit) { const w = M[a.modelId + '#k' + a.kit] || this._kit(a.modelId, a.kit); if (w.n >= w.cap) this._grow(w, w.cap * 2); a._write(w, w.n++); if (k < 1) this._fadeInst(w, w.n - 1, k); if (a._lod) this._lodInst(w, w.n - 1, a._lod); }
 			}
 		}
 		for (const b of this.debris) if (!S) this._writeDebris(b);
@@ -839,6 +942,8 @@ const CarArt3D = {
 	},
 	// Grava o esmaecer na instância i de m: 4 × (1 − k) em 1/255 somado à sombra de prédio (ic.x; o shader separa as duas).
 	_fadeInst(m, i, k) { m.inst[i * this.STRIDE + 8] += 4 * Math.round((1 - k) * 255); },
+	// Grava o LOD na instância i de m: 1024 × lod somado à linha da pintura (ib.z; o shader separa os dois).
+	_lodInst(m, i, lod) { m.inst[i * this.STRIDE + 6] += 1024 * lod; },
 
 	// SOMBRA DE CONTATO: debaixo de cada carro e moto perto da câmera, um retângulo de cantos redondos escuro e macio no chão (a luz do
 	// céu que não chega debaixo do veículo). A sombra do sol (ShadowBoxBatch) só aparece de um lado e some à noite e na sombra dos
@@ -854,20 +959,27 @@ const CarArt3D = {
 			#include<instancesDeclaration>
 			uniform mat4 viewProjection;
 			varying vec2 vQ;
+			varying vec4 vT;
 			void main(void) {
 				#include<instancesVertex>
 				vQ = position.xz * 2.0;
+				// (o quad é plano, y = 0: a coluna do eixo Y da matriz não mexe na posição e leva os PNEUS — CarArt3D._contactWrite)
+				vT = vec4(finalWorld[1].x, finalWorld[1].z, max(finalWorld[1].y, 0.01), max(finalWorld[1].w, 0.01));
 				gl_Position = viewProjection * finalWorld * vec4(position, 1.0);
 			}`;
 		BABYLON.Effect.ShadersStore.carContactFragmentShader = `
 			precision highp float;
 			varying vec2 vQ;
+			varying vec4 vT;          // pneus (coordenadas do quad, simétricos): x, z do centro, raios x, z da mancha
 			uniform float strength;
 			void main(void) {
 				// retângulo de cantos redondos (o miolo: metade da largura, 64% do comprimento) com a borda sumindo até a beira do quad
 				vec2 q = max(abs(vQ) - vec2(0.5, 0.64), 0.0) / vec2(0.5, 0.36);
 				float a = 1.0 - smoothstep(0.0, 1.0, length(q));
-				gl_FragColor = vec4(0.0, 0.0, 0.0, a * sqrt(a) * strength);
+				// onde o pneu encosta: a mancha mais escura que "planta" o carro no asfalto
+				vec2 t = (abs(vQ) - vT.xy) / vT.zw;
+				float tyre = 1.0 - smoothstep(0.35, 1.0, length(t));
+				gl_FragColor = vec4(0.0, 0.0, 0.0, max(a * sqrt(a) * strength, tyre * 0.82));
 			}`;
 		const mt = new BABYLON.ShaderMaterial('carContact', sc, { vertex: 'carContact', fragment: 'carContact' }, { attributes: ['position'], uniforms: ['world', 'viewProjection', 'strength'], needAlphaBlending: true });
 		mt.setFloat('strength', 0.58);
@@ -900,7 +1012,9 @@ const CarArt3D = {
 		const moto = a.kind === 'moto', sx = moto ? Math.max(1.1, a.hw * 2.8) : a.hw * 2 * 1.5, sz = a.hl * 2 * (moto ? 1.2 : 1.24);
 		const s = Math.sin(a.heading), c = Math.cos(a.heading), M = C.mat, o = n * 16;
 		M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 3] = 0;
-		M[o + 4] = 0; M[o + 5] = 1; M[o + 6] = 0; M[o + 7] = 0;
+		// coluna do eixo Y (o quad é plano: não mexe na posição): os pneus nas coordenadas do quad — centro x, raio x, centro z, raio z
+		const T = a.tire, tx = T ? T.x / (sx / 2) : 0, tz = T ? T.z / (sz / 2) : 0.5;
+		M[o + 4] = moto ? 0 : tx; M[o + 5] = T ? (T.wid * 0.62) / (sx / 2) : 0.1; M[o + 6] = tz; M[o + 7] = T ? (a.R * 0.75) / (sz / 2) : 0.1;
 		M[o + 8] = s * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0;
 		M[o + 12] = a.x; M[o + 13] = a.y - 1.5 + 0.045 + (typeof Relief !== 'undefined' ? Relief.at(a.x, a.z) + Relief.liftSmooth(a, a.x, a.z) : 0); M[o + 14] = a.z; M[o + 15] = 1;
 		C.n = n + 1;
@@ -1029,6 +1143,12 @@ class Car3DActor {
 	animate(dt, aF, aL, steer, yr = null) {
 		if (dt <= 0) return;
 		if (this.kind !== 'car') { this._animated = true; return this._animateOther(dt, aF, aL, steer); }
+		// LONGE (LOD 2, render/CarLook.js): suspensão e rodas a cada 3 quadros, com o tempo somado — ninguém vê o balanço a 80 m
+		if (this._lod === 2) {
+			this._accDt = (this._accDt || 0) + dt;
+			if ((this._skip = (this._skip || 0) + 1) < 3) return;
+			dt = this._accDt; this._accDt = 0; this._skip = 0;
+		} else this._accDt = this._skip = 0;
 		const lim = (v, m) => Math.max(-m, Math.min(m, v));
 		this.steer += (lim(steer || 0, 1) * 0.47 - this.steer) * Math.min(1, dt * 10);
 		// rodas: rolam pela distância andada ao longo da frente (teleporte = ignora); o giro por quadro tem teto para não "andar para
