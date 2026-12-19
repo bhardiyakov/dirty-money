@@ -38,6 +38,7 @@ class Player {
         this.aimTimer = 0;         // tempo restante "mirando" parado após sacar/atirar.
         this.aimHeading = null;    // mirando (Aim): direção para onde o corpo aponta; null = livre
         this.aimFree = false;      // ...pela mira livre do analógico direito (Aim._updateFree): anda quase normal, só não corre
+        this.aimRun = false;       // câmera de ombro, do quadril (Aim): de frente para a câmera, mas trota e corre (para a frente) normal
         this.crouched = false;     // agachado (furtivo / cobertura)
         this.cover = null;         // superfície de cobertura ao lado (Cover.find) enquanto agachado; null = sem cobertura
         this.roll = null;          // rolamento de esquiva em andamento: { t, dx, dz, heading }
@@ -650,7 +651,10 @@ class Player {
 
         // Mirando (Aim): não corre e anda devagar, de frente para a mira (pode andar de lado/de costas).
         const aiming = this.aimHeading != null;
-        if (aiming) { sprinting = false; this.aimTimer = Math.max(this.aimTimer, 0.3); }
+        // (aimRun — ombro do quadril: não anda devagar e corre, só para a frente da câmera — senão anda de lado/de costas sem correr)
+        const fwd = moveDir.lengthSquared() > 1e-4 && Math.cos(Math.atan2(moveDir.x, moveDir.z) - this.aimHeading) > 0.5;
+        const slow = aiming && !(this.aimRun && (fwd || !sprinting));
+        if (aiming) { if (slow) sprinting = false; this.aimTimer = Math.max(this.aimTimer, 0.3); }
         // Colado na cobertura: o direcional só desliza ao longo dela (ver _coverMove).
         if (this.coverLock && this.crouched && !this.coverSnap) { moveDir = this._coverMove(moveDir, dt); if (this.coverLock) sprinting = false; }
 
@@ -687,7 +691,7 @@ class Player {
         // braçada fica mais forte com ele. Vadeando, no máximo um trote curto.
         const walkV = Config.player.maxSpeed * (1 + Outfit.m.walk) * Physique.speedMul();      // (físico: gordo anda mais devagar)
         const jogV = Config.player.jogSpeed * (1 + Outfit.m.walk) * Physique.speedMul();
-        const baseV = walk || aiming || this.crouched || this.dragging ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
+        const baseV = walk || slow || this.crouched || this.dragging ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
         const sprintV = jogV + Math.max(0, Bags.runSpeed(this) - jogV) * drive;
         const crawlV = Math.max(walkV * W.crawlMin, Bags.runSpeed(this) * W.crawl);
         const swimV = !this.swimming ? 0 : this.diving ? walkV * (W.dive + (W.diveFast - W.dive) * drive)
@@ -699,7 +703,7 @@ class Player {
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
         this.actor.setSlope(this.speed > 0.3 ? this.slope : 0);
         const stgK = this._staggerTick(dt);                                          // (cambaleando: o passo falha um instante)
-        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (aiming ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        const maxSpeed = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (slow ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
 
         // Acelera/desacelera rumo à velocidade alvo (frame-independent): na água embala e desliza; em terra, inércia e derrapagem.
         if (depth > 0) {

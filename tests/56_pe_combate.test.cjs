@@ -121,6 +121,7 @@ module.exports = {
             n.hp = n.maxHp = 400;
             const ang = Math.atan2(n.position.x - P.x, n.position.z - P.z);
             p.root.rotation.y = ang;
+            cam.turn(Math.atan2(Math.sin(ang - cam.yaw), Math.cos(ang - cam.yaw)));      // (arma na mão: quem dá a direção do tiro é a câmera)
             cam._kvx = 0; cam._kvz = 0; cam._shake = 0;
             game._fireCd = 0; game.reloading = 0;
             A.point3 = A.point = null;                                      // (sem retículo na tela: o tiro vai reto no peito de quem está à frente)

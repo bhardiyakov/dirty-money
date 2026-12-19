@@ -31,6 +31,7 @@ class Aim {
 	static get AIM_HEIGHT() { return 1.2; }       // the ground under the reticle is taken at chest height (2.5D: what the eye points at)
 	static get STICK_REACH() { return 0.42; }     // full stick = the reticle this fraction of the screen's short side away from the player
 	static get FAR() { return 80; }
+	static get SHOT_CONE() { return 0.6; }        // ombro: o tiro sai no máximo tanto (rad) para o lado da direção da câmera
 	static get AHEAD() { return 25; }             // o retículo à frente (ninguém o moveu): tantos m adiante, na direção da câmera               // mira acima do horizonte (3ª pessoa) ou longe demais: o ponto fica a tantos m do jogador
 
 	constructor(game) {
@@ -72,18 +73,19 @@ class Aim {
 		this.active = inp.aimHeld;
 		this.source = src.kind;
 		this.target = this._pick(src.x, src.y);
-		this.point3 = (this.target && this._onTarget(src.x, src.y, this.target)) || this._worldAt(src.x, src.y);
+		const onT = this.target && this._onTarget(src.x, src.y, this.target);
+		if (sh && !onT) this.target = null;                                          // (ombro: só conta quem o raio do centro atravessa de verdade)
+		this.point3 = onT || this._worldAt(src.x, src.y);
 		const at = this.target ? this.target.position : (this.point3 || this._groundAt(src.x, src.y));
 		this.point = at ? { x: at.x, z: at.z } : null;
-		if (this.point) {
-			let want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
-			if (sh && Math.hypot(this.point.x - p.position.x, this.point.z - p.position.z) < 2.5) want = g.camera.yaw;      // (colado na parede: para onde a câmera olha)
-			this.heading = src.kind === 'mouse' || sh ? want : this._lerpAngle(this.heading, want, 1 - Math.exp(-22 * dt));
+		if (sh) this.heading = g.camera.yaw;                                       // OMBRO: quem dá a direção é a CÂMERA (nunca o ponto mirado)
+		else if (this.point) {
+			const want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
+			this.heading = src.kind === 'mouse' ? want : this._lerpAngle(this.heading, want, 1 - Math.exp(-22 * dt));
 		}
-		if (sh) {                                                                   // ombro: o corpo fica de frente para a mira — menos correndo (sprint) do quadril
-			this._shotT = Math.max(0, (this._shotT || 0) - dt);
-			p.aimHeading = this.active || this._shotT > 0 || !(inp.sprint > 0.02) ? this.heading : null;
-			p.aimFree = !this.active;
+		if (sh) {                                                                   // ombro: arma na mão = SEMPRE de frente para onde a câmera olha
+			p.aimHeading = this.heading;
+			p.aimFree = !this.active; p.aimRun = !this.active;
 			this._draw(W, src);
 			return;
 		}
@@ -97,6 +99,7 @@ class Aim {
 	_release() {
 		const p = this.g.player;
 		if (this.source || this.active) { p.aimHeading = null; p.aimFree = false; }
+		p.aimRun = false;
 		this._setShoulder(false);
 		this.active = false; this.settle = 0; this.target = null; this.point = null; this.point3 = null; this.source = null; this._pad = null;
 		this.ret.style.display = 'none';
@@ -195,8 +198,14 @@ class Aim {
 
 	// ------------------------------------------------------------------ disparo (Game._onAttack)
 	// Direção do tiro: ao ponto sob o retículo (sem adiantar o alvo — a mira é manual); sem retículo, para a frente.
+	// Ombro: ao ponto do raio do centro, mas nunca a mais de SHOT_CONE da direção da câmera (o ponto colado ao lado ou atrás dele — uma
+	// parede rente, um telhado em cima — não vira o corpo nem o tiro para trás): passou disso, reto para onde a câmera olha.
 	shotAngle(x, z, heading) {
 		const q = this.point3 || this.point;
+		if (this.shoulder) {
+			const cy = this.g.camera.yaw, a = q ? Math.atan2(q.x - x, q.z - z) : cy;
+			return Math.abs(this._wrap(a - cy)) <= Aim.SHOT_CONE ? a : cy;
+		}
 		return q ? Math.atan2(q.x - x, q.z - z) : heading;
 	}
 	// O ponto 3D do tiro (Combat.fire aim3): onde o retículo aponta no mundo; null = reto na altura do peito.
@@ -219,7 +228,6 @@ class Aim {
 		if (this.shoulder) {                                                        // o coice SOBE a mira (e a desvia um pouco de lado)
 			const A = Config.aim, up = (A.kick[weaponKey] || 0.05) * A.climb * (this.active ? A.climbAds : 1) * (1 - A.climbSkill * Aim.quality());
 			FootCamera.kick(up, (Math.random() * 2 - 1) * up * A.climbYaw * Math.PI / 180);
-			this._shotT = 0.8;
 		}
 		if (!this.active) return;
 		const W = Weapons[weaponKey], kick = W && W.auto ? 0.16 : (W && W.pellets > 1 ? 0.5 : 0.3);
@@ -251,8 +259,11 @@ class Aim {
 	_pick(sx, sy) {
 		const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1;
 		let best = null, bs = 1;
+		const cam = this.shoulder && this.g.scene.activeCamera, f = cam && cam.getDirection(BABYLON.Axis.Z), e = cam && cam.globalPosition;
 		this._forTargets((t, kind, y) => {
-			const P = t.position, ppm = this._pxPerM(P);
+			const P = t.position;
+			if (f && (P.x - e.x) * f.x + (P.z - e.z) * f.z < 0.5) return;             // (atrás da câmera: a projeção o espelharia no meio da tela)
+			const ppm = this._pxPerM(P);
 			let d, r;
 			if (kind === 'person') {
 				const a = this._screen(P.x, y + 0.2, P.z), b = this._screen(P.x, y + 1.7 * S, P.z);
@@ -335,7 +346,10 @@ class Aim {
 		while (t < end) {
 			const x = O.x + D.x * t, y = O.y + D.y * t, z = O.z + D.z * t, gr = Combat.ground(x, z);
 			if (y <= gr) return { x, y: gr + 0.05, z };
-			if (y - gr < 60) for (const o of CityGrid.obstaclesNear(x, z)) if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) return { x, y, z };
+			if (y - gr < 60) for (const o of CityGrid.obstaclesNear(x, z)) {
+				if (P.x > o.x0 && P.x < o.x1 && P.z > o.z0 && P.z < o.z1) continue;      // (a construção em que ele está — embaixo da palafita, no vão: não conta)
+				if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) return { x, y, z };
+			}
 			if (Math.hypot(x - P.x, z - P.z) > Aim.FAR && D.y >= -0.02) return { x, y, z };          // (céu: longe no alto)
 			t += t < 40 ? 0.5 : 1.2;
 		}
