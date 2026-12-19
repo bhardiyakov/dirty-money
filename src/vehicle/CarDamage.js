@@ -62,6 +62,8 @@ class CarDamage {
 		this.fire = new GlowBatch(game.scene, 140, 'carFire', 'glow');   // clarões (aditivo): o brilho do fogo no chão e o da explosão
 		this.flameFx = new FireField(game.scene);                      // as chamas de verdade (línguas de fogo subindo)
 		this.groundFires = [];                                         // fogo no chão sem carro (helicóptero que caiu): { x, z, t, dur }
+		this._vfxOpt = { preset: 'large', scale: 1, intensity: 1 };    // (as opções do VfxManager, reusadas: o disparo não cria objeto)
+		this._vfxFire = 0;                                             // o id do próximo fogo no chão (VfxManager.spawnFireEmitter)
 		this.booms = [];               // explosões em andamento
 		this.time = 0;
 	}
@@ -204,15 +206,16 @@ class CarDamage {
 		const b = { x, z, t: 0, ids: [this.fire.alloc(), this.fire.alloc(), this.fire.alloc(), this.fire.alloc(), this.fire.alloc()], off: [] };
 		for (let i = 0; i < 4; i++) b.off.push([(Math.random() - 0.5) * 3.6, (Math.random() - 0.5) * 3.6]);
 		this.booms.push(b);
-		for (let i = 0; i < 14; i++) {
+		if (!g.vfx) for (let i = 0; i < 14; i++) {                    // (fumaça e chamas na CPU: só sem as camadas de GPU — render/VfxManager.js)
 			const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 4;
 			this.puffs.emit(x, 1.2, z, Math.sin(a) * s, 1.5 + Math.random() * 2.5, Math.cos(a) * s, 1.0, 3.8 + Math.random() * 1.6, 1.8 + Math.random() * 1.2, 0.6, [0.13, 0.13, 0.14]);
 		}
 		for (let i = 0; i < 9; i++) g.combat.spark(x + (Math.random() - 0.5) * 4, 0.8 + Math.random() * 2, z + (Math.random() - 0.5) * 4, [1, 0.45 + Math.random() * 0.4, 0.12]);
-		this._burst(x, z, 1);
+		if (!g.vfx) this._burst(x, z, 1);
+		this._vfxBoom(x, 1.0, z, 'large', car.spec.blast || 1);
 		AudioFX.explosion(x, z);
-		const fd = hypot(x - g.camera.target.x, z - g.camera.target.z);
-		if (fd < 70) g.camera.shake(1.3 * (1 - fd / 70));
+		const ct = g.camera.target, fd = hypot(x - ct.x, z - ct.z);
+		g.camera.quake(CompassCamera.blastTrauma(car.spec.blast || 1, fd, 70), ct.x - x, ct.z - z);      // (o tremor de explosão: core/camera.js)
 
 		const bl = car.spec.blast || 1;                          // moto explode menos que um carro
 		this._blast(x, z, Config.crash.explosionR * bl, src, car, bl);
@@ -235,22 +238,36 @@ class CarDamage {
 		const b = { x, z, t: 0, ids: [this.fire.alloc(), this.fire.alloc(), this.fire.alloc(), this.fire.alloc(), this.fire.alloc()], off: [] };
 		for (let i = 0; i < 4; i++) b.off.push([(Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5]);
 		this.booms.push(b);
-		for (let i = 0; i < 22; i++) {
+		if (!g.vfx) for (let i = 0; i < 22; i++) {
 			const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 6;
 			this.puffs.emit(x, 1.2, z, Math.sin(a) * s, 1.5 + Math.random() * 3, Math.cos(a) * s, 1.2, 4.6 + Math.random() * 2, 2 + Math.random() * 1.5, 0.62, [0.13, 0.13, 0.14]);
 		}
 		for (let i = 0; i < 16; i++) g.combat.spark(x + (Math.random() - 0.5) * 6, 0.8 + Math.random() * 3, z + (Math.random() - 0.5) * 6, [1, 0.45 + Math.random() * 0.4, 0.12]);
-		this._burst(x, z, 1.4);
-		if (fire) this.groundFires.push({ x, z, t: 0, dur: 45 + Math.random() * 20 });   // (os destroços ficam queimando no chão)
+		if (!g.vfx) this._burst(x, z, 1.4);
+		this._vfxBoom(x, 0.8, z, bl <= 1 ? 'small' : 'large', bl);
+		if (fire) {                                                   // (os destroços ficam queimando no chão)
+			const G = { x, z, t: 0, dur: 45 + Math.random() * 20, vfx: -1 };
+			const V = g.vfx, O = this._vfxOpt;
+			if (V) { O.preset = 'ground'; O.intensity = 1; O.scale = 1; G.vfx = ++this._vfxFire; if (!V.spawnFireEmitter(G.vfx, VfxManager.at(x, 0.2, z), O)) G.vfx = -1; }
+			this.groundFires.push(G);
+		}
 		AudioFX.explosion(x, z);
-		const fd = hypot(x - g.camera.target.x, z - g.camera.target.z);
-		if (fd < 90) g.camera.shake(1.8 * (1 - fd / 90));
+		const ct = g.camera.target, fd = hypot(x - ct.x, z - ct.z);
+		g.camera.quake(CompassCamera.blastTrauma(bl * 0.75, fd, 90), ct.x - x, ct.z - z);
 		this._blast(x, z, Config.crash.explosionR * bl, src, null, bl);
 		if (src === 'player') {
 			g.heat.commit('explosion');
 			if (g.policeManager) g.policeManager.alertNear({ x, z }, 110);
 		}
 		if (g.npcManager) g.npcManager.alertViolence({ x, z }, 55);
+	}
+
+	// As camadas de GPU da explosão (render/VfxManager.js: núcleo, bola de fogo, fumaça, faíscas e o clarão), por cima das chamas daqui.
+	_vfxBoom(x, y, z, preset, scale) {
+		const V = this.g.vfx, O = this._vfxOpt;
+		if (!V) return;
+		O.preset = preset; O.scale = scale; O.intensity = 1;
+		V.spawnExplosion(VfxManager.at(x, y, z), O);
 	}
 
 	// A bola de fogo da explosão: chamas grandes saindo para todos os lados e subindo, e uma chuva de brasas.
@@ -273,15 +290,15 @@ class CarDamage {
 			const G = this.groundFires[i];
 			G.t += dt;
 			const I = Math.max(0, 1 - G.t / G.dur);
-			if (I <= 0) { if (G.slot != null) this.fire.free(G.slot); this.groundFires.splice(i, 1); continue; }
+			if (I <= 0) { if (G.slot != null) this.fire.free(G.slot); if (G.vfx > 0 && this.g.vfx) this.g.vfx.releaseEmitter(G.vfx); this.groundFires.splice(i, 1); continue; }
 			if (hypot(G.x - f.x, G.z - f.z) > 75) continue;
-			G.acc = (G.acc || 0) + dt * 60 * I;
-			while (G.acc >= 1) { G.acc -= 1; const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 2.4; this.flameFx.emit(G.x + Math.sin(a) * r, G.z + Math.cos(a) * r, 0.1, (0.9 + Math.random()) * (0.5 + 0.5 * I), 0.5 + Math.random() * 0.4, 0.9, 1.3 + Math.random()); }
+			G.acc = G.vfx < 0 ? (G.acc || 0) + dt * 60 * I : 0;
+			if (G.vfx < 0) while (G.acc >= 1) { G.acc -= 1; const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 2.4; this.flameFx.emit(G.x + Math.sin(a) * r, G.z + Math.cos(a) * r, 0.1, (0.9 + Math.random()) * (0.5 + 0.5 * I), 0.5 + Math.random() * 0.4, 0.9, 1.3 + Math.random()); }
 			if (G.slot == null) G.slot = this.fire.alloc();
 			this.fire.place(G.slot, G.x, 0.3, G.z, 7 + 4 * I + Math.sin(this.time * 12) * 1.1);
 			this.fire.color(G.slot, 1.0, 0.42, 0.1, 0.1 + 0.12 * I);
 			G.sm = (G.sm || 0) - dt;
-			if (G.sm <= 0) { G.sm = 0.12 / Math.max(0.2, I); this.puffs.emit(G.x + (Math.random() - 0.5) * 2, 1.4, G.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5), 2 + Math.random(), (Math.random() - 0.5), 0.5, 2.2, 1.4, 0.55 * I + 0.1, [0.1, 0.1, 0.11]); }
+			if (G.sm <= 0 && G.vfx < 0) { G.sm = 0.12 / Math.max(0.2, I); this.puffs.emit(G.x + (Math.random() - 0.5) * 2, 1.4, G.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5), 2 + Math.random(), (Math.random() - 0.5), 0.5, 2.2, 1.4, 0.55 * I + 0.1, [0.1, 0.1, 0.11]); }
 			this._scorch(G.x, G.z, 2.6, I, dt);
 		}
 	}

@@ -27,9 +27,14 @@ const Footsteps = {
 		if (typeof HouseView !== 'undefined' && HouseView.inside) return 'wood';
 		if (typeof Interiors !== 'undefined' && Interiors.active) return 'tile';
 		if (pl.onDeck) return 'concrete';
-		const blk = CityGrid._blockAtPoint ? CityGrid._blockAtPoint(p.x, p.z) : null;
+		return this.surfaceAt(p.x, p.z);
+	},
+
+	// O chão da cidade/do mapa em (x, z) — também o material onde a bala bate no chão (SparkFx.groundMat).
+	surfaceAt(x, z) {
+		const blk = CityGrid._blockAtPoint ? CityGrid._blockAtPoint(x, z) : null;
 		if (blk) {
-			const s = blk.slab, inner = p.x > s[0] + 2.2 && p.x < s[2] - 2.2 && p.z > s[1] + 2.2 && p.z < s[3] - 2.2;      // (borda = calçada)
+			const s = blk.slab, inner = x > s[0] + 2.2 && x < s[2] - 2.2 && z > s[1] + 2.2 && z < s[3] - 2.2;      // (borda = calçada)
 			const ground = (CityGrid.BIOMES[blk.biome] || {}).ground;
 			if (inner && ground === 'grass') return blk.biome === 'forest' ? 'leaves' : 'grass';
 			if (inner && ground === 'sand') return 'sand';
@@ -37,7 +42,7 @@ const Footsteps = {
 			return 'concrete';
 		}
 		const B = WorldMap.B;
-		switch (WorldMap.biomeAt(p.x, p.z)) {
+		switch (WorldMap.biomeAt(x, z)) {
 			case B.SAND: return 'sand';
 			case B.GRASS: case B.FARM: case B.SCRUB: return 'grass';
 			case B.FOREST: return 'leaves';

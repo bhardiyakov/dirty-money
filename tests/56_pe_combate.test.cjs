@@ -90,28 +90,29 @@ module.exports = {
             A.update(1 / 30);
             out.pad = { src: A.source, shown: A.ret.style.display === 'block' };
             inp.usingPad = false;
-            // mouse: o retículo é o cursor — perto do alvo, fica onde está (não pula para ele) e não fica vermelho
+            // câmera de ombro: o retículo fica FIXO no centro da tela — o cursor ao lado do alvo não o move (quem mira é a câmera)
             const y0 = Math.max(0, n.actor && n.actor.mesh ? n.actor.mesh.position.y - 0.5 : 0), g = Combat.ground(n.position.x, n.position.z);
             const head = A._screen(n.position.x, y0 + 1.65, n.position.z), legs = A._screen(n.position.x, y0 + 0.45, n.position.z);
             inp.mouseX = head.x + 6; inp.mouseY = head.y; A.update(1 / 30);
             const tf = A.ret.style.transform.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/), rad = parseFloat(A.ret.style.width) / 2;
-            out.mouse = { at: tf ? Math.hypot(+tf[1] + rad - inp.mouseX, +tf[2] + rad - inp.mouseY) : 99, cls: A.ret.className };
+            const cv = game.scene.getEngine().getRenderingCanvas().getBoundingClientRect();
+            out.mouse = { at: tf ? Math.hypot(+tf[1] + rad - (cv.left + cv.width / 2), +tf[2] + rad - (cv.top + cv.height / 2)) : 99, sh: A.shoulder };
             // o tiro vai aonde o retículo aponta: na cabeça alto, na perna baixo
             // (direto no raio da mira × o pedestre: o que estiver entre a câmera e ele não entra na conta)
             const H = A._onTarget(head.x, head.y, n), L = A._onTarget(legs.x, legs.y, n);
             out.hy = H ? +(H.y - g).toFixed(2) : null; out.ly = L ? +(L.y - g).toFixed(2) : null;
-            // celular: ATIRAR e MIRA são botões diferentes (a mira não aperta o gatilho)
+            // celular: ATIRAR (atira e, arrastado, é o analógico da câmera) e MIRA (liga/desliga a mira) são botões diferentes
             const sl = game.touch ? game.touch._slotsFor('foot') : null;
-            out.touch = sl ? { fire: sl.some((x) => x && x.key === ' ' && x.type === 'hold' && x.label === 'ATIRAR'), aim: sl.some((x) => x && x.type === 'aim' && !x.key) } : null;
+            out.touch = sl ? { fire: sl.some((x) => x && x.key === ' ' && x.type === 'fire' && x.label === 'ATIRAR'), aim: sl.some((x) => x && x.type === 'ads' && !x.key) } : null;
             Object.assign(inp, { usingPad: keep.pad, touchAim: keep.touch, mouseX: keep.mx, mouseY: keep.my });
             out.row = PauseMenu.SET_KEYS.includes('aimHelp');
             return out;
         });
         c.ok(am.noAssist, 'mira manual: sem ímã, sem trava, nada atira sozinho');
         c.ok(am.pad.shown && am.pad.src === 'stick', `arma em punho no controle: o retículo aparece sozinho (${JSON.stringify(am.pad)})`);
-        c.ok(am.mouse.at < 1 && !/lock/.test(am.mouse.cls), `o retículo fica no cursor ao lado do alvo, sem ficar vermelho (${am.mouse.at.toFixed(1)} px, '${am.mouse.cls}')`);
+        c.ok(am.mouse.sh && am.mouse.at < 1, `câmera de ombro: o retículo fica no centro da tela, o cursor não o move (${am.mouse.at.toFixed(1)} px)`);
         c.ok(am.hy != null && am.ly != null && am.hy > 1.2 && am.ly < 0.9, `o tiro vai aonde a mira aponta: cabeça ${am.hy} m, perna ${am.ly} m`);
-        if (am.touch) c.ok(am.touch.fire && am.touch.aim, `celular: botões ATIRAR e MIRA separados (${JSON.stringify(am.touch)})`);
+        if (am.touch) c.ok(am.touch.fire && am.touch.aim, `celular: ATIRAR (analógico) e MIRA (liga/desliga) separados (${JSON.stringify(am.touch)})`);
         c.ok(!am.row, 'Ajustes: sem a "Ajuda de mira"');
 
         // --- tranco da câmera no tiro e o marcador de acerto

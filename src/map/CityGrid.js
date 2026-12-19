@@ -709,7 +709,7 @@ const CityGrid = {
         const pumps = [];
         for (const dx of [-6.5 * k, -2.2 * k, 2.2 * k, 6.5 * k]) {
             const px = cx + dx, pz = cz;
-            this.obstacles.push({ x0: px - 0.5, z0: pz - 0.5, x1: px + 0.5, z1: pz + 0.5, h: 1.6 });
+            this.obstacles.push({ x0: px - 0.5, z0: pz - 0.5, x1: px + 0.5, z1: pz + 0.5, h: 1.6, mat: 'metal' });
             block.towers.push({ kind: 'pump', x: px, z: pz });
             pumps.push({ x: px, z: pz });
         }
@@ -1574,7 +1574,7 @@ const CityGrid = {
                         type: 'container', kind: 'box', x: x + w / 2, z: z + d / 2, w, d,
                         h: 2.6 * stack, color: colors[Math.floor(rng() * colors.length)],
                     });
-                    this.obstacles.push({ x0: x, z0: z, x1: x + w, z1: z + d, h: 2.6 * stack });
+                    this.obstacles.push({ x0: x, z0: z, x1: x + w, z1: z + d, h: 2.6 * stack, mat: 'metal' });      // (a bala faísca: SparkFx.obstacleMat)
                     placed++;
                 }
                 break;

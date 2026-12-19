@@ -1,6 +1,16 @@
 // ============================================================================
 // Aim — a MIRA do jogador com arma de fogo. Arma em punho = o retículo aparece sozinho; quem o move é sempre o jogador (sem ímã, sem
 // trava) e a bala só sai no botão de atirar.
+// CÂMERA DE OMBRO (a pé, na rua e nas salas 3D — Config.camera.shoulder): como num jogo de tiro em 3ª pessoa (PUBG), o retículo fica
+// FIXO NO CENTRO da tela e quem mira é a CÂMERA:
+//   PC:        o mouse fica travado no jogo (pointer lock, no 1º clique) e gira a câmera; botão esquerdo atira, direito MIRA (ADS).
+//   CONTROLE:  o analógico direito gira e sobe/desce o olhar (mirando, mais devagar; com alguém no retículo, um pouco mais devagar
+//              ainda); LT/L2 MIRA, RT/R2 atira.
+//   CELULAR:   o dedo no lado direito da tela gira a câmera; o botão ATIRAR atira e, segurado, é um ANALÓGICO: arrastar o dedo nele
+//              gira a câmera junto (segura o spray) e, encostado na borda, continua girando. O botão MIRA liga/desliga a mira (ADS).
+// Mirar (ADS) aproxima a câmera do ombro, fecha o campo de visão e firma o tiro (a dispersão cai com o tempo — PONTARIA abaixo). Cada
+// tiro SOBE a mira (Config.aim.climb): na rajada o jogador puxa para baixo para segurar o spray.
+// Na câmera DE CIMA (interiores pintados), o esquema antigo de retículo solto:
 //   PC (mouse):   o cursor é o retículo. Botão direito segurado = mira FIRME (o corpo vira para o retículo, anda devagar e o círculo
 //                 fecha com o tempo).
 //   CONTROLE:     sem LT o retículo fica à frente do personagem (o analógico direito gira a câmera); segurando LT, o analógico direito
@@ -34,6 +44,7 @@ class Aim {
 		this.source = null;         // where the reticle comes from: 'mouse' | 'stick' | 'touch' | null
 		this._pad = null;           // controle: onde o analógico deixou o retículo (enquanto o LT estiver segurado)
 		this._touch = null;         // celular: onde o dedo deixou o retículo (fica até mirar de novo)
+		this.shoulder = false;      // câmera de ombro: o retículo fixo no centro e a câmera é a mira (_setShoulder)
 		this._build();
 	}
 
@@ -50,8 +61,11 @@ class Aim {
 		const can = g.mode === 'player' && p.alive && W && W.gun && !p.swimming && !p.rag && !g.lockpick.active && !g.hiding && !g.holdup
 			&& !g.arrest && !g.death && !g.inventoryOpen && !g.menu.isOpen && !(g.motoUI && g._modalUiOpen());
 		// the right stick aims (instead of turning the camera and zooming): LT held with a gun ready, or a grenade being readied (Throwables)
-		inp.stickAim = (can && inp.padAim) || !!(W && W.throwable && g.mode === 'player' && Throwables.s && Throwables.s.phase !== 'throw');
-		const src = can ? this._reticle(dt) : null;
+		if (!(W && W.gun) || g.mode !== 'player') inp.touchAds = false;                // (a MIRA do celular desliga ao guardar a arma)
+		const sh = can && this._shoulderOk();
+		this._setShoulder(sh);
+		inp.stickAim = (can && inp.padAim && !sh) || !!(W && W.throwable && g.mode === 'player' && Throwables.s && Throwables.s.phase !== 'throw');
+		const src = can ? (sh ? this._center() : this._reticle(dt)) : null;
 		if (!src) { this._release(); return; }
 		const q = Aim.quality();
 		if (inp.aimHeld) { if (!this.active) this.settle = 0; this.settle = Math.min(1, this.settle + dt / (0.85 - 0.5 * q)); } else this.settle = 0;
@@ -62,8 +76,16 @@ class Aim {
 		const at = this.target ? this.target.position : (this.point3 || this._groundAt(src.x, src.y));
 		this.point = at ? { x: at.x, z: at.z } : null;
 		if (this.point) {
-			const want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
-			this.heading = src.kind === 'mouse' ? want : this._lerpAngle(this.heading, want, 1 - Math.exp(-22 * dt));
+			let want = Math.atan2(this.point.x - p.position.x, this.point.z - p.position.z);
+			if (sh && Math.hypot(this.point.x - p.position.x, this.point.z - p.position.z) < 2.5) want = g.camera.yaw;      // (colado na parede: para onde a câmera olha)
+			this.heading = src.kind === 'mouse' || sh ? want : this._lerpAngle(this.heading, want, 1 - Math.exp(-22 * dt));
+		}
+		if (sh) {                                                                   // ombro: o corpo fica de frente para a mira — menos correndo (sprint) do quadril
+			this._shotT = Math.max(0, (this._shotT || 0) - dt);
+			p.aimHeading = this.active || this._shotT > 0 || !(inp.sprint > 0.02) ? this.heading : null;
+			p.aimFree = !this.active;
+			this._draw(W, src);
+			return;
 		}
 		// analógico / dedo, ou a mira firme: o corpo vira para o retículo (anda de lado, não corre); o mouse o vira no tiro. Retículo
 		// À FRENTE (ninguém o moveu — `ahead`): o corpo fica livre e o retículo acompanha para onde ele anda.
@@ -75,9 +97,39 @@ class Aim {
 	_release() {
 		const p = this.g.player;
 		if (this.source || this.active) { p.aimHeading = null; p.aimFree = false; }
+		this._setShoulder(false);
 		this.active = false; this.settle = 0; this.target = null; this.point = null; this.point3 = null; this.source = null; this._pad = null;
 		this.ret.style.display = 'none';
 		this._cursor(false);
+	}
+
+	// Câmera de ombro? A pé na rua ou numa sala 3D (a de cima dos interiores pintados fica no esquema antigo).
+	_shoulderOk() {
+		const g = this.g;
+		return !!(Config.camera.shoulder && Config.camera.shoulder.on) && typeof FootCamera !== 'undefined' && FootCamera.on && g.mode === 'player'
+			&& !g.camera.flat && typeof CompassCamera !== 'undefined' && CompassCamera.tilted;
+	}
+	// Liga/desliga a câmera de ombro, a mira dela (ADS) e o mouse travado (só no PC: nem controle nem celular).
+	_setShoulder(on) {
+		const g = this.g, inp = g.input;
+		this.shoulder = on;
+		if (typeof FootCamera !== 'undefined') FootCamera.setAim(on);
+		g.camera.shoulderOn = on; g.camera.ads = on && inp.aimHeld;
+		inp.setLock(on && !inp.usingPad && !(g.touch && g.touch.shown));
+	}
+	// O retículo no CENTRO da tela (o canvas), e quem move a câmera.
+	_center() {
+		const inp = this.g.input, cv = this.g.scene.getEngine().getRenderingCanvas(), r = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+		const c = this._c || (this._c = { x: 0, y: 0, kind: 'mouse', center: true });
+		c.x = r.left + r.width / 2; c.y = r.top + r.height / 2;
+		c.kind = inp.usingPad ? 'stick' : this.g.touch && this.g.touch.shown ? 'touch' : 'mouse';
+		return c;
+	}
+	// Multiplicador do giro da câmera (Game._look): mirando, mais fino; no controle, com alguém no retículo, um pouco mais devagar (o
+	// "atrito" dos jogos de tiro no console — não puxa, só não deixa passar direto).
+	lookMul() {
+		if (!this.shoulder) return 1;
+		return (this.active ? Config.camera.shoulder.adsLook : 1) * (this.target && this.source === 'stick' ? 0.7 : 1);
 	}
 
 	// Onde está o retículo (px CSS da janela) e quem o move — sempre há um com a arma em punho. Celular: o botão MIRA arrastado
@@ -164,6 +216,11 @@ class Aim {
 
 	// Coice: cada tiro desfirma um pouco a mira (rajadas abrem o círculo; a pontaria segura melhor).
 	onShot(weaponKey) {
+		if (this.shoulder) {                                                        // o coice SOBE a mira (e a desvia um pouco de lado)
+			const A = Config.aim, up = (A.kick[weaponKey] || 0.05) * A.climb * (this.active ? A.climbAds : 1) * (1 - A.climbSkill * Aim.quality());
+			FootCamera.kick(up, (Math.random() * 2 - 1) * up * A.climbYaw * Math.PI / 180);
+			this._shotT = 0.8;
+		}
 		if (!this.active) return;
 		const W = Weapons[weaponKey], kick = W && W.auto ? 0.16 : (W && W.pellets > 1 ? 0.5 : 0.3);
 		this.settle = Math.max(0, this.settle - kick * (1 - 0.55 * Aim.quality()));
@@ -306,7 +363,7 @@ class Aim {
 		el.style.width = el.style.height = rad * 2 + 'px';
 		el.className = (this.settle >= 0.98 ? 'steady' : '') + (this.target ? ' lock' : '');
 		if (typeof GunFeel !== 'undefined') GunFeel.reticle(c.x, c.y, !!this.target, this.active);
-		this._cursor(src.kind === 'mouse');
+		this._cursor(src.kind === 'mouse' && !src.center);
 	}
 
 	_build() {

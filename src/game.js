@@ -43,6 +43,7 @@ class Game {
 		this.weather = new Weather(this);            // chuva fraca/forte e tempestade com trovões (escurece o dia, molha a pista)
 		this.carLights = new CarLights(this.scene);
 		this.carDamage = new CarDamage(this);        // fumaça, fogo, explosão e carcaças
+		this.vfx = new VfxManager(this.scene);       // fogo e explosões na GPU, com pool e teto (render/VfxManager.js)
 		this.collisions = new Collisions(this);      // personagem × carro: empurrão e atropelamento
 		this.doors = new CarDoors(this);             // portas dos carros abrindo/fechando (entrar, roubar, sair)
 		this.lockpick = new Lockpick(this);          // mini-game de arrombar (roubo furtivo)
@@ -737,8 +738,9 @@ class Game {
 		inp.pitchStick = up;
 		const dy = this._lookDY || 0;
 		let dp = up ? dy * C.foot3p.lookPitchMouse : 0;
-		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
-		const S = inp.lookSens || 1;                                                    // Ajustes: sensibilidade e inversão da câmera
+		const sh = !!(this.aim && this.aim.shoulder);                                   // (câmera de ombro: o analógico mira em diagonal também)
+		if (up && inp.padConnected && !inp.stickAim) { const y = inp.rstick.y; if (sh || Math.abs(y) > Math.abs(inp.rstick.x) * 0.5) dp += Math.sign(y) * y * y * C.foot3p.lookPitchPad * dt; }
+		const S = (inp.lookSens || 1) * (this.aim ? this.aim.lookMul() : 1);           // Ajustes: sensibilidade e inversão da câmera (mirando: mais fina)
 		dp *= S * (inp.lookInvY ? -1 : 1); d *= S * (inp.lookInvX ? -1 : 1);
 		if (dp && !CompassCamera.locked()) { if (foot) FootCamera.tilt(dp); else this.camera.pitchBy(dp); }
 		this.camera.lookHeld = inp.lookHeld(this.mode === 'player' && inp.gunInHand) || (up && inp.padConnected && Math.abs(inp.rstick.y) > 0.2 && !inp.stickAim);
@@ -1013,6 +1015,7 @@ class Game {
 		if (this.colliderStream) this.colliderStream.update(dt, this.camera.target.x, this.camera.target.z);
 		Perf.lap('barcos/colisores');
 		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); NearMiss.update(this, dt); }
+		if (this.vfx) this.vfx.update(dt);
 		Perf.lap('veículos (dano/colisão)');
 		if (this.vehicleManager && dB) EngineAudio.update(this, dB);                 // ronco dos motores (o seu e o do trânsito perto)
 		Footsteps.update(this, dt);                                            // passos (presos à animação de andar/correr)
@@ -1472,6 +1475,7 @@ class Game {
 			const kick = Config.aim.kick[p.weapon];                             // o tranco da câmera (contra o tiro) e a vibração do controle
 			if (kick) {
 				this.camera.shake(kick, -Math.sin(angle), -Math.cos(angle));
+				this.camera.recoil(kick);                                        // o cano sobe (arfagem) e volta
 				if (this.input.usingPad) { const W = Weapons[p.weapon]; this.input.rumble(Math.min(1, kick * 3.5), Math.min(1, kick * 2.5), W && W.auto ? 45 : 90); }
 			}
 			Temper.onPlayerShot(this, pos, angle);                              // quem ele mirou e anda armado revida (antes do alerta: o resto foge)

@@ -27,6 +27,9 @@
 //                        olhar — a pé e dirigindo (Game._look; no veículo ela volta para trás dele sozinha depois de soltar). Só o dedo
 //                        que encosta no JOGO (no canvas, fora dos botões): o dedo que começou num botão é do botão.
 //   pinça (2 dedos)      zoom (e torcer os dois gira, como antes)
+//   ARMA DE FOGO (câmera de ombro, como no PUBG Mobile — Aim): o retículo fica no centro e a câmera é a mira. ATIRAR atira e, segurado,
+//                        é um ANALÓGICO: arrastar o dedo nele gira a câmera (segura o spray); encostado na borda, segue girando.
+//                        MIRA liga/desliga a mira (ADS: mais perto, campo de visão fechado, tiro firme).
 // Tudo aperta teclas virtuais do InputManager (setVirtual), então o jogo não sabe a diferença. Some quando um controle é conectado
 // ou quando o jogador usa teclado/mouse de verdade (notebook com tela de toque). Também deixa a interface responsiva (classe
 // `mobile` no <body>: HUD enxuto — ver o CSS abaixo). `?touch` na URL força os controles (para testar no computador).
@@ -98,7 +101,8 @@ class TouchControls {
             .tcb.pop { animation: tcPop 0.18s ease-out; }
             @keyframes tcPop { from { transform: scale(0.7); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
             #tcA { --s: 1.75; --r: 0.35; --b: 0.4; font-size: calc(var(--u) * 0.22); }          /* principal: ATACAR / MIRA / ACELERAR / SUBIR */
-            #tcA > * { transform: translate(var(--ax, 0px), var(--ay, 0px)); }                   /* MIRA: the icon follows the finger (the stick's knob) */
+            #tcA > *, #tcF > * { transform: translate(var(--ax, 0px), var(--ay, 0px)); }          /* ATIRAR / MIRA: o ícone segue o dedo (o miolo do analógico) */
+            .tcb.on { box-shadow: 0 0 0 calc(var(--u) * 0.05) #4ade80, 0 6px 16px rgba(0,0,0,0.35); }  /* MIRA ligada */
             #tcA i { font-size: calc(var(--u) * 0.5); }
             #tcB { --r: 2.4; --b: 0.36; }                                                        /* à esquerda: ROLAR / RÉ / DESCER */
             #tcD { --r: 2.0; --b: 1.83; }                                                        /* diagonal: ARMA / SAIR */
@@ -306,12 +310,15 @@ class TouchControls {
             if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) { /* ok */ }
             if (s.type === 'weapon') { if (!(this.g.wheel && this.g.wheel.touchStart(e.clientX, e.clientY))) held.noWheel = true; }
             else if (s.type === 'aim') this._aimStart(el, e);
+            else if (s.type === 'fire') { this.input.setVirtual(s.key, true, 'touch'); this._fireStart(el, e); }
+            else if (s.type === 'ads') this.input.touchAds = !this.input.touchAds;
             else if (s.type === 'tap') this._tap(s.key);
             else this.input.setVirtual(s.key, true, 'touch');
         });
         el.addEventListener('pointermove', (e) => {
             if (held && held.type === 'weapon' && this.g.wheel) this.g.wheel.touchMove(e.clientX, e.clientY);
             else if (held && held.type === 'aim') this._aimMove(e);
+            else if (held && held.type === 'fire') this._fireMove(e);
         });
         const up = (e) => {
             e.preventDefault(); if (!held) return;
@@ -322,6 +329,7 @@ class TouchControls {
             }
             else if (s.type === 'hold') this.input.setVirtual(s.key, false, 'touch');
             else if (s.type === 'aim') this._aimEnd(el);
+            else if (s.type === 'fire') { this.input.setVirtual(s.key, false, 'touch'); this._fireEnd(el); }
         };
         el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     }
@@ -345,6 +353,38 @@ class TouchControls {
     _aimEnd(el) {
         this._aim = null;
         this.input.touchAim = null;
+        el.style.setProperty('--ax', '0px'); el.style.setProperty('--ay', '0px');
+    }
+
+    // Botão ATIRAR com arma de fogo na câmera de ombro = ATIRA e é o ANALÓGICO DA CÂMERA (PUBG Mobile): o dedo arrastado nele gira a
+    // câmera como no lado direito da tela (o retículo fixo no centro vai junto — segura o spray puxando para baixo); passou da borda do
+    // botão, a câmera segue girando para aquele lado (Config.camera.shoulder.stickFire rad/s no fim — _fireTick). O miolo segue o dedo.
+    _fireStart(el, e) {
+        const r = el.getBoundingClientRect();
+        this._fire = { el, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.max(20, r.width * 0.5), x: e.clientX, y: e.clientY, rx: 0, ry: 0, t: performance.now() };
+        this.input.touchLookDown = true;
+    }
+    _fireMove(e) {
+        const F = this._fire; if (!F) return;
+        const dx = e.clientX - F.x, dy = e.clientY - F.y;
+        F.x = e.clientX; F.y = e.clientY;
+        if (this.g.camera && !this.g.camera.flat) this.input.touchDrag(dx, dy);
+        let ox = (e.clientX - F.cx) / F.R, oy = (e.clientY - F.cy) / F.R;
+        const m = Math.hypot(ox, oy), ex = Math.min(1, Math.max(0, m - 1));          // (além da borda: 0..1 — o quanto segue girando)
+        F.rx = m > 1e-3 ? ox / m * ex : 0; F.ry = m > 1e-3 ? oy / m * ex : 0;
+        if (m > 1) { ox /= m; oy /= m; }
+        F.el.style.setProperty('--ax', ox * F.R * 0.45 + 'px'); F.el.style.setProperty('--ay', oy * F.R * 0.45 + 'px');
+    }
+    _fireTick() {
+        const F = this._fire; if (!F) return;
+        const now = performance.now(), dt = Math.min(0.1, (now - F.t) / 1000); F.t = now;
+        if (!F.rx && !F.ry) return;
+        const C = Config.camera, px = C.shoulder.stickFire * dt / (C.lookTouch || 0.0075);      // (rad/s → px do dedo)
+        this.input.touchDrag(F.rx * px, F.ry * px * (C.lookTouch || 0.0075) * 180 / Math.PI / (C.lookTouchPitch || 0.22));
+    }
+    _fireEnd(el) {
+        this._fire = null;
+        this.input.touchLookDown = false;
         el.style.setProperty('--ax', '0px'); el.style.setProperty('--ay', '0px');
     }
 
@@ -512,17 +552,19 @@ class TouchControls {
             null, null,
         ];
         const p = g.player, inv = g.inventory, w = p.weapon === 'none' ? 'fists' : p.weapon, gun = inv.isGun(w);
-        const wName = (Weapons[w] ? Weapons[w].name : 'Punhos').toUpperCase();
+        const wName = (Weapons[w] ? Weapons[w].name : 'Punhos').toUpperCase(), sh = gun && g.aim && g.aim.shoulder;      // (câmera de ombro: Aim)
         const vault = all.some((a) => a.key === 'v');
         return [
-            gun ? H(' ', 'ATIRAR', '🔫', 'c-red')                                                                        // (arma de fogo: só atira no botão — Aim)
+            sh ? { type: 'fire', key: ' ', label: 'ATIRAR', icon: '🔫', color: 'c-red' }                                  // (ombro: atira e, arrastado, gira a câmera)
+                : gun ? H(' ', 'ATIRAR', '🔫', 'c-red')                                                                  // (arma de fogo: só atira no botão — Aim)
                 : H(' ', 'ATACAR', w === 'fists' ? '👊' : Emoji.char(w) || '👊', 'c-red'),                                 // (o chute é o 3º golpe do combo)
             T('v', vault ? 'PULAR' : 'ROLAR', vault ? '🧗' : '🤸', vault ? 'c-violet' : 'c-amber'),                       // (longe de grade/muro, V rola: Game._tryVault)
             acts[0] ? ctx(acts[0], 'c-blue') : T('i', 'BOLSA', '🎒', 'c-dark'),
             { type: 'weapon', key: 'r', label: wName.length > 9 ? wName.split(' ')[0] : wName, icon: '🔄', color: 'c-dark',
                 sub: gun || inv.isThrow(w) ? inv.ammoText(w) + (g.reloading > 0 ? ' ↻' : '') : '' },                       // (no celular o HUD não mostra a arma)
             T('q', p.crouched ? 'LEVANTAR' : 'AGACHAR', '🧎', p.crouched ? 'c-blue' : 'c-dark'),
-            gun ? { type: 'aim', key: '', label: 'MIRA', icon: '🎯', color: 'c-violet' }                                  // (o analógico da mira: arrastar leva o retículo — Aim)
+            sh ? { type: 'ads', key: '', label: 'MIRA', icon: '🎯', color: 'c-violet', sub: this.input.touchAds ? 'ON' : '' }      // (liga/desliga a mira — ADS)
+                : gun ? { type: 'aim', key: '', label: 'MIRA', icon: '🎯', color: 'c-violet' }                            // (câmera de cima: o analógico da mira — Aim)
                 : acts[1] ? ctx(acts[1], 'c-violet') : null,
         ];
     }
@@ -541,8 +583,9 @@ class TouchControls {
             this.input.analog.z = 0;
             if (this.stick.id === null) this.input.analog.x = 0;                                                 // (o giroscópio estava virando o carro)
             for (const k of ['shift', 'w', 's', ' ', 'h', 'e']) this.input.setVirtual(k, false, 'touch');      // nada preso de um modo para o outro
-            this.input.touchAim = null;
+            this.input.touchAim = null; this._fire = null;
         }
+        this._fireTick();                                                                                       // (ATIRAR na borda: a câmera segue girando)
         const slots = this._slotsFor(mode);
         for (let i = 0; i < slots.length; i++) {
             const s = slots[i], sig = s ? s.type + s.key + s.label + (s.sub || '') + s.icon : '';
@@ -552,7 +595,7 @@ class TouchControls {
             this._sig[i] = sig;
             const b = this.btns[i];
             if (!s) { b.className = 'tcb hide'; continue; }
-            b.className = 'tcb ' + s.color + (b.classList.contains('down') ? ' down' : '');
+            b.className = 'tcb ' + s.color + (b.classList.contains('down') ? ' down' : '') + (s.type === 'ads' && s.sub ? ' on' : '');
             b.innerHTML = `<i>${s.icon}</i>${s.label}${s.sub ? `<small>${s.sub}</small>` : ''}`;
             if (changed) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
         }

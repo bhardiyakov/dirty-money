@@ -11,8 +11,10 @@
 //             LB/L1 segurado: RODA DE ARMAS (WeaponWheel; toque rápido = próxima) · direcional ←/→ troca de arma
 //             · ↑ kit médico · ↓ arrombar o carro trancado encostado (G) — sem carro, furtar quem está perto (C) ('padsteal': Game)
 //             CÂMERA 360°: analógico dir. ↔ gira (↕ zoom). Mirando (LT com arma de fogo) ou preparando a granada, ele aponta.
-//             Teclado/mouse: o cursor é a mira da arma de fogo e o botão direito a firma; sem arma de fogo na mão, botão direito
-//             ARRASTANDO gira a câmera (com ou sem arma: botão do meio arrastando). Celular: arrastar o dedo no lado direito da tela.
+//             ARMA DE FOGO NA MÃO = jogo de tiro em 3ª pessoa: o retículo fica no CENTRO e a câmera é a mira — o analógico direito gira e
+//             sobe/desce o olhar (LT só mira: tiro mais preciso). Teclado/mouse: o mouse fica TRAVADO no jogo (pointer lock, no 1º clique)
+//             e mexê-lo gira a câmera; botão esquerdo atira, direito mira. Sem arma de fogo na mão, botão direito ARRASTANDO gira a câmera
+//             (com ou sem arma: botão do meio arrastando). Celular: arrastar o dedo no lado direito da tela (ou no botão ATIRAR).
 //     Carro:  RT acelera · LT freia/ré · RB freio de mão · ←/→ rádio · Y/△ sair · X/□ interagir (abastecer/desmanche) · L3 buzina · ↓ faróis
 //             Bicicleta: L3 é o SPRINT (pedalar forte, como o sprint a pé: toque repetido = mais forte)
 //     Helicóptero: RT sobe · LT desce · analógico esq. mover · analógico dir. ↔ gira · Y/△ descer/pular
@@ -46,6 +48,9 @@ class InputManager {
         this.touchAim = null;               // phone: the fire button dragged as a right stick ({ x, y }: x right +, y down +, length ≤ 1) — Aim
         this.stickAim = false;              // o Aim avisa: o analógico direito está apontando (LT com arma de fogo, granada sendo preparada)
         this.mouseAim = false;              // botão direito do mouse segurado sobre o jogo: mirando
+        this.touchAds = false;              // celular: o botão MIRA ligado (toque liga/desliga)
+        this.wantLock = false;              // Aim: câmera de ombro no PC — o 1º clique no jogo trava o mouse nele (pointer lock)
+        this._lockX = 0; this._lockY = 0;   // px mexidos com o mouse travado desde o último takeLook
         this._dragR = false; this._dragM = false;      // botão direito / do meio segurado sobre o jogo: arrastar gira a câmera (takeLook)
         this._lookR = 0; this._lookM = 0; this._mx = null;      // px arrastados desde o último takeLook
         this._twist = 0;                    // rad twisted with two fingers since the last takeLook (TouchControls)
@@ -96,8 +101,9 @@ class InputManager {
             AudioFX.init();
             if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;        // (toque na tela virou "clique": só os controles da tela agem)
             this.usingPad = false;
-            if (e.button === 0) { this.justPressed['mouse0'] = true; this.mouseDown = true; }
             const onGame = e.target && e.target.id === 'canvas';
+            if (onGame && this.wantLock && !this.locked && (e.button === 0 || e.button === 2)) { this._lock(e.target); return; }      // (o clique que trava não atira)
+            if (e.button === 0) { this.justPressed['mouse0'] = true; this.mouseDown = true; }
             if (e.button === 2 && onGame) { this.mouseAim = true; this._dragR = true; this._mx = e.clientX; this._my = e.clientY; }      // botão direito sobre o jogo: mirar / arrastar gira
             if (e.button === 1 && onGame) { this._dragM = true; this._mx = e.clientX; this._my = e.clientY; }
         };
@@ -119,6 +125,12 @@ class InputManager {
         const move = (e) => {
             if (e.type === 'pointermove' && e.pointerType !== 'mouse') return;
             if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
+            if (this.locked) {                                                    // mouse travado: o movimento gira a câmera (Game._look)
+                if (e.type === 'pointermove' && this._lockEv === e.timeStamp) return;      // (o mesmo movimento chega pelos dois eventos)
+                this._lockEv = e.timeStamp; this._lockX += e.movementX || 0; this._lockY += e.movementY || 0;
+                this.mouseMovedAt = performance.now(); this.usingPad = false;
+                return;
+            }
             this._dragTo(e.clientX, e.clientY);
             this.mouseX = e.clientX; this.mouseY = e.clientY;
             if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) { this.mouseMovedAt = performance.now(); this.usingPad = false; }
@@ -273,9 +285,20 @@ class InputManager {
     // — `gun`: aí o botão direito é a mira firme) ou o do meio, e os dois dedos torcidos no celular (TouchControls). O analógico direito
     // é lido pelo Game (Game._look). + = para a direita.
     takeLook(gun = false) {
-        const C = Config.camera, d = ((gun ? 0 : this._lookR) + this._lookM) * C.lookMouse + this._twist + this._touchX * (C.lookTouch || 0.0075);
-        this._lookR = this._lookM = this._twist = this._touchX = 0;
+        const C = Config.camera, d = ((gun ? 0 : this._lookR) + this._lookM) * C.lookMouse + this._twist + this._touchX * (C.lookTouch || 0.0075) + this._lockX * C.shoulder.lockMouse;
+        this._lookR = this._lookM = this._twist = this._touchX = this._lockX = 0;
         return d;
+    }
+
+    // POINTER LOCK (câmera de ombro no PC): travado no canvas, o cursor some e o mouse só gira a câmera. Pedido no clique (o navegador
+    // só deixa num gesto); Esc ou abrir um menu solta (Aim: wantLock = false).
+    get locked() { return typeof document !== 'undefined' && !!document.pointerLockElement && document.pointerLockElement.id === 'canvas'; }
+    _lock(cv) { try { const r = cv.requestPointerLock && cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (x) { /* ok */ } }
+    setLock(want) {
+        if (want === this.wantLock) return;
+        this.wantLock = want;
+        if (!want && this.locked) { try { document.exitPointerLock(); } catch (x) { /* ok */ } }
+        this._lockX = this._lockY = 0;
     }
 
     // Arrasto do mouse (botão direito / do meio): soma o quanto andou desde o último ponto. Ancorado no ponto em que o botão desceu e
@@ -289,8 +312,8 @@ class InputManager {
     // (o dedo entra convertido para a escala do mouse: Game._look multiplica pelo lookPitchMouse)
     takeLookY(gun = false) {
         const C = Config.camera, M = C.foot3p.lookPitchMouse || 0.25;
-        const d = (gun ? 0 : (this._lookRY || 0)) + (this._lookMY || 0) + this._touchY * (C.lookTouchPitch || 0.22) / M;
-        this._lookRY = this._lookMY = this._touchY = 0;
+        const d = (gun ? 0 : (this._lookRY || 0)) + (this._lookMY || 0) + this._touchY * (C.lookTouchPitch || 0.22) / M + this._lockY * C.shoulder.lockMouse * 180 / Math.PI / M;
+        this._lookRY = this._lookMY = this._touchY = this._lockY = 0;
         return d;
     }
 
@@ -299,14 +322,14 @@ class InputManager {
 
     // The player is still holding the camera turn (mouse button down, a finger on the look side, right stick pushed): the car's
     // look-around must not swing back behind the vehicle meanwhile.
-    lookHeld(gun = false) { return (this._dragR && !gun) || this._dragM || this.touchLookDown || (this.padConnected && Math.abs(this.rstick.x) > 0.05 && !this.stickAim); }
+    lookHeld(gun = false) { return (this._dragR && !gun) || this._dragM || this.touchLookDown || this.locked || (this.padConnected && Math.abs(this.rstick.x) > 0.05 && !this.stickAim); }
 
     isSprinting() {
         return this.sprint > 0.02 || !!this.keys['shift'];
     }
 
     // Segurando o botão de mirar (LT/L2 ou botão direito do mouse)?
-    get aimHeld() { return this.padAim || this.mouseAim; }
+    get aimHeld() { return this.padAim || this.mouseAim || this.touchAds; }
 
     // Retorna true uma única vez por pressionada física da tecla.
     consumePress(key) {

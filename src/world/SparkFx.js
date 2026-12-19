@@ -12,7 +12,9 @@
 //   • 'tracer'  TRAÇANTE da bala: risco luminoso do trecho já percorrido até a bala (posições dadas pelo Combat a cada quadro).
 //
 // API: burst()/trail() (pneu — Combat._tireShot / Vehicle._rimFx), muzzle()/casing() (Combat.fire), impact() (ricochete),
+// hit(game, material, …) (a bala parou: faísca pelo material — metal 60%, concreto 30%, terra nunca —, pó e lascas; Combat.update),
 // tracer(i, …)/tracerOff(i)/flushTracers() (Combat.update).
+// Faísca, traçante e fogo do cano são FITAS EM 3D VIRADAS PARA A CÂMERA (_streak): a faísca voa com gravidade e quica no chão.
 // ============================================================================
 
 class ParticleStreaks {
@@ -69,7 +71,7 @@ class ParticleStreaks {
                 float a = body * vC.a;
                 gl_FragColor = vec4(c * a, a);
             }`;
-        // lasca: forma irregular (cantos recortados pela "semente" em vC.b) em tons de borracha.
+        // lasca: forma irregular (cantos recortados pela "semente" em vC.b) em tons de borracha (vC.g = 0) ou de reboco (vC.g = 1).
         BABYLON.Effect.ShadersStore.fxChunkFragmentShader = `
             precision highp float;
             varying vec4 vC; varying vec2 vUV;
@@ -79,7 +81,7 @@ class ParticleStreaks {
                 vec2 p = vUV * 2.0 - 1.0;
                 float s = vC.b * 31.0, r = 0.75 + 0.25 * sin(atan(p.y, p.x) * 3.0 + s) + 0.12 * sin(atan(p.y, p.x) * 5.0 + s * 1.7);
                 if (length(p) > r) discard;
-                vec3 c = mix(vec3(0.05, 0.05, 0.06), vec3(0.2, 0.2, 0.22), vC.r) * tint;
+                vec3 c = mix(mix(vec3(0.05, 0.05, 0.06), vec3(0.2, 0.2, 0.22), vC.r), mix(vec3(0.34, 0.33, 0.31), vec3(0.68, 0.66, 0.62), vC.r), vC.g) * tint;      // (vC.g = 1: lasca de reboco/concreto)
                 gl_FragColor = vec4(c, vC.a);
             }`;
         // fogo da boca do cano (quad quadrado: comprimento L ao longo do tiro × largura W): uv.x = 0 atrás do cano → 1 à frente;
@@ -128,11 +130,15 @@ class ParticleStreaks {
             }`;
     }
 
-    // Nova partícula: posição, velocidade (m/s), vida (s), comprimento/largura (m), cor/dados [r,g,b], giro, ângulo (flash).
-    emit(x, y, z, vx, vz, life, len, w, r = 1, g = 0.8, b = 0.35, spin = 0, ang = null) {
+    // Nova partícula: posição, velocidade (m/s), vida (s), comprimento/largura (m), cor/dados [r,g,b], giro, ângulo (flash) e a
+    // velocidade vertical (faísca: m/s, cai com a gravidade; flash: a inclinação do tiro, m por m). y é a altura sobre o chão dali.
+    emit(x, y, z, vx, vz, life, len, w, r = 1, g = 0.8, b = 0.35, spin = 0, ang = null, vy = 0) {
         const q = this.p[this.next];
         q.x = x; q.y = y; q.z = z; q.vx = vx; q.vz = vz; q.t = 0; q.max = life; q.len = len; q.w = w; q.r = r; q.g = g; q.b = b;
-        q.spin = spin; q.ang = ang == null ? Math.random() * 6.28 : ang;
+        q.spin = spin; q.ang = ang == null ? Math.random() * 6.28 : ang; q.vy = vy;
+        if (this.kind === 'spark' || this.kind === 'flash') {                      // (em 3D: a altura de verdade, e o chão dali para o quique)
+            q.gy = typeof Relief !== 'undefined' ? Relief.floor(x, z) : 0; q.y = y + q.gy;
+        }
         this.next = (this.next + 1) % this.N;
         this.mesh.isVisible = true;
     }
@@ -150,18 +156,33 @@ class ParticleStreaks {
         for (let k = 0; k < 4; k++) { C[c + k * 4] = r; C[c + k * 4 + 1] = g; C[c + k * 4 + 2] = b; C[c + k * 4 + 3] = a; }
     }
 
-    // Traçante (posições dadas): de (x0, z0) a (x1, z1).
+    // RISCO EM 3D VIRADO PARA A CÂMERA (faísca, traçante, fogo do cano): centro (alturas de verdade), eixo unitário (dx, dy, dz),
+    // comprimento L e largura W. A largura fica perpendicular ao eixo E à linha até o olho — a fita nunca é vista de lado (deitada no
+    // chão, como era, a câmera baixa de 3ª pessoa via só um fio). Sem alocação: o olho é o globalPosition da câmera (ParticleStreaks.eye).
+    _streak(i, cx, cy, cz, dx, dy, dz, L, W, r, g, b, a) {
+        const E = ParticleStreaks.eye, ex = E.x - cx, ey = E.y - cy, ez = E.z - cz;
+        let wx = dy * ez - dz * ey, wy = dz * ex - dx * ez, wz = dx * ey - dy * ex, wl = Math.sqrt(wx * wx + wy * wy + wz * wz);
+        if (wl < 1e-6) { wx = -dz; wy = 0; wz = dx; wl = Math.hypot(wx, wz) || 1; }           // (olhando bem pelo eixo: de lado no chão)
+        const k = W * 0.5 / wl, hx = dx * L * 0.5, hy = dy * L * 0.5, hz = dz * L * 0.5;
+        wx *= k; wy *= k; wz *= k;
+        const P = this.pos, C = this.col, o = i * 12, c = i * 16;
+        P[o] = cx - hx + wx; P[o + 1] = cy - hy + wy; P[o + 2] = cz - hz + wz;
+        P[o + 3] = cx + hx + wx; P[o + 4] = cy + hy + wy; P[o + 5] = cz + hz + wz;
+        P[o + 6] = cx - hx - wx; P[o + 7] = cy - hy - wy; P[o + 8] = cz - hz - wz;
+        P[o + 9] = cx + hx - wx; P[o + 10] = cy + hy - wy; P[o + 11] = cz + hz - wz;
+        for (let j = 0; j < 4; j++) { C[c + j * 4] = r; C[c + j * 4 + 1] = g; C[c + j * 4 + 2] = b; C[c + j * 4 + 3] = a; }
+    }
+
+    // Traçante (posições dadas): de (x0, z0) a (x1, z1), a `y` m do chão.
     line(i, x0, z0, x1, z1, y, w, r, g, b, a) {
-        const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 0.001;
-        this._quad(i, (x0 + x1) / 2, y, (z0 + z1) / 2, dx / L, dz / L, L, w, r, g, b, a);
+        const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 0.001, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+        this._streak(i, mx, y + (typeof Relief !== 'undefined' ? Relief.floor(mx, mz) : 0), mz, dx / L, 0, dz / L, L, w, r, g, b, a);
         this.mesh.isVisible = true; this._dirty = true;
     }
-    // Traçante em 3D (alturas de verdade): de (x0, y0, z0) a (x1, y1, z1) — tiro para cima/para baixo. (Quase na vertical, a fita
-    // fica de lado: largura no plano, comprimento na altura.)
+    // Traçante em 3D (alturas de verdade): de (x0, y0, z0) a (x1, y1, z1) — tiro para cima/para baixo.
     line3(i, x0, y0, z0, x1, y1, z1, w, r, g, b, a) {
-        let dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
-        if (L < 1e-3) { dx = 1; dz = 0; L = 1e-3; } else { dx /= L; dz /= L; }
-        this._quad(i, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, dx, dz, L, w, r, g, b, a, (y1 - y0) / 2, true);
+        const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.001;
+        this._streak(i, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, dx / L, dy / L, dz / L, L, w, r, g, b, a);
         this.mesh.isVisible = true; this._dirty = true;
     }
     lineOff(i) { const c = i * 16; if (this.col[c + 3] !== 0) { for (let k = 0; k < 4; k++) this.col[c + k * 4 + 3] = 0; this._dirty = true; } }
@@ -187,12 +208,20 @@ class ParticleStreaks {
             q.x += q.vx * dt; q.z += q.vz * dt;
             const life = Math.max(0, 1 - q.t / q.max);
             if (k === 'spark') {
-                const sp = Math.hypot(q.vx, q.vz) || 0.001;
-                this._quad(i, q.x, q.y, q.z, q.vx / sp, q.vz / sp, Math.min(q.len, 0.15 + sp * 0.11), q.w, q.r, q.g, q.b, life * life * 1.4);
+                // em 3D: a gravidade puxa (o arco da faísca), e no chão ela quica baixo, perdendo força
+                q.vy = q.vy * drag - ParticleStreaks.GRAVITY * dt; q.y += q.vy * dt;
+                if (q.y < q.gy + 0.02) { q.y = q.gy + 0.02; q.vy = Math.abs(q.vy) * 0.32; q.vx *= 0.55; q.vz *= 0.55; }
+                const sp = Math.sqrt(q.vx * q.vx + q.vy * q.vy + q.vz * q.vz) || 0.001;
+                this._streak(i, q.x, q.y, q.z, q.vx / sp, q.vy / sp, q.vz / sp, Math.min(q.len, 0.12 + sp * 0.06), q.w, q.r, q.g, q.b, life * life * 1.4);
             } else if (k === 'flash') {
-                const dx = Math.sin(q.ang), dz = Math.cos(q.ang), L = q.len * (0.85 + 0.3 * (1 - life));
-                this._quad(i, q.x + dx * L * 0.2, q.y, q.z + dz * L * 0.2, dx, dz, L, q.w * (0.85 + 0.3 * (1 - life)), q.r, q.g, q.b, Math.min(1, life * 1.6));      // (núcleo na boca do cano: 30% do quad)
+                const dl = 1 / Math.sqrt(1 + q.vy * q.vy), dx = Math.sin(q.ang) * dl, dy = q.vy * dl, dz = Math.cos(q.ang) * dl;
+                const L = q.len * (0.85 + 0.3 * (1 - life));
+                this._streak(i, q.x + dx * L * 0.2, q.y + dy * L * 0.2, q.z + dz * L * 0.2, dx, dy, dz, L, q.w * (0.85 + 0.3 * (1 - life)), q.r, q.g, q.b, Math.min(1, life * 1.6));      // (núcleo na boca do cano: 30% do quad)
             } else {
+                if (k === 'chunk') {                                                  // a lasca cai e para no chão
+                    q.vy -= ParticleStreaks.GRAVITY * dt; q.y += q.vy * dt;
+                    if (q.y < 0.03) { q.y = 0.03; q.vy = 0; q.vx *= 0.5; q.vz *= 0.5; q.spin *= 0.5; }
+                }
                 q.ang += q.spin * dt; q.spin *= Math.exp(-(k === 'casing' ? 2.2 : 0) * dt);
                 const L = q.len, W = k === 'casing' ? q.w : q.len;
                 this._quad(i, q.x, q.y, q.z, Math.cos(q.ang), Math.sin(q.ang), L, W, q.r, q.g, q.b, k === 'casing' ? Math.min(1, (q.max - q.t) / 1.5) : Math.min(1, life * 3));
@@ -202,6 +231,9 @@ class ParticleStreaks {
         if (!n) this.mesh.isVisible = false;
     }
 }
+
+ParticleStreaks.eye = { x: 0, y: 1e3, z: 0 };          // o olho da câmera (SparkFx.update aponta para o globalPosition dela)
+ParticleStreaks.GRAVITY = 9.8;
 
 const SparkFx = {
     sparks: null, chunks: null, flashes: null, casings: null, tracers: null,
@@ -216,16 +248,38 @@ const SparkFx = {
     },
     update(dt) {
         if (!this.sparks) return;
+        const cam = this.scene.activeCamera;
+        if (cam) ParticleStreaks.eye = cam.globalPosition;
         this.sparks.update(dt); this.chunks.update(dt); this.flashes.update(dt); this.casings.update(dt);
     },
 
-    // Leque de faíscas saindo de (x, z): direção-base (bx, bz) normalizada, abertura `spread` (rad), n riscos, velocidade [v0, v1].
-    _fan(x, z, y, bx, bz, spread, n, v0, v1, life = 0.35, len = 1.0, w = 0.06) {
+    // Leque de faíscas saindo de (x, z): direção-base (bx, bz) normalizada, abertura `spread` (rad), n riscos, velocidade [v0, v1];
+    // `up`: quanto cada uma sobe (fração da velocidade, sorteada) antes de a gravidade a trazer de volta.
+    _fan(x, z, y, bx, bz, spread, n, v0, v1, life = 0.35, len = 1.0, w = 0.06, up = 0.3) {
         for (let i = 0; i < n; i++) {
             const a = (Math.random() - 0.5) * spread, c = Math.cos(a), s = Math.sin(a), v = v0 + Math.random() * (v1 - v0);
             const dx = bx * c - bz * s, dz = bx * s + bz * c, hot = Math.random();
             this.sparks.emit(x + (Math.random() - 0.5) * 0.2, y, z + (Math.random() - 0.5) * 0.2, dx * v, dz * v, life * (0.5 + Math.random()),
-                len * (1 + Math.random() * 1.4), w * (1 + Math.random() * 0.8), 1, 0.62 + 0.3 * hot, 0.22 + 0.25 * hot);
+                len * (1 + Math.random() * 1.4), w * (1 + Math.random() * 0.8), 1, 0.62 + 0.3 * hot, 0.22 + 0.25 * hot, 0, null, v * up * Math.random());
+        }
+    },
+    // Cone de faíscas em 3D: do ponto (x, y m do chão, z) em torno do eixo (dx, dy, dz) (não precisa ser unitário), abertura `spread`
+    // (rad), n riscos a [v0, v1] m/s. `hot` 0..1: 1 = metal (quase branco, fino e rápido), 0 = pedra (laranja, mais curto).
+    _cone(x, y, z, dx, dy, dz, spread, n, v0, v1, life, len, w, hot) {
+        const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        dx /= l; dy /= l; dz /= l;
+        // uma base perpendicular ao eixo (u, v): sem alocar
+        let ux = -dz, uy = 0, uz = dx, ul = Math.hypot(ux, uz);
+        if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; }
+        ux /= ul; uz /= ul;
+        const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
+        for (let i = 0; i < n; i++) {
+            const r = Math.tan(spread * 0.5) * Math.sqrt(Math.random()), t = Math.random() * 6.2832, cu = Math.cos(t) * r, cv = Math.sin(t) * r;
+            let ex = dx + ux * cu + vx * cv, ey = dy + uy * cu + vy * cv, ez = dz + uz * cu + vz * cv;
+            const el = Math.sqrt(ex * ex + ey * ey + ez * ez), sp = (v0 + Math.random() * (v1 - v0)) / el, h = hot * (0.6 + 0.4 * Math.random());
+            ex *= sp; ey *= sp; ez *= sp;
+            this.sparks.emit(x, y, z, ex, ez, life * (0.55 + Math.random() * 0.9), len * (0.8 + Math.random()), w * (0.8 + Math.random() * 0.6),
+                1, 0.55 + 0.4 * h, 0.18 + 0.6 * h, 0, null, ey);
         }
     },
 
@@ -240,12 +294,16 @@ const SparkFx = {
 
     // Fogo na boca do cano em (x, z), apontando para `angle` (rad, 0 = norte): clarão em estrela, umas faíscas para a frente e
     // fumaça que fica no ar.
-    muzzle(game, x, z, angle, weapon, y = 1.15) {
+    // slope: a inclinação do tiro (m de altura por m no plano) — o fogo e as faíscas saem para onde o cano aponta, em 3D, e o fogo é
+    // uma fita virada para a câmera (não um quad deitado: de 3ª pessoa ele sumia). Com o VfxManager, o clarão também ILUMINA em volta
+    // por ~60 ms (as luzes da pirotecnia: render/VfxManager.js flash — sem criar luz nenhuma).
+    muzzle(game, x, z, angle, weapon, y = 1.15, slope = 0) {
         if (!this.flashes) return;
         const M = this.MUZZLE[weapon] || this.MUZZLE.pistol, fx = Math.sin(angle), fz = Math.cos(angle);
         const k = 0.85 + Math.random() * 0.3;
-        this.flashes.emit(x, y + 0.05, z, 0, 0, 0.055 + Math.random() * 0.03, M[0] * k, M[1] * k, Math.random(), M[1] / M[0] / 2, Math.random(), 0, angle + (Math.random() - 0.5) * 0.08);
-        this._fan(x + fx * 0.25, z + fz * 0.25, y, fx, fz, 0.9, M[2], 8, 16, 0.14, 0.5, 0.04);
+        this.flashes.emit(x, y + 0.05, z, 0, 0, 0.055 + Math.random() * 0.03, M[0] * k, M[1] * k, Math.random(), M[1] / M[0] / 2, Math.random(), 0, angle + (Math.random() - 0.5) * 0.08, slope);
+        this._cone(x + fx * 0.25, y + slope * 0.25, z + fz * 0.25, fx, slope + 0.08, fz, 0.7, M[2], 8, 17, 0.16, 0.45, 0.032, 0.8);
+        if (game && game.vfx && M[0] > 0.6) game.vfx.flash(x, y + (typeof Relief !== 'undefined' ? Relief.floor(x, z) : 0), z, 1.1 + M[0] * 1.3, 7 + M[0] * 4, 0.06);
         const pf = game && game.carLights && game.carLights.puffs;
         if (pf) for (let i = 0; i < M[3]; i++) pf.emit(x + fx * (0.3 + i * 0.25), y, z + fz * (0.3 + i * 0.25), fx * (0.6 + Math.random()) + (Math.random() - 0.5) * 0.5, 0.35, fz * (0.6 + Math.random()) + (Math.random() - 0.5) * 0.5, 0.25, 1.1 + M[0] * 0.5, 0.9 + Math.random() * 0.6, 0.2, [0.62, 0.62, 0.64]);
     },
@@ -265,6 +323,50 @@ const SparkFx = {
         if (!this.sparks) return;
         const l = Math.hypot(dx, dz) || 1;
         this._fan(x, z, y, -dx / l, -dz / l, 2.4, n, 4, 11, 0.22, 0.6, 0.045);
+    },
+
+    // ------------------------------------------------------------------ impacto por material
+    // A bala que para numa superfície: FAÍSCA só por atrito com o que é duro, e nem sempre — METAL (carros, postes, contêineres,
+    // grades) em 60% dos tiros, CONCRETO (paredes, muros, asfalto, calçada) em 30%, e terra/grama/areia nunca. O resto do impacto vem
+    // sempre: o pó (da cor do material) e, no reboco, lascas que caem. A faísca sai espelhada na superfície (o ricochete).
+    SPARK_CHANCE: { metal: 0.6, concrete: 0.3 },
+    DUST: { metal: [0.42, 0.42, 0.44], concrete: [0.66, 0.64, 0.6], dirt: [0.48, 0.38, 0.27], grass: [0.4, 0.42, 0.28], sand: [0.8, 0.72, 0.54] },
+    rng: Math.random,                       // (o teste troca por um sorteio conhecido)
+    // O material de um obstáculo do CityGrid: o que ele diz (mat: contêiner, bomba de gasolina), a grade (fence), o portão de chapa
+    // (gate) e o que é fino (poste, placa: < 0,6 m dos dois lados) são metal; o resto (prédio, muro) é concreto.
+    obstacleMat(o) { return o.mat || (o.kind === 'fence' || o.kind === 'gate' || (o.x1 - o.x0 < 0.6 && o.z1 - o.z0 < 0.6) ? 'metal' : 'concrete'); },
+    // O material do chão em (x, z) — o mesmo que os passos ouvem (Footsteps.surfaceAt).
+    groundMat(x, z) {
+        if (typeof Interiors !== 'undefined' && Interiors.active) return 'concrete';
+        const s = typeof Footsteps !== 'undefined' && Footsteps.surfaceAt ? Footsteps.surfaceAt(x, z) : 'concrete';
+        return s === 'grass' || s === 'leaves' ? 'grass' : s === 'sand' ? 'sand' : s === 'dirt' || s === 'mud' ? 'dirt' : 'concrete';
+    },
+    // A bala `(dx, dy, dz)` (unitária) parou em (x, y m do chão, z) no material `mat`; (nx, ny, nz) = a normal da superfície (sem ela:
+    // de volta para quem atirou). → true se faiscou (o Combat põe o clarão do ponto só aí).
+    hit(game, mat, x, y, z, dx, dy, dz, nx = 0, ny = 0, nz = 0) {
+        if (!this.sparks) return false;
+        if (!nx && !ny && !nz) { const l = Math.hypot(dx, dz) || 1; nx = -dx / l; nz = -dz / l; }
+        const P = this.SPARK_CHANCE[mat] || 0, spark = P > 0 && this.rng() < P;
+        if (spark) {
+            const dn = dx * nx + dy * ny + dz * nz, rx = dx - 2 * dn * nx, ry = dy - 2 * dn * ny, rz = dz - 2 * dn * nz;      // o ricochete
+            if (mat === 'metal') this._cone(x + nx * 0.05, y + ny * 0.05, z + nz * 0.05, rx + nx * 0.5, ry + ny * 0.5 + 0.2, rz + nz * 0.5, 1.5, 8 + (Math.random() * 6 | 0), 6, 16, 0.45, 0.42, 0.03, 1);
+            else this._cone(x + nx * 0.05, y + ny * 0.05, z + nz * 0.05, rx + nx * 0.7, ry + ny * 0.7 + 0.2, rz + nz * 0.7, 1.8, 3 + (Math.random() * 3 | 0), 3.5, 9, 0.3, 0.3, 0.03, 0.25);
+        }
+        const D = this.DUST[mat] || this.DUST.concrete, pf = game && game.carLights && game.carLights.puffs, soft = mat !== 'metal' && mat !== 'concrete';
+        if (pf) {                                                        // o pó: sai pela face e abre (no chão macio, um esguicho maior)
+            const n = mat === 'metal' ? 1 : soft ? 3 : 2, k = soft ? 1.4 : 1;
+            for (let i = 0; i < n; i++) {
+                const v = 0.7 + Math.random() * 1.3;
+                pf.emit(x + nx * 0.12, Math.max(0.05, y + ny * 0.12), z + nz * 0.12, nx * v + (Math.random() - 0.5) * 0.6, ny * v + 0.35 + Math.random() * 0.5, nz * v + (Math.random() - 0.5) * 0.6,
+                    0.12 * k, (0.55 + Math.random() * 0.4) * k, 0.55 + Math.random() * 0.5, mat === 'metal' ? 0.25 : 0.5, D);
+            }
+        }
+        if (!soft && mat !== 'metal' && this.chunks) for (let i = 0, n = 2 + (Math.random() * 3 | 0); i < n; i++) {      // lascas do reboco
+            const v = 1.5 + Math.random() * 3;
+            this.chunks.emit(x + nx * 0.06, y, z + nz * 0.06, (nx + (Math.random() - 0.5) * 1.2) * v, (nz + (Math.random() - 0.5) * 1.2) * v,
+                0.7 + Math.random() * 0.6, 0.035 + Math.random() * 0.045, 0, Math.random(), 1, Math.random(), (Math.random() - 0.5) * 22, null, (ny + 0.3 + Math.random() * 0.6) * v);
+        }
+        return spark;
     },
 
     // Traçante da bala i: do rabo (x0, z0) à ponta (x1, z1). (Combat chama todo quadro; flushTracers no fim.)
