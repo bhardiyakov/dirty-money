@@ -309,6 +309,10 @@ O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
   rolagem da curva (≈ 5 cm) e o rebaixamento da oficina (até 7,5 cm) desciam o para-lama para dentro do pneu. O **batente**
   (`Car3DActor._drop`, usado pelo shader e por `bodyPoint` — as lâmpadas acompanham) não deixa nenhuma caixa de roda descer além da
   folga dela: a carroceria para no batente e sobe o que passou.
+- **Serrilhado no pilar A.** O plano que corta o pilar A/C é uma reta da cintura ao teto, mas o vão da porta (`doorSpan`) seguia a
+  curva da janela: o triângulo entre as duas ia para um lado ou outro e a borda de cima da porta saía em dente de serra. Agora os dois
+  usam a mesma reta (`pillar`). Limite que fica: em alguns modelos (táxi) o para-brisa que dobra a quina do pilar A ainda mostra um
+  serrilhado no lado que fica na carroceria, com a porta aberta.
 - Limite que fica: ao esterçar, a quina do pneu da frente gira para fora; nos modelos com a caixa de roda justa ela pode raspar a
   borda do para-lama no esterço máximo (não há medida da largura da caixa no arquivo).
 

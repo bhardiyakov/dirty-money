@@ -200,10 +200,14 @@ export function segment(full, v, info, slug, mats) {
   if (pairs.length > 1) { const Bz = lineZ(pairs[0].rear, 2); for (const o of [0.04, -0.04]) splitPlane(L, [0, 0, 1], Bz + o, (c, n, e) => side(c, n) && e[1] > G.yBelt - 0.05); }
   // os pilares A (na frente da 1ª porta) e C (atrás da última): o plano pela linha do pilar, recuado 7 cm
   L.dbgName = 'pilarAC';
+  // (a mesma reta corta a malha e diz o vão da porta — doorSpan: com a curva da janela de um lado e a reta do outro, o triângulo
+  // entre as duas ia para um lado ou para o outro e a borda de cima da porta saía serrilhada no pilar)
+  const pillar = {};
   if (pairs.length && G.C) {
     const yb = G.yBelt + 0.01, yt = G.roof(G.X(G.cab.bot.xf)) - 0.1;
     for (const [front, o] of [[true, -0.07], [false, 0.07]]) {
       const z0 = G.winEdge(yb, front) + o, z1 = G.winEdge(yt, front) + o, dz = z1 - z0, dy = yt - yb, l = Math.hypot(dz, dy) || 1, nz = dy / l, ny = -dz / l;
+      pillar[front ? 'A' : 'C'] = [z0, yb, z1, yt];
       splitPlane(L, [0, ny, nz], ny * yb + nz * z0, (c, n, e) => side(c, n) && e[1] > G.yBelt - 0.05);
     }
   }
@@ -225,10 +229,10 @@ export function segment(full, v, info, slug, mats) {
     const pr = pairs[k];
     let zf = lineZ(pr.front, y), zr = lineZ(pr.rear, y);
     if (y > G.yBelt - 0.02) {
-      if (k === 0) zf = Math.min(zf, G.winEdge(y, true) - 0.07);
+      if (k === 0) zf = Math.min(zf, pillar.A ? lineZ(pillar.A, y) : G.winEdge(y, true) - 0.07);
       if (pairs.length > 1 && k === 0) zr = Math.max(zr, lineZ(pr.rear, 2) + 0.04);
       if (pairs.length > 1 && k === 1) zf = Math.min(zf, lineZ(pr.front, 2) - 0.04);
-      if (k === pairs.length - 1) zr = Math.max(zr, G.winEdge(y, false) + 0.07);
+      if (k === pairs.length - 1) zr = Math.max(zr, pillar.C ? lineZ(pillar.C, y) : G.winEdge(y, false) + 0.07);
       if (y > G.roof(z) - 0.05) return null;
     }
     return [zf, zr];
