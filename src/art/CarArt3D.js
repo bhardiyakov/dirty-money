@@ -288,6 +288,26 @@ const CarArt3D = {
 		return (D._lamps = { head, tail, sigF: out(acc.sF), sigR: out(acc.sR), rev: out(acc.rR) });
 	},
 
+	// A FOLGA DA CAIXA DE RODA de cada roda (m sem a escala): do eixo até a lataria logo acima do pneu (na faixa da largura dele), menos
+	// o raio — quanto a carroceria pode descer ali sem o para-lama entrar no pneu. [{ x, z, c }] na ordem de D.wheels. Uma vez por modelo.
+	wellOf(id) {
+		const D = this._defs[id];
+		if (!D) return null;
+		if (D._well !== undefined) return D._well;
+		const b = this._read(D.body, D.q, D.pack), R = D.R || 0.3, tw = (D.tw || 0.2) / 2, skip = /^(pneu|chassi|aro|freio|forro|estofado|metal|motor)/;
+		const W = D.wheels || [], out = W.map((w) => ({ x: w[0], z: w[2], c: 9 }));
+		for (let i = 0; i < b.nv; i++) {
+			if (skip.test(D.mats[b.M[i]].n)) continue;
+			const x = b.P[i * 3] * b.q, y = b.P[i * 3 + 1] * b.q, z = b.P[i * 3 + 2] * b.q;
+			for (let j = 0; j < W.length; j++) {
+				const w = W[j];
+				if (Math.abs(x - w[0]) > tw || y < w[1] + 0.05) continue;
+				out[j].c = Math.min(out[j].c, Math.hypot(y - w[1], z - w[2]) - R);
+			}
+		}
+		return (D._well = out.length ? out : null);
+	},
+
 	// A CABINE do modelo (m sem a escala), pelos vidros: a faixa de baixo (o peitoril) e a de cima (o teto) — onde começa e acaba o
 	// vidro (z) e a meia largura (x) em cada altura. Dá a caixa escura do interior (quads) e o lugar da CABEÇA do motorista (banco da
 	// esquerda) e do passageiro (o mesmo, espelhado): seat = (x, y, z, raio). null = sem vidro (moto, barco).
@@ -1261,6 +1281,9 @@ class Car3DActor {
 		this.R = (D.R || 0.3) * this.k;
 		this.tire = f ? { z: ((f[2] - (r ? r[2] : -f[2])) / 2) * this.k, x: Math.abs(f[0]) * this.k, len: this.R * 2, wid: (D.tw || 0.2) * this.k } : null;
 		this.hl = D.len / 2 * this.k; this.hw = D.wid / 2 * this.k;
+		// a folga de cada caixa de roda (CarArt3D.wellOf, na escala): o batente da suspensão (_drop)
+		const WL = this.kind === 'car' && CarArt3D.wellOf(modelId);
+		this.well = WL ? WL.map((w) => ({ x: w.x * this.k, z: w.z * this.k, c: Math.max(0, w.c - 0.01) * this.k })) : null;
 		// where the model's lamps are (CarLights puts its glows there): height above the road, half spacing, front / rear offsets
 		this.lampGeom = this.kind === 'moto' ? { y: D.h * this.k * 0.72, roof: D.h * this.k, x: 0.04 * this.k, zF: this.hl * 0.88, zR: -this.hl * 0.92 }
 			: this.kind === 'boat' ? { y: D.h * this.k * 0.6, roof: D.h * this.k, x: this.hw * 0.5, zF: this.hl * 0.9, zR: -this.hl * 0.95 }
@@ -1326,8 +1349,20 @@ class Car3DActor {
 		t = px * c - py * s; py = px * s + py * c; px = t;                          // rz (rolagem)
 		c = Math.cos(this.yaw); s = Math.sin(this.yaw);
 		t = px * c + pz * s; pz = pz * c - px * s; px = t;                          // ry (guinada)
-		o.x = px; o.y = py + R + this.heave - this.lower; o.z = pz;
+		o.x = px; o.y = py + R + this._drop(); o.z = pz;
 		return o;
+	}
+
+	// Quanto a carroceria sobe/desce no eixo (m): o balanço (heave) menos o rebaixamento, com o BATENTE da suspensão — o mergulho da
+	// freada, a rolagem da curva e o rebaixamento somados não descem nenhuma caixa de roda além da folga dela (o para-lama não entra
+	// no pneu): a carroceria para no batente e sobe o que passou. (A mesma conta do shader: y −= z·sen(mergulho), y += x·sen(rolagem).)
+	_drop() {
+		const h = this.heave - this.lower, W = this.well;
+		if (!W) return h;
+		const sp = Math.sin(this.pitch), sr = Math.sin(this.roll);
+		let up = 0;
+		for (const w of W) up = Math.max(up, -w.c - (h - w.z * sp + w.x * sr));
+		return h + up;
 	}
 
 	setPosition(x, z) { this.x = x; this.z = z; this._placed = true; }
@@ -1498,18 +1533,28 @@ class Car3DActor {
 		}
 		const A = m.inst, L = this.lamps, q = i * CarArt3D.STRIDE, PA = this.pa, PB = this.pb, PC = this.pc;
 		A[q] = this.spin; A[q + 1] = this.steer; A[q + 2] = this.pitch; A[q + 3] = this.roll;                       // ia
-		A[q + 4] = (this.heave - this.lower) / k; A[q + 5] = this.yaw; A[q + 6] = this.variant; A[q + 7] = this.dent + 4 * this.gone;    // ib
+		A[q + 4] = this._drop() / k; A[q + 5] = this.yaw; A[q + 6] = this.variant; A[q + 7] = this.dent + 4 * this.gone;    // ib
 		A[q + 8] = this.shade; A[q + 9] = L.head; A[q + 10] = L.tail; A[q + 11] = L.bits + this.flatBits + this.glassBits + this.lampBits + this.occ + this.occX;      // ic
 		A[q + 12] = PA[0]; A[q + 13] = PA[1]; A[q + 14] = PA[2]; A[q + 15] = PA[3];                                 // pa
 		A[q + 16] = PB[0]; A[q + 17] = PB[1]; A[q + 18] = PB[2]; A[q + 19] = PB[3];                                 // pb
 		A[q + 20] = PC[0]; A[q + 21] = PC[1]; A[q + 22] = PC[2]; A[q + 23] = PC[3];                                 // pc
 	}
 
-	// RELEVO (map/Relief.js): o carro na altura do chão e DEITADO na encosta — a frente sobe/desce pela inclinação ao longo dele (pelo
-	// entre-eixos) e a lateral pela inclinação de lado. Base ortonormal: direita, cima, frente (linhas da matriz, × k).
+	// RELEVO (map/Relief.js): o carro em cima do CHÃO DE VERDADE (Relief.floor: o terreno + o que a malha de chão tem a mais — o asfalto,
+	// a calçada, o meio-fio) DEBAIXO DE CADA RODA, deitado na encosta. O plano pelas 4 rodas: a inclinação ao longo dele pelo eixo mais
+	// alto de cada ponta, a de lado pelo lado mais alto, e a altura tal que nenhuma roda fica abaixo do chão (uma roda no meio-fio ergue
+	// aquele canto, sem o pneu entrar na guia). Suavizado por roda (sobe o meio-fio sem tranco). Base ortonormal: direita, cima, frente
+	// (linhas da matriz, × k).
 	_writeSlope(M, o, s, c, k) {
-		const x = this.x, z = this.z, R = Relief, hl = Math.max(1, this.hl * 0.8), hw = Math.max(0.6, this.hw * 0.9);
-		const gf = (R.at(x + s * hl, z + c * hl) - R.at(x - s * hl, z - c * hl)) / (2 * hl), gr = (R.at(x + c * hw, z - s * hw) - R.at(x - c * hw, z + s * hw)) / (2 * hw);
+		const x = this.x, z = this.z, R = Relief, T = this.tire, hl = T ? Math.max(0.6, T.z) : Math.max(1, this.hl * 0.8), hw = T ? Math.max(0.4, T.x) : Math.max(0.6, this.hw * 0.9);
+		const g = this._gw || (this._gw = [NaN, NaN, NaN, NaN]);
+		for (let i = 0; i < 4; i++) {                                                                      // FE, FD, TE, TD
+			const u = i < 2 ? hl : -hl, v = i % 2 ? hw : -hw, h = R.floor(x + s * u + c * v, z + c * u - s * v);
+			g[i] = Number.isNaN(g[i]) || Math.abs(h - g[i]) > 1 ? h : g[i] + (h - g[i]) * 0.3;
+		}
+		const gf = (Math.max(g[0], g[1]) - Math.max(g[2], g[3])) / (2 * hl), gr = (Math.max(g[1], g[3]) - Math.max(g[0], g[2])) / (2 * hw);
+		let base = -1e9;
+		for (let i = 0; i < 4; i++) base = Math.max(base, g[i] - gf * (i < 2 ? hl : -hl) - gr * (i % 2 ? hw : -hw));
 		let fx = s, fy = gf, fz = c, l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;               // frente
 		let rx = c, ry = gr, rz = -s;                                                                      // direita (antes de ortogonalizar)
 		let ux = fy * rz - fz * ry, uy = fz * rx - fx * rz, uz = fx * ry - fy * rx;                         // cima = frente × direita
@@ -1518,7 +1563,7 @@ class Car3DActor {
 		M[o] = rx * k; M[o + 1] = ry * k; M[o + 2] = rz * k; M[o + 3] = 0;
 		M[o + 4] = ux * k; M[o + 5] = uy * k; M[o + 6] = uz * k; M[o + 7] = 0;
 		M[o + 8] = fx * k; M[o + 9] = fy * k; M[o + 10] = fz * k; M[o + 11] = 0;
-		M[o + 12] = x; M[o + 13] = this.y - 1.5 + R.at(x, z); M[o + 14] = z; M[o + 15] = 1;
+		M[o + 12] = x; M[o + 13] = this.y - 1.5 + base; M[o + 14] = z; M[o + 15] = 1;
 	}
 
 	// Carro capotando: Rx(tPitch) → Rz(tRoll) → Ry(rumo), em volta do ponto no meio da altura do modelo (dims[1] = altura, sem a escala),

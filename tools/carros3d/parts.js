@@ -33,6 +33,7 @@ const tn = (L, t) => {
 // Corta os triângulos que atravessam o plano n·p = d (só os que passam no filtro f(centro, normal)): cada um vira 3, os vértices
 // novos na aresta (posição e normal interpoladas; o mesmo ponto dos dois lados da aresta — sem fresta). Só a PELE, menos com `all`
 // (as frestas das portas cortam também o adesivo, o friso e a faixa estampados por cima: metade vai com a porta, metade fica).
+// A peça RÍGIDA (L.rig: retrovisor, maçaneta — rigidParts) nunca é cortada: vai inteira para uma peça só.
 function splitPlane(L, n, d, f, all = false) {
   const t0 = L.I.length;
   splitPlane0(L, n, d, f, all);
@@ -59,7 +60,7 @@ function splitPlane0(L, n, d, f, all) {
     let a = L.I[t * 3], b = L.I[t * 3 + 1], c = L.I[t * 3 + 2];
     const da = dist(a), db = dist(b), dc = dist(c), e = 1e-5;
     const sa = da > e ? 1 : da < -e ? -1 : 0, sb = db > e ? 1 : db < -e ? -1 : 0, sc = dc > e ? 1 : dc < -e ? -1 : 0;
-    if (!((sa > 0 || sb > 0 || sc > 0) && (sa < 0 || sb < 0 || sc < 0)) || (!all && L.skin && !L.skin(M[a])) || (f && !f(tc(L, t), tn(L, t), ext(a, b, c)))) { out.push(a, b, c); continue; }
+    if (!((sa > 0 || sb > 0 || sc > 0) && (sa < 0 || sb < 0 || sc < 0)) || (L.rig && L.rig[a] >= 0) || (!all && L.skin && !L.skin(M[a])) || (f && !f(tc(L, t), tn(L, t), ext(a, b, c)))) { out.push(a, b, c); continue; }
     // gira o triângulo para o vértice SOZINHO do seu lado ficar em `a` (a ordem — o sentido da face — fica)
     let A = a, B = b, C = c, dA = da, dB = db, dC = dc;
     const lone = (x, y, z) => Math.sign(x) !== Math.sign(y) && Math.sign(x) !== Math.sign(z);
@@ -75,6 +76,48 @@ function splitPlane0(L, n, d, f, all) {
     out.push(A, ab, ac, ab, B, C, ab, C, ac);
   }
   L.I = out;
+}
+
+// As PEÇAS RÍGIDAS soltas da lataria: as caixinhas fechadas que o gerador põe por cima dela (o retrovisor — braço, carcaça e espelho,
+// gerador/parts.js mirror —, a maçaneta, o enfeite). Cortadas nas frestas, metade ia com a porta e metade ficava (o retrovisor partido
+// ao meio) e a carcaça pintada esticava a caixa da porta, jogando a dobradiça 10 cm para fora da chapa. → o grupo de cada vértice
+// (Int32Array; −1 = lataria) — os pedaços que se tocam (braço + carcaça + espelho) formam um grupo só.
+function rigidParts(L, mats) {
+  const nv = L.P.length / 3, nt = L.I.length / 3, up = new Int32Array(nv).map((_, i) => i);
+  const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) up[a] = b; };
+  const weld = new Map();                                                    // (o mesmo ponto em vértices diferentes: a aresta dura)
+  for (let i = 0; i < nv; i++) {
+    const k = `${Math.round(L.P[i * 3] * 1e4)},${Math.round(L.P[i * 3 + 1] * 1e4)},${Math.round(L.P[i * 3 + 2] * 1e4)}`;
+    if (weld.has(k)) join(i, weld.get(k)); else weld.set(k, i);
+  }
+  for (let t = 0; t < nt; t++) { join(L.I[t * 3], L.I[t * 3 + 1]); join(L.I[t * 3], L.I[t * 3 + 2]); }
+  // a caixa de cada pedaço conectado
+  const box = new Map();
+  for (let i = 0; i < nv; i++) {
+    const r = find(i);
+    let b = box.get(r);
+    if (!b) box.set(r, (b = { mn: [9, 9, 9], mx: [-9, -9, -9], wheel: false }));
+    for (let c = 0; c < 3; c++) { b.mn[c] = Math.min(b.mn[c], L.P[i * 3 + c]); b.mx[c] = Math.max(b.mx[c], L.P[i * 3 + c]); }
+    const n = mats[L.M[i]] ? mats[L.M[i]].n : '';
+    if (n === 'chassi' || n === 'pneu') b.wheel = true;
+  }
+  const size = (b) => Math.max(b.mx[0] - b.mn[0], b.mx[1] - b.mn[1], b.mx[2] - b.mn[2]);
+  const small = [...box.entries()].filter(([, b]) => !b.wheel && size(b) < 0.45);
+  // os pedaços pequenos que se tocam (caixas a 5 mm) viram um grupo, se o grupo segue pequeno
+  const gid = new Map(small.map(([r], k) => [r, k])), gu = small.map((_, k) => k), gf = (k) => { while (gu[k] !== k) k = gu[k] = gu[gu[k]]; return k; };
+  const gb = small.map(([, b]) => ({ mn: b.mn.slice(), mx: b.mx.slice() }));
+  const touch = (a, b) => [0, 1, 2].every((c) => a.mn[c] - 0.005 <= b.mx[c] && b.mn[c] - 0.005 <= a.mx[c]);
+  for (let a = 0; a < small.length; a++) for (let b = a + 1; b < small.length; b++) {
+    const A = gf(a), B = gf(b);
+    if (A === B || !touch(small[a][1], small[b][1])) continue;
+    const u = { mn: gb[A].mn.map((v, c) => Math.min(v, gb[B].mn[c])), mx: gb[A].mx.map((v, c) => Math.max(v, gb[B].mx[c])) };
+    if (size(u) > 0.5) continue;
+    gu[A] = B; gb[B] = u;
+  }
+  const rig = new Int32Array(nv).fill(-1);
+  for (let i = 0; i < nv; i++) { const k = gid.get(find(i)); if (k !== undefined) rig[i] = gf(k); }
+  return rig;
 }
 
 // ---------------------------------------------------------------------------- a geometria do modelo
@@ -118,6 +161,7 @@ export function segment(full, v, info, slug, mats) {
   // só a PELE é cortada (pintura, teto, vidro, plástico do para-choque): os detalhes miúdos estampados ficam inteiros, pelo centro
   const SKIN = new Set(['pintura', 'teto', 'pintura2', 'faixa', 'vidro', 'vidro_escuro', 'plastico', 'plastico_cinza', 'preto']);
   L.skin = (mi) => mats[mi] && !mats[mi].s && SKIN.has(mats[mi].n);
+  L.rig = rigidParts(L, mats);                                               // (o retrovisor, a maçaneta: inteiros, nunca cortados)
   const isLamp = (mi) => { const k = kindOf(mi); return k >= 6 && k <= 12; };
   const parts = {};
   const pairs = doorPairs(G, slug);
@@ -233,23 +277,51 @@ export function segment(full, v, info, slug, mats) {
     }
   }
 
+  // ---- a peça rígida vai INTEIRA para uma peça só: a porta, se ela cabe inteira no vão da porta atrás da dobradiça (o retrovisor do
+  // carro de passeio, a maçaneta); senão a peça da maioria dos triângulos dela, menos porta (o retrovisor da kombi, do furgão, fica no
+  // pilar A; o limpador fica no capô ou na carroceria)
+  const groups = new Map();
+  for (let t = 0; t < nt; t++) {
+    const g = L.rig[L.I[t * 3]];
+    if (g === undefined || g < 0) continue;
+    let G1 = groups.get(g);
+    if (!G1) groups.set(g, (G1 = { tris: [], c: [0, 0, 0], votes: new Map(), mn: [9, 9, 9], mx: [-9, -9, -9] }));
+    G1.tris.push(t);
+    const c = tc(L, t);
+    for (let k = 0; k < 3; k++) G1.c[k] += c[k];
+    for (let e = 0; e < 3; e++) for (let k = 0; k < 3; k++) { const v = L.P[L.I[t * 3 + e] * 3 + k]; G1.mn[k] = Math.min(G1.mn[k], v); G1.mx[k] = Math.max(G1.mx[k], v); }
+    G1.votes.set(tp[t], (G1.votes.get(tp[t]) || 0) + 1);
+  }
+  for (const G1 of groups.values()) {
+    const [x, y, z] = G1.c.map((v) => v / G1.tris.length), ain = x < 0 ? -G1.mx[0] : G1.mn[0];      // (ain: o |x| da ponta de dentro)
+    let part = -1;
+    // (INTEIRA no vão: atrás da dobradiça, à frente da fresta de trás, do lado de fora — o limpador e o braço que passa da fresta ficam)
+    for (let k = 0; k < pairs.length && part < 0; k++) {
+      const pr = pairs[k], yh = Math.min(y, G.yBelt);
+      if (G1.mn[1] >= doorBot[k] - 0.02 && G1.mx[2] < lineZ(pr.front, yh) && G1.mn[2] > lineZ(pr.rear, yh) && ain > G.hw(z) * 0.6) part = (k === 0 ? PART.dFL : PART.dRL) + (x > 0 ? 1 : 0);
+    }
+    if (part < 0) { part = 0; let best = 0; for (const [p1, n] of G1.votes) if (n > best && (p1 < PART.dFL || p1 > PART.dRR)) { best = n; part = p1; } }
+    for (const t of G1.tris) tp[t] = part;
+  }
+
   // ---- cada vértice numa peça só (o vértice dividido entre peças vira um por peça)
-  const map = new Map(), P = [], N = [], M = [], Pt = [], I = [];
+  const map = new Map(), P = [], N = [], M = [], Pt = [], I = [], Rg = [];
   for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
     const i = L.I[t * 3 + k], key = i * 32 + tp[t];
     let j = map.get(key);
     if (j === undefined) {
       j = P.length / 3; map.set(key, j);
       P.push(L.P[i * 3], L.P[i * 3 + 1], L.P[i * 3 + 2]); N.push(L.N[i * 3], L.N[i * 3 + 1], L.N[i * 3 + 2]); M.push(L.M[i]); Pt.push(tp[t]);
+      Rg.push(i < L.rig.length && L.rig[i] >= 0);
     }
     I.push(j);
   }
 
   // ---- as dobradiças (pivô, eixo: o ângulo positivo abre) e a caixa de cada peça
-  // (a caixa pela PELE da peça: antena, friso e enfeite não esticam a dobradiça)
+  // (a caixa pela PELE da peça: antena, friso, enfeite e a peça rígida — o retrovisor — não esticam a dobradiça)
   const box = (code) => {
     const mn = [9, 9, 9], mx = [-9, -9, -9];
-    for (let i = 0; i < Pt.length; i++) if (Pt[i] === code && L.skin(M[i])) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[i * 3 + c]); mx[c] = Math.max(mx[c], P[i * 3 + c]); }
+    for (let i = 0; i < Pt.length; i++) if (Pt[i] === code && L.skin(M[i]) && !Rg[i]) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[i * 3 + c]); mx[c] = Math.max(mx[c], P[i * 3 + c]); }
     if (mn[0] > mx[0]) for (let i = 0; i < Pt.length; i++) if (Pt[i] === code) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[i * 3 + c]); mx[c] = Math.max(mx[c], P[i * 3 + c]); }
     return mn[0] > mx[0] ? null : { c: mn.map((a, c) => (a + mx[c]) / 2), h: mn.map((a, c) => (mx[c] - a) / 2), mn, mx };
   };
@@ -262,7 +334,15 @@ export function segment(full, v, info, slug, mats) {
     for (const s of [-1, 1]) {
       const code = (k === 0 ? PART.dFL : PART.dRL) + (s > 0 ? 1 : 0), b = box(code);
       if (!b) continue;
-      const x = s * (s > 0 ? b.mx[0] : -b.mn[0]);
+      // (o pivô na CHAPA da borda da frente, abaixo da cintura: a dobradiça de verdade fica aí, rente à fresta — fora dela, a borda
+      // da porta descreve o arco errado e entra no para-lama e no pilar A)
+      let xe = 0;
+      for (let i = 0; i < Pt.length; i++) {
+        if (Pt[i] !== code || Rg[i]) continue;
+        const y = P[i * 3 + 1];
+        if (y < G.yBelt && lineZ(pr.front, y) - P[i * 3 + 2] < 0.12) xe = Math.max(xe, P[i * 3] * s);
+      }
+      const x = s * (xe || (s > 0 ? b.mx[0] : -b.mn[0]));
       const z0 = lineZ(pr.front, b.mn[1]), z1 = lineZ(pr.front, Math.min(b.mx[1], G.yBelt));
       const slide = vanRear && k === 1 && slug !== 'caveirao';
       if (slide) put(code, [x, b.mn[1], b.mx[2]], [0, 0, -1], 1, (b.mx[2] - b.mn[2]) * 0.95);

@@ -288,6 +288,29 @@ O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
 - **Dobradiça**: medida em todos — no canto de fora da frente da porta, eixo pela fresta da frente (vertical na maioria, inclinado
   onde a fresta inclina), 66° de abertura; aberta, a porta não entra no volume do carro (o eixo inclinado pela borda da porta,
   testado, entrava mais). A porta lateral do furgão corre; a do caveirão gira.
+- **Retrovisor partido e dobradiça 10 cm para fora.** O retrovisor (braço, carcaça e espelho — três caixinhas fechadas,
+  `gerador/parts.js mirror`) era cortado nas frestas como a chapa: em 33 dos 39 modelos metade do espelho ia com a porta e metade
+  ficava no pilar A. E a carcaça, pintada, contava na caixa da porta: o pivô ficava na ponta do retrovisor, ~10 cm para fora da chapa
+  (sedã médio: 1,002 × 0,905), e a borda da frente da porta abria no arco errado — entrando no para-lama e no pilar A. Agora
+  (`rigidParts`) os pedaços pequenos soltos da lataria (< 45 cm: retrovisor, maçaneta, enfeite; os que se tocam formam um grupo) são
+  **peças rígidas**: nenhum corte passa por elas e o grupo inteiro vai para uma peça só — a porta, se ele cabe INTEIRO no vão (atrás da
+  dobradiça, à frente da fresta de trás, do lado de fora); senão a peça da maioria, nunca uma porta (o retrovisor da kombi, do
+  furgão, do besouro e do superesportivo fica no pilar A; o limpador, no capô ou na carroceria). E o pivô vai na chapa da borda da
+  frente, abaixo da cintura, sem as peças rígidas: todas as portas com o pivô a menos de 2 cm da chapa.
+
+**A roda no chão e fora da caixa de roda** (`src/art/CarArt3D.js`):
+- **Pneu enterrado no asfalto e no meio-fio.** Com o relevo ligado, o carro ia na altura do TERRENO CRU (`Relief.at`): a migração
+  para o chão desenhado (`Relief.floor` = terreno + `GroundLift`, dezembro) pegou a sombra, o capotamento e a moto, mas não o caminho
+  principal do carro (`_writeSlope`) — o pneu entrava ~2 cm no asfalto e até 18 cm na calçada. Agora o chão é lido DEBAIXO DE CADA
+  RODA (`Relief.floor`, suavizado por roda): a inclinação pela ponta/lado mais alto e a altura tal que nenhum pneu fica abaixo do
+  chão — a roda no meio-fio ergue aquele canto.
+- **Para-lama no pneu.** A folga da caixa de roda é de 4–6 cm na maioria dos modelos (`CarArt3D.wellOf`, medida dos vértices), mas a
+  suspensão gira a carroceria em volta do meio do carro: o mergulho da freada (0,05 rad × ~1,35 m ≈ 7 cm no eixo da frente), a
+  rolagem da curva (≈ 5 cm) e o rebaixamento da oficina (até 7,5 cm) desciam o para-lama para dentro do pneu. O **batente**
+  (`Car3DActor._drop`, usado pelo shader e por `bodyPoint` — as lâmpadas acompanham) não deixa nenhuma caixa de roda descer além da
+  folga dela: a carroceria para no batente e sobe o que passou.
+- Limite que fica: ao esterçar, a quina do pneu da frente gira para fora; nos modelos com a caixa de roda justa ela pode raspar a
+  borda do para-lama no esterço máximo (não há medida da largura da caixa no arquivo).
 
 **A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
 - **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —
@@ -297,7 +320,8 @@ O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
   (o jogador termina de entrar). Fechar uma porta mal aberta encosta devagar e quase não faz barulho.
 
 Teste: `tests/115_portas_carro.test.cjs` (`portas_carro`) — o rig de todos os modelos (nada à frente da dobradiça nem no meio do
-carro, pele de dentro e batente em toda porta) e, no jogo, a trava, o limitador, a aceleração até a batida e o tranco (a física da
+carro, pele de dentro e batente em toda porta, retrovisor inteiro, dobradiça na chapa ± 3 cm), os pneus em cima do chão com um lado
+no meio-fio, o batente com mergulho, rolagem e rebaixamento no máximo e, no jogo, a trava, o limitador, a aceleração até a batida e o tranco (a física da
 porta é passada a 60 quadros por segundo dentro da página — o navegador sem placa roda a poucos quadros e o relógio não serve).
 
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
