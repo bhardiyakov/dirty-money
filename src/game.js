@@ -1014,7 +1014,7 @@ class Game {
 		if (this.boats) this.boats.update(dt, this);
 		if (this.colliderStream) this.colliderStream.update(dt, this.camera.target.x, this.camera.target.z);
 		Perf.lap('barcos/colisores');
-		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); NearMiss.update(this, dt); }
+		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); this._passengerTick(dt); NearMiss.update(this, dt); }
 		if (this.vfx) this.vfx.update(dt);
 		Perf.lap('veículos (dano/colisão)');
 		if (this.vehicleManager && dB) EngineAudio.update(this, dB);                 // ronco dos motores (o seu e o do trânsito perto)
@@ -2322,6 +2322,37 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this.mode = 'player';
 		this.activeCar = null;
 		this._flash(water ? `Pulou na água, ao lado d${boat.spec.id === 'lancha' ? 'a' : 'o'} ${boat.spec.name.toLowerCase()}` : `Desceu d${boat.spec.id === 'lancha' ? 'a' : 'o'} ${boat.spec.name.toLowerCase()}`);
+	}
+
+	// PASSAGEIRO (TrafficCar.passenger): sem o motorista no comando — arrancado no roubo, desceu para brigar (RoadRage), morreu ao volante
+	// — ou com o JOGADOR ao volante, ele quer sair: depois de um susto (0,5–1,3 s), desce assim que o carro estiver PARADO (andando,
+	// espera: se você arrancou antes, ele sai na primeira parada) e foge a pé, do lado da calçada (Casualty sem arremesso).
+	_passengerTick(dt) {
+		for (const car of this.vehicleManager.vehicles) {
+			if (!car.passenger) continue;
+			if (car.destroyed || car.wrecked) { car.passenger = false; continue; }
+			if (car.driver !== false && !car.driverDead && !car.controlled) { car._paxT = undefined; continue; }
+			if (car._paxT === undefined) car._paxT = 0.5 + Math.random() * 0.8;
+			if ((car._paxT -= dt) > 0 || car.speed > 0.8) continue;
+			this._ejectPassenger(car);
+		}
+	}
+
+	// O passageiro desce do banco da direita (a porta abre e fecha, se ninguém mais mexe nela) e foge do jogador.
+	_ejectPassenger(car) {
+		car.passenger = false; car._paxT = undefined;
+		const D = typeof DoorSheet !== 'undefined' && DoorSheet.SPEC[car.spec.id];
+		if (!D) return;
+		const A = CarDoors.axes(car), c = car.position, along = D.h - D.len * 0.5;
+		const at = (s) => ({ x: c.x + A.fx * along + A.rx * s * (car.halfW + 0.45), z: c.z + A.fz * along + A.rz * s * (car.halfW + 0.45) });
+		let sign = 1, q = at(1);
+		if (!MapGeo.isLand(q.x, q.z) || CityGrid.blockedAt(q.x, q.z)) { sign = -1; q = at(-1); }      // (direita na parede: pula para o outro lado)
+		this.casualties.push(new Casualty(this, q, {
+			variant: 2 + (car.id * 7 + 3) % this.sprites.civilianVariants, sheet: car.id % 2 ? 'civA' : 'civB',
+			threat: this.player.position, walkOut: true, face: Math.atan2(A.rx * sign, A.rz * sign),
+		}));
+		if (!this.doors.state.has(car) && !car.isBike) { this.doors.set(car, sign, true); this._delayed.push({ t: 0.9, fn: () => this.doors.close(car) }); }
+		this.paxOut = (this.paxOut || 0) + 1;                                  // (quantos passageiros já desceram: o teste confere)
 	}
 
 	// Todo carro (menos o abandonado) tem alguém ao volante: sai pela porta do lado do ladrão, como ragdoll.

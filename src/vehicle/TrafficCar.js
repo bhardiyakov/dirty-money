@@ -35,7 +35,12 @@ class TrafficCar extends Vehicle {
         this.reason = '';                              // por que está freando (debug/HUD)
         this.root = '';                                // causa raiz da espera (propagada pela fila)
         this._pt = { x: 0, z: 0 };
+        this.passenger = false;                        // alguém no banco da direita (rollPassenger): a silhueta no vidro e o 2º a sair na fuga/roubo
     }
+
+    // Passageiro: sorteado quando o carro ENTRA no trânsito (nasce ou é realocado circulando) — Config.traffic.passenger. O estacionado
+    // não tem; quem sai e quando é com o Game._passengerTick (motorista arrancado, foi brigar, morreu ao volante, o jogador ao volante).
+    rollPassenger() { this.passenger = !this.isBike && !this.role && Math.random() < (Config.traffic.passenger || 0); this._paxT = undefined; }
 
     // ------------------------------------------------------------------ modos
     startRoute(x, z, d, lp = null) {
@@ -49,7 +54,7 @@ class TrafficCar extends Vehicle {
         this.clearDeadDriver();
         this.mode = 'parked'; this.route = null;
         this.locked = !this.ownedRec && !this.personal; this.driver = false;      // (o carro SEU — garagem, bicicleta própria — fica sempre aberto)
-        this.alarm = 0; this.hazard = false;
+        this.alarm = 0; this.hazard = false; this.passenger = false;
     }
 
     // Motorista baleado na cabine (Combat._cabinShot): morre ao volante — o carro para (largado, freando) e a BUZINA dispara sem parar

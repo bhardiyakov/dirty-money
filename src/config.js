@@ -555,6 +555,7 @@ const Config = {
 		count: 40,             // Carros circulando (cidade grande: rua movimentada — os longe da tela dormem e custam quase nada).
 		rainExtra: 0.5,        // Chovendo forte: + esta fração da frota em carros a mais (quem andaria a pé vai de carro — TrafficManager._rainCars).
 		parked: 18,            // Carros estacionados no meio-fio (roubáveis, não bloqueiam a pista).
+		passenger: 0.3,        // Fração dos carros circulando com PASSAGEIRO (banco da direita): no roubo/fuga saem os dois (Game._passengerTick).
 		motos: 4,              // Motos circulando (com piloto) e estacionadas (vazias, roubáveis).
 		motosParked: 3,
 		bicycles: 4,           // Bicicletas circulando (pedalando devagar pelas faixas) e estacionadas.
