@@ -4,7 +4,8 @@
 // Cada camada tem uma CAPACIDADE fixa (o tamanho do buffer, alocado uma vez no pool) e uma QUANTIDADE por disparo (≤ capacidade):
 // o teto de overdraw de uma explosão é a soma das capacidades × a área máxima (o gradiente de tamanho × a escala, ambos limitados).
 //   VfxPresets.LIMITS      tetos globais (validação)        VfxPresets.BUDGET[level]   pool, luzes e escala por nível gráfico
-//   VfxPresets.LAYERS      as camadas (núcleo, bola de fogo, fumaça, faíscas, chama, fumaça do fogo)
+//   VfxPresets.LAYERS      as camadas — explosão: clarão, núcleo, bola de fogo, coluna, fumaça, faíscas, brasas, poeira; fogo:
+//                          línguas de fogo, coração, brasas, fumaça
 //   VfxPresets.EXPLOSIONS  'large' (carro, helicóptero) · 'small' (granada) · 'air' (no ar)
 //   VfxPresets.FIRES       'car' · 'ground'          VfxPresets.validate() → lista de erros (vazia = ok)
 // ============================================================================
@@ -13,9 +14,9 @@
 /** @typedef {[number, number, number, number, number]} ColorStop           [idade 0..1, r, g, b, a] */
 /** @typedef {[number, number, number]} SizeStop                            [idade 0..1, tamanho mín. (m), tamanho máx. (m)] */
 /** @typedef {[number, number]} FactorStop                                  [idade 0..1, fator] */
-/** @typedef {'flare' | 'flipbook'} VfxTexture */
+/** @typedef {'flare' | 'fire' | 'smoke' | 'flame'} VfxTexture */
 /** @typedef {'add' | 'standard'} VfxBlend */
-/** @typedef {'sphere' | 'hemisphere' | 'cylinder'} VfxShape */
+/** @typedef {'sphere' | 'hemisphere' | 'cylinder' | 'ring'} VfxShape */
 
 /**
  * Uma camada: UM sistema de partículas do pool.
@@ -33,17 +34,23 @@
  * @property {FactorStop[]} velocity    a velocidade pela idade (o arrasto do ar)
  * @property {Range} rotation           rad: o giro inicial
  * @property {Range} spin               rad/s
- * @property {Range} cells              [primeira, última] célula do flipbook (só texture = 'flipbook')
+ * @property {Range} cells              [primeira, última] célula do flipbook (texturas 'fire', 'smoke', 'flame')
  * @property {boolean} stretched        billboard esticado pela velocidade (faíscas)
+ * @property {number} noise             força da TURBULÊNCIA (o campo de ruído desloca a partícula: fumaça enrolando, brasa tremulando); 0 = sem
+ * @property {number} loop              0 = o flipbook toca uma vez na vida; > 0 = em LOOP, tantas voltas por vida (as línguas de fogo)
  */
 
 /**
  * As camadas de uma explosão: quantas partículas cada uma solta.
  * @typedef {Object} ExplosionCounts
+ * @property {number} flash
  * @property {number} core
  * @property {number} fire
+ * @property {number} plume
  * @property {number} smoke
  * @property {number} sparks
+ * @property {number} embers
+ * @property {number} dust
  */
 
 /**
@@ -59,8 +66,12 @@
 /**
  * @typedef {Object} FirePreset
  * @property {number} flame             partículas de chama com intensidade 1 (≤ capacidade da camada 'flame')
+ * @property {number} core              o coração do fogo (≤ 'flameCore')
+ * @property {number} embers            brasas (≤ 'fireEmbers')
  * @property {number} smoke             partículas de fumaça com intensidade 1 (≤ capacidade da camada 'fireSmoke')
  * @property {number} scale
+ * @property {number} light             a luz tremulando do fogo (intensidade com intensidade 1; disputa as luzes com as explosões)
+ * @property {number} lightRange        m
  */
 
 /**
@@ -69,13 +80,13 @@
  * @property {number} fires             focos de fogo simultâneos
  * @property {number} lights            luzes dinâmicas (PointLight) ativas por quadro (0 = nenhuma: nenhum custo nos materiais)
  * @property {number} density           × a quantidade de partículas de cada disparo
- * @property {number} flipbook          px do lado da textura do flipbook (4 × 4 células)
+ * @property {number} flipbook          px do lado de cada flipbook (4 × 4 células)
  */
 
 /**
  * @typedef {Object} VfxLimits
  * @property {number} maxCapacity       partículas por camada
- * @property {number} maxParticleSize   m: tamanho × escala máximos (o teto do overdraw de uma partícula)
+ * @property {number} maxParticleSize   m: tamanho × escala máximos (o teto do overdraw de uma partícula: a fumaça no fim da vida)
  * @property {number} maxScale
  * @property {number} minScale
  * @property {number} maxLife           s
@@ -91,7 +102,7 @@
 const VfxPresets = (() => {
 	/** @type {VfxLimits} */
 	const LIMITS = Object.freeze({
-		maxCapacity: 128, maxParticleSize: 10, maxScale: 1.6, minScale: 0.3, maxLife: 4, maxWindow: 0.25,
+		maxCapacity: 128, maxParticleSize: 14.5, maxScale: 1.6, minScale: 0.3, maxLife: 6, maxWindow: 0.25,
 		maxExplosions: 12, maxFires: 8, maxLights: 2, spawnDistance: 380, farDistance: 160, cpuScale: 0.5,
 	});
 
@@ -105,60 +116,106 @@ const VfxPresets = (() => {
 
 	/** @type {Readonly<Record<string, VfxLayer>>} */
 	const LAYERS = Object.freeze({
-		// o NÚCLEO incandescente: poucos quadros brancos-amarelos, aditivo, some em ~0,2 s
+		// ---------------------------------------------------------------- EXPLOSÃO (8 camadas, na ordem de VfxManager.BOOM_LAYERS)
+		// o CLARÃO: um brilho enorme e curtíssimo (≈ 0,1 s) — o "flash" que estoura a imagem antes da bola de fogo
+		flash: Object.freeze({
+			capacity: 3, texture: 'flare', blend: 'add', shape: 'sphere', radius: 0.2, life: [0.08, 0.13], speed: [0, 0], gravity: 0,
+			size: [[0, 5.0, 6.0], [0.3, 7.0, 8.0], [1, 6.0, 7.0]],
+			color: [[0, 1, 0.97, 0.88, 0.95], [0.4, 1, 0.85, 0.55, 0.6], [1, 1, 0.6, 0.25, 0]],
+			velocity: [[0, 1], [1, 1]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: false, noise: 0, loop: 0,
+		}),
+		// o NÚCLEO incandescente: branco-amarelo, aditivo, some em ~0,3 s
 		core: Object.freeze({
-			capacity: 12, texture: 'flare', blend: 'add', shape: 'sphere', radius: 0.4, life: [0.12, 0.22], speed: [0, 1.2], gravity: 0,
-			size: [[0, 1.2, 1.8], [0.35, 3.0, 3.8], [1, 3.4, 4.2]],
-			color: [[0, 1, 1, 0.92, 1], [0.4, 1, 0.78, 0.4, 0.9], [1, 0.9, 0.35, 0.1, 0]],
-			velocity: [[0, 1], [1, 0.3]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: false,
+			capacity: 16, texture: 'flare', blend: 'add', shape: 'sphere', radius: 0.6, life: [0.18, 0.32], speed: [0.5, 3], gravity: 1,
+			size: [[0, 1.6, 2.2], [0.35, 3.4, 4.4], [1, 3.8, 4.8]],
+			color: [[0, 1, 1, 0.9, 1], [0.4, 1, 0.8, 0.42, 0.95], [1, 0.95, 0.38, 0.1, 0]],
+			velocity: [[0, 1], [1, 0.3]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: false, noise: 0, loop: 0,
 		}),
-		// a BOLA DE FOGO: flipbook aditivo que cresce, gira devagar e esfria (amarelo → laranja → vermelho escuro)
+		// a BOLA DE FOGO: nuvens turbulentas (flipbook de fogo) que estouram para fora, sobem pelo empuxo, giram e ESFRIAM
+		// (branco-amarelo → laranja → vermelho → fuligem escura) — a fumaça nasce de dentro dela
 		fire: Object.freeze({
-			capacity: 40, texture: 'flipbook', blend: 'add', shape: 'hemisphere', radius: 0.9, life: [0.55, 0.95], speed: [2.5, 6.5], gravity: 2.2,
-			size: [[0, 1.0, 1.6], [0.3, 2.3, 3.2], [1, 3.0, 4.2]],
-			color: [[0, 1, 0.92, 0.66, 1], [0.25, 1, 0.58, 0.16, 0.95], [0.6, 0.62, 0.16, 0.04, 0.55], [1, 0.12, 0.03, 0.01, 0]],
-			velocity: [[0, 1], [0.35, 0.35], [1, 0.12]], rotation: [0, 6.2832], spin: [-1.4, 1.4], cells: [0, 15], stretched: false,
+			capacity: 72, texture: 'fire', blend: 'add', shape: 'hemisphere', radius: 1.2, life: [0.8, 1.6], speed: [4, 10], gravity: 3.2,
+			size: [[0, 1.2, 1.9], [0.25, 2.8, 3.8], [1, 4.0, 5.4]],
+			color: [[0, 1, 0.95, 0.75, 1], [0.12, 1, 0.72, 0.28, 1], [0.4, 0.95, 0.38, 0.08, 0.85], [0.75, 0.45, 0.1, 0.02, 0.45], [1, 0.08, 0.02, 0.01, 0]],
+			velocity: [[0, 1], [0.25, 0.3], [1, 0.1]], rotation: [0, 6.2832], spin: [-1.6, 1.6], cells: [0, 15], stretched: false, noise: 1.2, loop: 0,
 		}),
-		// a FUMAÇA: o mesmo flipbook (as células mais soltas), mistura normal, escura, sobe e abre
+		// a COLUNA (o "cogumelo"): fogo que sobe reto do centro e vira fumaça lá em cima
+		plume: Object.freeze({
+			capacity: 32, texture: 'fire', blend: 'add', shape: 'cylinder', radius: 0.8, life: [1.1, 1.9], speed: [5, 9], gravity: 4.5,
+			size: [[0, 1.4, 2.0], [0.4, 3.0, 4.0], [1, 4.2, 5.4]],
+			color: [[0, 1, 0.9, 0.6, 0.95], [0.25, 1, 0.55, 0.15, 0.85], [0.6, 0.6, 0.15, 0.03, 0.5], [1, 0.1, 0.03, 0.01, 0]],
+			velocity: [[0, 1], [0.4, 0.45], [1, 0.25]], rotation: [0, 6.2832], spin: [-1.0, 1.0], cells: [0, 15], stretched: false, noise: 0.8, loop: 0,
+		}),
+		// a FUMAÇA: densa e preta, iluminada de laranja por baixo no começo (a bola de fogo dentro dela), sobe, abre e dura
 		smoke: Object.freeze({
-			capacity: 28, texture: 'flipbook', blend: 'standard', shape: 'hemisphere', radius: 1.1, life: [1.6, 2.8], speed: [1.5, 4.0], gravity: 1.4,
-			size: [[0, 1.6, 2.4], [0.35, 3.4, 4.6], [1, 4.6, 6.2]],
-			color: [[0, 0.22, 0.2, 0.18, 0], [0.12, 0.2, 0.18, 0.17, 0.72], [0.6, 0.15, 0.15, 0.15, 0.45], [1, 0.12, 0.12, 0.12, 0]],
-			velocity: [[0, 1], [0.3, 0.3], [1, 0.1]], rotation: [0, 6.2832], spin: [-0.5, 0.5], cells: [4, 15], stretched: false,
+			capacity: 56, texture: 'smoke', blend: 'standard', shape: 'hemisphere', radius: 1.4, life: [3.0, 5.6], speed: [2.0, 6.0], gravity: 1.9,
+			size: [[0, 2.0, 2.8], [0.3, 4.4, 5.8], [1, 7.0, 9.0]],
+			color: [[0, 0.42, 0.24, 0.1, 0], [0.08, 0.26, 0.17, 0.11, 0.62], [0.3, 0.16, 0.15, 0.15, 0.5], [0.7, 0.24, 0.24, 0.24, 0.26], [1, 0.3, 0.3, 0.3, 0]],
+			velocity: [[0, 1], [0.2, 0.28], [1, 0.12]], rotation: [0, 6.2832], spin: [-0.45, 0.45], cells: [0, 15], stretched: false, noise: 1.0, loop: 0,
 		}),
-		// as FAÍSCAS e estilhaços: pontos minúsculos esticados pela velocidade, caem com a gravidade
+		// as FAÍSCAS e estilhaços: riscos incandescentes esticados pela velocidade, em arco com a gravidade
 		sparks: Object.freeze({
-			capacity: 80, texture: 'flare', blend: 'add', shape: 'hemisphere', radius: 0.5, life: [0.4, 1.1], speed: [8, 19], gravity: -9.81,
-			size: [[0, 0.07, 0.14], [1, 0.04, 0.08]],
-			color: [[0, 1, 0.92, 0.6, 1], [0.6, 1, 0.5, 0.12, 1], [1, 0.5, 0.1, 0, 0]],
-			velocity: [[0, 1], [1, 0.6]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: true,
+			capacity: 128, texture: 'flare', blend: 'add', shape: 'hemisphere', radius: 0.6, life: [0.5, 1.5], speed: [9, 24], gravity: -9.81,
+			size: [[0, 0.08, 0.16], [1, 0.04, 0.08]],
+			color: [[0, 1, 0.95, 0.7, 1], [0.5, 1, 0.55, 0.14, 1], [1, 0.55, 0.1, 0, 0]],
+			velocity: [[0, 1], [1, 0.55]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: true, noise: 0, loop: 0,
 		}),
-		// FOGO CONTÍNUO: as chamas (flipbook aditivo, sobem num cilindro) e a fumaça dele
+		// as BRASAS: pontinhos laranja que ficam flutuando, caem devagar e tremulam no ar quente (o ruído) depois do estouro
+		embers: Object.freeze({
+			capacity: 64, texture: 'flare', blend: 'add', shape: 'sphere', radius: 1.5, life: [1.6, 3.6], speed: [2, 8], gravity: -1.2,
+			size: [[0, 0.1, 0.22], [1, 0.05, 0.1]],
+			color: [[0, 1, 0.85, 0.45, 1], [0.6, 1, 0.45, 0.08, 0.9], [1, 0.6, 0.12, 0, 0]],
+			velocity: [[0, 1], [0.3, 0.25], [1, 0.2]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: false, noise: 2.2, loop: 0,
+		}),
+		// a POEIRA do chão: um anel baixo de pó que corre para fora rente ao chão (a onda de choque levantando a rua)
+		dust: Object.freeze({
+			capacity: 32, texture: 'smoke', blend: 'standard', shape: 'ring', radius: 1.2, life: [1.2, 2.6], speed: [7, 14], gravity: 0.4,
+			size: [[0, 1.2, 1.8], [0.4, 2.8, 3.6], [1, 4.0, 5.0]],
+			color: [[0, 0.5, 0.44, 0.36, 0], [0.1, 0.46, 0.4, 0.33, 0.55], [1, 0.42, 0.38, 0.32, 0]],
+			velocity: [[0, 1], [0.15, 0.25], [1, 0.05]], rotation: [0, 6.2832], spin: [-0.6, 0.6], cells: [0, 15], stretched: false, noise: 0.4, loop: 0,
+		}),
+		// ---------------------------------------------------------------- FOGO CONTÍNUO (4 camadas, VfxManager.FIRE_LAYERS)
+		// as LÍNGUAS de fogo: o flipbook de chama (gota pontuda e torcida, em loop), aditivo, de branco-amarelo na base a vermelho na ponta
 		flame: Object.freeze({
-			capacity: 40, texture: 'flipbook', blend: 'add', shape: 'cylinder', radius: 0.9, life: [0.45, 0.85], speed: [1.2, 2.6], gravity: 2.0,
-			size: [[0, 0.7, 1.0], [0.4, 1.3, 1.8], [1, 0.6, 0.9]],
-			color: [[0, 1, 0.85, 0.5, 0], [0.15, 1, 0.62, 0.2, 0.9], [0.7, 0.75, 0.2, 0.05, 0.5], [1, 0.2, 0.04, 0.01, 0]],
-			velocity: [[0, 1], [1, 0.6]], rotation: [0, 6.2832], spin: [-1.0, 1.0], cells: [0, 11], stretched: false,
+			capacity: 64, texture: 'flame', blend: 'add', shape: 'cylinder', radius: 1.0, life: [0.55, 1.0], speed: [1.6, 3.2], gravity: 2.6,
+			size: [[0, 0.9, 1.3], [0.35, 1.7, 2.4], [1, 0.9, 1.3]],
+			color: [[0, 1, 0.8, 0.4, 0], [0.12, 1, 0.68, 0.25, 0.95], [0.55, 1, 0.42, 0.08, 0.8], [1, 0.5, 0.08, 0.02, 0]],
+			velocity: [[0, 1], [1, 0.7]], rotation: [-0.25, 0.25], spin: [-0.3, 0.3], cells: [0, 15], stretched: false, noise: 0.7, loop: 2.5,
 		}),
+		// o CORAÇÃO do fogo: chamas menores, quase brancas, coladas na base (onde a queima é mais quente)
+		flameCore: Object.freeze({
+			capacity: 32, texture: 'flame', blend: 'add', shape: 'cylinder', radius: 0.7, life: [0.35, 0.6], speed: [0.8, 1.8], gravity: 1.6,
+			size: [[0, 0.6, 0.9], [0.4, 1.0, 1.4], [1, 0.5, 0.7]],
+			color: [[0, 1, 0.95, 0.75, 0], [0.2, 1, 0.92, 0.6, 0.9], [1, 1, 0.55, 0.12, 0]],
+			velocity: [[0, 1], [1, 0.7]], rotation: [-0.2, 0.2], spin: [-0.2, 0.2], cells: [0, 15], stretched: false, noise: 0.4, loop: 3,
+		}),
+		// as BRASAS subindo da fogueira, tremulando no ar quente
+		fireEmbers: Object.freeze({
+			capacity: 24, texture: 'flare', blend: 'add', shape: 'cylinder', radius: 1.0, life: [1.2, 2.6], speed: [1.5, 3.5], gravity: 1.2,
+			size: [[0, 0.07, 0.15], [1, 0.03, 0.07]],
+			color: [[0, 1, 0.8, 0.4, 1], [0.7, 1, 0.42, 0.06, 0.8], [1, 0.5, 0.1, 0, 0]],
+			velocity: [[0, 1], [1, 0.6]], rotation: [0, 0], spin: [0, 0], cells: [0, 0], stretched: false, noise: 2.5, loop: 0,
+		}),
+		// a FUMAÇA do fogo: preta e grossa, sobe enrolando (o ruído) e abre lá em cima
 		fireSmoke: Object.freeze({
-			capacity: 24, texture: 'flipbook', blend: 'standard', shape: 'cylinder', radius: 0.8, life: [2.0, 3.4], speed: [1.0, 2.2], gravity: 0.8,
-			size: [[0, 1.0, 1.4], [1, 3.4, 4.6]],
-			color: [[0, 0.16, 0.15, 0.14, 0], [0.15, 0.14, 0.13, 0.13, 0.6], [1, 0.12, 0.12, 0.12, 0]],
-			velocity: [[0, 1], [1, 0.5]], rotation: [0, 6.2832], spin: [-0.4, 0.4], cells: [6, 15], stretched: false,
+			capacity: 48, texture: 'smoke', blend: 'standard', shape: 'cylinder', radius: 0.9, life: [3.0, 5.0], speed: [1.6, 3.0], gravity: 1.2,
+			size: [[0, 1.2, 1.7], [0.4, 3.2, 4.2], [1, 5.6, 7.4]],
+			color: [[0, 0.3, 0.17, 0.08, 0], [0.1, 0.13, 0.12, 0.12, 0.52], [0.6, 0.18, 0.18, 0.18, 0.28], [1, 0.24, 0.24, 0.24, 0]],
+			velocity: [[0, 1], [1, 0.45]], rotation: [0, 6.2832], spin: [-0.35, 0.35], cells: [0, 15], stretched: false, noise: 1.1, loop: 0,
 		}),
 	});
 
 	/** @type {Readonly<Record<string, ExplosionPreset>>} */
 	const EXPLOSIONS = Object.freeze({
-		large: Object.freeze({ counts: Object.freeze({ core: 10, fire: 36, smoke: 24, sparks: 70 }), scale: 1, window: 0.08, light: 9, lightRange: 26, lightTime: 0.45 }),
-		small: Object.freeze({ counts: Object.freeze({ core: 6, fire: 18, smoke: 12, sparks: 40 }), scale: 0.6, window: 0.06, light: 5, lightRange: 16, lightTime: 0.3 }),
-		air: Object.freeze({ counts: Object.freeze({ core: 10, fire: 32, smoke: 20, sparks: 50 }), scale: 1.1, window: 0.08, light: 7, lightRange: 30, lightTime: 0.4 }),
+		large: Object.freeze({ counts: Object.freeze({ flash: 2, core: 14, fire: 64, plume: 26, smoke: 38, sparks: 110, embers: 56, dust: 26 }), scale: 1, window: 0.1, light: 12, lightRange: 32, lightTime: 0.9 }),
+		small: Object.freeze({ counts: Object.freeze({ flash: 1, core: 8, fire: 32, plume: 10, smoke: 22, sparks: 60, embers: 28, dust: 14 }), scale: 0.6, window: 0.08, light: 6, lightRange: 18, lightTime: 0.45 }),
+		air: Object.freeze({ counts: Object.freeze({ flash: 2, core: 14, fire: 60, plume: 18, smoke: 32, sparks: 80, embers: 48, dust: 0 }), scale: 1.1, window: 0.1, light: 9, lightRange: 34, lightTime: 0.7 }),
 	});
 
 	/** @type {Readonly<Record<string, FirePreset>>} */
 	const FIRES = Object.freeze({
-		car: Object.freeze({ flame: 34, smoke: 20, scale: 1 }),
-		ground: Object.freeze({ flame: 26, smoke: 14, scale: 1.3 }),
+		car: Object.freeze({ flame: 56, core: 26, embers: 18, smoke: 40, scale: 1, light: 3.2, lightRange: 14 }),
+		ground: Object.freeze({ flame: 48, core: 22, embers: 16, smoke: 34, scale: 1.3, light: 3.6, lightRange: 16 }),
 	});
 
 	/**
@@ -173,17 +230,17 @@ const VfxPresets = (() => {
 			if (L.capacity < 1 || L.capacity > LIMITS.maxCapacity) err.push(`${name}: capacidade ${L.capacity} fora de 1..${LIMITS.maxCapacity}`);
 			if (L.life[1] > LIMITS.maxLife || L.life[0] > L.life[1]) err.push(`${name}: vida ${L.life[0]}..${L.life[1]} s`);
 			for (const s of L.size) if (s[2] * LIMITS.maxScale > LIMITS.maxParticleSize) err.push(`${name}: tamanho ${s[2]} m × escala ${LIMITS.maxScale} passa de ${LIMITS.maxParticleSize} m`);
-			if (L.texture === 'flipbook' && (L.cells[0] < 0 || L.cells[1] > 15 || L.cells[0] > L.cells[1])) err.push(`${name}: células ${L.cells[0]}..${L.cells[1]} fora de 0..15`);
+			if (L.texture !== 'flare' && (L.cells[0] < 0 || L.cells[1] > 15 || L.cells[0] > L.cells[1])) err.push(`${name}: células ${L.cells[0]}..${L.cells[1]} fora de 0..15`);
 		}
 		for (const name of Object.keys(EXPLOSIONS)) {
 			const E = EXPLOSIONS[name], C = E.counts;
-			if (C.core > LAYERS.core.capacity || C.fire > LAYERS.fire.capacity || C.smoke > LAYERS.smoke.capacity || C.sparks > LAYERS.sparks.capacity) err.push(`explosão ${name}: quantidade maior que a capacidade`);
+			for (const k of Object.keys(C)) if (!LAYERS[k] || C[k] > LAYERS[k].capacity) err.push(`explosão ${name}: ${k} = ${C[k]} maior que a capacidade`);
 			if (E.window <= 0 || E.window > LIMITS.maxWindow) err.push(`explosão ${name}: janela ${E.window} s`);
 			if (E.scale < LIMITS.minScale || E.scale > LIMITS.maxScale) err.push(`explosão ${name}: escala ${E.scale}`);
 		}
 		for (const name of Object.keys(FIRES)) {
 			const F = FIRES[name];
-			if (F.flame > LAYERS.flame.capacity || F.smoke > LAYERS.fireSmoke.capacity) err.push(`fogo ${name}: quantidade maior que a capacidade`);
+			if (F.flame > LAYERS.flame.capacity || F.core > LAYERS.flameCore.capacity || F.embers > LAYERS.fireEmbers.capacity || F.smoke > LAYERS.fireSmoke.capacity) err.push(`fogo ${name}: quantidade maior que a capacidade`);
 		}
 		for (const name of Object.keys(BUDGET)) {
 			const B = BUDGET[name];

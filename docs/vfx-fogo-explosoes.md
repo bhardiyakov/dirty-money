@@ -6,24 +6,43 @@ reusado. No impacto nada é criado nem destruído.
 
 ## As camadas
 
-| camada    | o que é                                         | textura          | mistura | capacidade (GPU) |
-|-----------|-------------------------------------------------|------------------|---------|------------------|
-| core      | o núcleo incandescente, ~0,2 s                  | flare 64 px      | aditiva | 12               |
-| fire      | a bola de fogo: o flipbook gira e esfria        | flipbook 4×4     | aditiva | 40               |
-| smoke     | a fumaça (as células mais soltas do flipbook)   | flipbook 4×4     | normal  | 28               |
-| sparks    | faíscas e estilhaços, esticados, caem a 9,81    | flare            | aditiva | 80               |
-| flame     | a chama do fogo contínuo (cilindro)             | flipbook 0–11    | aditiva | 40               |
-| fireSmoke | a fumaça do fogo contínuo                       | flipbook 6–15    | normal  | 24               |
+Explosão (8 camadas, na ordem do estouro):
+
+| camada | o que é | textura | mistura | capacidade |
+|--------|---------|---------|---------|------------|
+| flash | o clarão branco de 0,1 s, 5–8 m | flare | aditiva | 3 |
+| core | o núcleo incandescente, ~0,25 s | flare | aditiva | 16 |
+| fire | a bola de fogo: sobe, cresce e esfria (branco → laranja → vermelho → fuligem) | `fire` 4×4 | aditiva | 72 |
+| plume | a coluna de fogo que sobe do centro (o "cogumelo") | `fire` 4×4 | aditiva | 32 |
+| smoke | a fumaça escura, acesa de laranja por baixo no começo, até 9 m | `smoke` 4×4 | normal | 56 |
+| sparks | faíscas e estilhaços esticados que caem em arco | flare | aditiva | 128 |
+| embers | brasas que flutuam e tremulam no ar quente | flare | aditiva | 64 |
+| dust | o anel de poeira que a onda de choque levanta rente ao chão | `smoke` 4×4 | normal | 32 |
+
+Fogo contínuo (carro em chamas, fogo no chão), 4 camadas:
+
+| camada | o que é | textura | capacidade |
+|--------|---------|---------|------------|
+| flame | as línguas de fogo: o flipbook toca em loop (2,5× por vida) | `flame` 4×4 | 64 |
+| flameCore | o miolo quase branco da base | `flame` 4×4 | 32 |
+| fireEmbers | brasas subindo com turbulência | flare | 24 |
+| fireSmoke | a coluna de fumaça | `smoke` 4×4 | 48 |
+
+As texturas são procedurais (nenhum arquivo): um campo fbm periódico (128², 5 oitavas) vira três flipbooks 4×4 na abertura.
+`fire` é uma bola de fogo com bordas irregulares, `smoke` uma nuvem fofa e `flame` uma língua de fogo. Na `flame`, o ruído rola
+para cima ao longo das 16 células e fecha o loop sem emenda. A turbulência é um `noiseTexture` da GPU (`noise` no preset): as
+partículas ondulam sem nenhum custo de CPU. O carro e o fogo no chão usam a GPU; as chamas e a fumaça antigas da CPU só aparecem
+quando não há vaga no pool. A luz do fogo tremula (três senos) e disputa a mesma PointLight com as explosões.
 
 Luz opcional: até `BUDGET[nível].lights` PointLights (0 no Low/Medium, 1 no High, 2 no HD). Cada luz pega o clarão mais forte do
-quadro (intensidade que resta ÷ distância) e cai ao quadrado em `lightTime` (0,3 a 0,45 s).
+quadro (intensidade que resta ÷ distância) e cai ao quadrado em `lightTime` (0,45 a 0,9 s).
 
 ## O orçamento
 
 `VfxPresets.LIMITS` são os tetos duros, e `validate()` confere todo preset contra eles (o teste `vfx` exige a lista vazia):
 
-- partícula ≤ 10 m × escala ≤ 1,6;
-- vida ≤ 4 s;
+- partícula ≤ 14,5 m × escala ≤ 1,6;
+- vida ≤ 6 s;
 - janela de emissão ≤ 0,25 s;
 - capacidade ≤ 128 por sistema;
 - 12 explosões e 8 fogos no máximo;
