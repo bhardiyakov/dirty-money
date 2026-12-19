@@ -38,7 +38,7 @@ module.exports = {
         });
         c.ok(a.errs.length === 0, `presets dentro dos limites (${a.errs.join(' | ')})`);
         c.ok(a.gpu && a.sysClass === 'GPUParticleSystem', `partículas na GPU (${a.sysClass})`);
-        c.ok(a.pool === a.cap && a.systems === a.cap * 4 + a.fires * 2, `pool do High: ${a.pool} explosões × 4 camadas + fogos = ${a.systems} sistemas`);
+        c.ok(a.pool === a.cap && a.systems === a.cap * 8 + a.fires * 4, `pool do High: ${a.pool} explosões × 8 camadas + fogos × 4 = ${a.systems} sistemas`);
         c.ok(a.same && a.nSame, 'o pool é REUSADO: 30 explosões seguidas, nenhum sistema criado nem destruído (os mesmos uniqueId)');
         c.ok(a.active <= a.cap && a.ok >= a.cap && a.recycled >= 1 && a.ok + a.dropNear === 30,
             `teto: ${a.active} vivas de no máximo ${a.cap} (${a.ok} nasceram, ${a.recycled} reciclaram vagas, ${a.dropNear} descartadas por serem as menos importantes)`);
@@ -52,7 +52,7 @@ module.exports = {
         }
 
         // tudo terminou: nada do pool animado nem desenhado
-        await gameWait(page, 4.5, 400000);
+        await gameWait(page, 7, 600000);
         const b = await page.evaluate(() => {
             const sc = game.scene, act = sc._activeParticleSystems, n = act ? act.length : 0;
             let vfx = 0;
@@ -77,7 +77,7 @@ module.exports = {
             return { cap, ok, again, live, rel, relAgain, ids: V.byId.size };
         });
         c.ok(f.live <= f.cap && f.again && f.ids === 0, `fogo: ${f.live} focos de no máximo ${f.cap}; o mesmo id só move; soltos ${f.rel} (de novo: ${f.relAgain})`);
-        await gameWait(page, 4, 400000);
+        await gameWait(page, 5.5, 600000);
         const f2 = await page.evaluate(() => game.vfx.stats().activeFires);
         c.ok(f2 === 0, `soltos, os focos terminam as últimas chamas e liberam a vaga (${f2} vivos)`);
 
@@ -99,7 +99,7 @@ module.exports = {
             const nodes = sc.transformNodes.filter((q) => /^vfx/.test(q.name)).length, tx = sc.textures.filter((q) => /^vfx/.test(q.name)).length;
             return { cls, grew, okSpawn, inScene, after, nv, nv2, lv, nodes, tx, pools: game.vfx.booms.length + game.vfx.fires.length };
         });
-        c.ok(d.cls === 'ParticleSystem' && d.grew === 0 && d.okSpawn && d.inScene === 4, `fallback por CPU (ParticleSystem): parado, ${d.grew} sistemas na cena; a explosão nasce e põe as ${d.inScene} camadas dela`);
+        c.ok(d.cls === 'ParticleSystem' && d.grew === 0 && d.okSpawn && d.inScene === 8, `fallback por CPU (ParticleSystem): parado, ${d.grew} sistemas na cena; a explosão nasce e põe as ${d.inScene} camadas dela`);
         c.ok(d.after.n === 0 && d.after.l === 0 && d.after.t === 0 && d.after.spawn === false, `dispose do fallback: sistemas ${d.after.n}, luzes ${d.after.l}, texturas ${d.after.t} a mais; depois dele nada nasce`);
         c.ok(d.nv > 0 && d.nv2 === 0 && d.lv === 0 && d.nodes === 0 && d.tx === 0 && d.pools === 0, `dispose do jogo: ${d.nv} sistemas → ${d.nv2} na cena, ${d.lv} luzes, ${d.tx} texturas, pool vazio`);
         c.ok(errors.length === 0, `sem erros (${errors.slice(0, 2).join(' | ')})`);

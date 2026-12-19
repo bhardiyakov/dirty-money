@@ -1,10 +1,16 @@
 // ============================================================================
 // VfxManager — FOGO e EXPLOSÕES com partículas na GPU (GPUParticleSystem; ParticleSystem por CPU onde a GPU não simula), com orçamento
 // fixo: tudo é alocado na criação e REUSADO; no impacto nada é criado nem destruído.
-//   • Explosão = 4 camadas, cada uma um sistema do pool: o NÚCLEO incandescente (aditivo, ~0,2 s), a BOLA DE FOGO (flipbook aditivo
-//     que gira e esfria), a FUMAÇA (o mesmo flipbook, mistura normal) e as FAÍSCAS (esticadas pela velocidade, caem). Opcional: o
-//     CLARÃO (PointLight com queda rápida).
-//   • Fogo contínuo = chama + fumaça num cilindro, por id (spawnFireEmitter/releaseEmitter).
+//   • Explosão = 8 camadas, cada uma um sistema do pool (BOOM_LAYERS): o CLARÃO (um brilho enorme de ~0,1 s), o NÚCLEO incandescente,
+//     a BOLA DE FOGO (nuvens turbulentas que estouram, sobem e esfriam até virar fuligem), a COLUNA (o "cogumelo" subindo do centro),
+//     a FUMAÇA preta (iluminada de laranja por baixo no começo, dura ~5 s), as FAÍSCAS (riscos em arco), as BRASAS (flutuam e caem
+//     tremulando) e a POEIRA (um anel rente ao chão: a onda de choque). Opcional: a LUZ (PointLight com queda rápida).
+//   • Fogo contínuo = 4 camadas (FIRE_LAYERS) por id (spawnFireEmitter/releaseEmitter): as LÍNGUAS de fogo (flipbook de chama em
+//     loop), o CORAÇÃO quase branco na base, as BRASAS subindo e a FUMAÇA preta enrolando. A luz dele TREMULA (disputa as luzes).
+//   • TEXTURAS procedurais, feitas uma vez na abertura a partir de um campo de ruído fractal (fbm) periódico: o flipbook da BOLA DE
+//     FOGO (nuvem que se rasga com o tempo), o da FUMAÇA (nuvem macia, mais clara em cima) e o da CHAMA (a língua pontuda e torcida,
+//     em 16 quadros que fecham o loop). TURBULÊNCIA: um ruído (NoiseProceduralTexture, desenhado uma vez) desloca as partículas na
+//     GPU — a fumaça enrola e as brasas tremulam (VfxLayer.noise).
 //   • POOL: VfxPresets.BUDGET[nível] vagas de explosão e de fogo. Cheio: recicla a vaga menos importante (a mais velha/longe) — ou
 //     DESCARTA a nova, se ela for a menos importante de todas. Longe demais (LIMITS.spawnDistance) nem nasce.
 //   • OCIOSO = CUSTO ZERO: a vaga parada SAI de scene.particleSystems (troca com o último e pop: sem alocar) e volta no disparo — a
@@ -80,9 +86,10 @@ class VfxSystem {
 	 * @param {boolean} gpu
 	 * @param {BABYLON.Texture} tex
 	 * @param {number} cellPx
+	 * @param {BABYLON.Texture | null} noise   o campo de turbulência (só na GPU)
 	 */
-	constructor(scene, name, def, at, gpu, tex, cellPx) {
-		const sheet = def.texture === 'flipbook', P = BABYLON.ParticleSystem;
+	constructor(scene, name, def, at, gpu, tex, cellPx, noise) {
+		const sheet = def.texture !== 'flare', P = BABYLON.ParticleSystem;
 		this.def = def;
 		this.gpu = gpu;
 		this.cap = gpu ? def.capacity : Math.max(1, Math.round(def.capacity * VfxPresets.LIMITS.cpuScale));
@@ -112,12 +119,15 @@ class VfxSystem {
 		if (sheet) {
 			ps.spriteCellWidth = cellPx; ps.spriteCellHeight = cellPx;
 			ps.startSpriteCellID = def.cells[0]; ps.endSpriteCellID = def.cells[1];
-			ps.spriteCellChangeSpeed = 1; ps.spriteCellLoop = false; ps.spriteRandomStartCell = false;
+			// (loop: o flipbook dá `loop` voltas por vida e cada partícula começa num quadro sorteado — as chamas não pulsam juntas)
+			ps.spriteCellChangeSpeed = def.loop > 0 ? def.loop : 1; ps.spriteCellLoop = def.loop > 0; ps.spriteRandomStartCell = def.loop > 0;
 		}
-		/** @type {BABYLON.SphereParticleEmitter | BABYLON.HemisphericParticleEmitter | BABYLON.CylinderDirectedParticleEmitter} */
+		if (noise && def.noise > 0) { ps.noiseTexture = noise; ps.noiseStrength = new BABYLON.Vector3(def.noise, def.noise * 0.5, def.noise); }
+		/** @type {BABYLON.SphereParticleEmitter | BABYLON.HemisphericParticleEmitter | BABYLON.CylinderDirectedParticleEmitter | BABYLON.CylinderParticleEmitter} */
 		this.emitter = def.shape === 'sphere' ? ps.createSphereEmitter(def.radius, 1)
 			: def.shape === 'hemisphere' ? ps.createHemisphericEmitter(def.radius, 1)
-				: ps.createDirectedCylinderEmitter(def.radius, 0.3, 1, new BABYLON.Vector3(-0.25, 1, -0.25), new BABYLON.Vector3(0.25, 1, 0.25));
+				: def.shape === 'ring' ? ps.createCylinderEmitter(def.radius, 0.15, 0.4, 0.08)            // (anel: sai para fora, rente ao chão)
+					: ps.createDirectedCylinderEmitter(def.radius, 0.3, 1, new BABYLON.Vector3(-0.25, 1, -0.25), new BABYLON.Vector3(0.25, 1, 0.25));
 		this.detach();
 	}
 
@@ -182,8 +192,10 @@ class VfxSlot {
 		this.lit = -1;                    // o quadro em que já ganhou uma luz (uma luz por explosão)
 		/** @type {string | number | null} */
 		this.id = null;                   // fogo: o id de quem pediu
-		this.base = 0;                    // fogo: partículas com intensidade 1 (chama)
-		this.baseSmoke = 0;
+		/** @type {FirePreset | null} */
+		this.preset = null;               // fogo: o preset (as partículas com intensidade 1, a luz)
+		this.I = 1;                       // fogo: a intensidade de agora (0..1)
+		this.seed = 0;                    // fogo: a fase da luz tremulando
 	}
 	/** @param {number} x @param {number} y @param {number} z */
 	place(x, y, z) { this.pos.copyFromFloats(x, y, z); }
@@ -205,25 +217,23 @@ class VfxManager {
 		this.gpu = !o.forceCpu && BABYLON.GPUParticleSystem.IsSupported === true;
 		this.disposed = false;
 		const fb = this.budget.flipbook;
-		this.flare = VfxManager._flareTexture(scene);
-		this.sheet = VfxManager._flipbookTexture(scene, fb);
+		/** @type {Record<string, BABYLON.Texture>} */
+		this.tex = VfxManager._textures(scene, fb);
+		this.noise = this.gpu ? VfxManager._noiseTexture(scene) : null;
 		const cell = fb / 4, nE = Math.min(L.maxExplosions, this.budget.explosions), nF = Math.min(L.maxFires, this.budget.fires);
 		/** @type {VfxSlot[]} */
 		this.booms = [];
 		for (let i = 0; i < nE; i++) {
 			const s = new VfxSlot();
-			s.layers.push(new VfxSystem(scene, 'vfxCore' + i, LY.core, s.pos, this.gpu, this.flare, cell));
-			s.layers.push(new VfxSystem(scene, 'vfxFire' + i, LY.fire, s.pos, this.gpu, this.sheet, cell));
-			s.layers.push(new VfxSystem(scene, 'vfxSmoke' + i, LY.smoke, s.pos, this.gpu, this.sheet, cell));
-			s.layers.push(new VfxSystem(scene, 'vfxSparks' + i, LY.sparks, s.pos, this.gpu, this.flare, cell));
+			for (const k of VfxManager.BOOM_LAYERS) s.layers.push(new VfxSystem(scene, 'vfx_' + k + i, LY[k], s.pos, this.gpu, this.tex[LY[k].texture], cell, this.noise));
 			this.booms.push(s);
 		}
 		/** @type {VfxSlot[]} */
 		this.fires = [];
 		for (let i = 0; i < nF; i++) {
 			const s = new VfxSlot();
-			s.layers.push(new VfxSystem(scene, 'vfxFlame' + i, LY.flame, s.pos, this.gpu, this.sheet, cell));
-			s.layers.push(new VfxSystem(scene, 'vfxFireSmoke' + i, LY.fireSmoke, s.pos, this.gpu, this.sheet, cell));
+			s.seed = i * 1.7;
+			for (const k of VfxManager.FIRE_LAYERS) s.layers.push(new VfxSystem(scene, 'vfx_' + k + i, LY[k], s.pos, this.gpu, this.tex[LY[k].texture], cell, this.noise));
 			this.fires.push(s);
 		}
 		/** @type {Map<string | number, VfxSlot>} */
@@ -242,8 +252,9 @@ class VfxManager {
 		this._flashNext = 0;
 		/** @type {VfxStats} */
 		this._frame = 0;
+		this._time = 0;
 		this._worstScore = -1;
-		this._stats = { gpu: this.gpu, explosions: nE, fires: nF, systems: nE * 4 + nF * 2, activeExplosions: 0, activeFires: 0, lights: this.lights.length, lightsOn: 0, spawned: 0, recycled: 0, dropped: 0, disposed: false };
+		this._stats = { gpu: this.gpu, explosions: nE, fires: nF, systems: nE * VfxManager.BOOM_LAYERS.length + nF * VfxManager.FIRE_LAYERS.length, activeExplosions: 0, activeFires: 0, lights: this.lights.length, lightsOn: 0, spawned: 0, recycled: 0, dropped: 0, disposed: false };
 		if (o.warm !== false) this.warm();
 	}
 
@@ -313,13 +324,15 @@ class VfxManager {
 		s.off();
 		s.place(pos.x, pos.y, pos.z);
 		s.on();
-		const C = P.counts;
-		s.layers[0].fire(C.core * dens, k, true);
-		s.layers[1].fire(C.fire * dens, k, true);
-		s.layers[2].fire(C.smoke * dens, k, true);
-		s.layers[3].fire(far ? 0 : C.sparks * dens, Math.sqrt(k), true);
+		const C = P.counts, BL = VfxManager.BOOM_LAYERS, LY = VfxPresets.LAYERS;
+		let life = 0;
+		for (let j = 0; j < BL.length; j++) {
+			const key = BL[j], tiny = key === 'sparks' || key === 'embers', n = (far && tiny ? 0 : C[key]) * dens;
+			s.layers[j].fire(n, tiny ? Math.sqrt(k) : k, true);                  // (faísca e brasa: a potência as lança mais longe, não as engorda)
+			if (n > 0 && LY[key].life[1] > life) life = LY[key].life[1];
+		}
 		s.active = true; s.t = 0; s.dist = pos.y < -1000 ? 1e4 : d; s.window = Math.min(L.maxWindow, P.window);      // (a de aquecimento, enterrada: a primeira a ceder a vaga)
-		s.duration = s.window + Math.min(L.maxLife, Math.max(VfxPresets.LAYERS.smoke.life[1], VfxPresets.LAYERS.sparks.life[1])) * 1.05;
+		s.duration = s.window + Math.min(L.maxLife, life) * 1.05;
 		s.light = o.light === false || !this.lights.length ? 0 : P.light * Math.min(1.5, k); s.lightRange = P.lightRange * k; s.lightTime = P.lightTime;
 		S.spawned++;
 		return true;
@@ -338,8 +351,8 @@ class VfxManager {
 		const I = Math.max(0.05, Math.min(1, o.intensity === undefined ? 1 : o.intensity)), B = this._now(), dens = B.density;
 		const had = this.byId.get(id);
 		if (had) {
-			had.place(pos.x, pos.y, pos.z);
-			had.layers[0].set(had.base * I * dens); had.layers[1].set(had.baseSmoke * I * dens);
+			had.place(pos.x, pos.y, pos.z); had.dist = this._distTo(pos.x, pos.y, pos.z);
+			if (Math.abs(I - had.I) > 0.02) { had.I = I; this._fireCounts(had, I * dens, false, 1); }
 			return true;
 		}
 		const d = pos.y < -1000 ? 0 : this._distTo(pos.x, pos.y, pos.z);
@@ -357,12 +370,22 @@ class VfxManager {
 		s.off();
 		s.place(pos.x, pos.y, pos.z);
 		s.on();
-		s.base = F.flame; s.baseSmoke = F.smoke;
-		s.layers[0].fire(F.flame * I * dens, k, false);
-		s.layers[1].fire(F.smoke * I * dens, k, false);
+		s.preset = F; s.I = I;
+		this._fireCounts(s, I * dens, true, k);
+		s.light = this.lights.length ? F.light : 0; s.lightRange = F.lightRange * k;
 		s.active = true; s.draining = false; s.t = 0; s.dist = pos.y < -1000 ? 1e4 : d; s.id = id; s.duration = 0;
 		this.byId.set(id, s);
 		return true;
+	}
+
+	// As camadas do fogo `s` com `m` × as partículas do preset (start: dispara com a escala k; senão só muda a população).
+	/** @param {VfxSlot} s @param {number} m @param {boolean} start @param {number} k */
+	_fireCounts(s, m, start, k) {
+		const F = s.preset;
+		if (!F) return;
+		const n0 = F.flame * m, n1 = F.core * m, n2 = F.embers * m, n3 = F.smoke * m, L = s.layers;
+		if (start) { L[0].fire(n0, k, false); L[1].fire(n1, k, false); L[2].fire(n2, k, false); L[3].fire(n3, k, false); }
+		else { L[0].set(n0); L[1].set(n1); L[2].set(n2); L[3].set(n3); }
 	}
 
 	// Apaga o fogo `id`: para de soltar chamas; as que estão no ar terminam a vida e a vaga fica livre. → false se não havia.
@@ -372,7 +395,7 @@ class VfxManager {
 		if (!s) return false;
 		this.byId.delete(id);
 		for (let i = 0; i < s.layers.length; i++) s.layers[i].stop();
-		s.draining = true; s.t = 0; s.id = null;
+		s.draining = true; s.t = 0; s.id = null; s.light = 0;
 		s.duration = Math.min(VfxPresets.LIMITS.maxLife, VfxPresets.LAYERS.fireSmoke.life[1]) * 1.05;
 		return true;
 	}
@@ -398,6 +421,7 @@ class VfxManager {
 			nf++;
 		}
 		S.activeExplosions = nb; S.activeFires = nf; S.lightsOn = 0;
+		const tm = (this._time += dt);
 		for (let i = 0; i < this.flashes.length; i++) { const f = this.flashes[i]; if (f.active && (f.t += dt) >= f.lightTime) f.active = false; }
 		// as luzes: os clarões mais fortes (a intensidade que resta ÷ a distância), até o teto; as outras ficam em 0
 		for (let l = 0; l < this.lights.length; l++) {
@@ -415,8 +439,22 @@ class VfxManager {
 				const f = 1 - s.t / s.lightTime, v = s.light * f * f / (1 + s.dist / 40);
 				if (v > bv) { bv = v; best = s; }
 			}
+			// o FOGO: luz baixa que tremula (três senos fora de fase: sem padrão visível); só ganha se nada mais forte pedir a luz
+			let fire = null, fv = 0;
+			for (let i = 0; i < this.fires.length; i++) {
+				const s = this.fires[i];
+				if (!s.active || s.draining || s.light <= 0 || s.lit === this._frame) continue;
+				const v = s.light * s.I / (1 + s.dist / 40);
+				if (v > fv) { fv = v; fire = s; }
+			}
 			const L = this.lights[l];
-			if (best) {
+			if (fire && fv > bv) {
+				const ph = tm + fire.seed, fl = 0.78 + 0.12 * Math.sin(ph * 11.3) + 0.07 * Math.sin(ph * 23.7 + 1.3) + 0.05 * Math.sin(ph * 5.1 + 2.1);
+				fire.lit = this._frame;
+				L.position.copyFrom(fire.pos); L.position.y += 1.2;
+				L.intensity = fire.light * fire.I * fl; L.range = fire.lightRange;
+				S.lightsOn++;
+			} else if (best) {
 				const f = 1 - best.t / best.lightTime;
 				best.lit = this._frame;
 				L.position.copyFrom(best.pos); L.position.y += best.lift === 0 ? 0 : 1.5;
@@ -456,12 +494,24 @@ class VfxManager {
 		for (const l of this.lights) l.dispose();
 		this.lights.length = 0; this.flashes.length = 0;
 		this.byId.clear();
-		this.flare.dispose(); this.sheet.dispose();
+		for (const k in this.tex) this.tex[k].dispose();
+		if (this.noise) this.noise.dispose();
 		this._stats.activeExplosions = this._stats.activeFires = this._stats.lightsOn = 0;
 	}
 
 	// ---------------------------------------------------------------- texturas (uma vez, na criação)
-	// O brilho redondo (núcleo e faíscas): 64 px, branco, alfa caindo do centro.
+	// As 4 texturas das camadas: o brilho redondo (flare) e os flipbooks de 4 × 4 células da bola de fogo, da fumaça e da chama.
+	/** @param {BABYLON.Scene} scene @param {number} size @returns {Record<string, BABYLON.Texture>} */
+	static _textures(scene, size) {
+		const N = VfxManager._fbm();
+		return {
+			flare: VfxManager._flareTexture(scene),
+			fire: VfxManager._sheet(scene, 'vfxFireSheet', size, N, VfxManager._fireCell),
+			smoke: VfxManager._sheet(scene, 'vfxSmokeSheet', size, N, VfxManager._smokeCell),
+			flame: VfxManager._sheet(scene, 'vfxFlameSheet', size, N, VfxManager._flameCell),
+		};
+	}
+	// O brilho redondo (clarão, núcleo, faíscas, brasas): 64 px, branco, alfa caindo do centro.
 	/** @param {BABYLON.Scene} scene @returns {BABYLON.DynamicTexture} */
 	static _flareTexture(scene) {
 		const S = 64, t = new BABYLON.DynamicTexture('vfxFlare', { width: S, height: S }, scene, true), c = /** @type {CanvasRenderingContext2D} */ (t.getContext());
@@ -471,36 +521,108 @@ class VfxManager {
 		t.hasAlpha = true; t.update(false);
 		return t;
 	}
-	// O FLIPBOOK da bola de fogo e da fumaça: 4 × 4 células, a nuvem crescendo e se abrindo quadro a quadro (célula 0 = em cima à
-	// esquerda: o shader de partículas conta as linhas de v = 0, e a textura sobe sem inverter). Branco com o desenho no alfa e um
-	// pouco no cinza (a cor vem do gradiente da camada). Semente fixa: igual em toda máquina.
-	/** @param {BABYLON.Scene} scene @param {number} size @returns {BABYLON.DynamicTexture} */
-	static _flipbookTexture(scene, size) {
-		const t = new BABYLON.DynamicTexture('vfxFlipbook', { width: size, height: size }, scene, true), c = /** @type {CanvasRenderingContext2D} */ (t.getContext());
-		const cell = size / 4;
-		let seed = 1337;
-		c.clearRect(0, 0, size, size);
-		for (let f = 0; f < 16; f++) {
-			const u = f / 15, cx = (f % 4 + 0.5) * cell, cy = (Math.floor(f / 4) + 0.5) * cell, R = cell * (0.1 + 0.13 * u);
-			c.save();
-			c.beginPath(); c.rect(cx - cell / 2, cy - cell / 2, cell, cell); c.clip();
-			for (let p = 0; p < 18; p++) {
-				seed = (seed * 1664525 + 1013904223) >>> 0; const r1 = seed / 4294967296;
-				seed = (seed * 1664525 + 1013904223) >>> 0; const r2 = seed / 4294967296;
-				seed = (seed * 1664525 + 1013904223) >>> 0; const r3 = seed / 4294967296;
-				const a = r1 * Math.PI * 2, dd = R * Math.sqrt(r2), px = cx + Math.cos(a) * dd, py = cy + Math.sin(a) * dd * 0.9 - u * cell * 0.03;
-				const rr = cell * (0.08 + 0.06 * u) * (0.6 + 0.6 * r3), sh = 255 - Math.round(80 * r2 * u), al = (0.5 - 0.22 * u) * (0.7 + 0.6 * r3);
-				const g = c.createRadialGradient(px, py, 0, px, py, rr);
-				g.addColorStop(0, `rgba(${sh},${sh},${sh},${al.toFixed(3)})`); g.addColorStop(0.55, `rgba(${sh},${sh},${sh},${(al * 0.55).toFixed(3)})`); g.addColorStop(1, `rgba(${sh},${sh},${sh},0)`);
-				c.fillStyle = g; c.fillRect(px - rr, py - rr, rr * 2, rr * 2);
+	// O campo de RUÍDO FRACTAL (fbm, 5 oitavas de ruído de valor suavizado) num quadrado PERIÓDICO de FBM_N × FBM_N (as bordas emendam:
+	// a chama rola para cima sem costura e fecha o loop). Semente fixa: igual em toda máquina. → valores 0..1.
+	/** @returns {Float32Array} */
+	static _fbm() {
+		const N = VfxManager.FBM_N, out = new Float32Array(N * N);
+		let seed = 1337, amp = 0.5, tot = 0;
+		for (let o = 0, g = 4; o < 5; o++, g *= 2, amp *= 0.5) {                  // (g: a grade da oitava — divide N)
+			const lat = new Float32Array(g * g);
+			for (let i = 0; i < lat.length; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; lat[i] = seed / 4294967296; }
+			const cs = N / g;
+			for (let y = 0; y < N; y++) {
+				const gy = y / cs, y0 = Math.floor(gy), fy = gy - y0, sy = fy * fy * (3 - 2 * fy), r0 = (y0 % g) * g, r1 = ((y0 + 1) % g) * g;
+				for (let x = 0; x < N; x++) {
+					const gx = x / cs, x0 = Math.floor(gx), fx = gx - x0, sx = fx * fx * (3 - 2 * fx), c0 = x0 % g, c1 = (x0 + 1) % g;
+					const a = lat[r0 + c0] + (lat[r0 + c1] - lat[r0 + c0]) * sx, b = lat[r1 + c0] + (lat[r1 + c1] - lat[r1 + c0]) * sx;
+					out[y * N + x] += (a + (b - a) * sy) * amp;
+				}
 			}
-			c.restore();
+			tot += amp;
 		}
+		for (let i = 0; i < out.length; i++) out[i] /= tot;
+		return out;
+	}
+	// O ruído em (x, y) (em células do campo; periódico), bilinear.
+	/** @param {Float32Array} F @param {number} x @param {number} y @returns {number} */
+	static _n(F, x, y) {
+		const N = VfxManager.FBM_N, xf = Math.floor(x), yf = Math.floor(y), fx = x - xf, fy = y - yf;
+		const x0 = ((xf % N) + N) % N, y0 = ((yf % N) + N) % N, x1 = (x0 + 1) % N, y1 = (y0 + 1) % N;
+		const a = F[y0 * N + x0] + (F[y0 * N + x1] - F[y0 * N + x0]) * fx, b = F[y1 * N + x0] + (F[y1 * N + x1] - F[y1 * N + x0]) * fx;
+		return a + (b - a) * fy;
+	}
+	/** @param {number} e0 @param {number} e1 @param {number} x @returns {number} */
+	static _ss(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+	// Um flipbook de 4 × 4: `cellFn(F, f, u, v, out)` dá, para o quadro f (0..15) e o ponto (u, v) da célula (−1..1; v = −1 em cima),
+	// out[0] = o brilho (0..1: o desenho no cinza — a cor vem da camada) e out[1] = o alfa. Célula 0 = em cima à esquerda (o shader de
+	// partículas conta as linhas de v = 0 e a textura sobe sem inverter).
+	/** @param {BABYLON.Scene} scene @param {string} name @param {number} size @param {Float32Array} F @param {(F: Float32Array, f: number, u: number, v: number, out: Float32Array) => void} cellFn @returns {BABYLON.DynamicTexture} */
+	static _sheet(scene, name, size, F, cellFn) {
+		const t = new BABYLON.DynamicTexture(name, { width: size, height: size }, scene, true), c = /** @type {CanvasRenderingContext2D} */ (t.getContext());
+		const img = c.createImageData(size, size), D = img.data, cell = size / 4, out = VfxManager._px;
+		for (let f = 0; f < 16; f++) {
+			const ox = (f % 4) * cell, oy = Math.floor(f / 4) * cell;
+			for (let y = 0; y < cell; y++) {
+				const v = (y + 0.5) / cell * 2 - 1;
+				for (let x = 0; x < cell; x++) {
+					cellFn(F, f, (x + 0.5) / cell * 2 - 1, v, out);
+					const i = ((oy + y) * size + ox + x) * 4, L = Math.round(Math.max(0, Math.min(1, out[0])) * 255);
+					D[i] = L; D[i + 1] = L; D[i + 2] = L; D[i + 3] = Math.round(Math.max(0, Math.min(1, out[1])) * 255);
+				}
+			}
+		}
+		c.putImageData(img, 0, 0);
 		t.hasAlpha = true; t.update(false);
 		return t;
 	}
+	// BOLA DE FOGO: uma nuvem de bordas rasgadas e miolo turbulento que cresce e se desfaz (o ruído come mais a cada quadro).
+	/** @param {Float32Array} F @param {number} f @param {number} u @param {number} v @param {Float32Array} out */
+	static _fireCell(F, f, u, v, out) {
+		const t = f / 15, K = VfxManager.FBM_N / 2.2, ox = f * 17.3, oy = f * 9.1;
+		const r = Math.sqrt(u * u + v * v), n = VfxManager._n(F, u * K + ox, v * K + oy), m = VfxManager._n(F, u * K * 2.3 + oy, v * K * 2.3 - ox);
+		const d = 1 - r / (0.62 + 0.3 * t) + (n - 0.5) * (1.1 + 0.6 * t) - t * 0.25 * m;
+		out[1] = VfxManager._ss(0, 0.3, d) * (1 - 0.35 * t);
+		out[0] = 0.35 + 0.65 * VfxManager._ss(0.05, 0.8, d * (0.6 + 0.8 * m));
+	}
+	// FUMAÇA: nuvem macia e cheia (couve-flor), mais clara em cima (a luz do céu) e escura embaixo; abre e afina com o tempo.
+	/** @param {Float32Array} F @param {number} f @param {number} u @param {number} v @param {Float32Array} out */
+	static _smokeCell(F, f, u, v, out) {
+		const t = f / 15, K = VfxManager.FBM_N / 2.6, ox = f * 11.7 + 40, oy = f * 5.3 + 20;
+		const r = Math.sqrt(u * u + v * v), n = VfxManager._n(F, u * K + ox, v * K + oy), m = VfxManager._n(F, u * K * 2 - oy, v * K * 2 + ox);
+		const d = 1 - r / (0.72 + 0.22 * t) + (n - 0.5) * 0.9;
+		out[1] = VfxManager._ss(0, 0.45, d) * (0.92 - 0.3 * t);
+		out[0] = Math.max(0, Math.min(1, 0.55 + 0.45 * (m - 0.5) * 2 * 0.6 - 0.22 * v + 0.15 * VfxManager._ss(0.2, 1, d)));
+	}
+	// CHAMA: a língua de fogo — larga e redonda na base, afinando numa ponta torcida; o ruído ROLA para cima um período inteiro nos
+	// 16 quadros (o loop fecha sem salto) e dobra a língua mais quanto mais alto. Miolo claro, borda escura.
+	/** @param {Float32Array} F @param {number} f @param {number} u @param {number} v @param {Float32Array} out */
+	static _flameCell(F, f, u, v, out) {
+		const N = VfxManager.FBM_N, h = (1 - v) * 0.5, scroll = f * N / 16;      // h: 0 na base, 1 na ponta
+		const n = VfxManager._n(F, u * N * 0.18 + 7, v * N * 0.35 + scroll), n2 = VfxManager._n(F, u * N * 0.4 + 31, v * N * 0.7 + scroll * 2);
+		const x = u + (n - 0.5) * 0.9 * h * h + (n2 - 0.5) * 0.18 * h;
+		const w = 0.5 * Math.pow(Math.max(0, 1 - h), 0.75) * (0.8 + 0.4 * n2) + 0.02;
+		const base = VfxManager._ss(0, 0.16, h);                                   // (a base arredondada)
+		const d = (1 - Math.abs(x) / w) * base - (h > 0.55 ? (n2 - 0.35) * (h - 0.55) * 2.2 : 0);
+		out[1] = VfxManager._ss(0, 0.35, d);
+		out[0] = 0.45 + 0.55 * VfxManager._ss(0.15, 0.85, d) * (1 - 0.35 * h);
+	}
+	// A TURBULÊNCIA das partículas na GPU (VfxLayer.noise): um ruído de 128 px desenhado UMA vez (refreshRate 0) — as partículas o
+	// atravessam ao se mover, e é isso que as faz ondular; redesenhá-lo todo quadro custaria um passe a mais por nada.
+	/** @param {BABYLON.Scene} scene @returns {BABYLON.Texture | null} */
+	static _noiseTexture(scene) {
+		try {
+			const t = new BABYLON.NoiseProceduralTexture('vfxNoise', 128, scene);
+			t.animationSpeedFactor = 0; t.brightness = 0.5; t.octaves = 4; t.persistence = 0.8; t.refreshRate = 0;
+			return t;
+		} catch (e) { return null; }                                               // (sem procedurais: sem turbulência)
+	}
 }
 VfxManager.NO_OPTS = Object.freeze({});
+VfxManager.BOOM_LAYERS = Object.freeze(['flash', 'core', 'fire', 'plume', 'smoke', 'sparks', 'embers', 'dust']);
+VfxManager.FIRE_LAYERS = Object.freeze(['flame', 'flameCore', 'fireEmbers', 'fireSmoke']);
+VfxManager.FBM_N = 128;
+VfxManager._px = new Float32Array(2);
 VfxManager.WARM_OPTS = Object.freeze({ preset: 'small', light: false });
 VfxManager.WARM_FIRE = Object.freeze({ intensity: 0.1 });
 /** @type {VfxPoint} */

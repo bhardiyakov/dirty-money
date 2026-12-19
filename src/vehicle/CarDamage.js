@@ -122,7 +122,23 @@ class CarDamage {
 		this.fire.place(car._glowSlot, p.x, 0.3, p.z, (6 + 5 * I) + fl * 1.2);
 		this.fire.color(car._glowSlot, 1.0, 0.42, 0.1, (0.1 + 0.12 * I) + 0.04 * fl);
 	}
-	_glowOff(car) { if (car._glowSlot != null) { this.fire.free(car._glowSlot); car._glowSlot = null; } }
+	_glowOff(car) {
+		if (car._glowSlot != null) { this.fire.free(car._glowSlot); car._glowSlot = null; }
+		if (car._vfxFire && this.g.vfx) { this.g.vfx.releaseEmitter(car._vfxFire); car._vfxFire = 0; }
+	}
+	// O FOGO DE GPU do carro (render/VfxManager.js, preset 'car': línguas de fogo, coração, brasas, fumaça preta e a luz tremulando),
+	// com intensidade I — no lugar das chamas e da fumaça daqui. → false sem as camadas de GPU (ou sem vaga): aí ficam as daqui.
+	_vfxCarFire(car, I) {
+		const V = this.g.vfx;
+		if (!V) return false;
+		const O = this._vfxOpt, p = car.position;
+		O.preset = 'car'; O.intensity = I; O.scale = Math.max(0.75, Math.min(1.5, (car.halfLen || 2) / 2.2));
+		if (!car._vfxFire) car._vfxFire = 'car' + (++this._vfxFire);
+		if (!V.spawnFireEmitter(car._vfxFire, VfxManager.at(p.x, CarDamage.ground(p.x, p.z) + 0.55, p.z), O)) { car._vfxFire = 0; return false; }
+		return true;
+	}
+	// A altura do chão (relevo, viaduto) para as camadas de GPU, que trabalham em y absoluto.
+	static ground(x, z) { return typeof Relief !== 'undefined' && Relief.floor ? Relief.floor(x, z) : 0; }
 	// Perto do fogo: queima quem encostar (o jogador a pé).
 	_scorch(x, z, r, I, dt) {
 		const g = this.g, pl = g.player;
@@ -170,12 +186,13 @@ class CarDamage {
 
 		// Chamas subindo do motor (e, perto de estourar, já tomando a cabine) + o clarão alaranjado no chão em volta.
 		const hl = car.halfLen || 2, grow = 1 - Math.max(0, car.burning) / (Config.crash.burnTime[1] || 6);
-		this._flames(car, dt, 0.75 + 0.25 * grow, hl * 0.95, hl * (0.15 - 0.6 * grow), 70);
+		const gpu = this._vfxCarFire(car, 0.6 + 0.4 * grow);                      // (GPU: o fogo e a fumaça vêm de lá)
+		if (!gpu) this._flames(car, dt, 0.75 + 0.25 * grow, hl * 0.95, hl * (0.15 - 0.6 * grow), 70);
 		this._glow(car, 0.7 + 0.3 * grow);
 
 		// Fumaça preta densa.
 		car._smokeT = (car._smokeT || 0) - dt;
-		if (car._smokeT <= 0) {
+		if (car._smokeT <= 0 && !gpu) {
 			car._smokeT = 0.07;
 			const h = this._hood(car, 0.4);
 			this.puffs.emit(h.x, 1.6, h.z, (Math.random() - 0.5) * 1.2 + 0.6, 2.2 + Math.random(), (Math.random() - 0.5) * 1.2,
@@ -248,7 +265,7 @@ class CarDamage {
 		if (fire) {                                                   // (os destroços ficam queimando no chão)
 			const G = { x, z, t: 0, dur: 45 + Math.random() * 20, vfx: -1 };
 			const V = g.vfx, O = this._vfxOpt;
-			if (V) { O.preset = 'ground'; O.intensity = 1; O.scale = 1; G.vfx = ++this._vfxFire; if (!V.spawnFireEmitter(G.vfx, VfxManager.at(x, 0.2, z), O)) G.vfx = -1; }
+			if (V) { O.preset = 'ground'; O.intensity = 1; O.scale = 1; G.vfx = ++this._vfxFire; if (!V.spawnFireEmitter(G.vfx, VfxManager.at(x, CarDamage.ground(x, z) + 0.2, z), O)) G.vfx = -1; }
 			this.groundFires.push(G);
 		}
 		AudioFX.explosion(x, z);
@@ -267,7 +284,7 @@ class CarDamage {
 		const V = this.g.vfx, O = this._vfxOpt;
 		if (!V) return;
 		O.preset = preset; O.scale = scale; O.intensity = 1;
-		V.spawnExplosion(VfxManager.at(x, y, z), O);
+		V.spawnExplosion(VfxManager.at(x, y + CarDamage.ground(x, z), z), O);
 	}
 
 	// A bola de fogo da explosão: chamas grandes saindo para todos os lados e subindo, e uma chuva de brasas.
@@ -292,6 +309,10 @@ class CarDamage {
 			const I = Math.max(0, 1 - G.t / G.dur);
 			if (I <= 0) { if (G.slot != null) this.fire.free(G.slot); if (G.vfx > 0 && this.g.vfx) this.g.vfx.releaseEmitter(G.vfx); this.groundFires.splice(i, 1); continue; }
 			if (hypot(G.x - f.x, G.z - f.z) > 75) continue;
+			if (G.vfx > 0 && this.g.vfx) {                                            // (GPU: as chamas baixam junto com o fogo)
+				const O = this._vfxOpt; O.preset = 'ground'; O.intensity = Math.max(0.12, I); O.scale = 1;
+				this.g.vfx.spawnFireEmitter(G.vfx, VfxManager.at(G.x, CarDamage.ground(G.x, G.z) + 0.2, G.z), O);
+			}
 			G.acc = G.vfx < 0 ? (G.acc || 0) + dt * 60 * I : 0;
 			if (G.vfx < 0) while (G.acc >= 1) { G.acc -= 1; const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 2.4; this.flameFx.emit(G.x + Math.sin(a) * r, G.z + Math.cos(a) * r, 0.1, (0.9 + Math.random()) * (0.5 + 0.5 * I), 0.5 + Math.random() * 0.4, 0.9, 1.3 + Math.random()); }
 			if (G.slot == null) G.slot = this.fire.alloc();
@@ -369,15 +390,17 @@ class CarDamage {
 		const g = this.g, burn = car.wreckBurn || 0, smokeEnd = burn + 40;
 		// EM CHAMAS: forte nos primeiros ~25 s, depois baixando devagar até só brasa/fumaça no fim do wreckBurn
 		const I = burn > 0 && car.wreckT < burn ? Math.min(1, 1.15 - 0.85 * Math.pow(car.wreckT / burn, 1.4)) * (car.wreckT < 25 ? 1 : 1 - 0.25 * (car.wreckT - 25) / Math.max(1, burn - 25)) : 0;
+		let gpu = false;
 		if (I > 0 && near) {
 			const hl = car.halfLen || 2;
-			this._flames(car, dt, I, hl * 0.95, -hl * 0.9, 90);
+			gpu = this._vfxCarFire(car, I);
+			if (!gpu) this._flames(car, dt, I, hl * 0.95, -hl * 0.9, 90);
 			this._glow(car, I);
 			this._scorch(car.position.x, car.position.z, (car.halfLen || 2) + 0.6, I, dt);
 		} else this._glowOff(car);
 		if (near && car.wreckT < smokeEnd && car.spec.fire !== false) {      // (bicicleta caída não fumega)
 			car._smokeT = (car._smokeT || 0) - dt;
-			if (car._smokeT <= 0) {
+			if (car._smokeT <= 0 && !gpu) {
 				const k = I > 0 ? 0.6 + 0.4 * I : Math.max(0, 1 - (car.wreckT - burn) / 40) * 0.6;
 				car._smokeT = I > 0 ? 0.06 + 0.1 * (1 - I) : (0.25 + (1 - k) * 0.7) + Math.random() * 0.2;
 				const h = this._hood(car, 0.5 + Math.random() * (car.halfLen || 2));
