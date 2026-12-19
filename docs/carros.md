@@ -275,13 +275,14 @@ O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
 - **Triângulo comprido indo com a porta.** A peça era escolhida pelo centro do triângulo: a soleira sob o para-lama, o friso do
   teto, a aba do arco de roda e adesivos longos tinham o centro na porta e iam junto, deixando um rasgo na lataria — em táxi,
   viatura, ambulância, picape média, kombi e caveirão a porta levava pedaço de até **1,3 m à frente da dobradiça**. Agora todos os
-  vértices do triângulo precisam estar no vão da porta (folga de 4 cm) e fora do arco da roda (`triIn`); o que passa fica na
-  carroceria. Resultado: nenhum modelo com porta além da dobradiça. A beira do teto também fica na carroceria (vértice acima do
-  teto − 2 cm não é porta): a borda de cima da porta de trás, junto à coluna C, sai reta, sem serrilhado.
+  vértices do triângulo precisam estar no contorno da porta (abaixo) e fora do arco da roda (`triIn`); o que passa fica na
+  carroceria. Resultado: nenhum modelo com porta além da dobradiça.
 - **Adesivo e faixa inteiros.** O que é estampado por cima (faixa, friso, letreiro da viatura) não era cortado nas frestas e ia
   todo com a porta ou todo com a carroceria. As frestas das portas agora cortam tudo (`splitPlane(..., all)`).
 - **Ombro da porta ficando para trás.** O peitoril inclinado na cintura (normal ~45° para cima) era tomado por teto e ficava na
-  carroceria, uma faixa boiando no vão. Virado para cima, só o ombro na altura da cintura (±12 cm) vai com a porta.
+  carroceria, uma faixa boiando no vão. Abaixo da cintura, virado para cima só vai o ombro (12 cm); acima dela, a moldura da janela
+  vai inteira — no teto em queda (tumblehome: táxi, sedã, hatch) ela olha ~45° para cima, e era ela que ficava na carroceria em
+  dentes no pilar A.
 - **Faixa do capô / borracha do meio na porta** (esportivo, muscle, SUV): perto do meio do carro (< 35% da meia largura) não é porta.
 - **Vão sem fundo.** Aberta a porta, entre a pele e o interior não havia nada — via-se através (céu, chão). Cada porta ganhou o
   **batente** (`insides`): a volta do vão, da pele 17 cm para dentro, virada para o meio do vão (pintura embaixo, forro na janela).
@@ -309,12 +310,37 @@ O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
   rolagem da curva (≈ 5 cm) e o rebaixamento da oficina (até 7,5 cm) desciam o para-lama para dentro do pneu. O **batente**
   (`Car3DActor._drop`, usado pelo shader e por `bodyPoint` — as lâmpadas acompanham) não deixa nenhuma caixa de roda descer além da
   folga dela: a carroceria para no batente e sobe o que passou.
-- **Serrilhado no pilar A.** O plano que corta o pilar A/C é uma reta da cintura ao teto, mas o vão da porta (`doorSpan`) seguia a
-  curva da janela: o triângulo entre as duas ia para um lado ou outro e a borda de cima da porta saía em dente de serra. Agora os dois
-  usam a mesma reta (`pillar`). Limite que fica: em alguns modelos (táxi) o para-brisa que dobra a quina do pilar A ainda mostra um
-  serrilhado no lado que fica na carroceria, com a porta aberta.
+- **Serrilhado no pilar A** — ver o contorno da porta, abaixo.
 - Limite que fica: ao esterçar, a quina do pneu da frente gira para fora; nos modelos com a caixa de roda justa ela pode raspar a
   borda do para-lama no esterço máximo (não há medida da largura da caixa no arquivo).
+
+**O contorno da porta** (`tools/carros3d/parts.js`, `segment` e `insides`). Auditoria do sedã médio, hatch moderno, SUV
+compacto, picape média, táxi e esportivo (de lado com a porta tirada, em 3/4 aberta e no jogo a ~60°) — o que estava errado:
+- **Corte por planos soltos, um perfil para todos.** A fresta, a soleira, o pilar B e os pilares A/C eram planos separados, cada um
+  limitado a uma faixa, e o vão era classificado por outra conta (`doorSpan`, com folgas diferentes de cada lado do pilar B). Nada
+  cortava o degrau da cintura nem a linha do teto, e os planos não fechavam a volta: nos cantos (cintura × pilar, teto × pilar) o
+  triângulo atravessado ia inteiro para um lado — o dente de serra e o vidro entrando no vão (hatch, táxi). Agora cada porta tem UM
+  contorno no perfil (z, y) tirado do próprio carro: a fresta da frente e a de trás até a cintura; acima dela a linha do pilar A
+  (7 cm atrás da borda do para-brisa) na porta da frente, o meio do pilar B entre as duas e a linha do pilar C na de trás; em cima o
+  teto − 5 cm; embaixo a soleira. As curvas são amostradas pelo desvio (4 mm, `bend`) — a queda do teto do hatch, o C inclinado do
+  sedã e o vidro reto da picape saem cada um com o seu contorno, sem regra por modelo. CADA aresta do contorno corta a malha (todos
+  os materiais, adesivo e faixa inclusive) e a peça é escolhida pelo mesmo polígono (`inPoly`, `triIn`): corte e classificação não
+  discordam mais.
+- **Borda e batente quebrados.** A borda da porta (a espessura, 5 cm) e o batente do vão (17 cm) eram montados encadeando as
+  arestas de um triângulo só da peça — mas as malhas de material diferente não se soldam (junção em T entre vidro, moldura e lataria):
+  a volta se partia em 8–17 pedaços, o maior não fechava, e o fecho falso (0,3–2 m) virava uma faixa escura atravessando o vão (a
+  diagonal no vidro da porta de trás do SUV) enquanto o resto da volta ficava sem batente (via-se através na soleira e na janela).
+  Agora a volta da porta é o próprio contorno, projetado na pele dela (`onSkin`: o triângulo de fora que cobre cada ponto dá o x e
+  o normal; onde não há chapa — a soleira comprida que ficou na carroceria, o recorte do arco, a quina sob o pé do retrovisor — o
+  ponto vai para a beirada mais perto, até 30 cm, e no arco um chanfro): fechada, lisa e igual dos dois lados, com o mesmo sentido
+  das faces (`quad`/`tri` pela convenção da malha). Capô e tampas seguem pelas arestas, mas o fecho falso não vira borda.
+- **Pintura/adesivo.** A malha não tem UV: a cor vem do material por vértice e a faixa/letreiro são estampas, cortadas pelo mesmo
+  contorno — a faixa do táxi continua na fresta fechada e sai com a porta aberta. A borda da porta é pintura; o batente é forro na
+  altura da janela e pintura embaixo.
+- Medidas antes → depois (todos os 39): retrovisor inteiro 39/39 → 39/39, pivôs idênticos, nenhuma porta além da dobradiça,
+  portas que entram > 10 cm no casco no fim do curso 4 → 4; 311.622 → 335.815 triângulos (+7,8%, as arestas do contorno).
+- Limite que fica: a simplificação da malha (antes do corte) deixa lascas compridas no para-brisa e no teto de alguns modelos;
+  coplanares, não aparecem, mas são elas que somam a maior parte dos triângulos novos ao serem cortadas.
 
 **A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
 - **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —

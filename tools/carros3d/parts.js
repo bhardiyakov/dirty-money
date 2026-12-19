@@ -182,35 +182,72 @@ export function segment(full, v, info, slug, mats) {
   void roofRearZ;
 
   // ---- os cortes (cada plano só nos triângulos da região dele)
-  const side = (c, n) => Math.abs(n[0]) > 0.3;
   L.dbg = process.env.PARTS_DBG ? [] : null;
-  // (a região das portas, ao longo do carro: só lá a cintura e os pilares cortam)
-  const zDoor0 = pairs.length ? Math.min(...pairs.map((p) => Math.min(p.rear[0], p.rear[2]))) - 0.12 : 0, zDoor1 = pairs.length ? Math.max(...pairs.map((p) => Math.max(p.front[0], p.front[2]))) + 0.12 : 0;
-  const inDoors = (c, e) => e[3] > zDoor0 && e[2] < zDoor1;
 
-  for (const pr of pairs) for (const s of [pr.front, pr.rear]) {
-    L.dbgName = 'fresta';
-    const dz = s[2] - s[0], dy = s[3] - s[1], l = Math.hypot(dz, dy), nz = dy / l, ny = -dz / l;
-    splitPlane(L, [0, ny, nz], ny * s[1] + nz * s[0], (c, n, e) => side(c, n) && e[1] > Math.min(s[1], s[3]) - 0.15 && e[0] < Math.max(s[1], s[3]) + 0.05, true);
-  }
-  const doorBot = pairs.map((p) => Math.max(G.ySill - 0.02, Math.min(p.front[1], p.rear[1])));
-  L.dbgName = 'soleira';
-  for (const y of new Set(doorBot.map((y) => Math.round(y * 1000) / 1000))) splitPlane(L, [0, 1, 0], y, (c, n, e) => side(c, n) && inDoors(c, e));
-  L.dbgName = 'pilarB';                                                              // (a cintura: a janela começa aí)
-  if (pairs.length > 1) { const Bz = lineZ(pairs[0].rear, 2); for (const o of [0.04, -0.04]) splitPlane(L, [0, 0, 1], Bz + o, (c, n, e) => side(c, n) && e[1] > G.yBelt - 0.05); }
-  // os pilares A (na frente da 1ª porta) e C (atrás da última): o plano pela linha do pilar, recuado 7 cm
-  L.dbgName = 'pilarAC';
-  // (a mesma reta corta a malha e diz o vão da porta — doorSpan: com a curva da janela de um lado e a reta do outro, o triângulo
-  // entre as duas ia para um lado ou para o outro e a borda de cima da porta saía serrilhada no pilar)
+  // as linhas dos pilares A (na frente da 1ª porta) e C (atrás da última), recuadas 7 cm da borda do vidro, da cintura ao teto
   const pillar = {};
   if (pairs.length && G.C) {
     const yb = G.yBelt + 0.01, yt = G.roof(G.X(G.cab.bot.xf)) - 0.1;
-    for (const [front, o] of [[true, -0.07], [false, 0.07]]) {
-      const z0 = G.winEdge(yb, front) + o, z1 = G.winEdge(yt, front) + o, dz = z1 - z0, dy = yt - yb, l = Math.hypot(dz, dy) || 1, nz = dy / l, ny = -dz / l;
-      pillar[front ? 'A' : 'C'] = [z0, yb, z1, yt];
-      splitPlane(L, [0, ny, nz], ny * yb + nz * z0, (c, n, e) => side(c, n) && e[1] > G.yBelt - 0.05);
-    }
+    for (const [front, o] of [[true, -0.07], [false, 0.07]]) pillar[front ? 'A' : 'C'] = [G.winEdge(yb, front) + o, yb, G.winEdge(yt, front) + o, yt];
   }
+  // O CONTORNO de cada porta no perfil (z, y), tirado das linhas do próprio modelo: a soleira, a fresta da frente até a cintura, o
+  // degrau até o pilar A (1ª porta) ou o pilar B (2ª), o pilar até o teto, o teto (5 cm abaixo, seguindo a curva dele), o pilar B ou C
+  // e a fresta de trás até a soleira. TODO lado do contorno corta a malha — todo material, a faixa e o adesivo partem na mesma linha —
+  // e a peça do triângulo é o centro dele dentro ou fora do contorno. (Antes os cortes eram planos soltos só nos triângulos de lado e
+  // o vão era outra conta: o degrau da cintura e a beira do teto não eram cortados e o triângulo que os atravessava ia inteiro para um
+  // lado — a borda saía serrilhada no pilar A e o vidro entrava no vão.)
+  const doorBot = pairs.map((p) => Math.max(G.ySill - 0.02, Math.min(p.front[1], p.rear[1])));
+  const yB = G.yBelt - 0.02, top = (z) => G.roof(z) - 0.05;
+  const bF = pairs.length > 1 ? lineZ(pairs[1].front, 2) - 0.04 : 0, bR = pairs.length > 1 ? lineZ(pairs[0].rear, 2) + 0.04 : 0;      // (o pilar B)
+  const zFront = (k, y) => {
+    const z = lineZ(pairs[k].front, y);
+    if (y <= yB) return z;
+    if (k === 0) return pillar.A ? Math.min(z, lineZ(pillar.A, y)) : z;
+    return Math.min(z, bF);
+  };
+  const zRear = (k, y) => {
+    let z = lineZ(pairs[k].rear, y);
+    if (y <= yB) return z;
+    if (k === 0 && pairs.length > 1) z = Math.max(z, bR);
+    if (k === pairs.length - 1 && pillar.C) z = Math.max(z, lineZ(pillar.C, y));
+    return z;
+  };
+  const climb = (f) => { let y = yB + 1e-4; while (y < 4 && y < top(f(y))) y += 0.005; return y; };      // (onde a borda encontra o teto)
+  // (a curva f de a até b em pedaços retos — só divide onde ela dobra mais de 4 mm: cada pedaço é um corte a mais na malha)
+  const bend = (f, a, b, out, d = 0) => {
+    const m = (a + b) / 2;
+    if (d < 5 && Math.abs(f(m) - (f(a) + f(b)) / 2) > 0.004) { bend(f, a, m, out, d + 1); bend(f, m, b, out, d + 1); } else out.push(b);
+    return out;
+  };
+  const doorPoly = (k) => {
+    const yb = doorBot[k], y0 = yB + 1e-4, fF = (y) => zFront(k, y), fR = (y) => zRear(k, y), yf = climb(fF), yr = climb(fR), P = [];
+    P.push([fF(yb), yb], [fF(yB), yB], [fF(y0), y0]);
+    for (const y of bend(fF, y0, yf, [])) P.push([fF(y), y]);
+    for (const z of bend(top, fF(yf), fR(yr), [])) P.push([z, top(z)]);
+    const up = bend(fR, y0, yr, [y0]);
+    for (let i = up.length - 2; i >= 0; i--) P.push([fR(up[i]), up[i]]);
+    P.push([fR(yB), yB], [fR(yb), yb]);
+    return P.filter((p, i) => i === 0 || Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) > 1e-3);
+  };
+  const polys = pairs.map((_, k) => doorPoly(k));
+  L.dbgName = 'contorno';
+  for (const P of polys) for (let i = 0; i < P.length; i++) {
+    const [za, ya] = P[i], [zb, yb] = P[(i + 1) % P.length], dz = zb - za, dy = yb - ya, l = Math.hypot(dz, dy);
+    if (l < 1e-3) continue;
+    const nz = dy / l, ny = -dz / l, m = 0.03;
+    splitPlane(L, [0, ny, nz], ny * ya + nz * za, (c, n, e) => Math.abs(c[0]) > G.hw(c[2]) * 0.35
+      && e[1] > Math.min(ya, yb) - m && e[0] < Math.max(ya, yb) + m && e[3] > Math.min(za, zb) - m && e[2] < Math.max(za, zb) + m, true);
+  }
+  // o centro (z, y) dentro do contorno da porta k (par-ímpar)
+  const inPoly = (k, z, y) => {
+    const P = polys[k];
+    let inside = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const [zi, yi] = P[i], [zj, yj] = P[j];
+      if ((yi > y) !== (yj > y) && z < zi + ((y - yi) / (yj - yi)) * (zj - zi)) inside = !inside;
+    }
+    return inside;
+  };
   L.dbgName = 'capo'; if (hasHood) splitPlane(L, [0, 0, 1], zH, (c, n) => n[1] > 0.25);
   L.dbgName = 'mala';
   if (sedan) splitPlane(L, [0, 0, 1], zT, (c, n) => n[1] > 0.25);
@@ -224,26 +261,13 @@ export function segment(full, v, info, slug, mats) {
   // ---- a peça de cada triângulo (pelo centro e a normal)
   const nt = L.I.length / 3, tp = new Uint8Array(nt);
   const archHit = (c) => G.arches.some((a) => Math.hypot(c[2] - a.x, c[1] - a.y) < a.r + 0.05);
-  // o vão da porta k na altura y: [z da frente, z de trás] (acima da cintura, a janela vai até os pilares A, B e C) — null acima do teto
-  const doorSpan = (k, y, z) => {
-    const pr = pairs[k];
-    let zf = lineZ(pr.front, y), zr = lineZ(pr.rear, y);
-    if (y > G.yBelt - 0.02) {
-      if (k === 0) zf = Math.min(zf, pillar.A ? lineZ(pillar.A, y) : G.winEdge(y, true) - 0.07);
-      if (pairs.length > 1 && k === 0) zr = Math.max(zr, lineZ(pr.rear, 2) + 0.04);
-      if (pairs.length > 1 && k === 1) zf = Math.min(zf, lineZ(pr.front, 2) - 0.04);
-      if (k === pairs.length - 1) zr = Math.max(zr, pillar.C ? lineZ(pillar.C, y) : G.winEdge(y, false) + 0.07);
-      if (y > G.roof(z) - 0.05) return null;
-    }
-    return [zf, zr];
-  };
-  // todos os vértices do triângulo t dentro do vão da porta k (folga de 4 cm) e fora do arco da roda
-  const triIn = (t, k, yb) => {
+  // o triângulo t INTEIRO no contorno da porta k (cada vértice puxado 10% para o centro: o que encosta na borda conta) e fora do arco
+  // da roda
+  const triIn = (t, k) => {
+    const c = tc(L, t);
     for (let e = 0; e < 3; e++) {
       const i = L.I[t * 3 + e] * 3, y = L.P[i + 1], z = L.P[i + 2];
-      if (y < yb - 0.04 || y > G.roof(z) - 0.02) return false;                  // (a beira do teto fica: borda reta, sem serrilhado)
-      const Z = doorSpan(k, Math.min(y, G.roof(z) - 0.06), z);
-      if (!Z || z > Z[0] + 0.04 || z < Z[1] - 0.04) return false;
+      if (!inPoly(k, z + (c[2] - z) * 0.1, y + (c[1] - y) * 0.1)) return false;
       if (G.arches.some((a) => Math.hypot(z - a.x, y - a.y) < a.r + 0.01)) return false;
     }
     return true;
@@ -266,20 +290,19 @@ export function segment(full, v, info, slug, mats) {
     if (vanRear && n[2] < -0.5 && y > yBump && z < G.zR + 0.35 && ax < hwz * 0.97 && !isLamp(mi)) { tp[t] = x < 0 ? PART.rearL : PART.rearR; continue; }
     // portas: a lateral entre as frestas da porta, da soleira até o teto (a janela vai junto; os pilares A, B e C ficam), e o retrovisor
     for (let k = 0; k < pairs.length; k++) {
-      const yb = doorBot[k];
-      // (virado para cima, só o OMBRO da porta — o peitoril inclinado na cintura, embaixo do vidro: o resto é teto, capô, tampa)
-      if (y < yb || n[1] > 0.88 || (n[1] > 0.6 && Math.abs(y - G.yBelt) > 0.12)) continue;
-      const Z = doorSpan(k, y, z);
-      if (!Z || z > Z[0] || z < Z[1]) continue;
+      // (virado para cima: abaixo da cintura só o OMBRO da porta — o peitoril inclinado embaixo do vidro; acima dela a moldura da
+      // janela, que no teto em queda (tumblehome) olha para cima — o teto e o capô já ficam fora do contorno)
+      if (n[1] > 0.88 || (n[1] > 0.6 && y < G.yBelt - 0.12) || !inPoly(k, z, y)) continue;
       const mirror = k === 0 && ax > hwz + 0.01 && y > G.yBelt - 0.15 && y < G.yBelt + 0.3;
       if (!(Math.abs(n[0]) > 0.3 || mirror) || archHit(c) || ax < hwz * 0.35) continue;      // (perto do meio: a faixa do capô, o teto)
       // (o triângulo COMPRIDO que passa da fresta — a soleira sob o para-lama, o friso do teto, a aba do arco da roda — fica na
       // carroceria: pelo centro ele cairia na porta e sairia junto com ela, deixando um rasgo na lataria)
-      if (!mirror && !triIn(t, k, yb)) continue;
+      if (!mirror && !triIn(t, k)) continue;
       tp[t] = (k === 0 ? PART.dFL : PART.dRL) + (x > 0 ? 1 : 0);
       break;
     }
   }
+
 
   // ---- a peça rígida vai INTEIRA para uma peça só: a porta, se ela cabe inteira no vão da porta atrás da dobradiça (o retrovisor do
   // carro de passeio, a maçaneta); senão a peça da maioria dos triângulos dela, menos porta (o retrovisor da kombi, do furgão, fica no
@@ -363,7 +386,9 @@ export function segment(full, v, info, slug, mats) {
   if (vanRear) for (const [code, s] of [[PART.rearL, -1], [PART.rearR, 1]]) { const b = box(code); if (b) put(code, [s < 0 ? b.mn[0] : b.mx[0], b.mn[1], b.c[2]], [0, s < 0 ? 1 : -1, 0], 0, 1.65); }
   for (const code of [PART.bumpF, PART.bumpR]) { const b = box(code); if (b) put(code, b.c, [0, 0, 1], 2, 0.5, b.h[0]); }
 
-  return { L: { P, N, M, I }, Pt, parts, G, flags: { hatch, sedan, pickup, vanRear, hasHood, zH, zT, yBump, roofRearY } };
+  const outline = {};
+  for (const code of [PART.dFL, PART.dFL + 1, PART.dRL, PART.dRL + 1]) if (parts[code]) outline[code] = polys[code >= PART.dRL ? 1 : 0];
+  return { L: { P, N, M, I }, Pt, parts, G, outline, flags: { hatch, sedan, pickup, vanRear, hasHood, zH, zT, yBump, roofRearY } };
 }
 
 // ---------------------------------------------------------------------------- o lado de dentro e o interior
@@ -396,22 +421,15 @@ export function insides(mesh, seg, matIndex, used) {
 
   // ---- a pele de dentro e a borda das peças que abrem (portas, capô, tampas): pelo CONTORNO da peça, simplificado
   const nt = I.length / 3;
-  for (const codeS of Object.keys(parts)) {
-    const code = +codeS, pa = parts[code];
-    if (pa.t === 2) continue;                                               // (para-choque: maciço o bastante)
-    const th = code === 7 || code === 8 ? 0.035 : 0.05, jamb = (code >= 9 && code <= 12) || code >= 15;
-    const kp = (p) => `${Math.round(p[0] * 400)},${Math.round(p[1] * 400)},${Math.round(p[2] * 400)}`;
-    const edges = new Map(), skin = (mi) => used[mi] && !used[mi].s && /^(pintura|teto|pintura2|faixa|vidro|vidro_escuro|plastico|plastico_cinza|preto)$/.test(used[mi].n);
-    for (let t = 0; t < nt; t++) {
-      if (Pt[I[t * 3]] !== code || !skin(M[I[t * 3]])) continue;
-      for (let e = 0; e < 3; e++) {
-        const a = I[t * 3 + e], b = I[t * 3 + (e + 1) % 3], ka = kp(pos(a)), kb = kp(pos(b));
-        if (ka === kb) continue;
-        const k = ka < kb ? ka + '|' + kb : kb + '|' + ka, r = edges.get(k);
-        if (r) r.n++; else edges.set(k, { n: 1, ka, kb, a, b });
-      }
+  // o laço das arestas de um triângulo só dos triângulos T (o mais comprido), simplificado; closed = a volta fecha de verdade
+  const edgeLoop = (T) => {
+    const kp = (p) => `${Math.round(p[0] * 400)},${Math.round(p[1] * 400)},${Math.round(p[2] * 400)}`, edges = new Map();
+    for (const t of T) for (let e = 0; e < 3; e++) {
+      const a = I[t * 3 + e], b = I[t * 3 + (e + 1) % 3], ka = kp(pos(a)), kb = kp(pos(b));
+      if (ka === kb) continue;
+      const k = ka < kb ? ka + '|' + kb : kb + '|' + ka, r = edges.get(k);
+      if (r) r.n++; else edges.set(k, { n: 1, ka, kb, a, b });
     }
-    // as arestas de um triângulo só, encadeadas em laços
     const next = new Map(), pts = new Map();
     for (const E of edges.values()) {
       if (E.n !== 1) continue;
@@ -419,52 +437,104 @@ export function insides(mesh, seg, matIndex, used) {
       (next.get(E.kb) || next.set(E.kb, []).get(E.kb)).push(E.ka);
       pts.set(E.ka, { p: pos(E.a), n: nrm(E.a) }); pts.set(E.kb, { p: pos(E.b), n: nrm(E.b) });
     }
-    const seen = new Set(), loops = [];
+    const seen = new Set();
+    let best = null;
     for (const k0 of next.keys()) {
       if (seen.has(k0)) continue;
-      const loop = [];
+      const keys = [];
       let prev = null, cur = k0;
       while (cur && !seen.has(cur)) {
-        seen.add(cur); loop.push(pts.get(cur));
+        seen.add(cur); keys.push(cur);
         const nb = (next.get(cur) || []).filter((k) => k !== prev && !seen.has(k));
         prev = cur; cur = nb[0];
       }
+      const loop = keys.map((k) => pts.get(k));
       let per = 0; for (let i = 0; i < loop.length; i++) per += Math.hypot(...sub(loop[i].p, loop[(i + 1) % loop.length].p));
-      if (loop.length >= 4) loops.push({ loop, per });
+      if (loop.length >= 4 && (!best || per > best.per)) best = { loop, per, closed: keys.length > 2 && next.get(keys[keys.length - 1]).includes(keys[0]) };
     }
-    loops.sort((a, b) => b.per - a.per);
-    for (const { loop } of loops.slice(0, 1)) {                                // (só o contorno de fora: o maior)
-      // simplifica: tira o ponto quase na reta entre os vizinhos (a peça é grande; o contorno fino não aparece)
-      let L2 = loop.slice();
-      for (let pass = 0; pass < 10 && L2.length > 12; pass++) {
-        const keep = [];
-        for (let i = 0; i < L2.length; i++) {
-          const a = L2[(i + L2.length - 1) % L2.length].p, b = L2[i].p, c = L2[(i + 1) % L2.length].p, ac = sub(c, a), l = Math.hypot(...ac) || 1;
-          const dv = Math.hypot(...cross(sub(b, a), ac)) / l;
-          if (dv > 0.02 || i % 2 === 1) keep.push(L2[i]);
-        }
-        if (keep.length === L2.length) break;
-        L2 = keep;
-      }
-      // o leque de dentro (recuado `th`, pelos normais) e a borda (a faixa entre o contorno e o recuo), virada para fora
-      const inner = L2.map((q) => q.p.map((x, c) => x - q.n[c] * th)), cen = inner.reduce((s, p) => [s[0] + p[0] / inner.length, s[1] + p[1] / inner.length, s[2] + p[2] / inner.length], [0, 0, 0]);
-      const navg = norm(L2.reduce((s, q) => [s[0] + q.n[0], s[1] + q.n[1], s[2] + q.n[2]], [0, 0, 0]));
-      const inN = [-navg[0], -navg[1], -navg[2]];
-      // (o leque: o centro e os pontos de dentro compartilhados)
-      const ic = vtx(cen, inN, trim, code), iv = inner.map((p) => vtx(p, inN, trim, code));
+    if (!best) return null;
+    // simplifica: tira o ponto quase na reta entre os vizinhos (a peça é grande; o contorno fino não aparece)
+    let L2 = best.loop.slice();
+    for (let pass = 0; pass < 10 && L2.length > 12; pass++) {
+      const keep = [];
       for (let i = 0; i < L2.length; i++) {
-        const j = (i + 1) % L2.length, g = cross(sub(inner[i], cen), sub(inner[j], cen));
-        if (dot(g, g) > 1e-14) { if (dot(g, inN) * conv >= 0) I.push(ic, iv[i], iv[j]); else I.push(ic, iv[j], iv[i]); }
-        const a = L2[i].p, b = L2[j].p, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], e = norm(sub(b, a));
-        let o = sub(mid, cen); o = sub(o, e.map((x) => x * dot(o, e))); o = norm(o);
-        quad(a, b, inner[j], inner[i], o, paint, code);
-        // o BATENTE (peça 0: a carroceria em volta do vão), pela mesma volta, da pele 17 cm para dentro, virado para o meio do vão:
-        // aberta a porta, a soleira e os pilares têm espessura e o vão tem fundo (antes se via através, entre a lataria e o interior).
-        // Na altura da janela é o forro (a moldura de borracha por dentro); embaixo, a pintura.
-        if (jamb) {
-          const da = L2[i].p.map((x, c) => x - L2[i].n[c] * 0.17), db = L2[j].p.map((x, c) => x - L2[j].n[c] * 0.17);
-          quad(a, b, db, da, [-o[0], -o[1], -o[2]], mid[1] > G.yBelt + 0.02 ? trim : paint, 0);
-        }
+        const a = L2[(i + L2.length - 1) % L2.length].p, b = L2[i].p, c = L2[(i + 1) % L2.length].p, ac = sub(c, a), l = Math.hypot(...ac) || 1;
+        const dv = Math.hypot(...cross(sub(b, a), ac)) / l;
+        if (dv > 0.02 || i % 2 === 1 || (!best.closed && (i === 0 || i === L2.length - 1))) keep.push(L2[i]);
+      }
+      if (keep.length === L2.length) break;
+      L2 = keep;
+    }
+    return { pts: L2, closed: best.closed };
+  };
+  // o polígono do perfil (z, y) projetado na pele de um lado (s: o sinal do x): cada ponto, puxado 1,5 cm para dentro, acha o
+  // triângulo de fora que o cobre (o retrovisor, além da lateral, não conta); o plano desse triângulo dá o x no próprio ponto
+  const onSkin = (T, poly, s) => {
+    const cz = poly.reduce((a, q) => a + q[0], 0) / poly.length, cy = poly.reduce((a, q) => a + q[1], 0) / poly.length;
+    const at = (z, y, qz, qy) => {
+      let best = null;
+      for (const t of T) {
+        const A = pos(I[t * 3]), B = pos(I[t * 3 + 1]), Cc = pos(I[t * 3 + 2]);
+        const d = (B[1] - Cc[1]) * (A[2] - Cc[2]) + (Cc[2] - B[2]) * (A[1] - Cc[1]);
+        if (Math.abs(d) < 1e-10) continue;
+        const bc = (pz, py) => { const w0 = ((B[1] - Cc[1]) * (pz - Cc[2]) + (Cc[2] - B[2]) * (py - Cc[1])) / d, w1 = ((Cc[1] - A[1]) * (pz - Cc[2]) + (A[2] - Cc[2]) * (py - Cc[1])) / d; return [w0, w1, 1 - w0 - w1]; };
+        const w = bc(qz, qy);
+        if (w[0] < -1e-4 || w[1] < -1e-4 || w[2] < -1e-4) continue;
+        const x = w[0] * A[0] + w[1] * B[0] + w[2] * Cc[0];
+        if (Math.abs(x) > G.hw(qz) + 0.02 || (best && x * s <= best.x * s)) continue;
+        const e = bc(z, y), na = nrm(I[t * 3]), nb = nrm(I[t * 3 + 1]), nc = nrm(I[t * 3 + 2]);
+        best = { x, p: [e[0] * A[0] + e[1] * B[0] + e[2] * Cc[0], y, z], n: norm([0, 1, 2].map((c) => w[0] * na[c] + w[1] * nb[c] + w[2] * nc[c])) };
+      }
+      return best && { p: best.p, n: best.n };
+    };
+    // cada ponto, puxado 1,5 cm para dentro, acha a pele; sem pele ali (a soleira comprida que ficou na carroceria, o recorte do
+    // arco, a quina sob o pé do retrovisor), o ponto vai para a pele mais perto — de 1 em 1 cm até 30 cm, para o meio, para cima,
+    // para baixo, para a frente e para trás: a borda segue a beirada de verdade da chapa
+    const pts = poly.map(([z, y]) => {
+      const l = Math.hypot(cz - z, cy - y) || 1, dirs = [[(cz - z) / l, (cy - y) / l], [0, 1], [0, -1], [1, 0], [-1, 0]];
+      const q = at(z, y, z + dirs[0][0] * 0.015, y + dirs[0][1] * 0.015);
+      if (q) return q;
+      for (let d = 0.01; d <= 0.3; d += 0.01) for (const [dz, dy] of dirs) { const r = at(z + dz * d, y + dy * d, z + dz * (d + 0.005), y + dy * (d + 0.005)); if (r) return r; }
+      for (let d = 0.3; d <= 0.5; d += 0.01) { const r = at(z + dirs[0][0] * d, y + dirs[0][1] * d, z + dirs[0][0] * (d + 0.005), y + dirs[0][1] * (d + 0.005)); if (r) return r; }     // (o canto no recorte do arco: um chanfro)
+        return null;
+    });
+    return { pts, closed: true };
+  };
+  for (const codeS of Object.keys(parts)) {
+    const code = +codeS, pa = parts[code];
+    if (pa.t === 2) continue;                                               // (para-choque: maciço o bastante)
+    const th = code === 7 || code === 8 ? 0.035 : 0.05, jamb = (code >= 9 && code <= 12) || code >= 15;
+    const skin = (mi) => used[mi] && !used[mi].s && /^(pintura|teto|pintura2|faixa|vidro|vidro_escuro|plastico|plastico_cinza|preto)$/.test(used[mi].n);
+    const T = []; for (let t = 0; t < nt; t++) if (Pt[I[t * 3]] === code && skin(M[I[t * 3]])) T.push(t);
+    // o contorno ({ p, n } por ponto; null = fora da pele). A PORTA: o polígono do perfil (segment) projetado na pele dela —
+    // fechado e liso, o mesmo do corte. As outras peças: o laço das arestas de um triângulo só, que pode NÃO fechar (as malhas
+    // de material diferente não se soldam: junção em T entre vidro, moldura e lataria) — o fecho falso não vira borda.
+    const out = seg.outline && seg.outline[code];
+    const C = out ? onSkin(T, out, Math.sign(pa.c[0]) || 1) : edgeLoop(T);
+    if (!C) continue;
+    const { pts, closed } = C, hit = pts.filter(Boolean);
+    if (hit.length < 4) continue;
+    // o leque de dentro (recuado `th`, pelos normais) e a borda (a faixa entre o contorno e o recuo), virada para fora
+    const inner = pts.map((q) => q && q.p.map((x, c) => x - q.n[c] * th));
+    const cen = hit.reduce((s, q) => [s[0] + (q.p[0] - q.n[0] * th) / hit.length, s[1] + (q.p[1] - q.n[1] * th) / hit.length, s[2] + (q.p[2] - q.n[2] * th) / hit.length], [0, 0, 0]);
+    const navg = norm(hit.reduce((s, q) => [s[0] + q.n[0], s[1] + q.n[1], s[2] + q.n[2]], [0, 0, 0]));
+    const inN = [-navg[0], -navg[1], -navg[2]];
+    // (o leque: o centro e os pontos de dentro compartilhados)
+    const ic = vtx(cen, inN, trim, code), iv = inner.map((p) => p && vtx(p, inN, trim, code));
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length;
+      if ((j === 0 && !closed) || !pts[i] || !pts[j]) continue;
+      const g = cross(sub(inner[i], cen), sub(inner[j], cen));
+      if (dot(g, g) > 1e-14) { if (dot(g, inN) * conv >= 0) I.push(ic, iv[i], iv[j]); else I.push(ic, iv[j], iv[i]); }
+      const a = pts[i].p, b = pts[j].p, mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], e = norm(sub(b, a));
+      let o = sub(mid, cen); o = sub(o, e.map((x) => x * dot(o, e))); o = norm(o);
+      quad(a, b, inner[j], inner[i], o, paint, code);
+      // o BATENTE (peça 0: a carroceria em volta do vão), pela mesma volta, da pele 17 cm para dentro, virado para o meio do vão:
+      // aberta a porta, a soleira e os pilares têm espessura e o vão tem fundo (antes se via através, entre a lataria e o interior).
+      // Na altura da janela é o forro (a moldura de borracha por dentro); embaixo, a pintura.
+      if (jamb) {
+        const da = a.map((x, c) => x - pts[i].n[c] * 0.17), db = b.map((x, c) => x - pts[j].n[c] * 0.17);
+        quad(a, b, db, da, [-o[0], -o[1], -o[2]], mid[1] > G.yBelt + 0.02 ? trim : paint, 0);
       }
     }
   }
