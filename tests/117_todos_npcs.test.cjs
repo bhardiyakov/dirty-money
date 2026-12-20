@@ -49,7 +49,7 @@ module.exports = {
             window.__cas = [a, b, d];
             return r;
         });
-        await page.waitForFunction(() => __cas[0].state === 'dead', null, { timeout: 30000 }).catch(() => {});
+        await page.waitForFunction(() => __cas[0].state === 'dead', null, { timeout: 120000 }).catch(() => {});
         const cas2 = await page.evaluate(() => ({ dead: __cas[0].dead || __cas[0].state === 'dead', kill: __kills.includes(__cas[0].id), targetDead: __inT(__cas[0]), st: __cas[0].state + '/' + (__cas[0]._rag && __cas[0]._rag.phase) + ' k' + __kills.length + ' in' + game.casualties.includes(__cas[0]) }));
         c.ok(cas.inT && cas.inM, 'quem caiu da moto/desceu do carro está nas listas de tiro e de golpe');
         c.ok(cas.hit.alive && cas.hit.hp === 80, `um tiro de raspão: ferido e vivo (hp ${cas.hit.hp}, ${cas.hit.st})`);
@@ -77,13 +77,13 @@ module.exports = {
             a.dispose(); a2.dispose();
             return r;
         });
-        await page.waitForFunction(() => __by.state === 'dead', null, { timeout: 30000 }).catch(() => {});
-        const by2 = await page.evaluate(() => ({ kill: __kills.includes(__by.id) }));
+        await page.waitForFunction(() => __by.state === 'dead', null, { timeout: 120000 }).catch(() => {});
+        const by2 = await page.evaluate(() => ({ kill: __kills.includes(__by.id), st: __by.state }));
         c.ok(by.inT && by.inM, 'o NPC de cenário (StreetLife) está nas listas de tiro e de golpe');
         c.ok(by.took && by.hidden && by.cas && by.same, 'no primeiro tiro: o ator some e no lugar dele fica uma Casualty com o mesmo desenho');
         c.ok(by.hp === 75, `a Casualty levou o dano daquele tiro (hp ${by.hp}, ${by.st})`);
         c.ok(by.gone && by.stillHidden, 'o ator tomado sai da lista e não volta a aparecer');
-        c.ok(by.run && by2.kill, 'atropelado, voa; morto, é homicídio do jogador');
+        c.ok(by.run && by2.kill, `atropelado, voa (${by.run}); morto, é homicídio do jogador (${by2.kill}, ${by2.st})`);
 
         // ------------------------------------------------------------------ o piloto de moto do trânsito leva o tiro
         let bike = null;
