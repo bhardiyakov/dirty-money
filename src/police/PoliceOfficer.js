@@ -388,7 +388,7 @@ class PoliceOfficer {
         this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            { dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lift: impact.lift, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
         this.heading = this.rag.heading;
     }
 

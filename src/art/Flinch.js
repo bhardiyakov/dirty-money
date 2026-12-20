@@ -61,6 +61,7 @@ const Flinch = {
 	// ~1 s). O corpo inteiro inclina sobre os pés, o tronco mais (dobra na cintura), a cabeça fica para trás um instante (chicote) e o
 	// braço do outro lado abre para equilibrar. Na perna (`leg`), o corpo afunda para o lado da perna atingida (o passo falha).
 	//   Config.art.flinch.stagger = { w (rad/s), zeta, kick (rad/s por 1 de power), max (rad), body, torso, head, arm }
+	// o.amp (≥ 1): o tranco e o limite da inclinação maiores — o ESBARRÃO de carro (vehicle/Collisions) tira mais do prumo que uma bala.
 	stagger(ent, o) {
 		const a = ent && ent.actor;
 		if (!this.on || !a || !o) return false;
@@ -68,8 +69,10 @@ const Flinch = {
 		if (!(l > 1e-6)) return false;
 		const S = this.C.stagger || {}, hd = a.heading || 0, fx = Math.sin(hd), fz = Math.cos(hd), rx = Math.cos(hd), rz = -Math.sin(hd);
 		const dx = o.dx / l, dz = o.dz / l, bx = dx * rx + dz * rz, by = dx * fx + dz * fz;          // (o empurrão: x direita, y frente do corpo)
-		const st = a._stg || (a._stg = { x: 0, y: 0, vx: 0, vy: 0, t: Flinch.now(), sink: 0, side: 1 });
-		const k = (S.kick || 2.4) * Math.max(0.3, Math.min(1.5, o.power || 0.8));
+		const st = a._stg || (a._stg = { x: 0, y: 0, vx: 0, vy: 0, t: Flinch.now(), sink: 0, side: 1, amp: 1 });
+		const amp = Math.max(1, Math.min(2.5, o.amp || 1));
+		st.amp = Math.max(st.amp || 1, amp);
+		const k = (S.kick || 2.4) * Math.max(0.3, Math.min(1.5, o.power || 0.8)) * amp;
 		st.vx += bx * k; st.vy += by * k;
 		if (o.leg) {                                                     // (a perna falha: afunda e tomba para o lado dela)
 			const sideX = (o.ox || 0) * rx + (o.oz || 0) * rz, sg = sideX >= 0 ? 1 : -1;
@@ -80,7 +83,7 @@ const Flinch = {
 	},
 	// a mola do cambaleio no tempo do jogo (sub-passos de ≤ 1/60 s: estável em qualquer quadro); acabou (parada) → some
 	_stgStep(st, now) {
-		const S = this.C.stagger || {}, w = S.w || 9, z = S.zeta || 0.4, mx = S.max || 0.38;
+		const S = this.C.stagger || {}, w = S.w || 9, z = S.zeta || 0.4, mx = (S.max || 0.38) * (st.amp || 1);
 		let dt = Math.min(0.25, Math.max(0, now - st.t)); st.t = now;
 		while (dt > 1e-5) {
 			const h = Math.min(dt, 1 / 60); dt -= h;

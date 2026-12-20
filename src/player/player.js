@@ -112,6 +112,15 @@ class Player {
         this._stg = { t: 0, dur: S.dur || 0.55, dx: dx / l, dz: dz / l, dip: leg ? S.legDip || 0.6 : S.dip || 0.35, drift: S.drift || 0.35 };
         return true;
     }
+    // ESBARRÃO de carro (vehicle/Collisions — Config.crash.hit): cambaleia para (dx, dz) e é levado `drift` m, sem cair nem largar o que
+    // fazia (o mesmo cambaleio do tiro na corrida, parado ou andando também).
+    carBump(dx, dz, power, drift, amp = 1) {
+        const S = Config.art.flinch && Config.art.flinch.stagger, l = Math.hypot(dx, dz);
+        if (!S || !(l > 1e-4) || this.swimming || this.depth > 0) return false;
+        if (typeof Flinch !== 'undefined') Flinch.stagger(this, { dx, dz, power, leg: power > 1, amp });
+        this._stg = { t: 0, dur: S.dur || 0.55, dx: dx / l, dz: dz / l, dip: S.legDip || 0.6, drift };
+        return true;
+    }
     // (por quadro, no update) o passo que falha e a deriva: sobe rápido e some no fim do cambaleio
     _staggerTick(dt) {
         const T = this._stg;
@@ -143,7 +152,7 @@ class Player {
 
     // Arremessado (ragdoll): perde o controle, voa/rola/desliza e levanta. kind: 'hit' (atropelado) | 'bail'
     // (pulou de um veículo: cambalhota). lethal: termina caído (o jogo cuida do "WASTED").
-    ragdoll({ dx, dz, power, kind = 'hit', lethal = false, side, run }) {
+    ragdoll({ dx, dz, power, kind = 'hit', lethal = false, side, run, lift }) {
         this.cancelSequence();
         this.diving = false;
         if (kind === 'bail' && typeof Blood !== 'undefined') Blood.dirty(this);     // pulou do veículo andando e rolou no chão: SUJO
@@ -152,7 +161,7 @@ class Player {
         this.velocity.setAll(0);
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.root.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx, dz, power, kind, lethal, side, run, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            { dx, dz, power, kind, lethal, side, run, lift, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
         this.root.rotation.y = this.rag.heading;
         this.state = 'ragdoll';
     }

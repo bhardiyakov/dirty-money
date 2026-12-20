@@ -17,7 +17,8 @@
 // ============================================================================
 
 class Ragdoll {
-    // opts: { dx, dz (direção do arremesso), power (m/s), kind: 'hit'|'bail'|'eject'|'collapse', lethal, blast, onLand(power), clip }
+    // opts: { dx, dz (direção do arremesso), power (m/s), kind: 'hit'|'bail'|'eject'|'collapse', lethal, blast, onLand(power), clip,
+    //   lift (× a subida: a QUEDA de um carro devagar — Config.crash.hit.fallLift — as pernas varridas, quase sem sair do chão) }
     //   'collapse': morreu ali mesmo (tiro, facada, fogo) — só com o corpo físico (PhysRagdoll.can antes): DESABA de onde está, com o
     //   empurrão da bala (power ~1–3 m/s), sem voo. blast: arremessado por explosão (o corpo sobe mais, por inteiro).
     constructor(av, opts) {
@@ -37,7 +38,7 @@ class Ragdoll {
         // Velocidade horizontal e vertical de saída (o "vertical" é só visual: altura do sprite).
         const v0 = bail ? Math.min(7.5, 2.5 + p * 0.28) : Math.min(13, Math.max(2.2, p * 0.95));
         this.vx = this.dx * v0; this.vz = this.dz * v0;
-        this.vy = bail ? 6.8 : Math.min(9, 3 + p * 0.4);          // (cambalhota: o tempo no ar ≈ 0,62 s = a duração do giro)
+        this.vy = bail ? 6.8 : Math.min(9, 3 + p * 0.4) * (opts.lift > 0 ? opts.lift : 1);          // (cambalhota: o tempo no ar ≈ 0,62 s = a duração do giro)
         this.h = 0.01;
         this.g = 22;
         this.bounces = !bail && p >= 9 ? (p >= 14 ? 2 : 1) : 0;

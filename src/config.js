@@ -696,8 +696,9 @@ const Config = {
 		},
 		runMod: 7, runHard: 12, crashHard: 15,
 		manyShots: 4, manyWin: 6,  // ≥ manyShots tiros em seguida (sem passar manyWin s sem levar bala): morre na hora
-		// Impacto que NÃO zerou a vida: ao pousar, a chance de ainda apagar ou ficar agonizando (acima de `min` m/s).
-		knock: { run: { min: 5, ko: 0.3, agony: 0.15 }, crash: { min: 8, ko: 0.35, agony: 0.25 } },
+		// Impacto que NÃO zerou a vida: ao pousar, a chance de ainda apagar ou ficar agonizando (acima de `min` m/s — no atropelamento, só
+		// o ARREMESSO: a queda de um carro devagar levanta — Config.crash.hit).
+		knock: { run: { min: 9, ko: 0.3, agony: 0.15 }, crash: { min: 8, ko: 0.35, agony: 0.25 } },
 		ko: [18, 40],          // segundos apagado até acordar
 		koHp: 0.35,            // acorda com essa fração da vida
 		agonyHp: 12,           // vida de quem está no chão (agonizando ou apagado): mais tiros / chutes acabam de matar
@@ -919,6 +920,12 @@ const Config = {
 		doorDriver: 0.45,
 		runOverSpeed: 3.0,     // Velocidade (m/s) a partir da qual o carro machuca quem está na frente.
 		runOverDmg: 7.5,       // Dano em quem é atropelado por m/s acima de runOverSpeed (8 m/s ≈ 38; 17 m/s ≈ 105).
+		// ATROPELAMENTO EM FAIXAS (vehicle/Collisions.js). A força `s` (m/s) do toque = a velocidade RELATIVA carro − pessoa contra a face da
+		// lataria que tocou (para-choque, porta) + `tang` × a de raspão (ao longo dela), ± `jitter`. Abaixo de `bump`: só o casco empurra.
+		// Até `fall`: ESBARRÃO — cambaleia (Flinch.stagger) e é levado `drift` + s × `driftK` m, sem cair, dano leve (s − bump) × `bumpDmg`.
+		// Até `throw`: QUEDA — as pernas varridas, cai ali perto (subida × `fallLift`) e levanta. Acima: ARREMESSO (voa, capota).
+		// Esbarrões seguidos somam DESEQUILÍBRIO (× `bal`, some a `balDecay`/s): o segundo esbarrão logo depois derruba.
+		hit: { bump: 1.6, fall: 5.5, throw: 9, tang: 0.45, jitter: 0.12, bumpDmg: 1.2, drift: 0.25, driftK: 0.12, bal: 0.6, balDecay: 2.5, fallLift: 0.35, cd: 0.7 },
 		smokeBelow: 0.35,      // Fração de vida abaixo da qual sai fumaça.
 		burnTime: [4.5, 6.5],  // Segundos pegando fogo antes de explodir.
 		explosionR: 9,         // Raio da explosão (u).
