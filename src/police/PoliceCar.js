@@ -90,6 +90,7 @@ class PoliceCar extends TrafficCar {
             this.syncVisual(dt);
             return;
         }
+        if (this._coast && !this.controlled) { this._coastTick(dt); this.syncVisual(dt); return; }      // (a viatura roubada largada andando: embala até parar)
         this.fsm.update(dt);
         this.syncVisual(dt);
     }
