@@ -210,3 +210,28 @@ GTA IV, a reação é a da **força do toque**:
 
 Teste: `tests/116_atropelamento.test.cjs` (as faixas de frente e de raspão, o jogador e um pedestre de verdade).
 
+
+## 9. Todo NPC é alvo (`combat/Ragdoll.js` Casualty, `npc/Bystanders.js`)
+
+Antes só os pedestres do `NPCManager`, os policiais e os bandidos levavam tiro, apanhavam e eram atropelados. Agora:
+
+| Quem | Como |
+|---|---|
+| **Quem caiu da moto / desceu do carro** (`Casualty`) | é alvo como um pedestre: `takeDamage` (tiro, golpe, explosão, fogo, atropelamento — volta a voar) e `takeBump` (esbarrão: cambaleia e foge). Morto pelo jogador = homicídio (`onKill`). Ferido, não volta mais para a moto: foge. |
+| **Piloto de moto/bicicleta do trânsito** | a bala que pega na altura do piloto (≥ 0,55 m) o derruba da moto (`Combat._riderShot` → `throwRider`) e o dano é dele, na Casualty. Moto rápida tomba. |
+| **Piloto do mototáxi** | registrado em `Bystanders`: tiro, golpe ou carro o derrubam da moto (`MotoTaxis._fall`) e a Casualty leva o dano. |
+| **NPCs de cenário** — eventos de rua (`StreetLife._actor`: roda de samba, pregação, ambulante, feira, socorrista…), dançarinos do baile, recolhedor rival (bicho), alvos do Império, devedor | registrados em `Bystanders`: no primeiro dano o ator some e no lugar dele nasce uma Casualty com o mesmo desenho, que leva aquele golpe e segue (cai, foge, morre). |
+
+Os donos reagem olhando `actor._taken`: o evento de rua se desfaz e todo mundo corre (`Bystanders.scatter`); a pista do baile corre;
+o recolhedor/alvo do contrato morto conta como serviço feito (na bala o homicídio já foi registrado; ferido e fugido = falhou); o
+vereador ou o devedor ferido/morto = falhou ("morto não paga").
+
+Entram em todas as listas: tiro (`Combat._collectTargets`), golpe (`_meleeTargets`), atropelamento (`Collisions._fill` — tipos
+`casualty`, `extra` e `lookout`; os de cenário não empurram carro, só são atingidos), explosão (`CarDamage._blast`, também os
+olheiros e fogueteiros) e fogo (`Throwables._burnArea`).
+
+Ficam de fora (atores de interior ou reaproveitados de um pool): ShopLife, academia/loja dos interiores, os jogadores do Maracanã,
+o assaltante do roubo a banco e os turistas no alto do Cristo (o corpo cairia no chão lá embaixo). Olheiros/fogueteiros levam dano
+de carro e explosão, mas sem ragdoll (o `takeDamage` deles é próprio).
+
+Teste: `tests/117_todos_npcs.test.cjs`.

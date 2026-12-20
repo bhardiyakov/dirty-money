@@ -309,6 +309,7 @@ class EmpireTargetJob extends CareerJob {
         const [va, vb] = CharacterRig.VARIANT_GROUPS.biz;
         this.actor = new SpriteActor(g.scene, g.sprites.sheets.civA, va + Math.floor(Math.random() * (vb - va + 1)), 'alvoImperio');
         this.actor.play('idle', 'none'); this.actor.setPosition(spot.x, spot.z); this.actor.setHeading(Math.random() * 6.28);
+        if (typeof Bystanders !== 'undefined') Bystanders.add(g, this.actor);        // (alvo de verdade: bala, carro)
         this.d = e.districtAt(spot.x, spot.z);
         this.text = `${this.kind === 'extort' ? 'Vereador' : 'Alvo'} perto de ${spot.name} (${e.dName(this.d)})`;
         this.target(spot.x, spot.z, this.kind === 'extort' ? 'Vereador' : 'Alvo do contrato');
@@ -320,7 +321,7 @@ class EmpireTargetJob extends CareerJob {
     }
     interact() {
         const g = this.g, p = g.player.position, e = g.empire;
-        if (g.mode !== 'player' || g.player.busy || !this.near(p, 2.4)) return false;
+        if (g.mode !== 'player' || g.player.busy || !this.near(p, 2.4) || !this.actor || this.actor._taken) return false;
         const witness = this.mgr.watcher(p, 10), cop = this.mgr.copDist(p) < 25;
         if (this.kind === 'extort') {
             if (g.player.weapon === 'none') { g._flash('Saque uma arma: vereador só paga com medo'); return true; }
@@ -334,13 +335,26 @@ class EmpireTargetJob extends CareerJob {
         }
         g.player.playAction('punch', { lock: 0.4 });
         this.actor.play('dead', 'none', { restart: true });
-        e.spend(8, witness || cop ? 30 : 10);
-        e.influence.add('armeiro', 2.5); e.influence.add('rival', -1);
-        if (witness || cop) { if (witness) witness.panic(p); g.heat.commit('homicide', cop ? CrimeExposure.POLICE : CrimeExposure.WITNESS); g.wanted.ensureLevel(2); }
-        this.succeed(4000, 260, `contrato cumprido — o Fornecedor do Porto confia mais em você${witness || cop ? ' (mas alguém viu)' : ''}`);
+        this._done(true, witness, cop);
         return true;
     }
-    update(dt) { if (this.actor) this.actor.update(dt, 1); }
+    // O alvo do contrato morreu. hand: no soco (E) o homicídio é registrado aqui; na bala/no carro ele já foi (onKill).
+    _done(hand, witness, cop) {
+        const g = this.g, e = g.empire, loud = witness || cop || !hand;
+        e.spend(8, loud ? 30 : 10);
+        e.influence.add('armeiro', 2.5); e.influence.add('rival', -1);
+        if (witness || cop) { if (witness) witness.panic(g.player.position); if (hand) g.heat.commit('homicide', cop ? CrimeExposure.POLICE : CrimeExposure.WITNESS); g.wanted.ensureLevel(2); }
+        this.succeed(4000, 260, `contrato cumprido — o Fornecedor do Porto confia mais em você${loud ? ' (mas alguém viu)' : ''}`);
+    }
+    update(dt) {
+        const a = this.actor; if (!a) return;
+        a.update(dt, 1);
+        const c = a._taken; if (!c) return;                                    // (levou tiro / foi atropelado: virou Casualty)
+        const far = hypot(c.pos.x - this.g.player.position.x, c.pos.z - this.g.player.position.z) > 70;
+        if (this.kind === 'extort') { if (!c.alive) this.fail('o vereador morreu: morto não paga'); else if (far) this.fail('o vereador fugiu'); return; }
+        if (!c.alive) { const p = this.g.player.position; this._done(false, this.mgr.watcher(p, 10), this.mgr.copDist(p) < 25); }
+        else if (far) this.fail('o alvo fugiu ferido');
+    }
     dispose() { const a = this.actor; if (a) { this.g._delayed.push({ t: 6, fn: () => a.dispose() }); this.actor = null; } }
 }
 

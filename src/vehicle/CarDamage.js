@@ -351,6 +351,9 @@ class CarDamage {
 		if (g.npcManager) for (const n of g.npcManager.npcs) if (n.alive) push(n, (k) => 230 * k + 20);
 		if (g.policeManager) for (const o of g.policeManager.officers) if (o.alive) push(o, (k) => 190 * k + 15);
 		if (g.gangs) for (const o of g.gangs.members) if (o.alive) push(o, (k) => 200 * k + 15);
+		for (const c of (g.casualties || []).slice()) if (c.alive) push(c, (k) => 230 * k + 20);       // (quem caiu da moto/do carro)
+		if (typeof Bystanders !== 'undefined') for (const b of Bystanders.live().slice()) if (b.alive) push(b, (k) => 230 * k + 20);      // (os de cenário)
+		if (g.watch) for (const o of [...(g.watch.lookouts || []), ...(g.watch.rockets || [])]) if (o.alive) push(o, (k) => 230 * k + 20);
 		for (const c of this.allCars().slice()) {           // (cópia: uma explosão em cadeia pede allCars() de novo no meio)
 			if (c === srcCar || c.wrecked) continue;
 			const dx = c.position.x - x, dz = c.position.z - z, d = hypot(dx, dz), k = fall(d);

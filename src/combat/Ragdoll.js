@@ -255,6 +255,8 @@ class Casualty {
     // andando para a moto (levanta a moto se ela tombou e sobe), sem pânico. Se a moto sumiu ou foi roubada, segue a pé, tranquilo.
     constructor(game, pos, opts) {
         this.g = game;
+        this.id = 'c' + (Casualty._n = (Casualty._n || 0) + 1);
+        this.hp = opts.hp || 100;                       // (ALVO como os pedestres: leva tiro, apanha, é atropelado — takeDamage/takeBump)
         this.remount = opts.remount || null;
         // look = { sheet: NpcSheet, row } (o piloto 2,5D que caiu da moto: mesmo tipo e cores)
         const sheet = opts.look ? opts.look.sheet : game.sprites.sheets[opts.sheet || 'civA'];
@@ -281,6 +283,47 @@ class Casualty {
         this.heading = this.rag.heading;
     }
 
+    get position() { return this.pos; }
+    get rag() { return this.state === 'rag' ? this._rag : null; }
+    get downed() { return this.state === 'down' && this.alive; }           // (apagado/agonizando no chão: alvo deitado — Combat.lying)
+    set rag(r) { this._rag = r; }
+
+    // DANO (bala, golpe, atropelamento, explosão — Combat, Collisions, como NPC.takeDamage): zerou a vida, morre (o corpo desaba ou voa e
+    // fica; matar é homicídio do jogador — onKill); com impacto forte, é arremessado de novo; senão o susto: larga a moto e foge.
+    takeDamage(amount, from, source, impact, kind) {
+        if (this.dead || !this.alive) return;
+        this.hp -= amount;
+        if (from && from.x !== undefined) this.threat = { x: from.x, z: from.z };
+        const lethal = this.hp <= 0, g = this.g;
+        this.remount = null;                                                    // (apanhou/levou tiro: não volta para a moto — foge)
+        if (lethal) { this.alive = false; this._killBy = source; }
+        else if (source === 'player' && !this._assault && g.heat) { this._assault = true; g.heat.commit('assault'); }
+        if (this.state === 'rag') { if (lethal && this._rag) this._rag.lethal = true; return; }      // (voando/deslizando: cai morto)
+        this.actor._writhe = null;
+        const p = this.pos, fx = from ? p.x - from.x : 0, fz = from ? p.z - from.z : 0, l = hypot(fx, fz) || 1;
+        let im = impact && impact.power >= Config.ragdoll.minPower ? impact : null;
+        if (!im && lethal) {
+            const C = Config.ragdoll.phys, phys = typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, p);
+            im = phys ? { dx: fx / l, dz: fz / l, power: (C.collapse && C.collapse[kind === 'gun' ? 'gun' : 'melee']) || 2, kind: 'collapse' } : { dx: fx / l, dz: fz / l, power: 1.5 };
+        }
+        if (im) {
+            this.state = 'rag'; this.life = 0; this._knock = null;
+            this._rag = new Ragdoll({ actor: this.actor, pos: p, onEnd: (dead) => this._ragEnd(dead) },
+                { dx: im.dx, dz: im.dz, power: im.power, kind: im.kind || 'hit', lift: im.lift, lethal, onLand: (pw) => this._land(pw) });
+            this.heading = this._rag.heading;
+            return;
+        }
+        if (this.state !== 'down' && this.state !== 'rise') this._up();          // (de pé: foge de quem bateu)
+    }
+    // ESBARRÃO de carro (vehicle/Collisions, a faixa leve): cambaleia e sai correndo de lá.
+    takeBump(R, from) {
+        if (this.dead || !this.alive || this.state === 'rag') return;
+        this.hp -= R.dmg;
+        if (typeof Flinch !== 'undefined') Flinch.stagger(this, { dx: R.dx, dz: R.dz, power: Math.min(1.5, 0.4 + R.power * 0.2), amp: 1.5 });
+        if (from) this.threat = { x: from.x, z: from.z };
+        if (this.state !== 'down' && this.state !== 'rise') { this.remount = null; this._up(); }
+    }
+
     _land(power) {
         const g = this.g, p = this.pos;
         if (power > 4) { AudioFX.thud(p.x, p.z); g.combat.spark(p.x, 0.6, p.z, [0.9, 0.85, 0.7]); }
@@ -290,9 +333,11 @@ class Casualty {
         const a = this.actor;
         this.heading = this.rag.heading;
         if (dead) {
-            this.dead = true; this.state = 'dead'; this.life = 0;
+            this.dead = true; this.alive = false; this.state = 'dead'; this.life = 0;
             a.play('dead', 'none', { restart: true }); a.setPhase(1);          // (já deitado: só a pose final; a poça vem do play)
             a.setHeading(this.heading);
+            const ev = this.g.npcCtx && this.g.npcCtx.events;                   // (matou quem tinha caído: homicídio — o mesmo de um pedestre)
+            if (this._killBy !== undefined && ev && ev.onKill) ev.onKill(this, this._killBy, 'npc');
             return;
         }
         // BATIDA MODERADA (Injury.knock, a tabela 'crash' — sorteada ao ser arremessado: o Ragdoll não levanta): APAGOU (imóvel um tempo) ou
@@ -303,7 +348,7 @@ class Casualty {
             const I = Config.injury, [k0, k1] = I.ko || [18, 40];
             this.downMode = kn; this.state = 'down'; this.life = 0;
             this.downT = kn === 'ko' ? (k0 + Math.random() * (k1 - k0)) * 0.6 : 14 + Math.random() * 12;
-            this._prone = !!this.rag.prone;
+            this._prone = !!this._rag.prone;
             a.play(this._prone ? 'lie_f' : 'lie', 'none', { restart: true }) || a.play('lie', 'none', { restart: true });
             a.setPhase(1); a.setHeading(this.heading);
             if (kn === 'agony' && I.writhe > 0) a._writhe = { t0: typeof Flinch !== 'undefined' ? Flinch.now() : 0, seed: Math.random() * 6.28, k: I.writhe, kick: 0 };

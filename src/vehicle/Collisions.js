@@ -68,7 +68,7 @@ class Collisions {
                 if (!e.alive || e.rag || !Vehicle.canTouch(car, e)) continue;
                 const r = e._ck ? 0.45 : 0.4;
                 if (moving && this._victim(ctx, e, r, Collisions.KINDS[e._ck])) continue;
-                this._solid(ctx, e, r);
+                if (e._ck < 4) this._solid(ctx, e, r);                            // (o de cenário é o dono que move: no 1º toque vira Casualty)
             }
         }
         ctx.car = null; ctx.c = null;
@@ -80,6 +80,11 @@ class Collisions {
         for (const n of npcs) if (n.alive) { n._ck = 0; G.insert(n, n.position.x, n.position.z); }
         for (const o of offs) if (o.alive) { o._ck = 1; G.insert(o, o.position.x, o.position.z); }
         for (const o of gang) if (o.alive) { o._ck = 2; G.insert(o, o.position.x, o.position.z); }
+        // quem caiu da moto/do carro (Casualty) e os NPCs de cenário (npc/Bystanders) e olheiros: também atropeláveis
+        for (const o of this.g.casualties || []) if (o.alive) { o._ck = 3; G.insert(o, o.position.x, o.position.z); }
+        if (typeof Bystanders !== 'undefined') for (const o of Bystanders.live()) if (o.alive) { o._ck = 4; G.insert(o, o.position.x, o.position.z); }
+        const W = this.g.watch;
+        if (W && W.lookouts) for (const o of W.lookouts) if (o.alive && o.actor) { o._ck = 5; G.insert(o, o.position.x, o.position.z); }
     }
 
     // Posição de `e` no sistema do carro (lf = ao longo do eixo, lr = lateral) ou null se fora do casco (+ raio r).
@@ -137,6 +142,7 @@ class Collisions {
     _bump(e, R) {
         const H = Config.crash.hit;
         if (typeof Flinch !== 'undefined') Flinch.stagger(e, { dx: R.dx, dz: R.dz, power: Math.min(1.5, 0.4 + R.power * 0.2), leg: R.power > 3.5, amp: Collisions.bumpAmp(R.power) });
+        if (!e.nav) return;                                                         // (olheiro: o dono põe no lugar — só o tranco)
         const d = H.drift + R.power * H.driftK;
         for (let i = this._drift.length - 1; i >= 0; i--) if (this._drift[i].e === e) this._drift.splice(i, 1);
         this._drift.push({ e, dx: R.dx, dz: R.dz, left: d, v: d / 0.4 });
@@ -215,6 +221,8 @@ class Collisions {
         const car = ctx.car, byPlayer = car.controlled;
         const src = byPlayer ? 'player' : (car.role ? 'police' : 'env');
         const from = { x: ctx.c.x, z: ctx.c.z };
+        const civ = kind === 'npc' || kind === 'casualty' || kind === 'extra';
+        if (R.band === 1 && e.hp - R.dmg > 0 && e.takeBump) { this._bal(e, now, R.power); e.takeBump(R, from); AudioFX.thud(e.position.x, e.position.z); return false; }      // (Casualty, cenário: cambaleia e foge)
         if (R.band === 1 && e.hp - R.dmg > 0) {
             // ESBARRÃO: cambaleia e segue (o casco empurra para fora — _solid); o pedestre reclama e, do carro do jogador, foge
             e.hp -= R.dmg;
@@ -238,8 +246,7 @@ class Collisions {
 
         if (byPlayer) {
             // Sobreviveu: ainda é crime (matar já é reportado pelo evento de morte do NPC).
-            if (kind === 'npc' && e.alive) { g.heat.commit('hit_and_run'); if (g.npcManager) g.npcManager.alertViolence(e.position, 18); }
-            if (kind === 'npc' && !e.alive) { /* onKill já reportou e alertou */ }
+            if (civ && e.alive) { g.heat.commit('hit_and_run'); if (g.npcManager) g.npcManager.alertViolence(e.position, 18); }      // (morto: onKill já reportou e alertou)
         }
         return true;
     }
@@ -282,6 +289,6 @@ class Collisions {
         if (dx * dx + dz * dz < 900) g.camera.shake(shake);
     }
 }
-Collisions.KINDS = ['npc', 'officer', 'gang'];
+Collisions.KINDS = ['npc', 'officer', 'gang', 'casualty', 'extra', 'lookout'];
 Collisions.bumpAmp = (s) => 1 + Math.min(1.2, s * 0.25);          // (o tamanho do cambaleio do esbarrão pela força: 2 m/s → 1,5×, 5 m/s → 2,2×)
 Collisions.BUMP_SAY = ['Ô, olha o carro!', 'Tá cego?!', 'Ei! Quase me pegou!', 'Presta atenção, pô!', 'Vai devagar aí!'];

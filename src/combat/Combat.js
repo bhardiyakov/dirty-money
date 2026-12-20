@@ -293,6 +293,8 @@ class Combat {
         if (g.policeManager) for (const o of g.policeManager.officers) if (ok(o)) out.push(o);
         if (g.gangs) for (const o of g.gangs.members) if (ok(o) && !out.includes(o)) out.push(o);
         if (g.watch && g.watch.lookouts) for (const o of g.watch.lookouts) if (o.alive && o.actor && !o.rag) out.push(o);
+        if (g.casualties) for (const c of g.casualties) if (c.alive && !c.rag && (!pl || Vehicle.sameLevel(c, pl))) out.push(c);
+        if (typeof Bystanders !== 'undefined') for (const b of Bystanders.live()) if (b.alive && (!pl || Vehicle.sameLevel(b, pl))) out.push(b);
         return out;
     }
 
@@ -505,7 +507,7 @@ class Combat {
         if (t.nav && t.index >= 0) {
             const q = t.nav.closestPoint(to);
             if (hypot(q.x - to.x, q.z - to.z) < 0.4) t.nav.crowd.agentTeleport(t.index, q);
-        } else if (t.transform) { p.x = to.x; p.z = to.z; }
+        } else { p.x = to.x; p.z = to.z; }                                 // (sem navegação: Casualty, o próprio corpo)
     }
 
     // Carro (ou moto/bicicleta) cuja lataria contém o ponto (x, z), com folga r.
@@ -527,6 +529,16 @@ class Combat {
     // ESPATIFA (cacos e som; o carro 3D mostra o buraco). Quem DIRIGE só se machuca pelo LADO DO MOTORISTA (esquerda: o para-brisa do
     // lado dele, a janela ou a porta da frente) — o jogador leva o dano normal; o motorista NPC (trânsito ou viatura) vai perdendo vida
     // (Config.crash.driverHp) e, zerada, morre ao volante: o carro para e a buzina dispara (TrafficCar.killDriver).
+    // MOTO/BICICLETA COM PILOTO do trânsito (entregador, ciclista): a bala acima do banco pega QUEM PILOTA — ele cai da moto (Casualty, que
+    // leva o tiro como um pedestre: foge ou morre) e a moto, andando, tomba. → a Casualty, ou null (a bala é da lataria).
+    _riderShot(bike, b, hy) {
+        if (!bike.isBike || bike.riderVariant == null || bike.controlled || hy < 0.55) return null;
+        const C = this.game.casualties, n = C ? C.length : 0, l = hypot(b.dirx, b.dirz) || 1;
+        if (!C || !bike.throwRider(b.dirx / l, b.dirz / l, 3, 'shot') || C.length === n) return null;
+        if (Math.abs(bike.forwardSpeed || 0) > 4) bike.fall();
+        return C[C.length - 1];
+    }
+
     _carShot(car, b) {
         if (!car.position || car.isBike || car.isBoat || car.wrecked || !CarDoors) return;
         if (car.spec && car.spec.armored) return;                              // blindado: vidro à prova de bala, ninguém lá dentro se machuca
@@ -629,6 +641,10 @@ class Combat {
         if (g.gangs) for (const o of g.gangs.members) if (o.alive) add(o, 'gang', 0.55);
         if (g.watch && g.watch.lookouts) for (const o of g.watch.lookouts) if (o.alive && o.actor) add(o, 'lookout', 0.55);
         if (g.watch && g.watch.rockets) for (const o of g.watch.rockets) if (o.alive && o.actor) add(o, 'roof', 0.55);         // (fogueteiros no telhado: a bala tem de subir até lá)
+        // quem caiu da moto/foi arrancado do carro (Casualty) e os NPCs de cenário (npc/Bystanders: ambulante, baile, turistas, alvos,
+        // pilotos dos mototáxis): alvos como os pedestres
+        if (g.casualties) for (const c of g.casualties) if (c.alive) add(c, 'npc', c.downed ? 0.85 : 0.55);
+        if (typeof Bystanders !== 'undefined') for (const b of Bystanders.live()) if (b.alive) add(b, 'npc', 0.55);
         if (g.vehicleManager) for (const c of g.vehicleManager.vehicles) add(c, 'car', 1.4);
         if (g.vehicleManager) for (const c of g.vehicleManager.boats) add(c, 'car', Math.max(0.9, c.halfW));
         if (g.player.alive && g.mode === 'player' && !g.player.dodging) add(g.player, 'player', g.player.crouched ? 0.5 : 0.6);      // (rolando: as balas passam; agachado: alvo menor)
@@ -690,6 +706,7 @@ class Combat {
             }
             if (hit) {
                 const hx = b.px + sx * hitT, hz = b.pz + sz * hitT, hy = b.py + sy * hitT - Combat.ground(hx, hz);
+                if (hit.kind === 'car') { const rc = this._riderShot(hit.ref, b, hy); if (rc) hit = { ref: rc, kind: 'npc', r: 0.55 }; }      // (o piloto da moto: cai e leva o tiro)
                 if (hit.kind === 'car') {
                     if (typeof SparkFx === 'undefined' || SparkFx.hit(this.game, 'metal', hx, hy, hz, b.dirx, b.diry || 0, b.dirz)) this.spark(hx, hy, hz, [1, 0.9, 0.5]);      // (lataria: faísca em 60%)
                     AudioFX.hit(hx, hz);

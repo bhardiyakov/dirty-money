@@ -89,6 +89,7 @@ class Missions {
         const g = this.g, [va, vb] = CharacterRig.VARIANT_GROUPS.poor;
         this.actor = new SpriteActor(g.scene, g.sprites.sheets.civB, va + Math.floor(Math.random() * (vb - va + 1)), 'devedor');
         this.actor.play('idle', 'none'); this.actor.setPosition(to.x, to.z); this.actor.setHeading(Math.random() * Math.PI * 2);
+        if (typeof Bystanders !== 'undefined') Bystanders.add(g, this.actor);        // (leva tiro, é atropelado — e aí não paga)
     }
 
     _clear() {
@@ -143,7 +144,11 @@ class Missions {
         }
         m.t -= dt;
         if (m.t <= 0) { this._fail('estourou o prazo'); return; }
-        if (this.actor) this.actor.update(dt, 1);
+        if (this.actor) {
+            this.actor.update(dt, 1);
+            const c = this.actor._taken;                                      // (levou tiro / foi atropelado: virou Casualty)
+            if (c) { this._fail(c.alive ? 'o devedor fugiu assustado' : 'o devedor morreu: morto não paga'); return; }
+        }
         if (m.type === 'delivery' && hypot(pos.x - m.to.x, pos.z - m.to.z) < 4.5 && g.mode === 'player') this._done();
     }
 
