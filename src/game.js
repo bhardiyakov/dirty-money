@@ -389,6 +389,10 @@ class Game {
 				if (!more) break;
 				if (guard % 3 === 0) { say('Montando os personagens…', 0.62 + 0.1 * Math.min(1, (performance.now() - s0) / 6000), 600); await frame(); }
 			}
+			if (typeof Char3D !== 'undefined' && !Char3D.playerTextured()) {         // (as texturas do protagonista 100% na placa: sem elas ele entra cinza)
+				say('Carregando as texturas dos personagens…', 0.72, 2000);
+				await Char3D.playerTextures();
+			}
 
 			// as armas em GLB (art/WeaponGLB.js): carregadas antes dos personagens pegarem uma arma na mão
 			if (typeof WeaponGLB !== 'undefined' && WeaponGLB.on) await Promise.race([WeaponGLB.ready(), new Promise((r) => setTimeout(r, 8000))]);

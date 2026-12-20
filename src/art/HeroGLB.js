@@ -215,6 +215,7 @@ const HeroGLB = {
 		const mode = this.mode;
 		if (mode === 'busto') return HeroBust.attach(C3, this.specNow());
 		this.load(this.urlNow).then((D) => {
+			if (!D) C3._glbFail = true;
 			if (!D || C3.root.isDisposed()) return;
 			try {
 				const nude = mode === 'pintado';
@@ -222,7 +223,7 @@ const HeroGLB = {
 				const look = nude ? this.lookOf() : null;
 				C3.glb = new HeroGLBRig(C3.scene, C3, D, look ? { material: NpcGLB.material(C3.scene, D, look) } : {});
 				if (look) { C3.glb.dressed = true; NpcGLB._dress(C3.glb, look); }
-			} catch (e) { console.warn('[HeroGLB] não montou o modelo:', e); }
+			} catch (e) { C3._glbFail = true; console.warn('[HeroGLB] não montou o modelo:', e); }
 		});
 	},
 	specNow() { return typeof PlayerLook !== 'undefined' && PlayerLook.spec ? PlayerLook.spec() : {}; },
@@ -288,6 +289,7 @@ const HeroBust = {
 	attach(C3, spec) {
 		const id = this.bodyOf(spec), job = (C3._bustJob = (C3._bustJob || 0) + 1);
 		Promise.all([HeroGLB.load(HeroGLB.url), HeroGLB.load(NpcGLB.MODELS[id].url)]).then(([H, B]) => {
+			if (!H || !B) C3._glbFail = true;                                    // (a tela de carregamento não espera a textura que não vem)
 			if (!H || !B || C3.root.isDisposed() || job !== C3._bustJob) return;
 			try {
 				H._model = 'heroi'; B._model = id;
@@ -301,7 +303,7 @@ const HeroBust = {
 				R.head = this._head(R, H, B, this.headLook(spec));
 				if (old) { if (old._on) R._show(true); old.dispose(); }
 				C3.glb = R;
-			} catch (e) { console.warn('[HeroBust] não montou o protagonista:', e); }
+			} catch (e) { C3._glbFail = true; console.warn('[HeroBust] não montou o protagonista:', e); }
 		});
 	},
 	// Trocou de roupa: outro corpo (outro GLB) ou só as cores.

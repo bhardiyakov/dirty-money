@@ -708,6 +708,30 @@ const Char3D = {
 		const ok = () => { const P = this._game && this._game.player && this._game.player.char3d, M = P && (P.model || this._pNext); return !!(M && M.ready && typeof M.clips.get('idle:none') === 'object'); };
 		return new Promise((res) => { const t0 = performance.now(), k = () => (ok() || performance.now() - t0 > ms ? res(ok()) : setTimeout(k, 50)); k(); });
 	},
+	// AS TEXTURAS do protagonista na placa (o corpo GLB pintado com a roupa e a cabeça com a pele e o cabelo): a tela de carregamento
+	// espera por elas — sem isso o boneco entrava cinza (manequim) e a cor chegava 1,5–2,5 s depois. Sem GLB (desligado, sem AssetIO,
+	// falhou a carga, GLB sem textura) não há o que esperar.
+	playerTextured() {
+		const P = this._game && this._game.player && this._game.player.char3d;
+		if (!P || P._glbFail || typeof HeroGLB === 'undefined' || !HeroGLB.on || typeof AssetIO === 'undefined' || !AssetIO.available) return true;
+		const R = P.glb, ok = (m) => !!(m && m.diffuseTexture && m.diffuseTexture.isReady());
+		if (R && R.D && !R.D.color) return true;
+		return !!(R && ok(R.material) && (!R.head || ok(R.head.material)));
+	},
+	// ...esperando, toca a fila de montagem do NpcGLB (as regiões e a pintura em passos): na carga ainda não há o laço do jogo para tocá-la.
+	// Desiste em `ms` (o jogo segue: a cor chega depois, como antes).
+	playerTextures(ms = 20000) {
+		return new Promise((res) => {
+			const t0 = performance.now(), k = () => {
+				if (this.playerTextured()) return res(true);
+				if (performance.now() - t0 > ms) return res(false);
+				const t = performance.now();
+				if (typeof NpcGLB !== 'undefined') while (NpcGLB._jobs.length && performance.now() - t < 30) NpcGLB.pump(this._scene);
+				setTimeout(k, 16);
+			};
+			k();
+		});
+	},
 	_playerSpec(force) {
 		const P = this._game.player.char3d, spec = JSON.parse(JSON.stringify(PlayerLook.spec())), dmg = PlayerLook.dmg ? PlayerLook.dmg() : 0;
 		if (dmg) spec.dmg = dmg;                 // (machucado: o sangue assado na roupa e no corpo, como os atlas de dano)
