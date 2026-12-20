@@ -643,7 +643,7 @@ class SpriteActor {
 		this._setFr(m, pk, this.frame, this._ovR || (this._ovR = new Float32Array(16)));
 	}
 
-	setVisible(v) { this.mesh.setEnabled(v); }
+	setVisible(v) { this.mesh.setEnabled(v && !this._taken); }      // (_taken: virou corpo de verdade — npc/Bystanders — e não volta)
 
 	dispose() { this.mesh.dispose(); if (this.lift) this.lift.dispose(); SpriteActor.live.delete(this); if (typeof NpcArt !== 'undefined') NpcArt._waiters.delete(this); }
 }

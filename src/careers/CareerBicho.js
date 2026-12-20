@@ -342,6 +342,7 @@ class HitJob extends CareerJob {
         const [va, vb] = CharacterRig.VARIANT_GROUPS.biz;
         this.actor = new SpriteActor(g.scene, g.sprites.sheets.civA, va + Math.floor(Math.random() * (vb - va + 1)), 'recolhedorRival');
         this.actor.play('idle', 'none'); this.actor.setPosition(d.x, d.z); this.actor.setHeading(Math.random() * Math.PI * 2);
+        if (typeof Bystanders !== 'undefined') Bystanders.add(g, this.actor);        // (também dá para fazer o serviço na bala ou no para-choque)
         this.text = `O recolhedor rival está perto de ${d.name}`;
         this.target(d.x, d.z, 'Recolhedor rival');
         return true;
@@ -350,18 +351,28 @@ class HitJob extends CareerJob {
     prompt() { return this.g.mode === 'player' && this.near(this.g.player.position, 2.4) ? '<b>E</b> fazer o serviço<small>sem testemunha e sem polícia por perto</small>' : ''; }
     interact() {
         const g = this.g, p = g.player.position;
-        if (g.mode !== 'player' || g.player.busy || !this.near(p, 2.4)) return false;
+        if (g.mode !== 'player' || g.player.busy || !this.near(p, 2.4) || !this.actor || this.actor._taken) return false;
         g.player.playAction('punch', { lock: 0.4 });
         this.actor.play('dead', 'none', { restart: true });
-        const witness = this.mgr.watcher(p, 10), cop = this.mgr.copDist(p) < 25;
+        this._done(true);
+        return true;
+    }
+    // O recolhedor morreu. hand: no soco (E) o crime é registrado aqui; na bala/no carro o homicídio já foi (onKill) — aqui só o barulho.
+    _done(hand) {
+        const g = this.g, p = g.player.position, witness = this.mgr.watcher(p, 10), cop = this.mgr.copDist(p) < 25;
         const d = this.c.data;
         d.rivalCalm = Math.max(d.rivalCalm, 3);
         for (const z of Object.keys(d.rival)) d.rival[z] = Math.max(0, d.rival[z] - 1);
-        if (witness || cop) { if (witness) witness.panic(p); g.heat.commit('homicide', cop ? CrimeExposure.POLICE : CrimeExposure.WITNESS); g.wanted.ensureLevel(2); this.succeed(0, 150, 'recolhedor eliminado — mas alguém viu: a polícia está atrás de você'); }
+        if (witness || cop || !hand) { if (witness) witness.panic(p); if (hand) g.heat.commit('homicide', cop ? CrimeExposure.POLICE : CrimeExposure.WITNESS); g.wanted.ensureLevel(hand ? 2 : 1); this.succeed(0, 150, `recolhedor eliminado — mas ${hand ? 'alguém viu' : 'fez barulho'}: a polícia está atrás de você`); }
         else this.succeed(0, 260, 'serviço limpo: a família rival perdeu pontos e fica parada por 3 dias');
-        return true;
     }
-    update(dt) { if (this.actor) this.actor.update(dt, 1); }
+    update(dt) {
+        const a = this.actor; if (!a) return;
+        a.update(dt, 1);
+        const c = a._taken; if (!c) return;                                    // (levou tiro / foi atropelado: virou Casualty)
+        if (!c.alive) this._done(false);
+        else if (hypot(c.pos.x - this.g.player.position.x, c.pos.z - this.g.player.position.z) > 70) this.fail('o recolhedor fugiu ferido');
+    }
     dispose() { const a = this.actor; if (a) { this.g._delayed.push({ t: 6, fn: () => a.dispose() }); this.actor = null; } }
 }
 memoStatics(BichoCareer, 'ZONES');

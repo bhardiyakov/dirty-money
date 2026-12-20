@@ -58,6 +58,12 @@ class MotoTaxis {
         this._lane(m);
         actor.setY(1.5); actor.setPosition(x, z); actor.setHeading(m.heading);
         this.list.push(m);
+        // o PILOTO é alvo (npc/Bystanders): tiro, golpe ou carro o derrubam da moto — vira a Casualty que leva o dano (foge ou morre)
+        if (typeof Bystanders !== 'undefined') Bystanders.add(g, actor, {
+            pos: () => ({ x: m.hx !== undefined ? m.hx : m.x, y: 0, z: m.hz !== undefined ? m.hz : m.z }),
+            alive: () => !m.down, gone: () => !this.list.includes(m),
+            take: (from, d) => { const C = g.casualties, n = C.length, l = hypot(d.dx, d.dz) || 1; this._fall(m, d.dx / l, d.dz / l); return C.length > n ? C[C.length - 1] : null; },
+        });
         return m;
     }
 

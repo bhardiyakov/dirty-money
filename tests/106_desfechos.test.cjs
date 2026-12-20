@@ -40,8 +40,8 @@ module.exports = {
                 crash: run(null, { power: 10, kind: 'eject' }, null),
                 crashH: run(null, { power: 17, kind: 'eject' }, null),
                 over: run('punch', null, null, -60),
-                knockL: (() => { let k = 0; for (let i = 0; i < N; i++) if (Injury.knock({ power: 6 })) k++; return k / N; })(),
-                knockS: (() => { let k = 0; for (let i = 0; i < N; i++) if (Injury.knock({ power: 4 })) k++; return k / N; })(),
+                knockL: (() => { let k = 0; for (let i = 0; i < N; i++) if (Injury.knock({ power: 10 })) k++; return k / N; })(),
+                knockS: (() => { let k = 0; for (let i = 0; i < N; i++) if (Injury.knock({ power: 6 })) k++; return k / N; })(),
             };
         });
         const f = (o) => `morre ${o.dead} · apaga ${o.ko} · agoniza ${o.agony}`;
@@ -53,7 +53,7 @@ module.exports = {
         c.ok(t.chest.dead > 50 && t.chest.ko > 50 && t.chest.agony > 50, `tiro no peito: os três (${f(t.chest)})`);
         c.ok(t.runL.dead === 0 && t.runL.ko > 100 && t.runL.agony > 100, `atropelamento leve: apaga ou agoniza (${f(t.runL)})`);
         c.ok(t.runM.agony > t.runM.dead && t.runM.agony > 100 && t.crash.ko + t.crash.agony > 300, `atropelamento e batida moderados: mais agonizando/apagado que morto (${f(t.runM)}; batida ${f(t.crash)})`);
-        c.ok(t.knockL > 0.3 && t.knockS === 0, `pancada que não zerou a vida: a 6 m/s às vezes derruba de vez (${(t.knockL * 100).toFixed(0)}%), a 4 m/s nunca`);
+        c.ok(t.knockL > 0.3 && t.knockS === 0, `pancada que não zerou a vida: o arremesso (10 m/s) às vezes derruba de vez (${(t.knockL * 100).toFixed(0)}%), a queda (6 m/s) nunca`);
 
         // ------------------------------------------------------------------ cenas de verdade
         // (um pedestre parado a 6 m do jogador, com linha de visada; a câmera nele)

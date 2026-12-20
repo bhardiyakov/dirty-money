@@ -162,8 +162,8 @@ Pesos por causa (em `Config.injury.outcome`):
 
 **Muitos tiros:** a partir de `manyShots` (4) balas em seguida, sem passar `manyWin` (6 s) sem levar tiro, morre na hora.
 
-**Pancada que não zerou a vida** (`Injury.knock`): o atropelamento leve a partir de 5 m/s ainda pode apagar (30%) ou deixar
-agonizando (15%) em vez de levantar. A batida moderada a partir de 8 m/s faz o mesmo (35% / 25%), também com o motoqueiro ou o
+**Pancada que não zerou a vida** (`Injury.knock`): o ARREMESSO de atropelamento (a partir de 9 m/s) ainda pode apagar (30%) ou
+deixar agonizando (15%) em vez de levantar; a queda de um carro devagar sempre levanta (seção 8). A batida moderada a partir de 8 m/s faz o mesmo (35% / 25%), também com o motoqueiro ou o
 motorista arremessado (`Casualty`). O sorteio acontece no arremesso: o Ragdoll termina deitado (`stay`) em vez de levantar.
 
 **O contorcer** (`Flinch.writhe`, só quem agoniza) é uma camada nos ossos por cima da pose de deitado: a congelada da física ou o
@@ -182,3 +182,56 @@ Apagado ou agonizando, o pedestre fica com `Config.injury.agonyHp` (12) de vida:
 - **A morte.** Quando a vida acaba, morre ali (`NPC._finishDown`). Conta como morte de quem acabou de matar (`onKill` com
   `finished`: o dinheiro não cai de novo). Sai do Resgate.
 - **Longe.** Longe da câmera, ou sem vaga para corpo físico, o dano vale igual e o corpo só dá o espasmo (`_writhe.kick`).
+
+## 8. Atropelamento em faixas: esbarrão, queda, arremesso (`vehicle/Collisions.js`, `Config.crash.hit`)
+
+Antes, qualquer toque de um carro acima de 3,5 m/s (13 km/h) de frente arremessava a pessoa (ragdoll, dano, sujeira). Agora, como no
+GTA IV, a reação é a da **força do toque**:
+
+- **A força** `s` (m/s) é a velocidade **relativa** carro − pessoa contra a **face da lataria que tocou** (para-choque, porta,
+  traseira; a de menor penetração no casco), mais 45% da velocidade de **raspão** (ao longo da face), ±12% de variação. Correr
+  contra um carro andando bate mais; o carro passando de lado pesa bem menos que o para-choque de frente. Carro **parado** não
+  atropela: correr contra ele só esbarra no casco.
+- **A direção** é para fora da face tocada, mais o arrasto do raspão (de lado, vai para fora e junto com o carro), ±10°. No arremesso
+  pesa também a do carro.
+
+| Força `s` | Reação | Dano | De frente | De raspão |
+|---|---|---|---|---|
+| < 1,6 m/s | só o casco empurra | 0 | até ~5 km/h | até ~12 km/h |
+| 1,6–5,5 | **ESBARRÃO**: cambaleia (`Flinch.stagger`, com tranco maior que o de bala — `amp`) e é levado 0,4–0,9 m para o lado do empurrão, sem cair nem largar o que fazia | (s − 1,6) × 1,2 (≤ 5) | 6–20 km/h | 13–44 km/h |
+| 5,5–9 | **QUEDA**: as pernas varridas, cai ali perto quase sem subir (× 0,35 da subida) e levanta | (s − 3) × 7,5 | 20–32 km/h | 44–72 km/h |
+| ≥ 9 | **ARREMESSO**: voa e capota (como antes) | (s − 3) × 7,5 | ≥ 32 km/h | ≥ 72 km/h |
+
+- **Desequilíbrio:** cada esbarrão deixa a força dele de "desequilíbrio" (some a 2,5 m/s por segundo). Para decidir se cai, soma
+  60% do que sobrou: o segundo esbarrão logo depois derruba.
+- **Pedestre esbarrado** reclama ("Tá cego?!") e, se foi o carro do jogador com força (> 3,5 m/s), foge. Esbarrão não é crime; queda
+  e arremesso pelo carro do jogador continuam sendo (`hit_and_run`). Moto e bicicleta só derrubam o piloto na queda ou no arremesso.
+- **O jogador** esbarrado cambaleia (`player.carBump`: o mesmo cambaleio do tiro na corrida, com deriva) e segue jogando.
+
+Teste: `tests/116_atropelamento.test.cjs` (as faixas de frente e de raspão, o jogador e um pedestre de verdade).
+
+
+## 9. Todo NPC é alvo (`combat/Ragdoll.js` Casualty, `npc/Bystanders.js`)
+
+Antes só os pedestres do `NPCManager`, os policiais e os bandidos levavam tiro, apanhavam e eram atropelados. Agora:
+
+| Quem | Como |
+|---|---|
+| **Quem caiu da moto / desceu do carro** (`Casualty`) | é alvo como um pedestre: `takeDamage` (tiro, golpe, explosão, fogo, atropelamento — volta a voar) e `takeBump` (esbarrão: cambaleia e foge). Morto pelo jogador = homicídio (`onKill`). Ferido, não volta mais para a moto: foge. |
+| **Piloto de moto/bicicleta do trânsito** | a bala que pega na altura do piloto (≥ 0,55 m) o derruba da moto (`Combat._riderShot` → `throwRider`) e o dano é dele, na Casualty. Moto rápida tomba. |
+| **Piloto do mototáxi** | registrado em `Bystanders`: tiro, golpe ou carro o derrubam da moto (`MotoTaxis._fall`) e a Casualty leva o dano. |
+| **NPCs de cenário** — eventos de rua (`StreetLife._actor`: roda de samba, pregação, ambulante, feira, socorrista…), dançarinos do baile, recolhedor rival (bicho), alvos do Império, devedor | registrados em `Bystanders`: no primeiro dano o ator some e no lugar dele nasce uma Casualty com o mesmo desenho, que leva aquele golpe e segue (cai, foge, morre). |
+
+Os donos reagem olhando `actor._taken`: o evento de rua se desfaz e todo mundo corre (`Bystanders.scatter`); a pista do baile corre;
+o recolhedor/alvo do contrato morto conta como serviço feito (na bala o homicídio já foi registrado; ferido e fugido = falhou); o
+vereador ou o devedor ferido/morto = falhou ("morto não paga").
+
+Entram em todas as listas: tiro (`Combat._collectTargets`), golpe (`_meleeTargets`), atropelamento (`Collisions._fill` — tipos
+`casualty`, `extra` e `lookout`; os de cenário não empurram carro, só são atingidos), explosão (`CarDamage._blast`, também os
+olheiros e fogueteiros) e fogo (`Throwables._burnArea`).
+
+Ficam de fora (atores de interior ou reaproveitados de um pool): ShopLife, academia/loja dos interiores, os jogadores do Maracanã,
+o assaltante do roubo a banco e os turistas no alto do Cristo (o corpo cairia no chão lá embaixo). Olheiros/fogueteiros levam dano
+de carro e explosão, mas sem ragdoll (o `takeDamage` deles é próprio).
+
+Teste: `tests/117_todos_npcs.test.cjs`.

@@ -515,6 +515,8 @@ const Throwables = {
 		if (g.npcManager) for (const n of g.npcManager.npcs) burn(n);
 		if (g.policeManager) for (const o of g.policeManager.officers) burn(o);
 		if (g.gangs) for (const o of g.gangs.members) burn(o);
+		for (const c of (g.casualties || []).slice()) burn(c);
+		if (typeof Bystanders !== 'undefined') for (const b of Bystanders.live().slice()) burn(b);
 		if (g.carDamage) for (const c of g.carDamage.allCars()) {
 			if (c.wrecked || !(c.hp > 0)) continue;
 			const hw = Math.max(c.halfW || 1, c.halfLen || 2);

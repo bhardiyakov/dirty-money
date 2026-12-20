@@ -106,6 +106,8 @@ const StreetLife = {
         E.t += dt;
         const far = !E.follow && E.x != null && hypot(E.x - P.x, E.z - P.z) > 150;      // (follow: o evento vai junto com você — a entrega)
         if (E.t > E.life || far) { this._end(game); return; }
+        const hit = (E.actors || []).find((a) => a._taken);                    // alguém da roda levou tiro/foi atropelado: a roda se desfaz, todo mundo corre
+        if (hit) { Bystanders.scatter(E.actors, hit._taken.threat || hit._taken.pos); this._end(game); return; }
         const f = this['_upd_' + E.kind]; if (f) f.call(this, game, dt, E);
     },
     // Um ponto andável perto do jogador (preferindo um tipo de quadra: praça, parque…).
@@ -127,6 +129,7 @@ const StreetLife = {
         const a = new SpriteActor(game.scene, sheet, row, 'streetLife' + (this._aid = (this._aid || 0) + 1));
         a.play(clip, 'none') || a.play('idle', 'none');
         a.setPosition(x, z); a.setHeading(heading); a.mesh.position.y = 0.5;
+        if (typeof Bystanders !== 'undefined') Bystanders.add(game, a);           // (alvo de verdade: leva tiro, é atropelado, morre)
         return a;
     },
     _civ() { const T = ['civil_trabalhador', 'civil_senhor', 'civil_praia', 'civil_executiva', 'civil_estudante', 'civil_black_power', 'civil_mano', 'civil_chanel', 'civil_trancas', 'civil_topete', 'civil_repartido', 'civil_torcedor', 'civil_vovo']; return T[Math.floor(Math.random() * T.length)]; },

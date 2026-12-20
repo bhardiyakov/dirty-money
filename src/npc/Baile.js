@@ -101,7 +101,7 @@ const Baile = {
         bmat.diffuseColor = BABYLON.Color3.Black(); bmat.specularColor = BABYLON.Color3.Black(); bmat.emissiveTexture = tex; bmat.disableLighting = true; bmat.backFaceCulling = false;
         bm.material = bmat; bm.position.set(st.x, TY + 0.2, st.z - 3.9); bm.isPickable = false; this._meshes.push(bm); this._bannerMat = bmat; this._bannerTex = tex;
         // DJ e multidão
-        const mk = (x, z, variant, sheet) => { const a = new SpriteActor(g.scene, sheet, variant, 'baileDancer'); a.play('idle', 'none'); a.setPosition(x, z); a.mesh.position.y = 0.5; return a; };
+        const mk = (x, z, variant, sheet) => { const a = new SpriteActor(g.scene, sheet, variant, 'baileDancer'); a.play('idle', 'none'); a.setPosition(x, z); a.mesh.position.y = 0.5; if (typeof Bystanders !== 'undefined') Bystanders.add(g, a); return a; };
         const dj = mk(st.x, st.z + 0.5, va + 3, g.sprites.sheets.civA); dj.setHeading(Math.PI);   // de frente para o público (sul)
         this._dancers = [{ a: dj, x: st.x, z: st.z + 0.5, hx: st.x, hz: st.z + 0.5, ph: 0, flee: 0, dj: true }];
         let n = 0;
@@ -224,6 +224,7 @@ const Baile = {
         // dançarinos
         const beatT = this._step / 16 + (1 - pulse) / 16;
         for (const D of this._dancers) {
+            if (D.a._taken) { if (!D.out) { D.out = true; this.onShot(D.a._taken.pos); } continue; }      // (levou tiro/foi atropelado: virou Casualty — a pista corre)
             let x = D.x, z = D.z;
             if (D.dj) { D.a.mesh.position.y = 0.95 + 0.06 * Math.sin(t * 6); }
             else if (D.flee > 0) {                                           // tiro por perto: sai correndo para longe do centro
