@@ -240,7 +240,8 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
   motorista arrancado) dá o tranco pela troca de ocupantes; o carro que chega perto já ocupado assenta sem tranco.
 - **Freio de estacionamento e empurrar** (`Vehicle.parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
   com o freio puxado. Dentro do carro, **Q** (R3 no controle, botão "ESTACIONAMENTO" no ☰ do celular) puxa/solta; acelerar com ele
-  puxado solta sozinho, e sair depois de dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Com o freio solto e o
+  puxado **não anda** (o acelerador não vale nada e o carro nem rola na ladeira; a tela lembra como soltar), e sair depois de
+  dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Carro do trânsito andando vai com ele solto; estacionado, puxado. Com o freio solto e o
   carro vazio (mesmo quebrado, sem motor), andar contra a frente ou a traseira **empurra** (`Collisions._player`): o carro embala até
   `Config.vehicle.pushSpeed` (mais pesado, mais devagar), o jogador vai curvado no passo dele (`walk_heavy`) e, largado, o carro
   rola e para pelo atrito (`rollDrag`). De lado não empurra (as rodas não rolam). A velocidade do empurrão é integrada no próprio
@@ -261,6 +262,125 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
   número passava de 4 milhões e o erro da interpolação trocava bits (pontinhos pretos no vidro e na lanterna).
 
 Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
+
+## Rig das portas: corte, batente, dobradiça e a folha com física (dezembro/2026)
+
+Rig de **todos** os 39 modelos verificado: onde cada porta está, o que vai com ela, onde a dobradiça gira e o que ela atravessa
+aberta. As ferramentas da verificação decodificam o `carros3d.js` e: contam os pedaços soltos de cada porta, a lataria lateral
+que fica no vão, o quanto a porta vai além da dobradiça e quanto dela entra no volume do carro ao abrir (casco por fatia z/y);
+desenham cada modelo de lado (porta tirada), de cima e em 3/4 com a porta aberta; e fotografam no jogo a galeria com as portas
+esquerdas abertas.
+
+O que estava errado (e o conserto, em `tools/carros3d/parts.js`):
+- **Triângulo comprido indo com a porta.** A peça era escolhida pelo centro do triângulo: a soleira sob o para-lama, o friso do
+  teto, a aba do arco de roda e adesivos longos tinham o centro na porta e iam junto, deixando um rasgo na lataria — em táxi,
+  viatura, ambulância, picape média, kombi e caveirão a porta levava pedaço de até **1,3 m à frente da dobradiça**. Agora todos os
+  vértices do triângulo precisam estar no contorno da porta (abaixo) e fora do arco da roda (`triIn`); o que passa fica na
+  carroceria. Resultado: nenhum modelo com porta além da dobradiça.
+- **Adesivo e faixa inteiros.** O que é estampado por cima (faixa, friso, letreiro da viatura) não era cortado nas frestas e ia
+  todo com a porta ou todo com a carroceria. As frestas das portas agora cortam tudo (`splitPlane(..., all)`).
+- **Ombro da porta ficando para trás.** O peitoril inclinado na cintura (normal ~45° para cima) era tomado por teto e ficava na
+  carroceria, uma faixa boiando no vão. Abaixo da cintura, virado para cima só vai o ombro (12 cm); acima dela, a moldura da janela
+  vai inteira — no teto em queda (tumblehome: táxi, sedã, hatch) ela olha ~45° para cima, e era ela que ficava na carroceria em
+  dentes no pilar A.
+- **Faixa do capô / borracha do meio na porta** (esportivo, muscle, SUV): perto do meio do carro (< 35% da meia largura) não é porta.
+- **Vão sem fundo.** Aberta a porta, entre a pele e o interior não havia nada — via-se através (céu, chão). Cada porta ganhou o
+  **batente** (`insides`): a volta do vão, da pele 17 cm para dentro, virada para o meio do vão (pintura embaixo, forro na janela).
+- **Dobradiça**: medida em todos — no canto de fora da frente da porta, eixo pela fresta da frente (vertical na maioria, inclinado
+  onde a fresta inclina), 66° de abertura; aberta, a porta não entra no volume do carro (o eixo inclinado pela borda da porta,
+  testado, entrava mais). A porta lateral do furgão corre; a do caveirão gira.
+- **Retrovisor partido e dobradiça 10 cm para fora.** O retrovisor (braço, carcaça e espelho — três caixinhas fechadas,
+  `gerador/parts.js mirror`) era cortado nas frestas como a chapa: em 33 dos 39 modelos metade do espelho ia com a porta e metade
+  ficava no pilar A. E a carcaça, pintada, contava na caixa da porta: o pivô ficava na ponta do retrovisor, ~10 cm para fora da chapa
+  (sedã médio: 1,002 × 0,905), e a borda da frente da porta abria no arco errado — entrando no para-lama e no pilar A. Agora
+  (`rigidParts`) os pedaços pequenos soltos da lataria (< 45 cm: retrovisor, maçaneta, enfeite; os que se tocam formam um grupo) são
+  **peças rígidas**: nenhum corte passa por elas e o grupo inteiro vai para uma peça só — a porta, se ele cabe INTEIRO no vão (atrás da
+  dobradiça, à frente da fresta de trás, do lado de fora); senão a peça da maioria, nunca uma porta (o retrovisor da kombi, do
+  furgão, do besouro e do superesportivo fica no pilar A; o limpador, no capô ou na carroceria). E o pivô vai na chapa da borda da
+  frente, abaixo da cintura, sem as peças rígidas: todas as portas com o pivô a menos de 2 cm da chapa.
+
+**A roda no chão e fora da caixa de roda** (`src/art/CarArt3D.js`):
+- **Pneu enterrado no asfalto e no meio-fio.** Com o relevo ligado, o carro ia na altura do TERRENO CRU (`Relief.at`): a migração
+  para o chão desenhado (`Relief.floor` = terreno + `GroundLift`, dezembro) pegou a sombra, o capotamento e a moto, mas não o caminho
+  principal do carro (`_writeSlope`) — o pneu entrava ~2 cm no asfalto e até 18 cm na calçada. Agora o chão é lido DEBAIXO DE CADA
+  RODA (`Relief.floor`, suavizado por roda): a inclinação pela ponta/lado mais alto e a altura tal que nenhum pneu fica abaixo do
+  chão — a roda no meio-fio ergue aquele canto.
+- **Para-lama no pneu.** A folga da caixa de roda é de 4–6 cm na maioria dos modelos (`CarArt3D.wellOf`, medida dos vértices), mas a
+  suspensão gira a carroceria em volta do meio do carro: o mergulho da freada (0,05 rad × ~1,35 m ≈ 7 cm no eixo da frente), a
+  rolagem da curva (≈ 5 cm) e o rebaixamento da oficina (até 7,5 cm) desciam o para-lama para dentro do pneu. O **batente**
+  (`Car3DActor._drop`, usado pelo shader e por `bodyPoint` — as lâmpadas acompanham) não deixa nenhuma caixa de roda descer além da
+  folga dela: a carroceria para no batente e sobe o que passou.
+- **Serrilhado no pilar A** — ver o contorno da porta, abaixo.
+- Limite que fica: ao esterçar, a quina do pneu da frente gira para fora; nos modelos com a caixa de roda justa ela pode raspar a
+  borda do para-lama no esterço máximo (não há medida da largura da caixa no arquivo).
+
+**O contorno da porta** (`tools/carros3d/parts.js`, `segment` e `insides`). Auditoria do sedã médio, hatch moderno, SUV
+compacto, picape média, táxi e esportivo (de lado com a porta tirada, em 3/4 aberta e no jogo a ~60°) — o que estava errado:
+- **Corte por planos soltos, um perfil para todos.** A fresta, a soleira, o pilar B e os pilares A/C eram planos separados, cada um
+  limitado a uma faixa, e o vão era classificado por outra conta (`doorSpan`, com folgas diferentes de cada lado do pilar B). Nada
+  cortava o degrau da cintura nem a linha do teto, e os planos não fechavam a volta: nos cantos (cintura × pilar, teto × pilar) o
+  triângulo atravessado ia inteiro para um lado — o dente de serra e o vidro entrando no vão (hatch, táxi). Agora cada porta tem UM
+  contorno no perfil (z, y) tirado do próprio carro: a fresta da frente e a de trás até a cintura; acima dela a linha do pilar A
+  (7 cm atrás da borda do para-brisa) na porta da frente, o meio do pilar B entre as duas e a linha do pilar C na de trás; em cima o
+  teto − 5 cm; embaixo a soleira. As curvas são amostradas pelo desvio (4 mm, `bend`) — a queda do teto do hatch, o C inclinado do
+  sedã e o vidro reto da picape saem cada um com o seu contorno, sem regra por modelo. CADA aresta do contorno corta a malha (todos
+  os materiais, adesivo e faixa inclusive) e a peça é escolhida pelo mesmo polígono (`inPoly`, `triIn`): corte e classificação não
+  discordam mais.
+- **Borda e batente quebrados.** A borda da porta (a espessura, 5 cm) e o batente do vão (17 cm) eram montados encadeando as
+  arestas de um triângulo só da peça — mas as malhas de material diferente não se soldam (junção em T entre vidro, moldura e lataria):
+  a volta se partia em 8–17 pedaços, o maior não fechava, e o fecho falso (0,3–2 m) virava uma faixa escura atravessando o vão (a
+  diagonal no vidro da porta de trás do SUV) enquanto o resto da volta ficava sem batente (via-se através na soleira e na janela).
+  Agora a volta da porta é o próprio contorno, projetado na pele dela (`onSkin`: o triângulo de fora que cobre cada ponto dá o x e
+  o normal; onde não há chapa — a soleira comprida que ficou na carroceria, o recorte do arco, a quina sob o pé do retrovisor — o
+  ponto vai para a beirada mais perto, até 30 cm, e no arco um chanfro): fechada, lisa e igual dos dois lados, com o mesmo sentido
+  das faces (`quad`/`tri` pela convenção da malha). Capô e tampas seguem pelas arestas, mas o fecho falso não vira borda.
+- **Pintura/adesivo.** A malha não tem UV: a cor vem do material por vértice e a faixa/letreiro são estampas, cortadas pelo mesmo
+  contorno — a faixa do táxi continua na fresta fechada e sai com a porta aberta. A borda da porta e o batente do vão são pintura
+  (no capô e nas tampas o batente é forro na altura da janela e pintura embaixo).
+- Medidas antes → depois (todos os 39): retrovisor inteiro 39/39 → 39/39, pivôs idênticos, nenhuma porta além da dobradiça,
+  portas que entram > 10 cm no casco no fim do curso 4 → 4; 311.622 → 335.815 triângulos (+7,8%, as arestas do contorno).
+- Limite que fica: a simplificação da malha (antes do corte) deixa lascas compridas no para-brisa e no teto de alguns modelos;
+  coplanares, não aparecem, mas são elas que somam a maior parte dos triângulos novos ao serem cortadas.
+
+**Portas abertas, segunda passada** (mesmos seis modelos, a ~60°, de 3/4 pela frente e por trás):
+- **Dobradiça torta na porta de trás.** O pivô saía do fundo da caixa da porta, e a caixa da direita pegava a soleira de outro jeito:
+  a porta de trás direita girava 5–8 cm mais alta que a esquerda (sedã 0,38/0,43, táxi 0,38/0,46). Agora o pé da dobradiça é a
+  soleira do contorno (o mesmo dos dois lados) e o eixo sobe pela fresta da frente até a cintura. Sinal do giro (esquerda −, direita
+  +), curso (1,15 rad) e tipo conferidos porta a porta: iguais na frente e atrás.
+- **Lasca de vidro na porta.** O vigia do sedã/táxi e o para-brisa dobram a quina do pilar C/A e entravam no contorno: saíam com a
+  porta, uma ponta de vidro virada para baixo/frente fora da moldura. A porta só leva vidro de LADO (|n.x| ≥ 0,7).
+- **Pilar C picado.** Na porta de trás a linha do pilar C (`winEdge`) inclui a volta do vigia; o contorno subia por dentro do pilar e
+  levava um pedaço dele, em degraus. Com quatro portas, a borda de trás acima da cintura fica presa à reta da beira de trás do vidro
+  de lado (mínimos quadrados, 4 cm atrás): a porta termina reta e o vidro fixo fica no lugar. No esportivo (duas portas) o vidro fixo
+  da quina entrava na conta, então a regra só vale com porta de trás.
+- **Espessura.** A borda (5 cm) e o batente (17 cm) seguiam o normal da pele, que no tombamento acima da cintura aponta para cima:
+  com a porta aberta viam-se cunhas escuras em degrau no pilar A e na calha do teto. Na porta os dois vão na horizontal, para dentro,
+  e são pintura. A forração de dentro (o leque) cobria a janela inteira e a porta aberta parecia uma chapa preta: agora vai só até a
+  cintura (`clipBelow`), com o friso de cima fechando a espessura, e a janela fica aberta (vidro e moldura). Fechada nada muda por fora.
+- Medidas (39 modelos): retrovisor inteiro 39/39, pivô na chapa ± 5 mm, penetração > 10 cm em 0,2/0,5/0,9/1,15 rad igual
+  (8/5/5/4); nos seis modelos, zero a partir de 0,9 rad em todas as portas. 335.815 → 334.361 triângulos.
+- **Vão como cavidade, não recorte.** Aberta a porta, o vão era uma chapa escura chapada: a lateral do "tubo" da cabine
+  (`insides`, forro, a 8 cm da lataria) corria o carro inteiro bem atrás do painel da porta e ficava no vão. Agora o tubo só tem
+  lateral FORA dos vãos (entre as portas e atrás da última); no vão a parede é o painel da própria porta. Pela abertura aparecem o
+  assoalho, os bancos e a soleira com espessura.
+- **Painel da porta.** Era forro, que o jogo pinta como interior (tipo 13: quase preto, sem luz) — a porta aberta parecia um buraco.
+  Agora é `plastico_cinza`, iluminado como a lataria; capô e tampas seguem com o forro. No shader (`CarArt3D`, ramo do interior) o
+  forro e os bancos ficaram um tico mais claros e com a luz pela face (assoalho, laterais e bancos se separam); a cabine escura
+  (tipo 14) segue como o fundo.
+- Fechado nada muda: a pele de fora, os normais, os materiais, as peças e os pivôs dos 39 modelos são idênticos byte a byte aos da
+  passada anterior. Penetração > 10 cm (39 modelos) 8/5/5/4 → 5/2/2/2 (a lateral do tubo contava como casco); 334.277 triângulos.
+
+**A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
+- **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —
+  embala, perde força no fim, passa e bate no **limitador**, que devolve 30% da velocidade; ela volta um pouco e assenta aberta.
+- **Fechando**: o empurrão acelera a folha (12/s²) até o **batente**: a pancada sai mais forte quanto mais rápida a batida
+  (`AudioFX.door(x, z, false, k)`), a carroceria leva o tranco para o lado da porta (`Car3DActor.slam`) e só então `whenShut` avisa
+  (o jogador termina de entrar). Fechar uma porta mal aberta encosta devagar e quase não faz barulho.
+
+Teste: `tests/115_portas_carro.test.cjs` (`portas_carro`) — o rig de todos os modelos (nada à frente da dobradiça nem no meio do
+carro, pele de dentro e batente em toda porta, retrovisor inteiro, dobradiça na chapa ± 3 cm), os pneus em cima do chão com um lado
+no meio-fio, o batente com mergulho, rolagem e rebaixamento no máximo e, no jogo, a trava, o limitador, a aceleração até a batida e o tranco (a física da
+porta é passada a 60 quadros por segundo dentro da página — o navegador sem placa roda a poucos quadros e o relógio não serve).
 
 ## Portas, capô, porta-malas e dano à la GTA (novembro/2026)
 

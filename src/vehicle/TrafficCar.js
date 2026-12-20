@@ -18,6 +18,7 @@ class TrafficCar extends Vehicle {
         super(scene, physics, new BABYLON.Vector3(pos.x, 0, pos.z), id, carSheet, paint, heading);
         this.traffic = traffic;
         this.mode = 'drive';
+        this.parkBrake = false;                         // (circulando: freio de estacionamento solto — park() puxa)
         this.route = null;
 
         const T = Config.traffic;
@@ -45,6 +46,7 @@ class TrafficCar extends Vehicle {
     // ------------------------------------------------------------------ modos
     startRoute(x, z, d, lp = null) {
         this.route = new Route(x, z, d, lp);
+        this.parkBrake = false;                         // (vai circular: freio de estacionamento solto)
         this.route.trips = typeof RioTraffic !== 'undefined' && RioTraffic.on;       // vai para algum lugar (as avenidas, o pico)
         this.route.ensure(2);
     }
@@ -52,7 +54,7 @@ class TrafficCar extends Vehicle {
     // Estacionado = desligado, vazio e TRANCADO (roubar exige quebrar o vidro ou arrombar).
     park() {
         this.clearDeadDriver();
-        this.mode = 'parked'; this.route = null;
+        this.mode = 'parked'; this.route = null; this.parkBrake = true;
         this.locked = !this.ownedRec && !this.personal; this.driver = false;      // (o carro SEU — garagem, bicicleta própria — fica sempre aberto)
         this.alarm = 0; this.hazard = false; this.passenger = false;
     }

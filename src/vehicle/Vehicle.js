@@ -535,8 +535,12 @@ class Vehicle {
                 if (this.fuel < res) throttle = Math.max(-F.limp, Math.min(F.limp, throttle));
             }
         }
+        // FREIO DE ESTACIONAMENTO PUXADO (Q): as rodas travadas não deixam o carro sair do lugar — o pedal só acelera o motor no vazio
+        // (Game avisa como soltar); puxado andando, trava a traseira como o freio de mão e arrasta até parar
+        const pb = this.parkBrake && this.controlled && !this.isBike && !this.spec.boat;
+        if (pb) throttle = 0;
         this.throttle = throttle;                           // (o que chegou ao motor: o som do motor lê — EngineAudio)
-        const hb = this._hb = !!this.handbrake && this.controlled && !this.isBike && !this.spec.boat && !this.capsized;
+        const hb = this._hb = (!!this.handbrake || pb) && this.controlled && !this.isBike && !this.spec.boat && !this.capsized;
         const forward = this._flatAxes();
         const right = this._rt;
 
@@ -590,7 +594,7 @@ class Vehicle {
         }
         // (gravidade ao longo da encosta; subindo PEDALANDO ela não puxa para trás — a máxima menor já é a subida devagar)
         if (gr < 0 || (gr > 0 && !(throttle > 0))) fwd -= 9.81 * gr / Math.sqrt(1 + gr * gr) * BG.g * dt;
-        if (cgr && !(cgr > 0 && throttle > 0)) fwd -= 9.81 * cgr / Math.sqrt(1 + cgr * cgr) * CG.g * dt;
+        if (cgr && !pb && !(cgr > 0 && throttle > 0)) fwd -= 9.81 * cgr / Math.sqrt(1 + cgr * cgr) * CG.g * dt;
         // (moto e bicicleta não têm ré: o piloto empurra com os pés — devagar, no passo)
         fwd = BABYLON.Scalar.Clamp(fwd, -(this.spec.maxReverse || (this.spec.bike ? Config.vehicle.bikeReverse : Config.vehicle.maxReverse)), gr < 0 ? top * BG.downTop : cgr < 0 ? top * CG.downTop : top);
         this._applyMotion(fwd, lat, steer, dt, vel, forward, right);

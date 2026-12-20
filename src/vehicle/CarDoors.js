@@ -5,6 +5,9 @@
 // a porta é a do PRÓPRIO MODELO (tools/carros3d/parts.js), girando na dobradiça dela — a borda aparece e, pela abertura, o interior
 // ESCURO e borrado (CarArt3D: o forro e os bancos são o tipo 13, a cabine escura o 14) (CarParts.doorOpen; o modelo sem porta, como o ônibus, não anima nada). Aqui mora o estado: por carro com porta
 // mexendo há { sign, t, target, blade, gap }, onde t é a abertura (0 fechada … 1 toda aberta). Fechada de vez, os quads voltam ao lote.
+// A porta 3D tem FÍSICA (_swing, Config.theft.door): abrindo, a trava solta (a folha pula um tico para fora), a mão puxa, ela embala,
+// perde força no fim e bate no LIMITADOR (passa, volta e assenta); fechando, o empurrão a acelera até BATER no batente — a pancada
+// (mais forte quanto mais rápida), o tranco da carroceria para o lado da porta (Car3DActor.slam) e a trava pega.
 //   set(car, sign, open)   abre/fecha a porta do lado `sign` (-1 esquerda / +1 direita)
 //   whenShut(car, fn)      chama fn quando a porta daquele carro estiver fechada (já, se já está)
 //   doorPoint(car, sign)   onde o personagem fica para mexer na porta (ao lado, atrás da folha aberta)
@@ -53,7 +56,7 @@ class CarDoors {
         let s = this.state.get(car);
         if (!s) {
             if (!open) return;
-            if (CarDoors.is3d(car)) s = { sign, t: 0, target: 0, gap: null, blade: null, shut: [], d3: true };
+            if (CarDoors.is3d(car)) s = { sign, t: 0, v: 0, latch: 0, target: 0, gap: null, blade: null, shut: [], d3: true };
             else {
                 const B = CarArt.doors2d();
                 s = { sign, t: 0, target: 0, gap: B.alloc(), blade: B.alloc(), shut: [] };
@@ -64,13 +67,36 @@ class CarDoors {
         s.sign = sign;
         const was = s.target;
         s.target = open ? 1 : 0;
-        if (open && !was) { const p = car.position; AudioFX.door(p.x, p.z, true); }
+        if (open && !was) { const p = car.position; AudioFX.door(p.x, p.z, true); s.latch = s.t > 0.02 ? 1 : 0; }      // (já entreaberta: sem trava)
     }
 
     // Manda fechar a porta (se estiver aberta).
     close(car) {
         const s = this.state.get(car);
         if (s) s.target = 0;
+    }
+
+    // Um passo da porta 3D (h ≤ 1/60 s): mola até o limitador ao abrir, empurrão até o batente ao fechar. → velocidade da batida
+    // (fração/s) quando ela fecha neste passo, senão 0.
+    static _swing(s, h) {
+        const D = Config.theft.door;
+        if (s.target > 0) {
+            if (s.latch < D.latch) {                                              // a trava soltando: a folha desgruda e pula
+                s.latch += h; s.t = Math.max(s.t, D.pop * Math.min(1, s.latch / D.latch)); s.v = 0;
+                return 0;
+            }
+            s.v += (D.w * D.w * (1 - s.t) - 2 * D.zeta * D.w * s.v) * h;           // a mão puxa: embala e perde força perto do fim
+            s.t += s.v * h;
+            if (s.t > 1) { s.t = 1; if (s.v > 0) s.v = -s.v * D.strap; }         // o limitador segura (e devolve um pouco)
+            return 0;
+        }
+        s.latch = 0;
+        s.v = (Math.min(s.v, 0) - D.push * h) * Math.exp(-D.drag * h);            // empurrada: acelera fechando
+        s.t += s.v * h;
+        if (s.t > 0) return 0;
+        const hit = -s.v;
+        s.t = 0; s.v = 0;
+        return hit;
     }
 
     whenShut(car, fn) {
@@ -118,18 +144,23 @@ class CarDoors {
         const speed = Config.theft.doorOpenSpeed;
         for (const [car, s] of this.state) {
             if (car.wrecked) { this.reset(car); continue; }
-            if (s.t < s.target) s.t = Math.min(s.target, s.t + speed * dt);
+            let hit = 0;
+            if (s.d3) {                                               // carro 3D: a física da folha, em passos de 1/60 s
+                const n = Math.min(8, Math.ceil(dt * 60 - 1e-6));
+                for (let i = 0; i < n && !hit; i++) hit = CarDoors._swing(s, dt / n);
+            } else if (s.t < s.target) s.t = Math.min(s.target, s.t + speed * dt);
             else if (s.t > s.target) s.t = Math.max(s.target, s.t - speed * 1.15 * dt);
 
             // carro 3D: a porta do PRÓPRIO modelo gira na dobradiça (CarParts — o forro, a borda e o interior aparecem)
-            if (s.d3) { if (typeof CarParts !== 'undefined') CarParts.doorOpen(car, s.sign, 1 - Math.pow(1 - s.t, 2)); }
+            if (s.d3) { if (typeof CarParts !== 'undefined') CarParts.doorOpen(car, s.sign, s.t); }
             else if (s.t > 0.04) this._draw(car, s);
             else { CarArt.doors.hide(s.gap); CarArt.doors.hide(s.blade); }
             if (s.t <= 0 && s.target === 0) {                         // fechou: devolve os quads e avisa quem esperava
-                const fns = s.shut, p = car.position;
+                const fns = s.shut, p = car.position, k = s.d3 ? Math.min(1, hit / Config.theft.door.slam) : 1;
                 this._release(s);
                 this.state.delete(car);
-                AudioFX.door(p.x, p.z, false);                        // batida da porta
+                AudioFX.door(p.x, p.z, false, 0.45 + 0.55 * k);       // batida da porta (mais forte quanto mais rápida)
+                if (s.d3 && car.visual && car.visual.slam) car.visual.slam(s.sign, k);
                 for (const fn of fns) fn();
             }
         }

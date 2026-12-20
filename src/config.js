@@ -883,7 +883,11 @@ const Config = {
 	theft: {
 		alarmTime: 16,         // Segundos de alarme tocando (buzina + pisca-alerta).
 		alarmRadius: 26,       // Pedestres num raio desse tamanho (com visada) se assustam com o vidro quebrando.
-		doorOpenSpeed: 3.2,    // Velocidade de abrir/fechar a porta (fração por segundo).
+		doorOpenSpeed: 3.2,    // Velocidade de abrir/fechar a porta (fração por segundo) — a porta 2D antiga; a 3D usa `door`.
+		// Porta 3D (CarDoors._swing), em frações da abertura máxima: a trava solta em `latch` s e a folha pula `pop`; a mão puxa como mola
+		// (frequência w rad/s, amortecimento zeta: embala, perde força no fim e passa um pouco) até o limitador, que devolve `strap` da
+		// velocidade; fechando, o empurrão acelera `push`/s² (atrito `drag`) até o batente — `slam` (fração/s) é a batida cheia.
+		door: { latch: 0.08, pop: 0.04, w: 10, zeta: 0.45, strap: 0.3, push: 12, drag: 0.6, slam: 3.5 },
 		// Mini-game de arrombar: pinos a travar; errar o tempo faz barulho; barulho demais dispara o alarme.
 		lockpick: { pins: 3, maxNoise: 3, speed: 1.15, speedStep: 0.28, zone: 0.2, zoneStep: 0.035 },
 	},

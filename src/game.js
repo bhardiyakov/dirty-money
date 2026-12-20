@@ -840,11 +840,15 @@ class Game {
 			const car = this.activeCar;
 			if (car.spec && car.spec.bike === 'bike') this._pedal(car, dt);    // bicicleta: o sprint pedala forte (e gasta fôlego)
 			car.handbrake = !frozenUI && !!this.input.keys[' '];                // FREIO DE MÃO: Espaço · RB no controle · botão no celular (Vehicle.drive)
-			// FREIO DE ESTACIONAMENTO (Q · R3 · botão no celular): solto, o carro desce vazio e dá para empurrá-lo a pé (Collisions);
-			// acelerar com ele puxado solta sozinho — e sair depois de dirigir puxa de novo
+			// FREIO DE ESTACIONAMENTO (Q · R3 · botão no celular): PUXADO, o carro não anda (Vehicle.drive) — acelerar só avisa como
+			// soltar; SOLTO e vazio, dá para empurrá-lo a pé (Collisions). Dirigiu com ele solto: ao sair, o motorista puxa de novo.
 			if (!car.isBike && !car.isBoat && !car.spec.boat) {
-				if (!frozenUI && this.input.consumePress('q')) this._flash(car.toggleParkBrake() ? '🅿️ Freio de mão puxado' : '🅿️ Freio de mão solto — saia e empurre o carro');
-				else if (car.parkBrake && Math.abs(axis.z) > 0.2 && !car.engineDead) { car.parkBrake = false; car._pbKeep = true; }
+				this._pbHint = Math.max(0, (this._pbHint || 0) - dt);
+				if (!frozenUI && this.input.consumePress('q')) this._flash(car.toggleParkBrake() ? '🅿️ Freio de mão puxado' : '🅿️ Freio de mão solto');
+				else if (Math.abs(axis.z) > 0.2) {
+					if (!car.parkBrake) car._pbKeep = true;
+					else if (!this._pbHint) { this._pbHint = 3; this._flash(`🅿️ Freio de mão puxado — ${this.input.touchDevice ? '☰ › ESTACIONAMENTO' : this.input.padConnected ? 'R3' : 'Q'} para soltar`); }
+				}
 			}
 			if (!frozenUI && (this.input.consumePress('r') || this.input.consumePress('radionext'))) Radio.step(this, 1);      // rádio: R · → no controle · ⋯ › RÁDIO
 			if (!frozenUI && this.input.consumePress('radioprev')) Radio.step(this, -1);                                        // ...← no controle
