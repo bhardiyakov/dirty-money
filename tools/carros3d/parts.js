@@ -564,14 +564,16 @@ export function insides(mesh, seg, matIndex, used) {
     const inN = out ? [-sd, 0, 0] : [-navg[0], -navg[1], -navg[2]];
     // a pele de DENTRO (o forro), em leque pelo centro. Na porta só da cintura para baixo — o painel; acima, a janela fica vazada
     // (antes o leque tapava o vidro: aberta, a porta era uma chapa escura inteira) — e o peitoril fecha o painel em cima
-    const yc = G.yBelt + 0.02, card = out ? clipBelow(iH, yc) : iH;
+    // (o painel da porta é plástico CINZA, iluminado como a lataria: com o forro — o tipo "interior" do jogo, quase preto e sem luz —
+    // a porta aberta era um recorte chapado; o capô e as tampas seguem com o forro)
+    const yc = G.yBelt + 0.02, card = out ? clipBelow(iH, yc) : iH, cardM = out ? matIndex('plastico_cinza') : trim;
     if (card.length >= 3) {
       const cc = card.reduce((s, p) => [s[0] + p[0] / card.length, s[1] + p[1] / card.length, s[2] + p[2] / card.length], [0, 0, 0]);
-      for (let i = 0; i < card.length; i++) { const j = (i + 1) % card.length; if (j === 0 && !closed && !out) continue; tri(cc, card[i], card[j], inN, trim, code); }
+      for (let i = 0; i < card.length; i++) { const j = (i + 1) % card.length; if (j === 0 && !closed && !out) continue; tri(cc, card[i], card[j], inN, cardM, code); }
     }
     if (out) {
       const sill = card.filter((p) => Math.abs(p[1] - yc) < 1e-6).sort((a, b) => a[2] - b[2]);
-      if (sill.length >= 2) { const a = sill[0], b = sill[sill.length - 1]; quad(a, b, [b[0] + sd * th, yc, b[2]], [a[0] + sd * th, yc, a[2]], [0, 1, 0], trim, code); }
+      if (sill.length >= 2) { const a = sill[0], b = sill[sill.length - 1]; quad(a, b, [b[0] + sd * th, yc, b[2]], [a[0] + sd * th, yc, a[2]], [0, 1, 0], cardM, code); }
     }
     for (let i = 0; i < pts.length; i++) {
       const j = (i + 1) % pts.length;
@@ -594,10 +596,18 @@ export function insides(mesh, seg, matIndex, used) {
     quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], m);
     quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], m);
   };
-  const tub = (x0, y0, z0, x1, y1, z1, m) => {
+  // (`gaps`: os trechos [z0, z1] sem lateral — os vãos das portas, em ordem)
+  const tub = (x0, y0, z0, x1, y1, z1, m, gaps = []) => {
     quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, 1, 0], m);
-    quad([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [1, 0, 0], m);
-    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [-1, 0, 0], m);
+    let za = z0;
+    for (const [ga, gb] of [...gaps, [z1, z1]]) {
+      const zb = Math.min(Math.max(ga, za), z1);
+      if (zb > za + 0.01) {
+        quad([x0, y0, za], [x0, y1, za], [x0, y1, zb], [x0, y0, zb], [1, 0, 0], m);
+        quad([x1, y0, za], [x1, y1, za], [x1, y1, zb], [x1, y0, zb], [-1, 0, 0], m);
+      }
+      za = Math.max(za, gb);
+    }
     quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, -1], m);
     quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, 1], m);
   };
@@ -605,7 +615,10 @@ export function insides(mesh, seg, matIndex, used) {
   if (fr) {
     const z1 = flags.hasHood ? Math.min(fr.c[2] + fr.h[2], flags.zH) : fr.c[2] + fr.h[2], z0 = rr ? rr.c[2] - rr.h[2] : fr.c[2] - fr.h[2] - 0.5;
     const yF = G.ySill + 0.08, hw = Math.max(0.3, G.hw((z0 + z1) / 2) - 0.08), yb = G.yBelt;
-    tub(-hw, yF, z0, hw, yb - 0.05, z1, trim);                              // o assoalho e as laterais por dentro
+    // o assoalho e as laterais por dentro — as laterais só FORA dos vãos: ali a parede é o painel da própria porta; com a lateral da
+    // cabine no vão, a porta aberta dava numa chapa escura rente à lataria (um recorte chapado), não no assoalho e nos bancos
+    const gaps = [fr, rr].filter(Boolean).map((p) => [p.c[2] - p.h[2], p.c[2] + p.h[2]]).sort((a, b) => a[0] - b[0]);
+    tub(-hw, yF, z0, hw, yb - 0.05, z1, trim, gaps);
     block(-hw, yb - 0.25, z1 - 0.35, hw, yb - 0.02, z1, dark);              // o painel
     const zs = fr.c[2] - fr.h[2] * 0.15;                                     // os bancos da frente (assento e encosto)
     for (const s of [-1, 1]) {

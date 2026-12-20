@@ -359,6 +359,16 @@ compacto, picape média, táxi e esportivo (de lado com a porta tirada, em 3/4 a
   cintura (`clipBelow`), com o friso de cima fechando a espessura, e a janela fica aberta (vidro e moldura). Fechada nada muda por fora.
 - Medidas (39 modelos): retrovisor inteiro 39/39, pivô na chapa ± 5 mm, penetração > 10 cm em 0,2/0,5/0,9/1,15 rad igual
   (8/5/5/4); nos seis modelos, zero a partir de 0,9 rad em todas as portas. 335.815 → 334.361 triângulos.
+- **Vão como cavidade, não recorte.** Aberta a porta, o vão era uma chapa escura chapada: a lateral do "tubo" da cabine
+  (`insides`, forro, a 8 cm da lataria) corria o carro inteiro bem atrás do painel da porta e ficava no vão. Agora o tubo só tem
+  lateral FORA dos vãos (entre as portas e atrás da última); no vão a parede é o painel da própria porta. Pela abertura aparecem o
+  assoalho, os bancos e a soleira com espessura.
+- **Painel da porta.** Era forro, que o jogo pinta como interior (tipo 13: quase preto, sem luz) — a porta aberta parecia um buraco.
+  Agora é `plastico_cinza`, iluminado como a lataria; capô e tampas seguem com o forro. No shader (`CarArt3D`, ramo do interior) o
+  forro e os bancos ficaram um tico mais claros e com a luz pela face (assoalho, laterais e bancos se separam); a cabine escura
+  (tipo 14) segue como o fundo.
+- Fechado nada muda: a pele de fora, os normais, os materiais, as peças e os pivôs dos 39 modelos são idênticos byte a byte aos da
+  passada anterior. Penetração > 10 cm (39 modelos) 8/5/5/4 → 5/2/2/2 (a lateral do tubo contava como casco); 334.277 triângulos.
 
 **A folha com física** (`CarDoors._swing`, `Config.theft.door`), no lugar da rampa linear:
 - **Abrindo**: a trava solta (80 ms) e a folha pula um tico para fora (4%); a mão puxa como mola (10 rad/s, amortecimento 0,45) —

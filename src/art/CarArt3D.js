@@ -968,7 +968,10 @@ const CarArt3D = {
 						if (L.x < 0.0) det = max(det, 0.7 * (1.0 - smoothstep(0.025, 0.09, abs(wr - 0.16))));
 					}
 					col = mix(vec3(0.045, 0.047, 0.053), c * 0.5 + 0.03, 0.35) * (0.55 + 0.9 * bl) + vec3(0.075, 0.078, 0.085) * det;
-					col *= (0.6 + 0.4 * lit) * ao * (0.8 + 0.35 * smoothstep(dims.y * 0.45, dims.y * 0.95, L.y));      // (o teto, perto da luz que entra, um tico mais claro)
+					// (o forro e os bancos — tipo 13 — um tico mais claros e com a luz pela FACE: pela porta aberta o assoalho, as laterais e
+					// os bancos se separam e o vão lê como uma cavidade com moldura, não um recorte preto chapado; a cabine — 14 — fica o fundo escuro)
+					float tub = 1.0 - step(13.5, kind);
+					col *= mix(1.0, 1.8, tub) * mix(0.6 + 0.4 * lit, 0.3 + 0.7 * lit, tub) * ao * (0.8 + 0.35 * smoothstep(dims.y * 0.45, dims.y * 0.95, L.y));      // (o teto, perto da luz que entra, um tico mais claro)
 				} else {
 					// LATARIA, plásticos, cromados: base GGX (ambiente pelo split-sum + o sol) e, por cima, o VERNIZ (2ª camada lisa,
 					// F0 = 0,04) que tira luz da base onde reflete — a pintura escurece nas bordas e ganha o reflexo nítido
