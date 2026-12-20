@@ -27,6 +27,7 @@ class Player {
         this.root.position = startPos.clone();
 
         this.actor = new SpriteActor(scene, library.sheets.hero || library.sheets.player, 0, 'playerSprite');      // hero = o protagonista 2,5D (NpcArt / PlayerLook)
+        this.actor.cadence = Config.player.cadence;                                          // (teto de passos por segundo — SpriteActor.update)
         this.maxHp = 100;
         this.hp = this.maxHp;
         this.armor = 0;            // colete à prova de balas (pontos restantes)
@@ -316,11 +317,17 @@ class Player {
 
     // Clipe de locomoção mirando/atirando: de frente para a mira, o movimento pode ir para qualquer lado — para a frente (andar
     // armado), para trás (o mesmo, ao contrário) ou de lado (passo lateral; para a esquerda, ao contrário). Devolve o ritmo (com sinal).
-    _aimGait(w, base) {
-        const rel = this._relMove(), a = Math.abs(rel);
-        if (a > 0.87 && a < 2.27 && this.actor.play('strafe', w)) return (rel > 0 ? 1 : -1) * base / 0.37;      // (passo lateral: passada 0,37 da do andar — o pé plantado do clipe, medido)
-        this.actor.play('walk', w);
-        return a >= 2.27 ? -base : base;
+    // De frente para a mira, andando: de lado, o passo lateral; para a frente ou de costas, no PASSO o andar com a arma e no TROTE (o
+    // ombro do quadril — aimRun — trota de frente para a câmera) a corrida com a arma, ao contrário de costas. Antes era sempre o andar:
+    // trotando a 4–5 m/s ele tocava a ×2,75 (passada de 1,6 m/s) — as pernas a quase 7 passos por segundo. Ritmo pela velocidade (pés
+    // plantados — Config.anim); o passo lateral rápido fica no teto da cadência (Config.player.cadence, SpriteActor.update).
+    _aimGait(w, speed) {
+        const rel = this._relMove(), a = Math.abs(rel), S = Config.player.stride, back = a >= 2.27;
+        if (a > 0.87 && !back && this.actor.play('strafe', w)) return (rel > 0 ? 1 : -1) * Math.max(0.5, speed / (Config.anim.walk * S * 0.37));      // (passo lateral: passada 0,37 da do andar — o pé plantado do clipe, medido)
+        const run = this._running(this._walkV || Config.player.maxSpeed) && this.actor.play('run', w);
+        if (!run) this.actor.play('walk', w);
+        const r = Math.max(0.5, speed / ((run ? Config.anim.run : Config.anim.walk) * S));
+        return back ? -r : r;
     }
 
     // Sequência de ações encadeadas (entrar/roubar um carro). Cada passo:
@@ -690,6 +697,7 @@ class Player {
         // trote ao pique pelo impulso. Nadando: peito (normal) → crawl pelo impulso (puxa da corrida e cansa como ela); mergulhado, a
         // braçada fica mais forte com ele. Vadeando, no máximo um trote curto.
         const walkV = Config.player.maxSpeed * (1 + Outfit.m.walk) * Physique.speedMul();      // (físico: gordo anda mais devagar)
+        this._walkV = walkV;                                                            // (_aimGait: passo ou trote com a arma)
         const jogV = Config.player.jogSpeed * (1 + Outfit.m.walk) * Physique.speedMul();
         const baseV = walk || slow || this.crouched || this.dragging ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
         const sprintV = jogV + Math.max(0, Bags.runSpeed(this) - jogV) * drive;
@@ -767,7 +775,7 @@ class Player {
             const w = this.look, base = Math.max(0.5, this.speed / (Config.anim.walk * Config.player.stride));
             if (this.speed >= 0.3) {
                 if (this.crouched && !this.inCover && this.actor.play('sneak', w)) rate = (Math.cos(this._relMove()) < -0.5 ? -1 : 1) * base / 0.72;
-                else rate = this._aimGait(w, base);
+                else rate = this._aimGait(w, this.speed);
             } else if (this.actor.clipName !== 'shoot' && this.actor.clipName !== 'crouch_shoot') {
                 if (!(this.crouched && this.actor.play('crouch_aim', w))) this.actor.play(this.crouched && !this.inCover && this.actor.sheet.getClip('crouch', w) ? 'crouch' : 'aim', w);
             }
@@ -829,7 +837,7 @@ class Player {
             } else if (gun && (aiming || this.aimTimer > 0) && !sprinting) {
                 // De frente para a mira: para a frente, para trás ou de lado (passo lateral), no ritmo da velocidade.
                 this.state = 'walk';
-                rate = this._aimGait(w, Math.max(0.5, this.speed / (Config.anim.walk * Config.player.stride)));
+                rate = this._aimGait(w, this.speed);
                 this._syncSprite(); this.actor.update(dt, rate); return;
             } else if (this._running(walkV)) {
                 clip = 'run';
