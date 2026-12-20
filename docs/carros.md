@@ -263,6 +263,44 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
 
 Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
 
+## Dinâmica: peso por arquétipo, embalo, no ar, capotado e o motorista na batida (dezembro/2026)
+
+O carro continua arcade (o Havok só desliza o chassi no plano e gira na guinada; inclinar, saltar e capotar é do desenho). Por cima
+dele, `src/vehicle/CarDynamics.js`:
+
+- **Arquétipo** (`Config.vehicle.arch`, pela classe do catálogo — `CarSheet.MODELS` `cls`; a massa é a do modelo): `comY` (altura do
+  centro de massa), `comZ` (centro de massa à frente), `usK` (subesterço em alta) e o **embalo** (`engine` + `roll` + `aero` × v²).
+  - A direção perde autoridade com a velocidade pelo `usK` do arquétipo (van 0,42, esportivo 0,20); a resposta do volante e do
+    acelerador continua a mesma (a inércia da guinada já era pela massa).
+  - Soltando o acelerador, o carro do jogador perde ~3,6 m/s² a 90 km/h e ~1,6 a 18 km/h (antes: 8 m/s² fixos) — o peso segue
+    embalado. O freio continua igual.
+  - Centro de massa alto: a carroceria mergulha e rola mais (`CarArt3D.animate` × `comY / comRef`) e o carro capota de lado com menos
+    força (`Game._burnout` × `CarDynamics.rollK`: van × 0,7, esportivo × 1,19).
+- **Pular do carro andando** (`Vehicle.setControlled(false)` → `_coast`): a velocidade e o giro ficam; o carro embala (`_coastTick`:
+  rolamento + ar + 30% do freio-motor — `coastOff`; o giro some a `coastYaw`/s) e só parado o freio de estacionamento segura. Vale
+  também para o motorista arremessado pelo para-brisa e para a viatura roubada.
+- **No ar** (`Config.vehicle.air`, com o relevo ligado): a altura do carro segue `Relief.at`; numa crista rápida o chão cai mais rápido
+  que a gravidade e as rodas soltam (folga ≥ `minGap`, acima de `minSpeed`). `car.air.wheels` = rodas encostadas (4 ou 0). No ar:
+  sem tração nem grip (o chassi segue o embalo da decolagem), acelerador = arfagem (W baixa o nariz), volante = rolagem e um pouco
+  de guinada; o nariz pesado cai (`comZ`). Pouso: acima de `safeVy` m/s para baixo é uma batida de vy; torto além de `tipCos`, capota
+  para o lado que pegou (`Vehicle.rollover`); de cabeça para baixo, fica capotado. Degrau (> 0,5 m num quadro) não lança.
+- **Capotado** (`Config.crash.hazard`): `OPERATIONAL` → (de cabeça para baixo — `cima·vertical < upDot` — por `grace` s)
+  `INVERTED_LEAKING` (a poça de combustível cresce no chão, pinga) → (depois de `leak` s) `ON_FIRE` (o fogo de sempre, explode em
+  `fire` s) → `TOTAL_LOSS` (carcaça carbonizada; `destroyed` não deixa entrar). Desvirado vazando, para de vazar. `car.hz.s` = o estado.
+- **Morreu ao volante** (bala, explosão, fogo na cabine — `Config.crash.cabinFire` —, batida): o corpo **fica no banco**
+  (`Game._startDeath`); o carro embala com o pé fora do acelerador e a câmera fica nele. Explosão que mata quem está dentro: fica;
+  quem sobrevive é jogado para fora como antes. Moto, barco e avião: como antes (cai fora).
+- **Batida frontal forte** (`Config.crash.frontal`; `Game._frontalDv/_frontalCrash`): só a parte DE FRENTE da queda de velocidade (a
+  partir de 60% de fração) e acima de 11 m/s — raspada, encostão e pancada de lado ficam no caminho antigo. O motorista vai contra o
+  para-brisa: a câmera dá o tranco para a frente, o nariz mergulha, a partir de `glassDv` o vidro trinca, e o dano é
+  `k × (dvF − 11 + 1)^1,45` (~3 a 40 km/h, ~33 a 54, ~120 a 80 — mata; com cinto, × 0,35). Morreu: fica no banco. Sobreviveu a mais
+  de `windshieldDv` sem cinto: voa pelo para-brisa (`_windshieldEject`). O mesmo dano tira do motorista do trânsito/viatura
+  (`driverHp`; zerado, morre ao volante — `TrafficCar.killDriver`).
+- Limitação: quem vai dentro é a silhueta desenhada no vidro (shader), então o "tranco" do corpo é a câmera + o mergulho da carroceria
+  + o vidro trincado — a silhueta em si não se move.
+
+Teste: `tests/118_dinamica_carro.test.cjs`.
+
 ## Rig das portas: corte, batente, dobradiça e a folha com física (dezembro/2026)
 
 Rig de **todos** os 39 modelos verificado: onde cada porta está, o que vai com ela, onde a dobradiça gira e o que ela atravessa

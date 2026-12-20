@@ -637,7 +637,34 @@ const Config = {
 		// DRIFT: já derrapando mais que driftMin, acelerando e com o volante para dentro da curva, a derrapagem se mantém (× driftHold por passo).
 		driftMin: 0.25, driftHold: 0.985,
 		linearDamping: 0.1,    // Arrasto do chassi.
-		brakeDrag: 8,          // Freio-motor (m/s²) quando solta o acelerador.
+		brakeDrag: 8,          // Freio-motor (m/s²) quando solta o acelerador (IA e quem não tem arquétipo; o carro do jogador usa `arch`).
+		// ARQUÉTIPOS (vehicle/CarDynamics.js), pela classe do catálogo (CarSheet.MODELS cls; a massa é a do modelo):
+		//   comY   altura do centro de massa (m): mais alto = a carroceria rola e mergulha mais e o carro capota com menos força
+		//   comZ   centro de massa à frente do meio (m): no ar, a frente pesada baixa o nariz
+		//   usK    subesterço em alta (a fração da guinada perdida a understeerRef m/s): a direção perde autoridade com a velocidade
+		//   engine/roll/aero  EMBALO sem acelerar: freio-motor (m/s², cheio na máxima, 40% parado) + rolamento (m/s²) + ar (× v², m⁻¹)
+		arch: {
+			hatch:     { comY: 0.50, comZ: 0.25, usK: 0.28, engine: 2.4, roll: 0.25, aero: 0.0016 },
+			old:       { comY: 0.55, comZ: 0.20, usK: 0.34, engine: 2.2, roll: 0.30, aero: 0.0019 },
+			sedan:     { comY: 0.50, comZ: 0.20, usK: 0.30, engine: 2.5, roll: 0.25, aero: 0.0015 },
+			sports:    { comY: 0.42, comZ: 0.05, usK: 0.20, engine: 3.0, roll: 0.22, aero: 0.0013 },
+			super:     { comY: 0.38, comZ: -0.10, usK: 0.16, engine: 3.2, roll: 0.22, aero: 0.0011 },
+			suv:       { comY: 0.68, comZ: 0.25, usK: 0.36, engine: 2.6, roll: 0.30, aero: 0.0021 },
+			pickup:    { comY: 0.66, comZ: 0.35, usK: 0.38, engine: 2.4, roll: 0.32, aero: 0.0022 },
+			van:       { comY: 0.78, comZ: 0.30, usK: 0.42, engine: 2.2, roll: 0.35, aero: 0.0026 },
+			heavy:     { comY: 0.90, comZ: 0.10, usK: 0.45, engine: 2.0, roll: 0.40, aero: 0.0030 },
+			alias: { taxi: 'sedan', police: 'sedan', army: 'suv', ambulance: 'van', swat: 'van', armored: 'heavy', bus: 'heavy' },
+		},
+		comRef: 0.5,           // centro de massa de referência (m): o de um sedã — rolagem e limites de capotamento escalam por comY / comRef
+		coastOff: 0.3,         // sem motorista (pulou, morreu ao volante): sobra esta fração do freio-motor — o carro EMBALA até parar
+		coastYaw: 2.5,         // ...e o giro que ele tinha some a esta taxa (1/s)
+		// NO AR (CarDynamics: o relevo de verdade — Relief): uma lombada/crista rápida tira as rodas do chão quando o chão cai mais rápido
+		// que a gravidade deixa o carro cair. minGap = folga (m) entre o carro e o chão para contar como "no ar" (abaixo disso é suspensão
+		// estendida — meio-fio e ondulação não decolam); minSpeed (m/s). Controle no ar (rad/s²): pitch (acelerador/ré), roll (volante),
+		// yaw (volante); damp = amortecimento do giro (1/s); comTorque = o nariz pesado caindo (× comZ). Pouso: até safeVy (m/s para baixo) sem dano,
+		// acima conta como uma batida de vy m/s (Vehicle._impact); inclinado além
+		// de tipCos (cosseno do ângulo com a vertical) capota; de cabeça para baixo (< 0) fica capotado.
+		air: { minGap: 0.3, minSpeed: 10, pitch: 2.2, roll: 2.8, yaw: 0.9, damp: 0.6, comTorque: 1.4, safeVy: 5, tipCos: 0.45 },
 		waterDrag: 6,          // Atola o carro fora da terra (não atravessa água).
 		hijackRange: 5,        // Distância do player ao carro para procurá-lo (do centro do carro: acompanha o vehicle.scale).
 		jackReach: 1.6,        // ...mas só rouba ENCOSTADO: a até isto (m) da porta do carro (qualquer lado) ou do lado da moto/bicicleta
@@ -899,7 +926,18 @@ const Config = {
 
 	// Batidas, atropelamento e destruição dos carros.
 	crash: {
-		windshieldDv: 15,      // Queda de velocidade (m/s, ~54 km/h) a partir da qual o motorista voa pelo para-brisa (Game._windshieldEject).
+		windshieldDv: 15,      // Queda de velocidade DE FRENTE (m/s, ~54 km/h) a partir da qual o motorista que SOBREVIVE voa pelo para-brisa (Game._windshieldEject).
+		// BATIDA FRONTAL FORTE (Game._frontalCrash): a parte da queda de velocidade que veio de frente (dv × fração frontal, a partir de
+		// `front` de fração) acima de `dv` m/s (~40 km/h; raspadas e encostões nunca chegam) joga o motorista contra o para-brisa: dano
+		// k × (dvF − dv + 1)^exp (~3 a 40 km/h, ~33 a 54, ~120 a 80 — mata), × beltMul com cinto (belt). A partir de `glassDv` a cabeça trinca
+		// o vidro. Morreu: fica no banco. NPC ao volante: a mesma conta tira de driverHp (morto, o carro para e a buzina dispara).
+		frontal: { dv: 11, front: 0.6, k: 3.2, exp: 1.45, belt: false, beltMul: 0.35, glassDv: 13 },
+		cabinFire: 9,          // Dano/s em quem ficou dentro do carro pegando fogo (× a intensidade do fogo).
+		// CAPOTADO (CarDynamics, a máquina de estados OPERATIONAL → INVERTED_LEAKING → ON_FIRE → TOTAL_LOSS): virado (a "cima" do carro
+		// com a vertical abaixo de upDot) por `grace` s, o tanque começa a VAZAR (poça crescendo no chão até `puddleR` m); depois de `leak` s
+		// pega fogo e explode em `fire` s (o fogo e a explosão de sempre — CarDamage); a carcaça carbonizada não deixa entrar. Desvirado no
+		// meio do vazamento, para de vazar.
+		hazard: { upDot: -0.2, grace: 2.5, leak: 6, fire: 5, puddleR: 1.6 },
 		minDv: 4.0,            // Queda brusca de velocidade (m/s) abaixo da qual não é batida (encostões e raspadas não contam).
 		// Dano = dmgK × (dv − minDv)^dmgExp — curva: batida leve quase nada, batida feia muito (com vehicle.hpMul, um popular aguenta
 		// ~12 batidas a 36 km/h, ~6 a 54 km/h e 2–3 a 90 km/h). Antes era linear (3,4 por m/s) e 3 batidas já explodiam o carro.

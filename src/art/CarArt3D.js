@@ -1461,8 +1461,9 @@ class Car3DActor {
 		const F = this._flat;
 		let fp = 0, fr = 0;
 		if (F) { fp = ((F[2] + F[3]) - (F[0] + F[1])) * 0.012; fr = ((F[0] + F[2]) - (F[1] + F[3])) * 0.018; }
-		const tp = lim(-aF * 0.0042, 0.05) + fp;                       // freando (aF < 0) o nariz desce
-		const tr = lim(aL * 0.0068, 0.07) + fr + this.sagR;                        // curva para a direita (aL > 0): teto vai para a esquerda (fora)
+		const ck = this.comK || 1;                                     // centro de massa mais alto (van, SUV): mergulha e rola mais (CarDynamics)
+		const tp = lim(-aF * 0.0042 * ck, 0.05 * ck) + fp;             // freando (aF < 0) o nariz desce
+		const tr = lim(aL * 0.0068 * ck, 0.07 * ck) + fr + this.sagR;              // curva para a direita (aL > 0): teto vai para a esquerda (fora)
 		const ty = yr === null ? 0 : lim(-yr * 0.022, 0.045);          // a carroceria gira um pouco atrasada em relação ao chassi
 		this._vp += (150 * (tp - this.pitch) - 9 * this._vp) * h; this.pitch += this._vp * h;
 		this._vr += (120 * (tr - this.roll) - 6.5 * this._vr) * h; this.roll += this._vr * h;

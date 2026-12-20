@@ -842,6 +842,8 @@ class Game {
 		if (this.mode === 'car' && this.activeCar) {
 			// Direção crua (estilo veículo): W/S = acelerador, A/D = volante.
 			const car = this.activeCar;
+			if (this.death) car.drive(0, 0, dt);                                   // morto ao volante: o corpo no banco, o carro embala até parar
+			else {
 			if (car.spec && car.spec.bike === 'bike') this._pedal(car, dt);    // bicicleta: o sprint pedala forte (e gasta fôlego)
 			car.handbrake = !frozenUI && !!this.input.keys[' '];                // FREIO DE MÃO: Espaço · RB no controle · botão no celular (Vehicle.drive)
 			// FREIO DE ESTACIONAMENTO (Q · R3 · botão no celular): PUXADO, o carro não anda (Vehicle.drive) — acelerar só avisa como
@@ -864,6 +866,7 @@ class Game {
 			else if (!frozenUI && !Panel.anyCool() && StreetRacing.carPrompt(this) && this.input.consumePress('e')) StreetRacing.carInteract(this);      // ponto de racha / autódromo: as corridas
 			else if (!frozenUI && !Panel.anyCool() && Tuning.carPrompt(this) && this.input.consumePress('e')) Tuning.carInteract(this);      // loja de tunagem
 			else if (!frozenUI && !Panel.anyCool() && Mechanic.carPrompt(this) && this.input.consumePress('e')) Mechanic.carInteract(this);      // oficina / borracharia / mecânico do morro
+			}
 			// (uma batida forte pode arremessar o piloto de dentro do drive(): aí o foco é o jogador)
 			const drv = this.mode === 'car' && this.activeCar ? this.activeCar : null;
 			this._camVeh = true;                                                               // (descendo: a câmera a pé é zerada — CompassCamera.resetFoot)
@@ -3099,13 +3102,17 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this.bustTimer = 0;
 		this._closeInventory();
 		this.lockpick.cancel();
-		this._stepOutOfCar();
+		// MORREU AO VOLANTE de um carro (tiro, explosão, fogo, batida): o corpo FICA no banco — sem descer nem cair no chão; o carro segue
+		// no embalo (o pé saiu do acelerador) e a câmera fica nele. Moto, barco, avião e helicóptero: como antes (cai fora).
+		const seated = this.mode === 'car' && this.activeCar && !this.activeCar.isBike && !this.activeCar.isBoat && !this.activeCar.spec.boat && !this.activeCar.spec.plane;
+		if (seated) this.activeCar.handbrake = false;
+		else this._stepOutOfCar();
 		if (this.mode === 'heli') this._chopperRelease();
 		pl.cancelSequence();
 		pl.action = null;
 		pl.velocity.setAll(0);
 		pl.frozen = true;                                                  // sem controle; o corpo fica no chão
-		pl.setVisible(true);
+		if (!seated) pl.setVisible(true);
 		// DESABA com o corpo físico (morreu a pé, sem arremesso: tiro, facada, fogo), quando cabe: a tela de morte espera ele assentar
 		// (o mesmo caminho do atropelado — game.update chama de novo quando o Ragdoll termina).
 		if (!pl.rag && !pl._collapsed && onFoot && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(pl.actor, pl.position)) {
@@ -3117,7 +3124,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		pl._collapsed = false;
 		pl.actor.play('dead', 'none', { restart: true });
 		this.reloading = 0;
-		const court = Standing.isResident(Standing.territoryAt(this.player.position.x, this.player.position.z)) && !!SafeHouse.spawnWorld();      // morador caído no território da própria facção: tribunal (estranho não é julgado)
+		const dp = seated ? this.activeCar.position : this.player.position;
+		const court = Standing.isResident(Standing.territoryAt(dp.x, dp.z)) && !!SafeHouse.spawnWorld();      // morador caído no território da própria facção: tribunal (estranho não é julgado)
 		this.death = { phase: 'fall', t: 0, court };
 		this._flash(court ? '☠ Você caiu no território do tráfico…' : '☠ Você morreu');
 	}
@@ -3244,13 +3252,15 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			if (dv > 11 && this.timeScale >= 1 && !car.tumble) this.slowMo(0.3, 0.09);
 		} else if (hypot(p.x - f.x, p.z - f.z) < 45) this.camera.shake(Math.min(0.7, dv * 0.045));
 
+		const dvF = this._frontalDv(car, dv, dvx, dvz);                    // (a parte DE FRENTE da pancada: 0 se veio de lado/de trás)
 		if (car === ac && this.mode === 'car') {
-			// Batida MUITO forte: o motorista (sem cinto) voa para fora pelo para-brisa, que estoura (ver _windshieldEject)
-			if (dv >= Config.crash.windshieldDv && this._windshieldEject(car, -dvx, -dvz, dv)) { /* já saiu do carro, com o dano dele */ }
-			// O motorista também sente a batida forte.
+			// Batida FRONTAL forte: o motorista vai contra o para-brisa (ver _frontalCrash) — e, se sobrevive a uma muito forte, voa por ele
+			if (dvF >= Config.crash.frontal.dv) this._frontalCrash(car, dvF, -dvx, -dvz);
+			// O motorista também sente a batida forte (de lado, de trás, raspada).
 			else if (dv > 8) this.player.takeDamage((dv - 8) * 3);
-		} else if (src === 'player' && dv > 5 && this.wanted && !car.R) {      // (rival de corrida: pancada faz parte)
-			this.heat.commit('hit_and_run');
+		} else {
+			if (dvF >= Config.crash.frontal.dv) this._npcFrontal(car, dvF);
+			if (src === 'player' && dv > 5 && this.wanted && !car.R) this.heat.commit('hit_and_run');      // (rival de corrida: pancada faz parte)
 		}
 	}
 
@@ -3282,7 +3292,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const f = car.fwdToRef(this._bf || (this._bf = new BABYLON.Vector3())), l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, fz = f.z / l, m = Math.hypot(dvx, dvz) || 1;
 		const side = (dvx * fz - dvz * fx) / m, front = (dvx * fx + dvz * fz) / m;             // de onde veio a pancada (no referencial do carro)
 		const mine = car === this.activeCar && this.mode === 'car', frontal = Math.abs(front) > Math.abs(side);
-		const lo = frontal ? C.flipDv : C.rollDv, hi = frontal ? C.flipAlways : C.rollAlways;
+		const rk = frontal ? 1 : CarDynamics.rollK(car);                                        // (de lado: centro de massa alto capota com menos)
+		const lo = (frontal ? C.flipDv : C.rollDv) * rk, hi = (frontal ? C.flipAlways : C.rollAlways) * rk;
 		const chance = dv >= hi ? 1 : dv < lo ? 0 : 0.25 + 0.75 * (dv - lo) / (hi - lo);
 		const rolled = Math.random() < chance && car.rollover(dv, side, front);
 		if (dv > C.explodeDv + (mine ? C.playerExplodeExtra : 0) && car.spec.fire !== false) {
@@ -3316,10 +3327,47 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (this.physics && this.physics.plugin) this.physics.plugin.setTimeStep(1 / 60);
 	}
 
+	// A parte DE FRENTE de uma batida (m/s): a queda de velocidade × a fração dela que veio de frente (a variação aponta para trás do
+	// carro). Abaixo de Config.crash.frontal.front de fração (raspada, de lado, de trás): 0. Moto, barco, avião, helicóptero: 0.
+	_frontalDv(car, dv, dvx, dvz) {
+		if (car.isBike || car.isBoat || car.spec.boat || car.isChopper || car.spec.plane || dv <= 0) return 0;
+		const f = car.fwdToRef(this._ff || (this._ff = new BABYLON.Vector3())), l = hypot(f.x, f.z) || 1;
+		const front = -(dvx * f.x + dvz * f.z) / (l * dv);
+		return front >= Config.crash.frontal.front ? dv * front : 0;
+	}
+	// O dano no motorista de uma batida frontal de dvF m/s (cinto: × beltMul).
+	_frontalDmg(dvF) {
+		const F = Config.crash.frontal;
+		return F.k * Math.pow(Math.max(0, dvF - F.dv) + 1, F.exp) * (F.belt ? F.beltMul : 1);
+	}
+	// BATIDA FRONTAL FORTE com o jogador ao volante: o corpo vai para a frente contra o para-brisa e o teto (a câmera dá o tranco para a
+	// frente, o nariz do carro mergulha; forte, a cabeça trinca o vidro) e leva dano pela força da pancada — pode matar: morto, o corpo
+	// FICA no banco (_startDeath). Sobreviveu a uma pancada acima de windshieldDv sem cinto: aí sim voa pelo para-brisa.
+	_frontalCrash(car, dvF, mx, mz) {
+		const F = Config.crash.frontal, pl = this.player, dmg = this._frontalDmg(dvF);
+		const dies = pl.hp - dmg <= 0 && !pl.invulnerable;
+		if (!dies && !F.belt && dvF >= Config.crash.windshieldDv && this._windshieldEject(car, mx, mz, dvF, dmg)) return;
+		pl.takeDamage(dmg);
+		if (dvF >= F.glassDv && car.breakGlass && car.breakGlass(0)) AudioFX.glass(car.position.x, car.position.z);
+		const vis = car.visual;
+		if (vis && vis._vp !== undefined) vis._vp += Math.min(2.5, dvF * 0.08);       // (o nariz mergulha com o tranco)
+		const ml = hypot(mx, mz) || 1;
+		if (this.camera && this.camera.shake) this.camera.shake(Math.min(1, 0.35 + dvF * 0.035), mx / ml, mz / ml);      // (a cabeça vai para a frente)
+		this._flash(dies ? '☠ A batida de frente foi forte demais' : `💥 Bateu de frente! −${Math.round(dmg)} de vida`);
+	}
+	// Batida frontal forte num carro com motorista do trânsito/viatura: a mesma conta tira da vida dele; zerou, morre ao volante (o corpo
+	// fica, o carro para e a buzina dispara — TrafficCar.killDriver).
+	_npcFrontal(car, dvF) {
+		if (!car.killDriver || car.driver === false || car.driverDead || car.controlled) return;
+		if (car.driverHp === undefined) car.driverHp = Config.crash.driverHp;
+		car.driverHp -= this._frontalDmg(dvF);
+		if (car.driverHp <= 0) car.killDriver();
+	}
+
 	// Batida muito forte (dv ≥ Config.crash.windshieldDv): o jogador é ARREMESSADO para fora do carro, pelo para-brisa, no sentido em que o
 	// carro vinha (mx, mz = a direção do movimento antes da pancada): o vidro estoura (cacos jorrando — GlassFx), ele sai do banco, voa e
 	// cai como ragdoll (dano proporcional à batida), e o carro fica vazio. Blindado, avião, barco e helicóptero não. Devolve true se saiu.
-	_windshieldEject(car, mx, mz, dv) {
+	_windshieldEject(car, mx, mz, dv, dmg = (dv - 8) * 3.4) {
 		if (this.mode !== 'car' || this.activeCar !== car || car.isBike || car.isBoat || car.isChopper || car.spec.plane || (car.spec && car.spec.armored)) return false;
 		const f = car.body.getDirection(BABYLON.Axis.Z), fl = hypot(f.x, f.z) || 1;
 		let dx = mx, dz = mz; const ml = hypot(dx, dz);
@@ -3334,7 +3382,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		pl.setVisible(true);
 		this.mode = 'player'; this.activeCar = null;
 		pl.ragdoll({ dx, dz, power: Math.min(16, 6 + dv * 0.55), kind: 'hit', lethal: false });
-		pl.takeDamage((dv - 8) * 3.4);
+		pl.takeDamage(dmg);
 		this._flash('💥 Você foi arremessado pelo para-brisa!');
 		if (this.camera && this.camera.shake) this.camera.shake(0.9, dx, dz);
 		return true;

@@ -96,7 +96,8 @@ class TrafficCar extends Vehicle {
             this.syncVisual(dt);
             return;
         }
-        if (!this.hold && !this.parkBrake && (this.mode === 'parked' || this.mode === 'abandoned')) this._roll(dt);      // freio solto: rola / é empurrado
+        if (this._coast && !this.hold) this._coastTick(dt);                       // largado andando (pulou, morreu ao volante): embala até parar
+        else if (!this.hold && !this.parkBrake && (this.mode === 'parked' || this.mode === 'abandoned')) this._roll(dt);      // freio solto: rola / é empurrado
         else if (this.hold || this.mode === 'parked' || this.mode === 'abandoned') {   // hold: jogador está roubando este carro
             if (!this._resting()) this.driveTo(0, 0, dt, 6, 16);              // segura o carro parado (já parado: não toca na física)
         } else {

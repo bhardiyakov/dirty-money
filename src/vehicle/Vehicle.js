@@ -159,6 +159,7 @@ class Vehicle {
     // Remove o carro do jogo (sprite, física, sombra, malhas filhas).
     dispose(shadowGenerator = null) {
         if (this.clearDeadDriver) this.clearDeadDriver();                 // (a buzina presa vai junto)
+        CarDynamics.reset(this);                                          // (a poça do tanque vazado)
         if (this.visual) { this.visual.dispose(); this.visual = null; }
         if (shadowGenerator) shadowGenerator.removeShadowCaster(this.body);
         this.aggregate.dispose();
@@ -212,6 +213,10 @@ class Vehicle {
     setControlled(v) {
         if (v && !this.controlled) this._pbKeep = this.parkBrake;                                  // (entrou: sair sem mexer deixa o freio como estava)
         if (!v && this.controlled) { this.parkBrake = this._pbKeep; this._push = 0; }               // (saiu: o freio fica como o jogador deixou)
+        // SEM MOTORISTA ANDANDO (pulou, foi arremessado, morreu e o corpo saiu): a velocidade e o giro ficam — o carro EMBALA até parar
+        // (Vehicle._coastTick: arrasto do arquétipo, sem o freio-motor cheio) e só então o freio de estacionamento segura
+        if (!v && this.controlled && !this.isBike && !this.spec.boat && this.speed > 0.5) { this._coast = true; this._coastYaw = this._yaw || 0; this._coastV = undefined; }
+        if (v) { this._coast = false; this._coastYaw = 0; }
         if (v && !this.controlled && typeof CarCare !== 'undefined') { this.controlled = true; CarCare.onEnter(this); }      // peças, partida (vehicle/CarCare.js)
         this.controlled = v;
     }
@@ -245,6 +250,8 @@ class Vehicle {
     // ------------------------------------------------------------- vida e batidas
     get hpFrac() { return this.hp / this.maxHp; }
 
+    // Arquétipo de dinâmica (centro de massa, subesterço, embalo — vehicle/CarDynamics.js), pela classe do modelo.
+    get arch() { return this._arch || (this._arch = CarDynamics.arch(this.spec)); }
     // Pegando fogo ou carcaça: não é mais dirigível/roubável.
     get destroyed() { return this.wrecked || this.burning > 0 || !!this.capsized; }      // (capotado: de teto para baixo, não anda nem é roubável)
 
@@ -311,6 +318,22 @@ class Vehicle {
         this._rollV = v;
         this._applyMotion(v, BABYLON.Vector3.Dot(vel, right), 0, dt, vel, forward, right);
         this.braking = false; this.accelerating = false;
+    }
+
+    // Embalando sem motorista (setControlled): a velocidade à frente cai pelo arrasto do arquétipo (rolamento, ar e o que sobra do
+    // freio-motor), os pneus seguram de lado como sempre e o giro que ele tinha some aos poucos. Parou: acabou o embalo.
+    _coastTick(dt) {
+        const forward = this._flatAxes(), right = this._rt, vel = this._v.copyFrom(this.velocity);
+        // (a velocidade é a do próprio embalo, integrada aqui — como em _roll: o atrito do chassi no Havok comeria o embalo; se a medida
+        // destoa — bateu em algo —, vale a medida)
+        const meas = BABYLON.Vector3.Dot(vel, forward);
+        let fwd = this._coastV === undefined || Math.abs(meas - this._coastV) > 1.5 ? meas : this._coastV;
+        const drop = CarDynamics.coastDrag(this, fwd, Config.vehicle.coastOff) * dt;
+        fwd = this._coastV = Math.abs(fwd) <= drop ? 0 : fwd - Math.sign(fwd) * drop;
+        this._coastYaw *= Math.exp(-Config.vehicle.coastYaw * dt);
+        this._applyMotion(fwd, BABYLON.Vector3.Dot(vel, right), 0, dt, vel, forward, right);
+        this.braking = false; this.accelerating = false;
+        if (Math.abs(fwd) < 0.3 && Math.abs(this._coastYaw) < 0.05) { this._coast = false; this._coastYaw = 0; this._coastV = undefined; }
     }
 
     // ------------------------------------------------------- pneus (tiro: Combat)
@@ -516,6 +539,7 @@ class Vehicle {
     // mata a componente lateral (grip) e recompõe — velocidade segue o nariz.
     drive(throttle, steer, dt) {
         if (this.tumble) { this.throttle = 0; this.braking = false; this.accelerating = false; return; }      // capotando: sem controle (syncVisual avança)
+        if (this.air && this.air.on) { CarDynamics.airDrive(this, throttle, steer, dt); return; }          // no ar: sem tração, só o controle no ar
         if (this.capsized) { throttle = 0; steer = 0; }                                    // de teto para baixo: não anda
         this.throttleIn = throttle;                         // pedal do jogador (mesmo com o motor desligado: acelerar tenta dar a partida)
         if (this.engineDead) throttle = 0;                  // motor morto: só rola até parar
@@ -582,7 +606,9 @@ class Vehicle {
                 * (this.braking ? this.tuneBrake || 1 : 1);                                                                                                // freios da tunagem (Tuning)
         } else {
             // Freio-motor / resistência ao rolamento: desacelera suave até parar. (Bicicleta: só o rolamento — ela embala.)
-            const drop = (pedal !== null && BG ? BG.roll : this.spec.brakeDrag || Config.vehicle.brakeDrag * (Weather.cur ? Weather.cur.brakeMul : 1)) * dt;
+            // (o carro do jogador: o embalo do arquétipo — freio-motor + rolamento + ar, CarDynamics — o peso segue embalado)
+            const coast = this.controlled && pedal === null && !this.isBike && !this.spec.boat && !this.spec.brakeDrag;
+            const drop = (pedal !== null && BG ? BG.roll : coast ? CarDynamics.coastDrag(this, fwd) : this.spec.brakeDrag || Config.vehicle.brakeDrag * (Weather.cur ? Weather.cur.brakeMul : 1)) * dt;
             fwd = Math.abs(fwd) <= drop ? 0 : fwd - Math.sign(fwd) * drop;
         }
         // FREIO DE MÃO: as rodas de trás travam — o carro perde velocidade arrastando (o motor ainda puxa pela frente, com menos força) e a
@@ -644,14 +670,7 @@ class Vehicle {
     // Parte comum: água, grip lateral, guinada e recomposição da velocidade.
     _applyMotion(fwd, lat, steer, dt, vel, forward, right) {
         this.lastSteer = steer;
-        // --- Batida? (o carro sempre recompõe a velocidade a partir da MEDIDA, então a diferença entre a
-        //     medida e a comandada antes só é grande quando algo o freou/empurrou de verdade) ---
-        this._crashCd -= dt;
-        if (this._cmd && this._crashCd <= 0) {
-            const dvx = vel.x - this._cmd.x, dvz = vel.z - this._cmd.z;
-            const dv = hypot(dvx, dvz);
-            if (dv > Config.crash.minDv) this._impact(dv, dvx, dvz);
-        }
+        this._crashCheck(vel, dt);
 
         // --- Água: fora da terra o carro atola (não dá pra atravessar sem ponte). Barco é o contrário: encalha na terra. ---
         const pos = this.position, onLand = MapGeo.isLand(pos.x, pos.z);
@@ -698,7 +717,7 @@ class Vehicle {
         //               Contra-esterço ou aliviar a curva devolvem a aderência. Pista molhada e a skill Direção mudam o limite.
         if (this.controlled && !this.spec.boat && !this.isBike) {
             const V = Config.vehicle, af = Math.abs(fwd), hs = Math.min(1, af / V.understeerRef);
-            yaw *= 1 - V.understeer * hs * hs;
+            yaw *= 1 - this.arch.usK * hs * hs;                                              // (autoridade do volante cai com a velocidade: pelo arquétipo)
             const kI = V.yawInertia * Math.sqrt(1000 / this.spec.mass);
             this._yaw += (yaw - this._yaw) * (1 - Math.exp(-kI * dt));
             const limit = V.slipLimit * (Weather.cur ? Weather.cur.gripMul : 1) * Vehicle.playerGrip * (this.tuneGrip || 1);        // (suspensão da tunagem)
@@ -731,12 +750,23 @@ class Vehicle {
         lat *= Math.exp(-(this.spec.grip || Config.vehicle.grip * (this.spec.boat || !Weather.cur ? 1 : Weather.cur.gripMul)) * gripK * (this.controlled && !this.spec.boat ? Vehicle.playerGrip : 1) * dt);       // (skill Direção: Vehicle.playerGrip)       // (pista molhada: carro derrapa mais)
         // Barco BOIANDO no mar 3D (Buoyancy): o balanço e o caturro são da água — só a guinada é do leme (os outros eixos ficam)
         if (this._float && this._float.inWater) { this.phys.getAngularVelocityToRef(this._av); this._av.y = yaw; this.phys.setAngularVelocity(this._av); }
-        else this.phys.setAngularVelocity(this._av.set(0, yaw, 0));
+        else this.phys.setAngularVelocity(this._av.set(0, yaw + (this._coast ? this._coastYaw : 0), 0));      // (sem motorista: o giro que sobrou)
 
         // --- Recompõe a velocidade preservando a queda (gravidade) ---
         const newVel = this._nv.set(forward.x * fwd + right.x * lat, vel.y, forward.z * fwd + right.z * lat);
         this.phys.setLinearVelocity(newVel);
         (this._cmd || (this._cmd = new BABYLON.Vector3())).copyFrom(newVel);
+    }
+
+    // Batida? (o carro sempre recompõe a velocidade a partir da MEDIDA, então a diferença entre a medida e a comandada antes só é
+    // grande quando algo o freou/empurrou de verdade)
+    _crashCheck(vel, dt) {
+        this._crashCd -= dt;
+        if (this._cmd && this._crashCd <= 0) {
+            const dvx = vel.x - this._cmd.x, dvz = vel.z - this._cmd.z;
+            const dv = hypot(dvx, dvz);
+            if (dv > Config.crash.minDv) this._impact(dv, dvx, dvz);
+        }
     }
 
     // Velocidade à frente (negativa = ré).
@@ -792,6 +822,8 @@ class Vehicle {
         this._preStepFrames = 2;
         this._cmd = null;                       // (o salto não é batida)
         this._onDeck = false;                   // (teleportado: o viaduto é reavaliado pela rampa)
+        this._coast = false; this._coastYaw = 0;
+        if (this.hz || this.air) CarDynamics.reset(this);        // (reaproveitado: sem poça, sem salto)
         if (this.tumble || this.capsized) {    // (reaproveitado: outro carro, de rodas no chão)
             this.tumble = null; this.capsized = false; this.engineDead = !!this.wrecked;
             if (this.visual && 'tRoll' in this.visual) this.visual.tRoll = this.visual.tPitch = this.visual.tLift = 0;
@@ -807,7 +839,10 @@ class Vehicle {
     syncVisual(dt) {
         if (this._preStepFrames > 0 && --this._preStepFrames === 0) this.phys.disablePreStep = true;
         if (this.tumble) this._tumbleTick(dt);                   // capotando (rollover)
+        if (this.controlled || (this.air && this.air.on)) CarDynamics.airTick(this, dt);       // rodas no chão / no ar (o carro do jogador)
+        if (this.capsized || this.tumble || this.hz) CarDynamics.hazardTick(this, dt);      // capotado: vaza, pega fogo, perda total
         if (!this.visual) return;
+        if (this.visual.comK === undefined) this.visual.comK = this.arch.comY / Config.vehicle.comRef;      // (rolagem e mergulho da carroceria)
         this._refreshLook();
         const p = this.position;                                 // (sem recalcular a matriz do corpo: ver o getter `position`)
         const f = this._sdir || (this._sdir = new BABYLON.Vector3());

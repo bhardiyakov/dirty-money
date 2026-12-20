@@ -181,6 +181,8 @@ class CarDamage {
 		}
 		car.burning -= dt;
 		if (car.burning <= 0) { this._explode(car); return; }
+		// quem ficou ao volante queima junto (a fumaça e o calor da cabine) — morto, o corpo fica no banco (Game._startDeath)
+		if (car === g.activeCar && g.mode === 'car' && g.player.alive) g.player.takeDamage(Config.crash.cabinFire * dt, true);
 
 		if (!near) { this._glowOff(car); return; }
 
@@ -211,7 +213,11 @@ class CarDamage {
 		const [wa, wb] = Config.crash.wreckBurn;
 		car.wreckBurn = (wa + Math.random() * (wb - wa)) * (car.spec.fire === false ? 0 : car.isBike ? 0.45 : 1);
 
-		if (playersCar) g._ejectPlayer(car);                      // o jogador é jogado para fora ANTES do estouro
+		// O jogador ao volante: se o estouro o mata, o corpo FICA no banco (Game._startDeath — morto dentro do carro); se sobrevive, é jogado
+		// para fora ANTES do estouro (e o estouro o pega de perto, como sempre)
+		const bl0 = car.spec.blast || 1, kIn = Math.max(0, 1 - 2.6 / (Config.crash.explosionR * bl0)), pl = g.player;
+		if (playersCar && pl.alive && !pl.invulnerable && pl.hp <= 95 * kIn * bl0) pl.takeDamage(95 * kIn * bl0);
+		else if (playersCar) g._ejectPlayer(car);
 		car.burning = 0;
 		car.wrecked = true;
 		car.wreckT = 0;
