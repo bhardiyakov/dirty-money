@@ -682,6 +682,25 @@ voltou, ou trocou de nível de detalhe. O morto perdia a pose e tocava o `dead` 
 
 Teste: `tests/104_cambaleio.test.cjs`.
 
+## Ritmo das passadas do jogador (dezembro/2026)
+
+As pernas pareciam em 3× a velocidade, principalmente com arma na mão. Medido no GLB do jogador (o pé de apoio, quadro a quadro,
+ritmo 1): andar planta a 1,52 m/s, correr a 4,15, pique a 4,72, passo lateral 0,60 de lado, andar agachado 1,12 — o `Config.anim`
+confere. O problema era o clipe errado para a velocidade e o ritmo sem teto:
+
+- **Com arma, mirando do quadril (`aimRun`) ou logo depois de sacar/atirar (`aimTimer`)**, o jogador trota (4–5,5 m/s) de frente
+  para a câmera, mas `_aimGait` tocava sempre o ANDAR: ritmo 2,75, quase 7 passos por segundo (de lado, o passo lateral pedia ritmo
+  9–10). Agora, para a frente ou de costas, acima do passo (`_running`, a mesma histerese de sem arma) é a CORRIDA com a arma
+  (`run:pistol`…, ao contrário de costas), com o pé plantado; no passo, o andar; de lado, o passo lateral.
+- **Teto de cadência** (`Config.player.cadence`, passos por segundo por clipe; `SpriteActor.update`, só para quem tem `actor.cadence`
+  — o jogador): andar 2,7, passo lateral e agachado 2,4, corrida 3,6, pique 4,0. As passadas dos clipes são curtas para as
+  velocidades do jogo — o trote a 5,5 m/s dava 4,6 passos/s, o passo lateral mirando 5–7. Acima do teto o pé desliza um pouco em vez
+  de as pernas ficarem frenéticas. Os NPCs não mudam.
+
+Medido no jogo (passos por segundo, antes → depois): com pistola para a frente 6,8 → 3,6; de costas ~7 → 3,6; de lado (5,9 m/s)
+~20 → 2,4; trote e pique sem arma iguais abaixo do teto. Limite: trotando DE LADO com a arma o passo lateral não acompanha (a passada
+dele é de 0,6 m/s) — o pé desliza; um clipe de corrida lateral pediria assar os atlas de novo.
+
 ## Revisão das animações (dezembro/2026)
 
 Duas ferramentas para ver, quadro a quadro, o que ajustar em cada animação. As duas usam o mesmo número de quadro.

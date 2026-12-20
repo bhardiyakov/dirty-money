@@ -263,6 +263,10 @@ const Config = {
 		// da velocidade do corpo em todo passo. 1 = o ritmo da velocidade: pé plantado no chão (no pique, o teto sprintRate).
 		stride: 1,
 		sprintRate: 1.7,       // Teto do ritmo do clipe de pique: acima disso a cadência fica frenética (no pique máximo, um pouco de deslize).
+		// Teto da CADÊNCIA do jogador (passos por segundo, por clipe de passada; SpriteActor.update). As passadas dos clipes são curtas para
+		// as velocidades do jogo (o andar planta a 1,5 m/s, a corrida a 4,2, o passo lateral a 0,6): no ritmo da velocidade, o trote a
+		// 5,5 m/s dava 4,6 passos/s e o passo lateral mirando 5–7 — as pernas a 2–3× o natural. Acima do teto o pé desliza um pouco.
+		cadence: { walk: 2.7, strafe: 2.4, sneak: 2.4, run: 3.6, sprint: 4.0 },
 		staminaBase: 100,      // Fôlego no condicionamento 0 (+staminaPerLvl por nível).
 		staminaPerLvl: 8,
 		staminaDrain: 6.5,       // Fôlego gasto por segundo no sprint de pique (≈ 15 s no nível 0; ≈ 55 s no nível 20 — o pique de verdade cansa); segurando, ~60% disso.

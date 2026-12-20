@@ -467,6 +467,9 @@ class SpriteActor {
 		this._slopeFresh = false;
 		if (c.vector) this._rotate();
 		if (this._lean !== c) {                                            // (inclinação pilotando: quem pilota escolhe o quadro — setLean)
+			// teto da CADÊNCIA (passos por segundo — o ciclo da passada são dois passos), se quem anda tiver um (o jogador: Config.player.cadence)
+			const cad = this.cadence && !this.devHold && c.loop && SpriteActor.GAIT.test(c.name) ? this.cadence[c.name] || (/run|scared/.test(c.name) ? this.cadence.run : this.cadence.walk) : 0;
+			if (cad) { const lim = cad * c.frames / (2 * c.fps * (this._rateK || 1) * (c.gaitK || 1)); rate = Math.max(-lim, Math.min(lim, rate)); }
 			this.time += dt * c.fps * rate * (this._rateK || 1) * (c.gaitK || 1);     // (gaitK: passada 2,5D pela escala do tipo — NpcArt.scaleOf)
 			this._rate = rate;
 			let f;
