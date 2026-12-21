@@ -40,13 +40,15 @@ class PoliceManager {
         this._respawn = [];                       // instantes de reposição de viaturas de patrulha destruídas
         this._teamAt = { swat: 0, army: 0 };      // quando pode chegar o próximo veículo de cada força
         this.blocks = new Roadblocks(this);       // bloqueios de rua (5★)
+        this.ai = new PoliceAIController(this);   // per-unit decisions, identification, escalation, companions
         this.heli = null;            // helicóptero (3★+)
         this._heliAt = 0;            // quando ele pode aparecer
         this.heliCooldown = 0;       // tempo até vir outro depois de derrubado
         this.playerPos = new BABYLON.Vector3();   // posição/velocidade REAIS do jogador (o helicóptero usa)
         this.playerVel = new BABYLON.Vector3();
         this.level = 0;
-        this.playerSeen = false;     // alguém te enxerga agora (alimenta a fuga)
+        this.playerSeen = false;     // alguém te enxerga agora (flagrante: CrimeExposure)
+        this.suspectSeen = false;    // a unit sees the player AND recognizes the suspect (feeds the escape: WantedSystem)
         this.known = null;           // última posição que o rádio conhece (2★+)
         this.search = null;          // área de busca { x, z, r, age }: onde a polícia te procura (2★+)
         this._dispT = 0;
@@ -61,7 +63,7 @@ class PoliceManager {
     // Armas liberadas? O jogador atirou/sacou arma de fogo há pouco OU o procurado já chegou ao nível
     // em que a polícia atira (Config.police.shootFromStars). Quem atira de fato precisa te ENXERGAR.
     get weaponsFree() {
-        return this.time < this.weaponsFreeUntil || this.game.wanted.level >= Config.police.shootFromStars;
+        return this.time < this.weaponsFreeUntil || (this.game.wanted.level >= Config.police.shootFromStars && !this.game.wanted.hollow);      // (HOLLOW: nobody to shoot at)
     }
 
     // "Mente" de cada unidade: o que ela sabe do jogador (nada é onisciente).
@@ -160,11 +162,11 @@ class PoliceManager {
         this.level = level;
         if (level > prev && level >= 2) this._nextBackup = Math.min(this._nextBackup, this.time + 2.5);
         // Forças por nível vêm de Config.wanted.levels (helicóptero, SWAT, exército, bloqueios): a 1ª vez que o nível libera cada uma, ela é acionada.
-        const L = Config.wanted.levels[level] || {}, P = Config.wanted.levels[prev] || {};
-        if (L.heli && !P.heli) this._heliAt = this.time + Config.heli.delay;
-        if (L.swat && !P.swat) this._teamAt.swat = this.time + 4;
+        const L = this.ai.forcesFor(level), P = this.ai.forcesFor(prev);      // (escalation rule: police/PoliceAIController.js)
+        if (L.air && !P.air) this._heliAt = this.time + Config.heli.delay;
+        if (L.tactical && !P.tactical) this._teamAt.swat = this.time + 4;
         if (L.army && !P.army) this._teamAt.army = this.time + 6;
-        if (L.blocks && !P.blocks) this.blocks.arm(this.time);
+        if (L.roadblocks && !P.roadblocks) this.blocks.arm(this.time);
     }
 
     // ------------------------------------------------- tropa de elite e exército
@@ -499,10 +501,10 @@ class PoliceManager {
 
         // 1) Percepção: raio do nível + linha de visada (esconder-se atrás de prédios funciona).
         //    O helicóptero enxerga POR CIMA dos prédios (só o alcance conta).
-        let seen = false;
+        let seen = false, nearest = Infinity;
         const heli = this.heli;
         const hide = !!(this.game.hiding && !this.game.hiding.seen);   // escondido sem ter sido visto entrando: ninguém te enxerga
-        if (heli) { heli.update(dt); if (heli.sees && !hide) seen = true; }       // (ao cair, ele se remove sozinho)
+        if (heli) { heli.update(dt); if (heli.sees && !hide) { seen = true; nearest = Math.min(nearest, Config.wanted.display.recognizeRange); } }       // (ao cair, ele se remove sozinho) (the spotlight is a close look)
         const units = this.units, fov = Config.wanted.fovCos;
         // (agachado, ninguém te "sente" de costas a não ser colado — dá para chegar por trás: Stealth)
         const pl = this.game.player, crouch = this.game.mode === 'player' && pl && pl.crouched;
@@ -528,15 +530,18 @@ class PoliceManager {
             if (m.sees) {
                 seen = true;
                 m.st = this.time;
-                if (L) this._note(m, pos.x, pos.z, vel.x, vel.z, this.time);     // sem ★ ver não faz ninguém te perseguir
+                nearest = Math.min(nearest, d);
             }
         }
         this.playerSeen = seen;
+        // Seeing someone is not recognizing the suspect (EvidenceManager): only then do the units note the position and chase.
+        const identified = this.suspectSeen = this.ai.perceive(dt, seen, nearest);
+        if (L && identified) for (const u of units) if (u.mind.sees) this._note(u.mind, pos.x, pos.z, vel.x, vel.z, this.time);     // sem ★ ver não faz ninguém te perseguir
         this.blocks.tick();                                     // tapete de pregos: o seu carro passou por cima?
 
         // 2) Rádio e despacho.
         if (!L) this.known = null;
-        else if (L.radio && seen) this.known = { x: pos.x, z: pos.z, vx: vel.x, vz: vel.z, t: this.time };
+        else if (L.radio && identified) this.known = { x: pos.x, z: pos.z, vx: vel.x, vz: vel.z, t: this.time };
         this.search = L && L.radio ? this._searchArea(L) : null;
         if (this._respawn.length && this.time >= this._respawn[0]) {
             const f = this.game.camera.target;
@@ -563,13 +568,13 @@ class PoliceManager {
             if (inFav) m.t = -1e9;                          // quem está dentro da favela perde o rastro e volta para a entrada
             const fresh = this.time - m.t < memory;
             const recent = this.time - m.t < 0.6;           // velocidade só vale se a visão é recente
-            this._tp.set(m.x, 0, m.z);
-            const S = this.search;
-            if (S && fresh && !m.sees && this.time - m.t > 2.5 && !u.guard) { const w = this._searchPoint(u, m, S); this._tp.set(w.x, 0, w.z); }      // perdeu de vista: varre a área
-            if (Standing.policeBanned(m.x, m.z)) { const e = Standing.clampToEntrance(m.x, m.z); this._tp.set(e.x, 0, e.z); }     // perseguição para na entrada da favela
-            this._tv.set(recent ? m.vx : 0, 0, recent ? m.vz : 0);
+            // IDLE / INVESTIGATE / CHASE / SEARCH / PATROL_ZONE (police/PoliceAIController.js)
+            const goal = this.ai.decide(u, m, fresh, level), chasing = goal.state === PoliceAIController.STATE.CHASE;
+            this._tp.set(goal.x, 0, goal.z);
+            if (Standing.policeBanned(goal.x, goal.z)) { const e = Standing.clampToEntrance(goal.x, goal.z); this._tp.set(e.x, 0, e.z); }     // perseguição para na entrada da favela
+            this._tv.set(recent && chasing ? m.vx : 0, 0, recent && chasing ? m.vz : 0);
             u.setTarget(this._tp, this._tv);
-            u.setAlert(!inFav && (m.sees && !!L || fresh));
+            u.setAlert(!inFav && goal.alert);
             if (u.op && this.game.op) this.game.op.steer(u);       // operação na favela: confronta os traficantes
             // Zonas (core/Spatial.js): patrulha calma fora da tela "dorme" (a cada 2 quadros perto da tela, a cada 5 longe, com o dt somado).
             // Quem te vê, persegue ou está numa operação roda todo quadro.
@@ -593,6 +598,7 @@ class PoliceManager {
         for (const c of this.cars) if (c.destroyed) c.update(dt);
 
         this._reinforce(dt, pos);
+        this.ai.update();                                       // allies splitting up (−1★)
 
         // Sirene só enquanto alguma viatura persegue (volume pela distância ao jogador).
         let near = Infinity;

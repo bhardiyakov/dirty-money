@@ -981,7 +981,7 @@ const Config = {
 	},
 
 	wanted: {
-		maxLevel: 5,
+		maxLevel: 6,
 		escalateEvery: 6,      // s mínimos entre estrelas por crimes comuns (matar policial sobe na hora)
 		// FUGA (estilo GTA): a polícia enxerga num cone à frente (fovCos) com linha de visada — de perto (nearSense) sente em volta.
 		// Sem ninguém te ver, a contagem `lose` anda; fora da ÁREA DE BUSCA (círculo em volta de onde te viram por último, raio
@@ -994,10 +994,24 @@ const Config = {
 			null,
 			{ sight: 30, lose: 5,  radio: false, dispatchR: 40,  cars: 0, heli: false, swat: 0, army: 0, blocks: 0 },     // 1★: só quem viu (sem rádio, sem viatura extra)
 			{ sight: 46, lose: 11, radio: true,  dispatchR: 130, cars: 2, heli: false, swat: 0, army: 0, blocks: 0 },
-			{ sight: 54, lose: 17, radio: true,  dispatchR: 170, cars: 3, heli: true,  swat: 1, army: 0, blocks: 0 },
+			{ sight: 54, lose: 17, radio: true,  dispatchR: 170, cars: 3, heli: true,  swat: 0, army: 0, blocks: 0 },     // 3★: air unit
 			{ sight: 62, lose: 24, radio: true,  dispatchR: 230, cars: 4, heli: true,  swat: 2, army: 0, blocks: 2 },
 			{ sight: 72, lose: 32, radio: true,  dispatchR: 320, cars: 6, heli: true,  swat: 3, army: 2, blocks: 4 },
+			// 6★ (maximum): no fixed search radius — the whole map is on alert (police/PoliceAIController.js)
+			{ sight: 80, lose: 45, radio: true,  dispatchR: Infinity, cars: 8, heli: true, swat: 4, army: 3, blocks: 6, mapWide: true },
 		],
+		// Star states (police/WantedSystem.js): HOLLOW (reported, no suspect yet) · SOLID_WHITE (a unit sees the identified suspect) ·
+		// FLASHING_WHITE (line of sight lost: units converge on the last known position) · RED (out of the immediate chase, still inside the
+		// heat zone). flashFor: s of FLASHING_WHITE before RED | hollowLose: s unseen that clear a HOLLOW star | reacquire: s of continuous
+		// sight a unit needs to recognize a suspect whose outfit/vehicle no longer match the description.
+		display: { flashFor: 6, hollowLose: 45, reacquire: 2.5, recognizeRange: 16 },
+		// Evidence (police/EvidenceManager.js): street cameras hold the footage for `cameraReview` s before alerting (shoot the camera
+		// first); the description (outfit, vehicle, weapon) lasts `memoryHours` game hours.
+		evidence: { cameraReview: 12, cameraHitR: 0.55, memoryHours: 48 },
+		// Two allies in the same chase who split up beyond `apart` (after being within `together`) cost the police one star.
+		companions: { together: 15, apart: 70 },
+		// Focus (police/FocusAbility.js): CapsLock outlines nearby police through walls for `duration` s; the minimap no longer shows them.
+		focus: { duration: 5, cooldown: 22, range: 90 },
 	},
 
 	// Helicóptero da polícia (3★+): enxerga por cima dos prédios, holofote, metralhadora a partir de `fireFrom`★.

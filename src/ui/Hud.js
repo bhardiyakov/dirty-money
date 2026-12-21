@@ -90,6 +90,11 @@ class Hud {
 			/* ninguém te vê (a polícia procura): as estrelas piscam, como no GTA */
 			.px-stars.lost .emo:not(.off) { animation: starLost 0.9s steps(2, jump-none) infinite; }
 			@keyframes starLost { 0% { opacity: 1; } 100% { opacity: 0.28; } }
+			/* star states (police/WantedSystem.js): HOLLOW reported, nobody identified · SOLID_WHITE seen · FLASHING_WHITE just lost · RED heat zone */
+			.px-stars.st-hollow .emo:not(.off) { filter: grayscale(1) brightness(0.35) drop-shadow(0 0 0 #fff) drop-shadow(0 0 1.5px #fff); opacity: 0.85; }
+			.px-stars.st-solid .emo:not(.off), .px-stars.st-flash .emo:not(.off) { filter: grayscale(1) brightness(2.4) drop-shadow(0 0 4px rgba(255,255,255,0.8)); }
+			.px-stars.st-red .emo:not(.off) { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(6) brightness(1.1) drop-shadow(0 0 5px rgba(255,40,40,0.9)); }
+			.px-stars.st-solid .emo.hot, .px-stars.st-flash .emo.hot, .px-stars.st-red .emo.hot { transform: scale(1.08); }
 			.px-status { font: 800 14px var(--font-d); letter-spacing: 0.06em; text-transform: uppercase; }
 			.px-forces { font: 500 11px var(--font); color: var(--tx-2); min-height: 0; }
 			.px-forces:empty { display: none; }
@@ -310,13 +315,19 @@ class Hud {
 		this._set('stars', lvl + (hot ? 'h' : ''), () => {
 			this.stars.forEach((c, i) => { c.className = 'emo' + (i < lvl ? (hot ? ' hot' : '') : ' off'); });
 		});
-		const lost = lvl > 0 && !!g.policeManager && !g.policeManager.playerSeen;
+		const ws = g.wanted.state, lost = ws === WantedSystem.STATE.FLASHING_WHITE;
 		this._set('lost', lost, (v) => { this.stars[0].parentNode.classList.toggle('lost', v); });
+		this._set('starState', ws, (v) => {
+			const row = this.stars[0].parentNode, cls = { HOLLOW: 'st-hollow', SOLID_WHITE: 'st-solid', FLASHING_WHITE: 'st-flash', RED: 'st-red' };
+			for (const c of Object.values(cls)) row.classList.remove(c);
+			if (cls[v]) row.classList.add(cls[v]);
+		});
 		let st, col;
 		if (g.hiding && g.hiding.phase === 'hidden') { st = g.hiding.seen ? 'Visto! Eles vêm' : 'Escondido'; col = g.hiding.seen ? '#fb7185' : '#7dd3fc'; }
 		else if (lvl <= 0) { st = 'Limpo'; col = '#86efac'; }
 		else if (g.bustTimer > 0) { st = `Preso em ${Math.max(0, Config.police.bustTime - g.bustTimer).toFixed(1)}s`; col = '#fb7185'; }
-		else if (g.wanted.hold && lost) { st = 'Polícia perto — quieto'; col = '#fdba74'; }
+		else if (ws === WantedSystem.STATE.HOLLOW) { st = 'Denunciado — investigam a área'; col = '#e5e7eb'; }
+		else if (g.wanted.hold && ws !== WantedSystem.STATE.SOLID_WHITE) { st = 'Polícia perto — quieto'; col = '#fdba74'; }
 		else if (g.wanted.lose > 0.3) { st = `${g.wanted.rate > 1 ? 'Fora da busca' : 'Escapando'} ${g.wanted.left.toFixed(1)}s`; col = '#86efac'; }
 		else { st = 'Procurado'; col = '#fdba74'; }
 		this._set('status', st + col, () => { const e = this.$('hStatus'); e.textContent = st; e.style.color = col; });

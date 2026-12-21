@@ -40,9 +40,12 @@ const CrimeExposure = {
     _zones: null,                    // Float32Array, 4 floats per camera: x, z, facing x, facing z
     _zoneShops: null,                // the shop behind each camera (a bank power cut turns it off)
     _zoneSource: 0,                  // door count the zones were built from
+    disabledCameras: null,           // Set of camera ids (zone indexes) shot down — EvidenceManager
+    lastCameraId: -1,                // the camera that saw the last crime (EvidenceManager: footage under review)
 
     // Exposure bit mask of the player right now.
     evaluate(game) {
+        this.lastCameraId = -1;
         if (typeof Interiors !== 'undefined' && Interiors.active) return this._interiorExposure(game, Interiors.active);
         if (this._policeSees(game)) return this.POLICE;
         const pos = game._playerState().pos;
@@ -70,7 +73,8 @@ const CrimeExposure = {
             if (dist2 > range2) continue;
             if (dist2 > 1 && dx * zones[i + 2] + dz * zones[i + 3] < this.CCTV_FOV_COS * Math.sqrt(dist2)) continue;
             if (this._powerCut(this._zoneShops[shop])) continue;
-            if (MapGeo.hasLineOfSight(zones[i], zones[i + 1], x, z)) return true;
+            if (this.disabledCameras && this.disabledCameras.has(shop)) continue;
+            if (MapGeo.hasLineOfSight(zones[i], zones[i + 1], x, z)) { this.lastCameraId = shop; return true; }
         }
         return false;
     },
