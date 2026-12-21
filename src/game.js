@@ -188,6 +188,7 @@ class Game {
 		this._promptHtml = '';
 		this.actionTimer = 0;
 		this.touch = new TouchControls(this);        // botões na tela (celular sem controle) + interface responsiva
+		this.touchNpc = new TouchNpc(this);          // celular: tocar no pedestre → o que dá para fazer com ele; respostas da conversa em botões
 		this.ui = new Hud(this);                     // interface em pixel art (arma, procurado, vida/colete, veículo, mensagens)
 		// Interface modules on their own clock, run after the scene is drawn (ui/UiLoop.js); the frame only says which ones are live.
 		this.uiLoop = new UiLoop();
@@ -726,6 +727,7 @@ class Game {
 		if (ui) inp.releaseVirtual('pad'); else { if (this._uiWas) inp.suppressPad = true; inp.poll(); }      // (ao voltar, o botão que fechou a janela ainda está apertado)
 		this._uiWas = ui;
 		if (this.touch) this.touch.update();
+		if (this.touchNpc) this.touchNpc.update(this._dt || 0);
 	}
 
 	// CÂMERA 360° (CompassCamera.turn): o arrasto do mouse (botão direito — o do meio com arma de fogo na mão, onde o direito é a mira
