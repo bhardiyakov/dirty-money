@@ -160,7 +160,9 @@ class Game {
 		// Procurado + polícia (PoliceManager criado quando física E NavMesh prontos).
 		this.wanted = new WantedSystem();
 		this.heat = new HeatStateMachine(this);                       // flagrant, crime record, arrest and parole (police/HeatStateMachine.js)
-		this.wanted.onChange = (n, prev, why) => { this.heat.onWantedChange(n); this._onWantedChange(n, prev, why); };
+		this.wanted.onChange = (n, prev, why) => { this.heat.onWantedChange(this.wanted.hollow ? 0 : n); this._onWantedChange(n, prev, why); };      // (a HOLLOW star is an inquiry, not a chase)
+		this.evidence = new EvidenceManager(this);                    // suspect description, cameras, witnesses → HOLLOW stars
+		this.focus = new FocusAbility(this);                          // CapsLock: police through walls (the minimap no longer shows them)
 		this.policeManager = null;
 		this.bustTimer = 0;
 
@@ -1131,17 +1133,17 @@ class Game {
 			if (this.empire) this.wanted.escalateMul = this.empire.escalateMul(ps.pos.x, ps.pos.z);
 			if (this.skills) this.wanted.loseMul = this.skills.policeMul * (1 - (SkillTree.m.lose || 0) - Outfit.m.lose - (this.mode === 'car' ? (SkillTree.m.carLose || 0) : 0));
 			this.policeManager.update(dt, ps.pos, ps.vel, this.wanted.level);
-			const seen = this.policeManager.playerSeen;
+			const seen = this.policeManager.suspectSeen;                                  // (seen AND recognized: EvidenceManager)
 
 			// (Estar armado e à vista NÃO libera mais a polícia: só atirar — ver _onAttack/notifyPlayerShot.)
 			// Fuga: policial colado (mesmo atrás de parede) PAUSA a contagem; fora da área de busca ela anda mais rápido.
 			const S = this.policeManager.search;
 			const hold = this.wanted.level > 0 && this.policeManager.nearestDist(ps.pos) < (this.wanted.level === 1 ? Config.police.oneStar.closeNoEscape : Config.police.closeNoEscape);
-			const rate = S && hypot(ps.pos.x - S.x, ps.pos.z - S.z) > S.r ? Config.wanted.outsideRate : 1;
+			const rate = S && hypot(ps.pos.x - S.x, ps.pos.z - S.z) > S.r ? Config.wanted.outsideRate : 1;      // (6★ mapWide: WantedSystem ignores it)
 			this.wanted.update(dt, seen, hold, rate);
 
-			Traces.update(dt, this); this.heat.update(dt);                                                         // descrição, placa, mandado, área de busca
-			const alerted = this.wanted.level > 0;
+			Traces.update(dt, this); this.heat.update(dt); this.evidence.update(dt); this.focus.update(dt);       // descrição, placa, mandado, área de busca, câmeras, foco
+			const alerted = this.wanted.level > 0 && !this.wanted.hollow;                 // (HOLLOW: they do not know who to arrest)
 
 			// Prisão: polícia colada em você por bustTime segundos (só quando procurado).
 			// (com armas liberadas a polícia atira em vez de prender)
@@ -1396,8 +1398,8 @@ class Game {
 	// conforme você some da vista (fuga). `seen` = alguém te enxerga agora (o radar pisca vermelho/azul).
 	_pursuit(center) {
 		const pm = this.policeManager, lvl = this.wanted.level;
-		if (pm && lvl <= 0 && Traces.search) { const S = Traces.search; return { x: S.x, z: S.z, r: S.r, seen: false, escaping: false, search: true }; }      // área de busca depois do assalto (amarela)
-		if (!pm || lvl <= 0) return null;
+		if (pm && (lvl <= 0 || this.wanted.hollow) && Traces.search) { const S = Traces.search; return { x: S.x, z: S.z, r: S.r, seen: false, escaping: false, search: true }; }      // área de busca depois do assalto (amarela)
+		if (!pm || lvl <= 0 || this.wanted.hollow || this.wanted.mapWide) return null;      // (6★: no fixed search radius)
 		const L = Config.wanted.levels[lvl], seen = pm.playerSeen && !(this.hiding && !this.hiding.seen);
 		const S = pm.search, k = S && !seen ? S : center;            // a área de busca de verdade (a mesma que a fuga usa)
 		const esc = this.wanted.escape || 0;
@@ -1620,21 +1622,7 @@ class Game {
 			for (const b of this.vehicleManager.boats) blips.push({ pos: b.position, color: b === this.activeCar ? '#ffe14d' : '#4fd8ff' });
 		}
 		if (this.policeManager) {
-			// RADAR: sem estrelas e armado (ou com um crime em flagrante), cada policial aparece com o círculo do que ele enxerga —
-			// crime cometido fora dos círculos (e longe o bastante para não ouvirem o tiro) não dá estrela.
-			const pm = this.policeManager, armed = this.wanted.level === 0 && this.mode === 'player' && (this.player.weapon !== 'none'), ring = 0;
-			// Procurado (ou armado / com crime em flagrante): cada unidade a menos de ~1 tela mostra o CONE do que ela enxerga (como no GTA V)
-			// — a polícia só vê o que está à frente dela; fora dos cones (e longe o bastante para não ouvir), dá para agir.
-			const cones = (this.wanted.level > 0 || armed) && pm.sightR, cp = this._playerState().pos;
-			for (const u of pm.units) {
-				// Polícia = azul | SWAT = lilás claro | exército = verde.
-				const k = u.kind || u.role;
-				let cone = null;
-				if (cones && hypot(u.position.x - cp.x, u.position.z - cp.z) < Config.minimap.rangeUnits) { const f = pm._face(u); cone = { a: Math.atan2(f.x, f.z), r: pm.sightR, seen: !!(u.mind && u.mind.sees) }; }
-				blips.push({ pos: u.position, color: k === 'swat' ? '#c9b8ff' : (k === 'army' ? '#7fe04a' : (k === 'block' ? '#ff5a4d' : '#3a7bff')), ring, cone });
-			}
-			const h = pm.heli;
-			if (h && h.alive) blips.push({ pos: h.position, color: '#ffffff', ring: this.wanted.level > 0 ? (Config.heli.sight + Math.max(0, this.wanted.level - 3) * 6) * this.weather.sightMul : 0 });
+			// Police units are NOT on the radar (their positions are never sent to the minimap): Focus shows them (police/FocusAbility.js).
 if (this.barricades) for (const b of this.barricades.list) blips.push({ pos: { x: b.x, z: b.z }, color: '#ff8a2a' });      // barricadas em chamas
 if (Baile.on && Baile.c) blips.push({ pos: Baile.c, color: Math.floor(performance.now() / 300) % 2 ? '#ff3ad0' : '#35e0ff' });      // baile funk (pisca)
 if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floor(performance.now() / 300) % 2 ? '#f2c230' : '#ff3ad0' });      // festa do Mirante        if (MotoStands.built) for (const s of MotoStands.stands) blips.push({ pos: { x: s.x, z: s.z }, color: '#ffd23a' });      // pontos de mototáxi
@@ -3076,7 +3064,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this.bustTimer = 0;
 		HangProbe.mark('preso: sair do veículo');
 		const trunkMsg = CarCare.onBusted(this, this.activeCar || this._lastCar);      // revista do porta-malas (o fundo falso esconde)
-		Robbery.abort(); Traces.onBusted();
+		Robbery.abort(); Traces.onBusted(); this.evidence.clear();
 		this._dropFromCar();
 		this._closeInventory();
 		HangProbe.mark('preso: cédulas marcadas');
@@ -3410,10 +3398,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const msg = {
 			1: '★ A polícia te viu! Saia do raio deles ou se esconda atrás dos prédios',
 			2: '★★ Viaturas pelo rádio! Quebre a linha de visão e saia do círculo de busca',
-			3: '★★★ Helicóptero e SWAT a caminho! Ele não te vê debaixo de viaduto, ponte ou toldo',
+			3: '★★★ Helicóptero a caminho! Ele não te vê debaixo de viaduto, ponte ou toldo',
 			4: '★★★★ SWAT de metralhadora e bloqueios nas ruas — o helicóptero atira',
 			5: '★★★★★ INIMIGO DO ESTADO! Ruas fechadas, SWAT e exército atrás de você',
+			6: '★★★★★★ A CIDADE INTEIRA EM ALERTA! Não há mais área de busca: toda a polícia te procura',
 		};
+		if (n === prev) { if (why === 'identified') this._flash('🚨 Te identificaram! A investigação virou perseguição'); return; }      // (HOLLOW → chase: WantedSystem.identify)
 		if (n > prev) this._queueForces(n);
 		if (this.goals) this.goals.onWanted(n, prev, why);
 		if (this.careers) this.careers.onWanted(n, prev);
@@ -3423,7 +3413,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (fled && prev >= 2) Juice.banner('escape', `${'★'.repeat(prev)} despistada${prev > 1 ? 's' : ''}`, `A polícia perdeu o seu rastro · +${25 * prev * prev} XP`);
 		if (fled && prev >= 2 && typeof WorldMemory !== 'undefined') { const p = this.player.position; WorldMemory.log('escape', { district: this.empire ? this.empire.districtAt(p.x, p.z) : null, stars: prev }); }
 		if (this.achievements && fled && prev >= 5) this.achievements.bump('escape5');      // fugir de muitas estrelas vale muito
-		if (n > prev && msg[n]) this._flash(msg[n]);
+		if (n > prev && this.wanted.hollow) this._flash('☆ Crime denunciado: a polícia investiga a área — ninguém te identificou ainda');
+		else if (n > prev && msg[n]) this._flash(msg[n]);
 		else if (n === 0 && why === 'escape') this._flash('Você se safou! A polícia perdeu o seu rastro');
 		if (this.policeManager) this.policeManager.onWantedChange(n, prev, why);
 	}

@@ -354,11 +354,13 @@ class HeatStateMachine {
             // LIGHT: only the police catching it live counts — 1★ for the chase, nothing on file (escaping ends it). On parole any
             // exposed slip (a witness too) breaks it: straight to PAROLE_STARS.
             if (!live && this._previous !== HeatState.PAROLE) { this._lightSeen(); this._transition(this._previous); return; }
+            this._describe(crime);
             this._pendingStars = this._previous === HeatState.PAROLE ? HEAT_TUNING.paroleStars : HeatStateMachine.starsFor(crime.severity);
             this._escalate = this._previous === HeatState.WANTED;
             this._transition(HeatState.WANTED);
             return;
         }
+        this._describe(crime);
         if (!live && !crime.explicit) {
             // HEAVY seen only by a camera or a witness: an inquiry, not a chase.
             this._report(crime);
@@ -390,7 +392,8 @@ class HeatStateMachine {
             this.fileReport(rep);
             if (typeof Traces !== 'undefined') {
                 if (!Traces.fullMask()) Traces.desc = Object.assign(Traces.sig(), { until: Traces.now() + 48, where: 'nas câmeras' });
-                Traces.call(spot.x, spot.z, 12, 'As câmeras gravaram o crime');
+                const street = !(typeof Interiors !== 'undefined' && Interiors.active);      // (street CCTV: the footage can still be stopped)
+                if (!(street && this.game.evidence && this.game.evidence.queueFootage(CrimeExposure.lastCameraId, spot.x, spot.z))) Traces.call(spot.x, spot.z, 12, 'As câmeras gravaram o crime');
             }
             this.game._flash(masked ? '📹 As câmeras gravaram — mas de rosto coberto' : '📹 As câmeras gravaram você: inquérito aberto');
         }
@@ -409,6 +412,11 @@ class HeatStateMachine {
         if (this.state === HeatState.IDLE) this._transition(HeatState.INVESTIGATION);
         this.reports = (this.reports || 0) + 1;
         return true;
+    }
+
+    // What the observers saw goes into the suspect's description (police/EvidenceManager.js).
+    _describe(crime) {
+        if (this.game.evidence) this.game.evidence.onCrime(crime.exposure);
     }
 
     _file(crime) {

@@ -73,6 +73,7 @@ const Traces = {
             if (game.policeManager) game.policeManager.alertNear({ x: c.x, z: c.z }, c.r);
             this.startSearch(c.x, c.z, c.T, c.R);
             game._flash(`📞 ${c.why}: viaturas vasculhando o bairro (círculo amarelo no radar)`);
+            if (game.evidence) game.evidence.onReport(c.x, c.z, c.why);      // (a report: one HOLLOW star — police/EvidenceManager.js)
         }
         if (this.search) { this.search.t -= dt; if (this.search.t <= 0) { this.search = null; game._flash('A busca no bairro acabou'); } }
         this._t = (this._t || 0) - dt;
@@ -104,9 +105,9 @@ const Traces = {
         if (this._sigK === undefined) this._sigK = k;
         if (k === this._sigK) return;
         this._sigK = k;
-        const pm = game.policeManager, pos = game._playerState().pos;
-        const watched = pm && pm.units.some((u) => u.mind && u.mind.sees && hypot(u.position.x - pos.x, u.position.z - pos.z) < 30);
-        if (watched) { Object.assign(this.desc, this.sig()); game._flash('👀 Um policial te viu trocar de roupa — a descrição agora é a roupa nova'); }
+        // (the rule lives in police/EvidenceManager.changeOutfit: seen changing, the description follows; unseen, it stops matching)
+        const result = game.evidence ? game.evidence.changeOutfit(EvidenceManager.outfitKey(this.sig())) : 'none';
+        if (result === 'updated') game._flash('👀 Um policial te viu trocar de roupa — a descrição agora é a roupa nova');
         else if (!this.matches()) game._flash('👕 Roupa trocada: a descrição da polícia não bate mais com você');
     },
 

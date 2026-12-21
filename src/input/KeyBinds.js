@@ -16,7 +16,7 @@ const KeyBinds = {
 		['shift', 'Sprint (tocar repetido = mais rápido) / nitro', 'mover'], ['v', 'Pular grade / rolar', 'mover'], ['q', 'Agachar / cobertura · freio de estacionamento (no carro)', 'mover'],
 		[' ', 'Atacar · freio de mão · subir (helicóptero)', 'ação'], ['e', 'Interagir (assaltar, comprar, esconder)', 'ação'], ['f', 'Entrar / sair do veículo', 'ação'],
 		['r', 'Recarregar · trocar a estação do rádio', 'ação'], ['c', 'Furtar', 'ação'], ['g', 'Arrombar · gritar no assalto', 'ação'], ['k', 'Máscara', 'ação'],
-		['m', 'Kit médico', 'ação'], ['tab', 'Roda de armas', 'ação'], ['h', 'Buzina', 'veículo'], ['l', 'Faróis', 'veículo'],
+		['m', 'Kit médico', 'ação'], ['capslock', 'Foco: ver a polícia por perto (através das paredes)', 'ação'], ['tab', 'Roda de armas', 'ação'], ['h', 'Buzina', 'veículo'], ['l', 'Faróis', 'veículo'],
 		['i', 'Mochila', 'menus'], ['o', 'Carreiras', 'menus'], ['j', 'Corres (quadro de trampos)', 'menus'], ['u', 'Organização (facção, atacado, bicho)', 'menus'], ['b', 'Decorar a casa', 'menus'], ['z', 'Zoom +', 'câmera'], ['x', 'Zoom −', 'câmera'],
 	],
 	binds: {},             // ação (tecla lógica) → tecla escolhida (só as trocadas)
