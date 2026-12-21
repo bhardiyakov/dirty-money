@@ -26,6 +26,8 @@
 //   1 DEDO NO LADO DIREITO  gira a câmera em TODAS as direções, como nos jogos 3D de celular: arrastar → ← gira, ↑ ↓ sobe e desce o
 //                        olhar — a pé e dirigindo (Game._look; no veículo ela volta para trás dele sozinha depois de soltar). Só o dedo
 //                        que encosta no JOGO (no canvas, fora dos botões): o dedo que começou num botão é do botão.
+//   TOQUE NUM PEDESTRE   abre o cartão do que dá para fazer com ele (conversar, assaltar, furtar…) e a conversa responde numa cruz
+//                        de botões — ui/TouchNpc.js
 //   pinça (2 dedos)      zoom (e torcer os dois gira, como antes)
 //   ARMA DE FOGO (câmera de ombro, como no PUBG Mobile — Aim): o retículo fica no centro e a câmera é a mira. ATIRAR atira e, segurado,
 //                        é um ANALÓGICO: arrastar o dedo nele gira a câmera (segura o spray); encostado na borda, segue girando.

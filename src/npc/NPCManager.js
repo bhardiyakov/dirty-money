@@ -16,6 +16,7 @@ class NPCManager {
         this.sprites = sprites;
         this.ctx = ctx;
         this.npcs = [];
+        this.focus = null;                 // pedestre escolhido no toque (ui/TouchNpc.js): o assalto, o furto e a ajuda miram nele
         this._perceiveTimer = 0;
     }
 
@@ -468,7 +469,11 @@ class NPCManager {
     // Pedestre mais próximo de `pos` (até `range`) que dá para abordar: vivo, de pé no NavMesh (não deitado/nadando),
     // à vista e que passa em `ok(npc)`. Usado pelo assalto e pelo furto.
     // who: quem procura (o jogador) — só vale quem está no mesmo nível dele (Vehicle.sameLevel: sob a ponte ≠ em cima dela).
+    // focus: o pedestre que o jogador escolheu tocando nele (ui/TouchNpc.js) — se ele vale, é ele, mesmo que outro esteja mais perto.
     nearestTarget(pos, range, ok = null, who = null) {
+        const f = this.focus;
+        if (f && f.alive && !f.rag && !f.free && f.index >= 0 && (!ok || ok(f)) && (!who || Vehicle.sameLevel(f, who))
+            && hypot(f.position.x - pos.x, f.position.z - pos.z) < range && this._sees(f, pos)) return f;
         let nearest = null, best = range;
         for (const npc of this.npcs) {
             if (!npc.alive || npc.rag || npc.free || npc.index < 0) continue;

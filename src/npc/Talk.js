@@ -233,6 +233,21 @@ const Talk = {
         this._show(g);
         return this.cur;
     },
+    // O JOGADOR puxa assunto com `n` (celular: tocar no pedestre → CONVERSAR, ui/TouchNpc.js): ele cumprimenta e o pedestre responde
+    // com um assunto do lugar — daí segue igual a quando é o pedestre que puxa (a barra de resposta).
+    GREET: ['E aí, beleza?', 'Opa, tudo certo?', 'Fala aí!', 'Boa, tudo bem?', 'Com licença…'],
+    canAsk(g, n) {
+        return !this.cur && !!n && n.alive && !n.rag && !n.free && !n._rage && !n.surrendered && n.state !== 'HURT'
+            && !['FIGHT', 'SURRENDER', 'MUG', 'SWIM', 'FLEE', 'TALK'].includes(n.fsm.name) && this._can(g);
+    },
+    ask(g, n) {
+        if (!this.canAsk(g, n)) return null;
+        if (typeof Bubbles !== 'undefined') Bubbles.say(g.player, this._pick(this.GREET), { ms: 1800, key: 'talkme' });
+        const P = g.player.position;
+        if (g.player.root) g.player.root.rotation.y = Math.atan2(n.position.x - P.x, n.position.z - P.z);
+        this.stats.asks = (this.stats.asks || 0) + 1;
+        return this.start(g, n);
+    },
     _ctx(g, n) {
         const c = typeof Dialogues !== 'undefined' ? Dialogues.context(g, n.position.x, n.position.z) : {};
         const W = typeof Weapons !== 'undefined' && Weapons[g.player.weapon];
