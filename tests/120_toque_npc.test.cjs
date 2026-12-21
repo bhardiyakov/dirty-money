@@ -117,10 +117,64 @@ module.exports = {
         await tapEl('#tnCard .tna');
         c.ok(await page.evaluate(() => !game.holdup), 'BAIXAR ARMA encerra o assalto');
 
+        // ------------------------------------------------------------------ QUALQUER NPC: o policial (npc/Speakers.js)
+        const cop = await page.evaluate(async () => {
+            game.player.weapon = 'none';
+            const o = game.policeManager.officers.find((q) => q.alive && q.index >= 0); if (!o) return null;
+            const P = game.player.position, v = new BABYLON.Vector3(P.x + 2, 0, P.z);
+            o.transform.position.copyFrom(v); o.nav.crowd.agentTeleport(o.index, v);
+            const S = Speakers.of(o), out = { kind: S.kind, role: S.role, can: Talk.canAsk(game, S) };
+            const near = Speakers.around(game, 6).some((q) => q === S);
+            out.near = near;
+            out.started = !!Talk.ask(game, S);
+            out.text = Talk.cur && Talk.cur.text;
+            out.roleLine = !!Talk.cur && (Talk.cur.R.tags || []).includes('policial');
+            out.reply = Talk.reply(game, 'mock');
+            await new Promise((r) => setTimeout(r, 1400));
+            out.stars = game.wanted.level;
+            return out;
+        });
+        c.ok(cop && cop.kind === 'cop' && cop.role === 'policial', `o policial vira falante (${JSON.stringify(cop)})`);
+        c.ok(cop && cop.near, 'o policial aparece entre os falantes por perto');
+        c.ok(cop && cop.can && cop.started, `dá para conversar com o policial ("${cop && cop.text}")`);
+        c.ok(cop && cop.reply === 'desacato' && cop.stars === 1, `xingar o policial é desacato: 1 estrela (${cop && cop.reply}, ${cop && cop.stars}★)`);
+        const copWanted = await page.evaluate(() => { const o = game.policeManager.officers.find((q) => q.alive); return Talk.canAsk(game, Speakers.of(o)); });
+        c.ok(!copWanted, 'procurado, o policial não conversa');
+        await page.evaluate(() => { game.wanted.level && game.wanted._set ? game.wanted._set(0, 'test') : null; });
+
+        // ------------------------------------------------------------------ figurante / traficante / motorista: o falante genérico
+        const other = await page.evaluate(() => {
+            const res = {};
+            const by = typeof Bystanders !== 'undefined' && Bystanders.live().find((b) => b.alive);
+            if (by) { const S = Speakers._by(by, game); res.by = { role: S.role, ok: !!S.pos() && S.alive() }; }
+            const gm = game.gangs && game.gangs.members.find((q) => q.alive);
+            if (gm) { const S = Speakers.of(gm); res.gang = { kind: S.kind, role: S.role }; }
+            const car = game.vehicleManager.vehicles.find((v) => v.driver !== false && !v.destroyed && !v.isBoat);
+            if (car) { const S = Speakers._driver(car); res.driver = { role: S.role, alive: S.alive() }; }
+            // o falante genérico conversa e reage sem máquina de estados (o figurante ofendido só reclama)
+            const fake = { kind: 'by', role: 'figurante', ref: {}, key: 'fake', label: 'Figurante', sub: '', pos: () => ({ x: game.player.position.x + 1.5, z: game.player.position.z }),
+                anchor: () => ({ x: game.player.position.x + 1.5, z: game.player.position.z }), alive: () => true, hold: () => false, held: () => true, release: () => {} };
+            res.fake = { started: !!Talk.ask(game, fake), role: Talk.cur && (Talk.cur.R.tags || []).filter((t) => Talk.ROLES.includes(t)).join(',') };
+            res.fake.out = Talk.reply(game, 'mock');
+            return res;
+        });
+        c.ok(!other.gang || (other.gang.kind === 'gang' && other.gang.role === 'traficante'), `traficante vira falante (${JSON.stringify(other.gang)})`);
+        c.ok(!other.driver || other.driver.role === 'motorista', 'motorista vira falante');
+        c.ok(other.fake.started, `o figurante conversa (${JSON.stringify(other.fake)})`);
+        c.ok(['offended', 'argue', 'meh'].includes(other.fake.out) || other.fake.out === 'flee' || other.fake.out === 'insult', `o figurante xingado só reclama (${other.fake.out})`);
+        await page.waitForTimeout(800);
+
         // ------------------------------------------------------------------ tocar no vazio fecha
         await page.evaluate(() => { game.player.weapon = 'none'; game.touchNpc.select({ kind: 'npc', n: __pick(1) }); });
         c.ok((await cardActs()).on, 'cartão aberto');
-        await page.touchscreen.tap(844 * 0.7, 60);                           // (o céu)
+        const empty = await page.evaluate(() => {                            // (um ponto do canvas sem ninguém embaixo)
+            const cv = game.gameEngine.canvas;
+            for (let y = 40; y < innerHeight - 40; y += 30) for (let x = innerWidth * 0.5; x < innerWidth - 20; x += 30)
+                if (document.elementFromPoint(x, y) === cv && !game.touchNpc.pickAt(x, y)) return { x, y };
+            return null;
+        });
+        c.ok(empty, 'achou um ponto vazio');
+        if (empty) await page.touchscreen.tap(empty.x, empty.y);
         await page.waitForTimeout(400);
         c.ok(!(await cardActs()).on, 'tocar no vazio fecha o cartão');
 
