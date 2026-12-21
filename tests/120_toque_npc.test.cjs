@@ -124,7 +124,6 @@ module.exports = {
         await page.waitForTimeout(400);
         c.ok(!(await cardActs()).on, 'tocar no vazio fecha o cartão');
 
-        await page.screenshot({ path: require('path').join(__dirname, '..', 'tests', 'out', 'toque_npc.png') }).catch(() => {});
         c.noErrors(errors, 'toque nos pedestres');
         await close();
     },
