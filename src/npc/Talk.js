@@ -120,7 +120,51 @@ const Talk = {
         { k: 'threat', t: 'Tá filmando o quê? Guarda esse celular.', tags: ['hostil'] },
         { k: 'threat', t: 'Mais um passo e tu vai se arrepender.', tags: ['hostil', 'noite'] },
         { k: 'threat', t: 'De noite aqui é outra lei, parceiro.', tags: ['hostil', 'noite'] },
+        // ---- quem tem PAPEL (npc/Speakers.js: o role vira tag) — o que cada um fala quando você puxa assunto
+        // o policial (sem estrela: de serviço, desconfiado)
+        { k: 'opinion', t: 'Circulando, cidadão. Tudo tranquilo por aqui?', tags: ['policial'] },
+        { k: 'ask', t: 'Documento, por favor. Rotina.', tags: ['policial'] },
+        { k: 'opinion', t: 'Esse bairro tá dando trabalho, viu. Muita ocorrência.', tags: ['policial'] },
+        { k: 'ask', t: 'Viu alguma coisa estranha por aqui hoje?', tags: ['policial'] },
+        { k: 'provoke', t: 'Tô de olho em você, hein. Anda na linha.', tags: ['policial', 'temido'] },
+        { k: 'respect', t: 'O pessoal fala bem de você. Continua assim.', tags: ['policial', 'respeitado'] },
+        { k: 'opinion', t: 'Plantão de doze horas e o café da viatura acabou.', tags: ['policial'] },
+        // o traficante da boca
+        { k: 'threat', t: 'Tá procurando o quê aqui, parceiro?', tags: ['traficante'] },
+        { k: 'threat', t: 'Aqui tem dono. Fala logo o que tu quer.', tags: ['traficante'] },
+        { k: 'opinion', t: 'Movimento tá fraco hoje, os home tão rondando.', tags: ['traficante'] },
+        { k: 'ask', t: 'Tá precisando de alguma coisa? Fala baixo.', tags: ['traficante'] },
+        { k: 'respect', t: 'Salve! O pessoal do morro te considera.', tags: ['traficante', 'respeitado'] },
+        { k: 'fear', t: 'Na moral, chefe… tá tudo certo entre nós, né?', tags: ['traficante', 'temido'] },
+        // o atendente da loja
+        { k: 'ask', t: 'Pois não? Vai querer alguma coisa?', tags: ['atendente'] },
+        { k: 'opinion', t: 'Hoje o movimento tá corrido, nem almocei.', tags: ['atendente'] },
+        { k: 'nice', t: 'Volte sempre, viu? Cliente bom a gente não esquece.', tags: ['atendente'] },
+        { k: 'opinion', t: 'O patrão aumentou o preço de novo, não é culpa minha.', tags: ['atendente'] },
+        { k: 'fear', t: 'O-o caixa tá quase vazio, moço… sério.', tags: ['atendente', 'temido'] },
+        // o cliente da loja
+        { k: 'opinion', t: 'Fila grande, hein? E só um caixa aberto.', tags: ['cliente'] },
+        { k: 'ask', t: 'Sabe se aqui aceita pix?', tags: ['cliente'] },
+        { k: 'opinion', t: 'Esse lugar já foi melhor, mas é o mais perto.', tags: ['cliente'] },
+        // o motorista (pela janela)
+        { k: 'opinion', t: 'Esse trânsito tá um inferno hoje.', tags: ['motorista'] },
+        { k: 'ask', t: 'Ô, amigo, sabe se a avenida tá fechada?', tags: ['motorista'] },
+        { k: 'provoke', t: 'Sai da frente do carro, pô!', tags: ['motorista'] },
+        { k: 'fear', t: 'Leva o que quiser, só não me machuca…', tags: ['motorista', 'armado'] },
+        { k: 'opinion', t: 'Gasolina a esse preço, só ando de janela aberta pra economizar ar.', tags: ['motorista'] },
+        // quem está no evento (baile, pelada, torcida, roda de samba)
+        { k: 'opinion', t: 'Isso aqui tá bom demais! Chega mais!', tags: ['evento'] },
+        { k: 'ask', t: 'Veio sozinho? Fica aí com a gente!', tags: ['evento'] },
+        { k: 'nice', t: 'Toma, pega uma gelada aqui comigo!', tags: ['evento'] },
+        { k: 'opinion', t: 'Esse som tá alto demais, nem te ouço!', tags: ['evento', 'noite'] },
+        // o figurante (ambulante, pregador, turista, mototaxista…)
+        { k: 'ask', t: 'Vai levar alguma coisa? Faço preço bom!', tags: ['figurante'] },
+        { k: 'opinion', t: 'Tô aqui desde cedo e não vendi quase nada.', tags: ['figurante'] },
+        { k: 'nice', t: 'Deus abençoe o seu dia, viu?', tags: ['figurante'] },
+        { k: 'ask', t: 'Sabe onde dá pra tirar uma foto boa da cidade?', tags: ['figurante'] },
     ],
+    // os papéis (npc/Speakers.js): falas com uma destas tags só saem de quem é aquilo
+    ROLES: ['evento', 'figurante', 'policial', 'traficante', 'atendente', 'cliente', 'motorista', 'personagem'],
     ARMS: { knife: ['Tô com a faca aqui, ó.', 'Quer conhecer a minha faca?'], bat: ['Tá vendo esse taco?', 'O taco tá aqui na mão, hein.'], pistol: ['Tá vendo o ferro na cintura?', 'Tô armado, hein.'] },
 
     // ------------------------------------------------------------------ o que o jogador responde (o balão dele), por assunto
@@ -167,6 +211,9 @@ const Talk = {
         fight: ['Agora tu vai ver!', 'Vem! Vem que eu te quebro!', 'Tá achando que eu sou otário?!', 'Ninguém fala assim comigo!'],
         flee: ['Desculpa! Desculpa!', 'Tá bom, tá bom, já tô indo!', 'Socorro!', 'Não precisa disso, moço… tô indo!'],
         scare: ['Ai, meu Deus…', 'Tô indo, tô indo!', 'Não me machuca!'],
+        desacato: ['Desacato! Encosta aí na parede!', 'Repete isso pra eu ver… tá detido!', 'Falou com a autoridade assim? Vai ver só.'],
+        provoked: ['Tu tá maluco? Sai daqui agora!', 'Vai arrumar problema com a firma, é?', 'Os menor vão ficar de olho em tu.'],
+        offended: ['Que falta de educação!', 'Vou fingir que não ouvi.', 'Me respeita, viu?', 'Grosso.'],
         ignored: ['Nem responde…', 'Mal-educado.', 'Tá bom, então…', 'Ué, surdo?'],
     },
     // Dicas que um pedestre satisfeito solta
@@ -208,63 +255,83 @@ const Talk = {
         return hostile || best;
     },
 
-    // O pedestre `n` puxa assunto (também para os testes: Talk.start(game, npc, 'provoke')).
-    start(g, n, kind = null) {
-        const ctx = this._ctx(g, n);
+    // O falante puxa assunto — `who` é um pedestre (também para os testes: Talk.start(game, npc, 'provoke')) ou qualquer falante
+    // (npc/Speakers.js: figurante, policial, traficante, gente da loja, motorista).
+    start(g, who, kind = null) {
+        const S = this._spk(who, g); if (!S) return null;
+        const ctx = this._ctx(g, S);
         let pool = this.REMARKS.filter((r) => (!kind || r.k === kind) && (r.tags || []).every((t) => ctx[t]));
-        if (!pool.length && kind) pool = this.REMARKS.filter((r) => r.k === kind);          // (pedido explícito: o assunto vale mesmo fora da hora/lugar)
+        if (!pool.length && kind) pool = this.REMARKS.filter((r) => r.k === kind && !(r.tags || []).some((t) => this.ROLES.includes(t)));      // (pedido explícito: o assunto vale mesmo fora da hora/lugar)
         if (!pool.length) return null;
+        // (quem tem papel — o policial, o atendente, o motorista — fala do que é dele quase sempre)
+        const PR = !kind && S.role !== 'pedestre' ? pool.filter((r) => (r.tags || []).includes(S.role)) : [];
         // (o que pesa mais: com medo, fala de medo; esquentado à noite provoca; respeitado, agradece)
         const pref = ctx.hostil && !(ctx.armado && ctx.weapon !== 'pistol') ? (Math.random() < 0.7 ? 'threat' : 'provoke') : ctx.armado || ctx.temido ? 'fear' : ctx.esquentado && (ctx.noite || ctx.favela) && Math.random() < 0.6 ? 'provoke' : ctx.respeitado && Math.random() < 0.4 ? 'respect' : null;
-        const P2 = !kind && pref ? pool.filter((r) => r.k === pref) : [];
+        const P2 = !kind && !(PR.length && Math.random() < 0.75) && pref ? pool.filter((r) => r.k === pref) : [];
         // (sem pressa de medo/briga: o assunto do LUGAR vem primeiro — na praia, de praia)
         const PL = !kind && !P2.length && typeof Dialogues !== 'undefined' ? pool.filter((r) => (r.tags || []).some((t) => Dialogues.PLACES.includes(t))) : [];
-        const R = this._pick(P2.length ? P2 : PL.length && Math.random() < 0.7 ? PL : pool.filter((r) => kind || r.k !== 'provoke' || Math.random() < 0.3));
+        const R = this._pick(PR.length && !P2.length && Math.random() < 0.75 ? PR : P2.length ? P2 : PL.length && Math.random() < 0.7 ? PL : pool.filter((r) => kind || r.k !== 'provoke' || Math.random() < 0.3));
         if (!R) return null;
-        this._seen.set(n.id, (typeof Economy !== 'undefined' ? Economy.day : 0) + ':' + (n.actor ? n.actor.npcRow : 0));
-        n.fsm.setState(new TalkState(n, g.player, this.WINDOW + 4, ctx.hostil));
-        this.cur = { n, R, ctx, t: 0, done: false };
+        this._seen.set(S.key, (typeof Economy !== 'undefined' ? Economy.day : 0) + ':' + (S.ref.actor ? S.ref.actor.npcRow : 0));
+        S.hold(g.player, this.WINDOW + 4, ctx.hostil);
+        this.cur = { n: S.ref, S, R, ctx, t: 0, done: false };
         this.stats.asked++;
-        const arm = R.k === 'threat' && ctx.weapon ? ' ' + this._pick(this.ARMS[ctx.weapon]) : '';           // (intimidando, diz o que carrega)
+        const arm = R.k === 'threat' && ctx.weapon && S.kind === 'ped' ? ' ' + this._pick(this.ARMS[ctx.weapon]) : '';           // (intimidando, diz o que carrega)
         this.cur.text = R.t + arm;
-        if (typeof Bubbles !== 'undefined') Bubbles.say(n, R.t + arm, { ms: this.WINDOW * 1000, tone: R.k === 'provoke' || R.k === 'threat' ? 'angry' : R.k === 'fear' ? 'whisper' : 'talk', key: 'talk' + n.id, range: 10 });
+        this._say(S, R.t + arm, { ms: this.WINDOW * 1000, tone: R.k === 'provoke' || R.k === 'threat' ? 'angry' : R.k === 'fear' ? 'whisper' : 'talk', range: 10 });
         for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'replyup', 'replydown', 'replyleft', 'replyright']) g.input.consumePress(k);      // (setas antigas não respondem sozinhas)
         g.input.talkOpen = true;
         this._show(g);
         return this.cur;
     },
-    // O JOGADOR puxa assunto com `n` (celular: tocar no pedestre → CONVERSAR, ui/TouchNpc.js): ele cumprimenta e o pedestre responde
-    // com um assunto do lugar — daí segue igual a quando é o pedestre que puxa (a barra de resposta).
+    _spk(who, g) { return !who ? null : who.pos && who.kind ? who : typeof Speakers !== 'undefined' ? Speakers.of(who, g) : null; },
+    _say(S, text, o = {}) { if (typeof Bubbles !== 'undefined') Bubbles.say(S.anchor, text, Object.assign({ ms: 2600, tone: 'talk', key: 'talk' + S.key }, o)); },
+    // O JOGADOR puxa assunto (tocar na pessoa → CONVERSAR, ui/TouchNpc.js): ele cumprimenta e a pessoa responde com um assunto do lugar
+    // — ou do que ela é (o policial, o atendente) — e daí segue igual a quando é ela que puxa (a barra de resposta). Qualquer NPC do jogo.
     GREET: ['E aí, beleza?', 'Opa, tudo certo?', 'Fala aí!', 'Boa, tudo bem?', 'Com licença…'],
-    canAsk(g, n) {
-        return !this.cur && !!n && n.alive && !n.rag && !n.free && !n._rage && !n.surrendered && n.state !== 'HURT'
-            && !['FIGHT', 'SURRENDER', 'MUG', 'SWIM', 'FLEE', 'TALK'].includes(n.fsm.name) && this._can(g);
+    canAsk(g, who) {
+        const S = this._spk(who, g);
+        if (this.cur || !S || !S.alive() || (S.busy && S.busy())) return false;
+        if (S.kind === 'persona') return false;                                     // (o FALAR deles é o Personas)
+        const p = g.player;
+        if (g.mode !== 'player' || !p || !p.alive || p.rag || p.swimming || g.sleeping) return false;
+        if (typeof Panel !== 'undefined' && Panel.anyOpen && Panel.anyOpen()) return false;
+        if (S.kind === 'cop' && g.wanted && g.wanted.level > 0) return false;      // (procurado, o policial não conversa: prende)
+        return true;
     },
-    ask(g, n) {
-        if (!this.canAsk(g, n)) return null;
+    ask(g, who) {
+        const S = this._spk(who, g);
+        if (!this.canAsk(g, S)) return null;
         if (typeof Bubbles !== 'undefined') Bubbles.say(g.player, this._pick(this.GREET), { ms: 1800, key: 'talkme' });
-        const P = g.player.position;
-        if (g.player.root) g.player.root.rotation.y = Math.atan2(n.position.x - P.x, n.position.z - P.z);
+        const P = g.player.position, q = S.pos();
+        if (g.player.root && q) g.player.root.rotation.y = Math.atan2(q.x - P.x, q.z - P.z);
         this.stats.asks = (this.stats.asks || 0) + 1;
-        return this.start(g, n);
+        this.stats.byRole = this.stats.byRole || {}; this.stats.byRole[S.role] = (this.stats.byRole[S.role] || 0) + 1;
+        return this.start(g, S);
     },
-    _ctx(g, n) {
-        const c = typeof Dialogues !== 'undefined' ? Dialogues.context(g, n.position.x, n.position.z) : {};
+    _ctx(g, S) {
+        const q = S.pos();
+        const c = typeof Dialogues !== 'undefined' ? Dialogues.context(g, q.x, q.z) : {};
         const W = typeof Weapons !== 'undefined' && Weapons[g.player.weapon];
         c.armado = !!(W && W.gun);
-        if (typeof WorldMemory !== 'undefined' && WorldMemory.fameAt) { const F = WorldMemory.fameAt(n.position.x, n.position.z); c.temido = F.fear >= 45 && F.fear > F.respect; c.respeitado = F.respect >= 30 && !c.temido; }
-        const T = typeof Temper !== 'undefined' ? Temper.profile(n, g) : { fighter: false };
+        if (typeof WorldMemory !== 'undefined' && WorldMemory.fameAt) { const F = WorldMemory.fameAt(q.x, q.z); c.temido = F.fear >= 45 && F.fear > F.respect; c.respeitado = F.respect >= 30 && !c.temido; }
+        // (o temperamento é do pedestre; quem tem papel tem o jeito do papel: o traficante é esquentado, o policial não foge de ninguém)
+        const T = S.kind === 'ped' && typeof Temper !== 'undefined' ? Temper.profile(S.ref, g) : { fighter: S.kind === 'gang', weapon: null };
         c.esquentado = !!T.fighter; c.weapon = T.weapon || null; c.sex = T.sex || 'm'; c.hostil = !!T.hostile; c.periferia = !!T.periphery;
         if (c.hostil) c.esquentado = true;
+        for (const r of this.ROLES) c[r] = false;
+        c[S.role] = true;
+        if (S.kind !== 'ped') c.armado = c.armado && S.kind !== 'cop' && S.kind !== 'gang' ? c.armado : false;      // (arma na mão não assusta polícia nem bandido)
         return c;
     },
 
     _tick(g, dt) {
-        const C = this.cur, n = C.n, P = g.player.position;
+        const C = this.cur, S = C.S, P = g.player.position;
         C.t += dt;
-        const gone = !n.alive || n.rag || !(n.fsm.current instanceof TalkState) || g.mode !== 'player' || !g.player.alive || (typeof Interiors !== 'undefined' && Interiors.active);
+        const inside = typeof Interiors !== 'undefined' && Interiors.active;
+        const gone = !S.alive() || !S.held() || g.mode !== 'player' || !g.player.alive || (inside && S.kind !== 'shop');
         if (gone) { this.close(g); return; }
-        const d = hypot(n.position.x - P.x, n.position.z - P.z);
+        const q = S.pos(), d = q ? hypot(q.x - P.x, q.z - P.z) : Infinity;
         if (d > (C.ctx.hostil ? this.HOSTILE_RANGE + 2 : this.KEEP) || C.t > this.WINDOW) { this._ignored(g); return; }
         for (const r of this.ORDER) {
             const A = this.REPLIES[r];
@@ -276,10 +343,10 @@ const Talk = {
     // O jogador respondeu `r` ('agree' | 'disagree' | 'praise' | 'mock') → o desfecho (devolvido para os testes).
     reply(g, r) {
         const C = this.cur; if (!C) return null;
-        const n = C.n, k = C.R.k, A = this.REPLIES[r], P = g.player.position;
+        const S = C.S, k = C.R.k, A = this.REPLIES[r], P = g.player.position, q = S.pos();
         this.stats.replies[r] = (this.stats.replies[r] || 0) + 1;
         if (typeof Bubbles !== 'undefined') Bubbles.say(g.player, this._pick(A[k] || A.opinion), { ms: 2400, tone: r === 'mock' ? 'angry' : 'talk', key: 'talkme' });
-        if (g.player.root && n.position) g.player.root.rotation.y = Math.atan2(n.position.x - P.x, n.position.z - P.z);
+        if (g.player.root && q) g.player.root.rotation.y = Math.atan2(q.x - P.x, q.z - P.z);
         let out = this.OUTCOME[k][r];
         // o insulto: o esquentado (que não está diante de uma arma de fogo) parte pra cima; o resto foge
         const X = C.ctx, gunFace = X.armado && X.weapon !== 'pistol';          // (você de arma de fogo na mão; ele sem revólver)
@@ -290,16 +357,36 @@ const Talk = {
         if (out === 'argue' && X.esquentado && !X.armado && Math.random() < (X.hostil ? 0.6 : 0.15)) out = X.hostil && X.weapon ? 'armed' : 'fight';      // (discussão que esquenta)
         if (out === 'calm' && X.hostil && !X.armado && C.R.k === 'threat' && r === 'praise' && Math.random() < 0.2) out = 'argue';      // (puxa-saco não convence todo mundo)
         if (out === 'scare') out = 'flee';
+        // quem tem papel reage do jeito do papel (o pedestre briga ou foge; o policial não foge — autua)
+        if (S.kind === 'cop' && (out === 'fight' || out === 'armed' || out === 'flee')) out = r === 'mock' ? 'desacato' : 'argue';
+        else if (S.kind === 'gang' && (out === 'fight' || out === 'armed' || out === 'flee')) out = r === 'mock' ? 'provoked' : 'argue';
+        else if (S.kind !== 'ped' && (out === 'fight' || out === 'armed' || out === 'backoff')) out = 'offended';
         C.done = true; C.out = out;
         this.close(g, false);
-        setTimeout(() => this._react(g, n, out, C), 650);
+        setTimeout(() => this._react(g, S, out, C), 650);
         return out;
     },
-    _react(g, n, out, C) {
-        if (!n.alive || n.rag) return;
-        const P = g.player.position, say = (list, tone = 'talk', ms = 2600) => { if (typeof Bubbles !== 'undefined') Bubbles.say(n, this._pick(list), { ms, tone, key: 'talk' + n.id }); };
-        if (out === 'backoff') { say(this.REACT.backoff, 'talk', 2400); setTimeout(() => { if (n.alive && n.fsm.current instanceof TalkState) n.toWander(); }, 1800); return; }
-        if (out === 'fight' || out === 'armed') {
+    _react(g, S, out, C) {
+        S = this._spk(S, g);
+        if (!S || !S.alive()) return;
+        const n = S.ref, ped = S.kind === 'ped', P = g.player.position, q = S.pos() || P;
+        const say = (list, tone = 'talk', ms = 2600) => this._say(S, this._pick(list), { ms, tone });
+        const release = (ms) => setTimeout(() => S.release(), ms);
+        if (out === 'desacato') {                                        // (xingou o policial: desacato — uma estrela)
+            say(this.REACT.desacato, 'angry', 2400);
+            if (g.wanted) g.wanted.ensureLevel(1, 'desacato');
+            this.stats.desacato = (this.stats.desacato || 0) + 1;
+            return;
+        }
+        if (out === 'provoked') {                                        // (provocou o traficante: a boca toda fica de olho em você)
+            say(this.REACT.provoked, 'angry', 2400);
+            if (g.gangs && g.gangs._provoke) g.gangs._provoke(n);
+            this.stats.provoked = (this.stats.provoked || 0) + 1;
+            return;
+        }
+        if (out === 'offended') { say(this.REACT.offended, 'angry', 2400); release(1800); return; }
+        if (out === 'backoff') { say(this.REACT.backoff, 'talk', 2400); release(1800); return; }
+        if (ped && (out === 'fight' || out === 'armed')) {
             say(out === 'armed' ? this.REACT.armed : this.REACT.fight, 'angry', 2200);
             const w = out === 'armed' && C.ctx.weapon ? C.ctx.weapon : C.ctx.weapon && C.ctx.weapon !== 'pistol' && Math.random() < 0.4 ? C.ctx.weapon : 'none';
             if (w !== 'none' && typeof Temper !== 'undefined') Temper.prefetch(n, w);
@@ -310,7 +397,7 @@ const Talk = {
         }
         if (out === 'flee') {
             say(this.REACT.flee, 'shout', 1800);
-            n.panic(new BABYLON.Vector3(P.x, 0, P.z), true);
+            if (ped && !n.party) n.panic(new BABYLON.Vector3(P.x, 0, P.z), true); else release(0);
             this.stats.flees++;
             return;
         }
@@ -319,28 +406,28 @@ const Talk = {
             const r = Math.random();
             if (r < 0.22) { setTimeout(() => { say([this._pick(this.TIPS)], 'whisper', 3600); }, 2600); }
             else if (r < 0.34 && g.inventory) { const v = 5 + Math.floor(Math.random() * 4) * 5; g.inventory.addCash ? g.inventory.addCash(v) : (g.inventory.cash += v); this.stats.gifts++; g._flash && g._flash(`🤝 Bom papo — ganhou ${typeof brl === 'function' ? brl(v) : 'R$ ' + v}`); }
-            if (typeof WorldMemory !== 'undefined' && !n._talkGood) { n._talkGood = true; WorldMemory.good(n.position.x, n.position.z, 1); }
+            if (typeof WorldMemory !== 'undefined' && !n._talkGood) { n._talkGood = true; WorldMemory.good(q.x, q.z, 1); }
         }
-        setTimeout(() => { if (n.alive && n.fsm.current instanceof TalkState) n.toWander(); }, 2200);
+        release(2200);
     },
     _ignored(g) {
-        const C = this.cur, n = C.n, X = C.ctx;
-        if (X.hostil && n.alive && !(X.armado && X.weapon !== 'pistol') && Math.random() < 0.35) {          // (o hostil não gosta de ser ignorado)
+        const C = this.cur, S = C.S, X = C.ctx;
+        if (S.kind === 'ped' && X.hostil && S.alive() && !(X.armado && X.weapon !== 'pistol') && Math.random() < 0.35) {          // (o hostil não gosta de ser ignorado)
             this.close(g, false); C.out = 'armed';
-            if (typeof Bubbles !== 'undefined') Bubbles.say(n, this._pick(['Tá me ignorando?!', 'Tô falando contigo!', 'Volta aqui!']), { ms: 1800, tone: 'angry', key: 'talk' + n.id });
-            setTimeout(() => this._react(g, n, X.weapon ? 'armed' : 'fight', C), 700);
+            this._say(S, this._pick(['Tá me ignorando?!', 'Tô falando contigo!', 'Volta aqui!']), { ms: 1800, tone: 'angry' });
+            setTimeout(() => this._react(g, S, X.weapon ? 'armed' : 'fight', C), 700);
             return;
         }
         this.close(g);
-        if (n.alive && typeof Bubbles !== 'undefined') Bubbles.say(n, this._pick(this.REACT.ignored), { ms: 1800, key: 'talk' + n.id });
+        if (S.alive()) this._say(S, this._pick(this.REACT.ignored), { ms: 1800 });
     },
-    // Fecha a barra (e, se `release`, o pedestre volta a andar).
+    // Fecha a barra (e, se `release`, quem falava volta ao que fazia).
     close(g, release = true) {
         const C = this.cur;
         this.cur = null; this._cool = this.COOL[0] + Math.random() * (this.COOL[1] - this.COOL[0]);
         if (g && g.input) g.input.talkOpen = false;
         if (this.el) this.el.style.display = 'none';
-        if (release && C && C.n.alive && C.n.fsm.current instanceof TalkState) C.n.toWander();
+        if (release && C && C.S.alive()) C.S.release();
     },
 
     // ------------------------------------------------------------------ a barra de resposta

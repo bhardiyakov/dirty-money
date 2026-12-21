@@ -9,7 +9,9 @@
 //                              🤝 AJUDAR      morador da favela, desarmado (Aid)        🪙 DAR MOEDA  ao morador de rua (StreetIdle)
 //                              🔇 INTIMIDAR / 💵 SUBORNAR  a testemunha que vai ligar (Witnesses)
 //                              ✋ BAIXAR ARMA  no meio do assalto a ela
-//                            e os personagens fixos (Seu Zé, Tia Nena…: 🗨️ FALAR — Personas). Ação longe demais fica apagada com a
+//                            e os personagens fixos (Seu Zé, Tia Nena…: 🗨️ FALAR — Personas). QUALQUER outro NPC (policial,
+//                            traficante, atendente e cliente da loja, motorista com o carro parado, figurante, gente de evento —
+//                            npc/Speakers.js) tem 💬 CONVERSAR. Ação longe demais fica apagada com a
 //                            distância ("chegue mais perto"). O cartão fecha no ✕, tocando no vazio, se a pessoa some/morre/se afasta
 //                            ou depois da ação.
 //   👤 PESSOA (chip)         aparece quando há alguém colado em você (NEAR m) e nenhum cartão aberto: abre o cartão do mais próximo —
@@ -31,7 +33,7 @@ class TouchNpc {
 
     constructor(game) {
         this.g = game;
-        this.sel = null;                          // { kind: 'npc', n } | { kind: 'persona', id }
+        this.sel = null;                          // { kind: 'npc', n } | { kind: 'persona', id } | { kind: 'spk', S } (qualquer outro NPC: npc/Speakers.js)
         this._sig = '';
         this._acts = [];
         this._refresh = 0;
@@ -95,7 +97,7 @@ class TouchNpc {
         });
         this.near.addEventListener('pointerdown', (e) => {
             e.preventDefault(); e.stopPropagation();
-            const n = this._nearest(TouchNpc.NEAR); if (n) this.select({ kind: 'npc', n });
+            const S = this._nearest(TouchNpc.NEAR); if (S) this.select(this._selFor(S));
         });
         this.reply.addEventListener('pointerdown', (e) => {
             const b = e.target.closest('[data-r]'); if (!b || typeof Talk === 'undefined' || !Talk.cur) return;
@@ -122,19 +124,26 @@ class TouchNpc {
     // proximidade (perto, o corpo ocupa mais tela). Devolve a escolha (também para os testes) ou null (e fecha o cartão).
     tap(x, y) {
         if (!this._can()) { this.close(); return null; }
-        const P = this.g.player.position, R = TouchNpc.PICK_RANGE;
-        let best = null, bd = Infinity;
-        const consider = (sel, pos, h) => {
-            const d = hypot(pos.x - P.x, pos.z - P.z); if (d > R) return;
-            const s = this._screen(pos, h); if (!s) return;
-            const r = Math.max(36, Math.min(110, 900 / Math.max(2, d))), k = hypot(s.x - x, (s.y - y) * 0.6);
-            if (k < r && k < bd) { bd = k; best = sel; }
-        };
-        for (const n of this.g.npcManager.npcs) if (n.alive && !n.rag && !n.free && (!Vehicle.sameLevel || Vehicle.sameLevel(n, this.g.player))) consider({ kind: 'npc', n }, n.position, 1.1);
-        if (typeof Personas !== 'undefined') for (const id of Object.keys(Personas.actors || {})) { const a = Personas.actors[id]; if (a && a.actor && a.actor.mesh) consider({ kind: 'persona', id }, a.actor.mesh.position, 1.1); }
+        const best = this.pickAt(x, y);
         if (best) this.select(best); else this.close();
         return best;
     }
+    // (só a busca, sem escolher)
+    pickAt(x, y) {
+        const P = this.g.player.position, R = TouchNpc.PICK_RANGE;
+        let best = null, bd = Infinity;
+        for (const S of Speakers.around(this.g, R)) {                                     // (qualquer NPC: npc/Speakers.js)
+            const pos = S.pos(); if (!pos) continue;
+            const d = hypot(pos.x - P.x, pos.z - P.z);
+            const s = this._screen(pos, S.kind === 'driver' ? 1.3 : 1.1); if (!s) continue;
+            const r = Math.max(36, Math.min(110, 900 / Math.max(2, d))), k = hypot(s.x - x, (s.y - y) * 0.6);
+            if (k < r && k < bd) { bd = k; best = this._selFor(S); }
+        }
+        return best;
+    }
+
+    // o falante vira a escolha: o pedestre e os personagens têm cartão próprio (assaltar, furtar… / FALAR); os outros, conversar
+    _selFor(S) { return S.kind === 'ped' ? { kind: 'npc', n: S.ref } : S.kind === 'persona' ? { kind: 'persona', id: S.ref } : { kind: 'spk', S }; }
 
     select(sel) {
         this.sel = sel;
@@ -152,7 +161,7 @@ class TouchNpc {
 
     _can() {
         const g = this.g, p = g.player;
-        return this.active && g.mode === 'player' && p && p.alive && !p.rag && !g.hiding && !g.arrest && !g.death && !g.sleeping && !Interiors.active && !!g.npcManager;
+        return this.active && g.mode === 'player' && p && p.alive && !p.rag && !g.hiding && !g.arrest && !g.death && !g.sleeping && !!g.npcManager;      // (dentro da loja: quem está lá — Speakers.around)
     }
 
     // A posição da pessoa (os pés) → o ponto da tela a `h` m acima do chão dali (o relevo: Relief), ou null se está atrás da câmera.
@@ -169,19 +178,16 @@ class TouchNpc {
         return { x: r.left + v.x * r.width / w, y: r.top + v.y * r.height / hh };
     }
 
+    // o falante mais perto (qualquer NPC: npc/Speakers.js), até `range` m
     _nearest(range) {
         const g = this.g, P = g.player.position;
         let best = null, bd = range;
-        for (const n of g.npcManager.npcs) {
-            if (!n.alive || n.rag || n.free) continue;
-            const d = hypot(n.position.x - P.x, n.position.z - P.z);
-            if (d < bd) { bd = d; best = n; }
-        }
+        for (const S of Speakers.around(g, range)) { const q = S.pos(), d = q ? hypot(q.x - P.x, q.z - P.z) : Infinity; if (d < bd) { bd = d; best = S; } }
         return best;
     }
 
-    _pos(sel) { return sel.kind === 'npc' ? sel.n.position : Personas.actors[sel.id] && Personas.actors[sel.id].actor.mesh.position; }
-    _alive(sel) { return sel.kind === 'npc' ? sel.n.alive && !sel.n.rag && !sel.n.free : !!(Personas.actors && Personas.actors[sel.id]); }
+    _pos(sel) { return sel.kind === 'spk' ? sel.S.pos() : sel.kind === 'npc' ? sel.n.position : Personas.actors[sel.id] && Personas.actors[sel.id].actor.mesh.position; }
+    _alive(sel) { return sel.kind === 'spk' ? sel.S.alive() : sel.kind === 'npc' ? sel.n.alive && !sel.n.rag && !sel.n.free : !!(Personas.actors && Personas.actors[sel.id]); }
 
     // ------------------------------------------------------------------ o que dá para fazer com a pessoa escolhida
     // [{ icon, label, sub, ok, why, run }] — `ok` falso deixa o botão apagado e `why` vira o aviso ao tocar nele.
@@ -191,6 +197,10 @@ class TouchNpc {
         const d = hypot(pos.x - P.x, pos.z - P.z), far = (r) => `chegue mais perto (${Math.max(1, Math.round(d - r + 0.5))} m)`;
         const A = (icon, label, ok, why, run, sub = '') => ({ icon, label, sub, ok: !!ok, why, run });
         if (sel.kind === 'persona') return [A('🗨️', 'FALAR', Personas.near(g) === sel.id, far(2.4), () => Personas.interact(g))];
+        if (sel.kind === 'spk') {
+            const S = sel.S, can = typeof Talk !== 'undefined' && Talk.canAsk(g, S);
+            return [A('💬', 'CONVERSAR', can && d <= TouchNpc.TALK_RANGE, can ? far(TouchNpc.TALK_RANGE) : S.kind === 'cop' && g.wanted.level > 0 ? 'Procurado, ele não conversa: prende' : 'Agora não dá pra puxar papo', () => Talk.ask(g, S))];
+        }
         const n = sel.n, R = Config.robbery, gun = g.player.weapon !== 'none', out = [];
         if (g.holdup) return g.holdup.victim === n ? [A('✋', 'BAIXAR ARMA', true, '', () => g._cancelHoldup('Você baixou a arma — a vítima fugiu'))] : [];
         const W = typeof Witnesses !== 'undefined' && Witnesses.list.find((q) => !q.done && q.npc === n);
@@ -218,6 +228,7 @@ class TouchNpc {
 
     _title(sel) {
         if (sel.kind === 'persona') { const D = Personas.DEFS[sel.id], r = Personas.R(sel.id); return [r.talks ? D.name : `${D.art} ${D.role.toLowerCase()}`, D.role]; }
+        if (sel.kind === 'spk') return [sel.S.label, sel.S.sub || ''];
         const n = sel.n, g = this.g;
         if (typeof Witnesses !== 'undefined' && Witnesses.list.some((q) => !q.done && q.npc === n)) return ['Testemunha', 'viu o que você fez'];
         if (n.beggar) return ['Morador de rua', ''];
@@ -242,7 +253,8 @@ class TouchNpc {
         if (S && (!on || !this._alive(S) || (() => { const p = this._pos(S), P = this.g.player.position; return !p || hypot(p.x - P.x, p.z - P.z) > TouchNpc.DROP_RANGE; })())) this.close();
         if (this.sel) this._place(dt);
         // o chip 👤 PESSOA
-        const chip = on && !this.sel && !talk && !this.g.holdup && !this.g.player.busy && !!this._nearest(TouchNpc.NEAR);
+        if ((this._chipT = (this._chipT || 0) - dt) <= 0 || !on) { this._chipT = 0.25; this._chipNear = on && !this.sel && !talk && !this.g.holdup && !this.g.player.busy && !!this._nearest(TouchNpc.NEAR); }      // (a busca em todos os NPCs: 4× por segundo)
+        const chip = on && !this.sel && !talk && this._chipNear;
         if (chip !== this._chip) { this._chip = chip; this.near.classList.toggle('on', chip); }
     }
 
