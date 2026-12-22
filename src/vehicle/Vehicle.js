@@ -535,8 +535,8 @@ class Vehicle {
     }
 
     // throttle: -1..1 (frente/ré) | steer: -1..1 (direita/esquerda).
-    // Modelo arcade em espaço de velocidade: decompõe v em frente+lado,
-    // mata a componente lateral (grip) e recompõe — velocidade segue o nariz.
+    // Em espaço de velocidade: decompõe v em frente+lado, o motor e o freio mexem na frente, os pneus (CarDynamics.handle, no carro do
+    // jogador; nos outros, um decaimento) puxam o lado para a linha do nariz, e recompõe.
     drive(throttle, steer, dt) {
         if (this.tumble) { this.throttle = 0; this.braking = false; this.accelerating = false; return; }      // capotando: sem controle (syncVisual avança)
         if (this.air && this.air.on) { CarDynamics.airDrive(this, throttle, steer, dt); return; }          // no ar: sem tração, só o controle no ar
@@ -578,6 +578,7 @@ class Vehicle {
             if (cf * fwd > -0.05 && Math.abs(cf) > Math.abs(fwd) && Math.abs(cf) - Math.abs(fwd) < 1.2) fwd = cf;
         }
 
+        const fwd0 = fwd, tire = this.controlled && !this.isBike && !this.spec.boat;
         // --- Motor: integra a velocidade à frente ---
         const top = this.spec.maxSpeed * (this.controlled ? 1 + (SkillTree.m.topSpeed || 0) : 1) * (cc ? this._ccTop || 1 : 1) * (this.nosOn ? Vehicle.NOS_TOP : 1);      // (nitro: StreetRacing)
         // Estado lido pelas luzes de freio e pela fumaça do escapamento.
@@ -599,11 +600,12 @@ class Vehicle {
         const CG = Config.vehicle.carGrade, cgr = pedal === null && CG && this.controlled && !this.spec.boat && typeof Relief !== 'undefined' && Relief.on ? Math.max(-0.8, Math.min(0.8, Relief.slope(this.position.x, this.position.z, forward.x, forward.z))) : 0;
         if (cgr > 0) topP *= 1 / (1 + CG.upK * cgr);
         if (pedal !== null && throttle > 0 && fwd >= topP) throttle = 0;
-        const accel = Vehicle.accelOf(this.spec, fwd, topP, throttle, this.braking) * (pedal === null || this.braking ? 1 : 0.85 + 0.9 * pedal) * (this.nosOn && !this.braking ? Vehicle.NOS_ACC : 1);
+        if (tire) throttle = CarDynamics.pedal(this, throttle, this.braking, dt);
+        const accel = (tire && this.braking ? CarDynamics.brakeA(this) : Vehicle.accelOf(this.spec, fwd, topP, throttle, this.braking)) * (pedal === null || this.braking ? 1 : 0.85 + 0.9 * pedal) * (this.nosOn && !this.braking ? Vehicle.NOS_ACC : 1);
         this.accelerating = throttle > 0 && fwd >= -0.5 && fwd < this.spec.maxSpeed * 0.7;
         if (throttle !== 0) {
-            fwd += throttle * (hb ? Config.vehicle.hbThrottle : 1) * accel * (gr > 0 && throttle > 0 ? 1 / (1 + 2 * gr) : 1) * dt * (this.braking && !this.spec.boat && Weather.cur ? Weather.cur.brakeMul : 1) * (cc ? (this.braking ? this._ccBrake || 1 : this._ccPow || 1) : 1)       // freio na chuva rende menos · freio gasto / motor fraco
-                * (this.braking ? this.tuneBrake || 1 : 1);                                                                                                // freios da tunagem (Tuning)
+            fwd += throttle * (hb ? Config.vehicle.hbThrottle : 1) * accel * (gr > 0 && throttle > 0 ? 1 / (1 + 2 * gr) : 1) * dt * (this.braking && !tire && !this.spec.boat && Weather.cur ? Weather.cur.brakeMul : 1) * (cc ? (this.braking ? this._ccBrake || 1 : this._ccPow || 1) : 1)       // freio na chuva rende menos · freio gasto / motor fraco
+                * (this.braking && !tire ? this.tuneBrake || 1 : 1);                                                                                                // freios da tunagem (Tuning)
         } else {
             // Freio-motor / resistência ao rolamento: desacelera suave até parar. (Bicicleta: só o rolamento — ela embala.)
             // (o carro do jogador: o embalo do arquétipo — freio-motor + rolamento + ar, CarDynamics — o peso segue embalado)
@@ -623,6 +625,7 @@ class Vehicle {
         if (cgr && !pb && !(cgr > 0 && throttle > 0)) fwd -= 9.81 * cgr / Math.sqrt(1 + cgr * cgr) * CG.g * dt;
         // (moto e bicicleta não têm ré: o piloto empurra com os pés — devagar, no passo)
         fwd = BABYLON.Scalar.Clamp(fwd, -(this.spec.maxReverse || (this.spec.bike ? Config.vehicle.bikeReverse : Config.vehicle.maxReverse)), gr < 0 ? top * BG.downTop : cgr < 0 ? top * CG.downTop : top);
+        if (tire) this._along = (this._along || 0) + ((fwd - fwd0) / dt - (this._along || 0)) * (1 - Math.exp(-12 * dt));      // (o que motor e freio já pedem do pneu)
         this._applyMotion(fwd, lat, steer, dt, vel, forward, right);
     }
 
@@ -632,9 +635,20 @@ class Vehicle {
         if (braking && spec.brakeA) a = Math.min(a, spec.brakeA);
         if (spec.t100 && !braking) {
             const r = Math.min(1, Math.abs(fwd) / top);
-            a = Math.min(a, (27.78 / spec.t100) * (throttle < 0 ? 1.6 : 1) * (1 - 0.6 * r * r * r));
+            a = Math.min(a, (27.78 / spec.t100) * (throttle < 0 ? 1.6 : 1) * (spec.bike ? 1 - 0.6 * r * r * r : Vehicle._pull(r) * Vehicle._pullK(spec)));
         }
         return a;
+    }
+
+    // Curva do motor do carro a r = velocidade ÷ máxima: força cheia na 1ª, depois POTÊNCIA constante (a força cai com a velocidade) menos o
+    // ar — arranca forte e os últimos km/h demoram. _pullK acerta a escala para o 0–100 (ou 0–90% da máxima, nos lentos) dar o t100.
+    static _pull(r) { return Math.min(1, 0.32 / Math.max(r, 0.01)) * (1 - 0.5 * r * r * r); }
+    static _pullK(spec) {
+        if (spec._pk) return spec._pk;
+        const top = spec.maxSpeed, v1 = Math.min(27.78, top * 0.9), n = 60;
+        let q = 0;
+        for (let i = 0; i < n; i++) q += v1 / n / Vehicle._pull((i + 0.5) * v1 / n / top);
+        return (spec._pk = q / v1);
     }
 
     // Controle por VELOCIDADE-ALVO (usado pela IA do trânsito): acelera/freia até `target`
@@ -709,32 +723,17 @@ class Vehicle {
             yaw = this._byaw = (this._byaw || 0) + (yaw - (this._byaw || 0)) * (1 - Math.exp(-V.bikeLeanIn * dt));
         }
 
-        // --- PESO e DERRAPAGEM (só o carro que o jogador dirige; IA, motos, bicicletas e barcos seguem o modelo de sempre) ---
-        //   peso:       rápido, o carro vira menos (subesterço) e a guinada não muda na hora — cresce e some com a inércia da massa
-        //               (um utilitário de 2 t demora o dobro de um popular para "entrar" na curva e para se endireitar);
-        //   derrapagem: quando a curva pede mais aceleração lateral (velocidade × guinada) do que os pneus seguram, a traseira solta —
-        //               o pneu quase não segura de lado, o carro gira um pouco além do volante e arrasta perdendo velocidade.
-        //               Contra-esterço ou aliviar a curva devolvem a aderência. Pista molhada e a skill Direção mudam o limite.
-        if (this.controlled && !this.spec.boat && !this.isBike) {
-            const V = Config.vehicle, af = Math.abs(fwd), hs = Math.min(1, af / V.understeerRef);
-            yaw *= 1 - this.arch.usK * hs * hs;                                              // (autoridade do volante cai com a velocidade: pelo arquétipo)
-            const kI = V.yawInertia * Math.sqrt(1000 / this.spec.mass);
-            this._yaw += (yaw - this._yaw) * (1 - Math.exp(-kI * dt));
-            const limit = V.slipLimit * (Weather.cur ? Weather.cur.gripMul : 1) * Vehicle.playerGrip * (this.tuneGrip || 1);        // (suspensão da tunagem)
-            const over = af > V.slipMinSpeed ? Math.max(0, Math.abs(fwd * this._yaw) - limit) / limit : 0;
-            let want = Math.min(1, over * V.slipGain);
-            // FREIO DE MÃO (andando): a traseira solta — mais com o volante virado. DRIFT: já de lado, acelerando e com o volante PARA DENTRO
-            // da curva, a derrapagem se sustenta (o jogador controla o ângulo no acelerador e no volante); aliviar o pé, endireitar o volante
-            // ou contra-esterçar devolvem a aderência.
-            const hb = this._hb && af > V.hbMinSpeed;
-            if (hb) want = Math.max(want, V.hbSlide * (0.5 + 0.5 * Math.min(1, Math.abs(steer) * 1.5)));
-            else if (this.slide > V.driftMin && (this.throttle || 0) > 0.4 && af > V.slipMinSpeed * 0.6 && steer * this._yaw > 0) want = Math.max(want, this.slide * V.driftHold);
-            this.slide += (want - this.slide) * (1 - Math.exp(-(want > this.slide ? 7 : 2.2) * dt));
-            if (this.slide < 1e-3) this.slide = 0;
-            yaw = this._yaw * (1 + V.slipYaw * this.slide + (hb ? V.hbYaw : 0));
-            gripK *= 1 - V.slipGrip * this.slide;
-            fwd *= Math.exp(-V.slipScrub * this.slide * dt);
-        } else { this._yaw = yaw; this.slide = 0; }
+        // PNEUS (só o carro que o jogador dirige; IA, motos, bicicletas e barcos seguem o modelo simples): CarDynamics.handle
+        const tire = this.controlled && !this.spec.boat && !this.isBike;
+        if (tire) {
+            const H = this._H || (this._H = { fwd: 0, lat: 0, yaw: 0 });
+            H.fwd = fwd; H.lat = lat; H.yaw = pull + wob;
+            CarDynamics.handle(this, H, steer, dt, gripK);
+            fwd = H.fwd; lat = H.lat; yaw = H.yaw;
+        } else {
+            if (this.latCap) { const cap = this.latCap / Math.max(1, Math.abs(fwd)); yaw = Math.max(-cap, Math.min(cap, yaw)); }
+            this._yaw = yaw; this.slide = 0;
+        }
         // BATIDA PIT (PoliceCar._pit): a viatura empurrou a traseira de lado — o carro gira e a traseira solta por um instante
         // (contra-esterço e acelerador seguram; parado na hora, o carro roda até o fim).
         const PT = this._pitSpin;
@@ -747,7 +746,7 @@ class Vehicle {
             if (u >= 1) this._pitSpin = null;
         }
 
-        lat *= Math.exp(-(this.spec.grip || Config.vehicle.grip * (this.spec.boat || !Weather.cur ? 1 : Weather.cur.gripMul)) * gripK * (this.controlled && !this.spec.boat ? Vehicle.playerGrip : 1) * dt);       // (skill Direção: Vehicle.playerGrip)       // (pista molhada: carro derrapa mais)
+        if (!tire || PT) lat *= Math.exp(-(this.spec.grip || Config.vehicle.grip * (this.spec.boat || !Weather.cur ? 1 : Weather.cur.gripMul)) * gripK * (this.controlled && !this.spec.boat ? Vehicle.playerGrip : 1) * dt);       // (skill Direção: Vehicle.playerGrip)       // (pista molhada: carro derrapa mais)
         // Barco BOIANDO no mar 3D (Buoyancy): o balanço e o caturro são da água — só a guinada é do leme (os outros eixos ficam)
         if (this._float && this._float.inWater) { this.phys.getAngularVelocityToRef(this._av); this._av.y = yaw; this.phys.setAngularVelocity(this._av); }
         else this.phys.setAngularVelocity(this._av.set(0, yaw + (this._coast ? this._coastYaw : 0), 0));      // (sem motorista: o giro que sobrou)

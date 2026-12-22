@@ -7942,7 +7942,23 @@ function c3Poly(M, BI, level) {
 		tex[name] = { w: t.w, h: t.h, d };
 		C3.texSent.add(name);
 	}
-	return { n, p1: L.p1, p2: L.p2, n1: L.nr1, n2: L.nr2, sk, mt, fp: L.fp, ux: L.ux, texs: L.texs, tex, face: L.face, mouthZ: L.mouthZ, modelo: L.modelo, nivel: L.nivel };
+	return { n, p1: L.p1, p2: L.p2, sk, pack: c3Pack(n, sk, mt, L), texs: L.texs, tex, face: L.face, mouthZ: L.mouthZ, modelo: L.modelo, nivel: L.nivel };
+}
+// Os atributos já no formato da placa (Char3DModel._tris: bytes e inteiros de 16 bits) — montados aqui, fora da thread do jogo.
+function c3Pack(n, sk0, mt0, L) {
+	const sk = new Uint8Array(n * 4), mt = new Int8Array(n * 4), fp = new Int16Array(n * 4), n1 = new Int8Array(n * 4), n2 = new Int8Array(n * 4), ux = new Uint16Array(n * 4), idx = new Uint32Array(n);
+	const q8 = (v) => Math.max(-127, Math.min(127, Math.round(v * 127))), q16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535))), u8 = (v) => Math.round(Math.max(0, Math.min(1, v || 0)) * 255);
+	const N1 = L.nr1, N2 = L.nr2 || L.nr1;
+	for (let i = 0; i < n; i++) {
+		const o = i * 4, o3 = i * 3;
+		idx[i] = i;
+		sk[o] = sk0[o]; sk[o + 1] = sk0[o + 1]; sk[o + 2] = u8(sk0[o + 2]); sk[o + 3] = u8(sk0[o + 3]);
+		mt[o] = mt0[i * 2]; mt[o + 1] = mt0[i * 2 + 1];
+		if (L.fp) { fp[o] = Math.round(L.fp[o] * 64); fp[o + 1] = Math.round(L.fp[o + 1] * 64); fp[o + 2] = Math.round(L.fp[o + 2] * 64); fp[o + 3] = L.fp[o + 3]; }
+		if (N1) for (let k = 0; k < 3; k++) { n1[o + k] = q8(N1[o3 + k]); n2[o + k] = q8(N2[o3 + k]); }
+		if (L.ux) { ux[o] = q16(L.ux[o]); ux[o + 1] = q16(L.ux[o + 1]); ux[o + 2] = q16(L.ux[o + 2] / 8); ux[o + 3] = q16(L.ux[o + 3]); }
+	}
+	return { idx, sk, mt, fp, n1, n2, ux };
 }
 // O ESTILO do boneco 3D (m.style — Config.art.char3d.style): 'real' (o padrão: proporções de gente, rosto sem o tamanho de desenho) ou
 // 'igual3d' (o mesmo dos desenhos 2,5D). Estes Workers só montam bonecos 3D: o estilo vale para todos os modelos deles; troca antes do 1º.
@@ -8046,7 +8062,7 @@ async function run(m) {
 		else if (m.type === 'clipFrames') runClipFrames(m);
 		else if (m.type === 'clips') { await runClips(m); self.postMessage({ job: m.job, done: true }); }
 		else if (m.type === 'pack') self.postMessage({ job: m.job, packed: await runPack(m) });
-		else if (m.type === 'char3d') { const c = c3Body(m); self.postMessage({ job: m.job, mid: m.mid, char3d: c }, (c.poly ? [c.poly.p1.buffer, c.poly.p2.buffer, c.poly.n1.buffer, c.poly.n2.buffer, c.poly.sk.buffer, c.poly.mt.buffer, c.poly.fp.buffer, c.poly.ux.buffer] : []).concat([c.p1.buffer, c.n1.buffer, c.p2.buffer, c.n2.buffer, c.sk.buffer, c.mt.buffer, c.fa.buffer, c.fb.buffer].concat(c.ramps ? [c.ramps.buffer] : []))); }
+		else if (m.type === 'char3d') { const c = c3Body(m); self.postMessage({ job: m.job, mid: m.mid, char3d: c }, (c.poly ? [c.poly.p1.buffer, c.poly.p2.buffer, c.poly.sk.buffer, ...Object.values(c.poly.pack).map((a) => a.buffer)] : []).concat([c.p1.buffer, c.n1.buffer, c.p2.buffer, c.n2.buffer, c.sk.buffer, c.mt.buffer, c.fa.buffer, c.fb.buffer].concat(c.ramps ? [c.ramps.buffer] : []))); }
 		else if (m.type === 'char3dClip') { const c = c3Clip(m); self.postMessage({ job: m.job, mid: m.mid, clip3d: c }); }
 		else if (m.type === 'char3dDrop') C3.models.delete(m.mid);
 	} catch (err) {

@@ -138,12 +138,14 @@ float gvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
 float gvdet(float size, float fw) { return 1.0 - smoothstep(size * 0.1, size * 0.45, fw); }
 #endif`;
 
+// (zc: o tipo da calçada vem do centro da célula. Com o filtro da textura, a divisa entre dois tipos passava pelos números do meio e
+// ganhava uma tira de desenhos que não são de nenhum dos dois)
 GroundVariety.GLSL_MAIN = `
 #ifdef GROUNDVAR
 if (gvK.y > 0.5 && normalW.y > 0.6) {
     vec2 W = vPositionW.xz;
     vec4 Z = texture2D(gvTex, (W - gvP.xy) * gvP.zw);
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float fw = max(length(fwidth(W)), 0.0005);
     #else
     float fw = 0.03;
@@ -186,7 +188,8 @@ if (gvK.y > 0.5 && normalW.y > 0.6) {
 #endif
     } else if (kind < 2.5) {
 #if GVKIND == 2
-        float side = floor(Z.b * 4.0), dt = gvdet(0.15, fw);
+        vec2 zc = (floor((W - gvP.xy) * gvP.zw * ${GroundVariety.N}.0) + 0.5) / ${GroundVariety.N}.0;
+        float side = floor(texture2D(gvTex, zc).b * 4.0), dt = gvdet(0.15, fw);
         if (side > 0.5 && side < 1.5) {
             vec2 r = vec2(1.0, 1.7320508), p = W / 0.18;
             vec2 a = mod(p, r) - r * 0.5, b = mod(p - r * 0.5, r) - r * 0.5;

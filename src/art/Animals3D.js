@@ -263,7 +263,7 @@ const Animals3D = {
 							float mt = floor(anM.y + 0.5), mud = anM.z;
 							vec3 o = anO;
 							// (o grão some com a distância: o que fica menor que um pixel vira o tom médio — sem chuvisco)
-							#ifdef WEBGL2
+							#if defined(WEBGL2) || defined(WEBGPU)
 							float fw = length(fwidth(o));
 							#else
 							float fw = 0.02;
@@ -313,7 +313,7 @@ const Animals3D = {
 								float mm = clamp(max(sp * mud, low * mud * 0.9), 0.0, 1.0);
 								baseColor.rgb = mix(baseColor.rgb, vec3(0.3, 0.22, 0.15) * (0.8 + 0.3 * n1), mm * 0.85);
 							}
-							#ifdef WEBGL2
+							#if defined(WEBGL2) || defined(WEBGPU)
 							{
 								vec3 dx = dFdx(vPositionW), dy = dFdy(vPositionW), r1 = cross(dy, normalW), r2 = cross(normalW, dx);
 								float det = dot(dx, r1);

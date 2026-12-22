@@ -192,13 +192,13 @@ const NpcArt = {
 	// passa pelo motor (textura ligada, FLIP_Y) ou volta como estava (UNPACK_ALIGNMENT).
 	_upStep() {
 		if (this._upBusy || !this._upQ.length || this._upLeft <= 0 || this._upMsLeft <= 0 || !this._scene) return;
-		const eng = this._scene.getEngine(), gl = eng._gl, L = this._upQ, done = [], t0 = performance.now();
+		const eng = this._scene.getEngine(), gl = eng._gl, L = this._upQ, done = [], t0 = performance.now(), wgpu = GfxBackend.webgpu;
 		const F = this._gl2 ? BABYLON.Constants.TEXTUREFORMAT_RG : BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA, UB = BABYLON.Constants.TEXTURETYPE_UNSIGNED_BYTE;
-		const fmt = eng._getInternalFormat(F), type = eng._getWebGLTextureType(UB);
+		const fmt = wgpu ? 0 : eng._getInternalFormat(F), type = wgpu ? 0 : eng._getWebGLTextureType(UB);
 		this._upBusy = true;
 		let al = 0;
 		try {
-			al = gl.getParameter(gl.UNPACK_ALIGNMENT);
+			if (!wgpu) al = gl.getParameter(gl.UNPACK_ALIGNMENT);
 			while (L.length && this._upLeft > 0 && performance.now() - t0 < this._upMsLeft) {
 				let k = 0;
 				for (let i = 1; i < L.length; i++) if (L[i].pri < L[k].pri || (L[i].pri === L[k].pri && L[i].seq < L[k].seq)) k = i;
@@ -209,15 +209,18 @@ const NpcArt = {
 					this._res += this._bytes(P);
 				}
 				const n = Math.min(th - U.y, Math.max(16, Math.floor(Math.min(this._upLeft, this.UP_STRIP) / row)));
-				eng._bindTextureDirectly(gl.TEXTURE_2D, U.tex.getInternalTexture(), true);
-				eng._unpackFlipY(false);
-				gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);                     // (linhas de 2 B/px: alinhadas a 2 em qualquer largura)
-				gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, U.y, tw, n, fmt, type, P.px.subarray(U.y * row, (U.y + n) * row));
+				const strip = P.px.subarray(U.y * row, (U.y + n) * row);
+				if (!GfxBackend.uploadRect(U.tex, 0, U.y, tw, n, 2, strip)) {
+					eng._bindTextureDirectly(gl.TEXTURE_2D, U.tex.getInternalTexture(), true);
+					eng._unpackFlipY(false);
+					gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);                 // (linhas de 2 B/px: alinhadas a 2 em qualquer largura)
+					gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, U.y, tw, n, fmt, type, strip);
+				}
 				U.y += n; this._upLeft -= n * row; this.stats.upMB += n * row / 1048576;
 				if (U.y >= th) { L.splice(k, 1); done.push(P); }
 			}
 		} finally {
-			eng._bindTextureDirectly(gl.TEXTURE_2D, null);
+			if (!wgpu) eng._bindTextureDirectly(gl.TEXTURE_2D, null);
 			if (al) gl.pixelStorei(gl.UNPACK_ALIGNMENT, al);
 			const ms = performance.now() - t0;
 			this._upMsLeft -= ms; this.stats.upMs += ms; if (this._upGame && ms > this.stats.upMax) this.stats.upMax = ms;     // (upMax: só em quadros de jogo)
@@ -448,9 +451,11 @@ const NpcArt = {
 		const lo = P.lo, n = P.hi - lo + 1, eng = this._scene.getEngine(), gl = eng._gl, it = P.tex.getInternalTexture();
 		P.lo = P.hi = null;
 		if (!it) return;
+		const rows = P.data.subarray(lo * P.W * 4, (lo + n) * P.W * 4);
+		if (GfxBackend.uploadRect(P.tex, 0, lo, P.W, n, 4, rows)) return;
 		eng._bindTextureDirectly(gl.TEXTURE_2D, it, true);
 		eng._unpackFlipY(false);                                            // (a paleta foi criada sem inverter: linha r em y = r)
-		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, lo, P.W, n, gl.RGBA, gl.UNSIGNED_BYTE, P.data.subarray(lo * P.W * 4, (lo + n) * P.W * 4));
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, lo, P.W, n, gl.RGBA, gl.UNSIGNED_BYTE, rows);
 		eng._bindTextureDirectly(gl.TEXTURE_2D, null);
 	},
 
@@ -909,19 +914,16 @@ const NpcArt = {
 		};
 		let P = A.pages[A.pages.length - 1];
 		if (!P || !fits()) { P = this._livePage(A); L.x = L.y = L.sh = 0; }
-		const eng = this._scene.getEngine(), gl = eng._gl, al = gl.getParameter(gl.UNPACK_ALIGNMENT);
-		const fmt = eng._getInternalFormat(this._gl2 ? BABYLON.Constants.TEXTUREFORMAT_RG : BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA), type = eng._getWebGLTextureType(BABYLON.Constants.TEXTURETYPE_UNSIGNED_BYTE);
-		eng._bindTextureDirectly(gl.TEXTURE_2D, P.tex.getInternalTexture(), true);
-		eng._unpackFlipY(false);
-		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
+		const eng = this._scene.getEngine(), gl = eng._gl, wgpu = GfxBackend.webgpu, al = wgpu ? 0 : gl.getParameter(gl.UNPACK_ALIGNMENT);
+		const fmt = wgpu ? 0 : eng._getInternalFormat(this._gl2 ? BABYLON.Constants.TEXTUREFORMAT_RG : BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA), type = wgpu ? 0 : eng._getWebGLTextureType(BABYLON.Constants.TEXTURETYPE_UNSIGNED_BYTE);
+		if (!wgpu) { eng._bindTextureDirectly(gl.TEXTURE_2D, P.tex.getInternalTexture(), true); eng._unpackFlipY(false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2); }
 		for (const q of row) {
 			if (!q.w) continue;
 			if (L.x + q.w > W) { L.x = 0; L.y += L.sh + 1; L.sh = 0; }
 			q.x = L.x; q.y = L.y; L.x += q.w + 1; L.sh = Math.max(L.sh, q.h);
-			gl.texSubImage2D(gl.TEXTURE_2D, 0, q.x, q.y, q.w, q.h, fmt, type, q.data);
+			if (!GfxBackend.uploadRect(P.tex, q.x, q.y, q.w, q.h, 2, q.data)) gl.texSubImage2D(gl.TEXTURE_2D, 0, q.x, q.y, q.w, q.h, fmt, type, q.data);
 		}
-		eng._bindTextureDirectly(gl.TEXTURE_2D, null);
-		gl.pixelStorei(gl.UNPACK_ALIGNMENT, al);
+		if (!wgpu) { eng._bindTextureDirectly(gl.TEXTURE_2D, null); gl.pixelStorei(gl.UNPACK_ALIGNMENT, al); }
 		P.used = this.now;
 		return P.i;
 	},

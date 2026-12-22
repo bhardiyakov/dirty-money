@@ -379,6 +379,8 @@ class TrafficManager {
             const mode = car.baseMode === 'parked' ? 'parked' : 'drive';
             // (aparelho fraco: 3 de cada 4 vezes o MESMO veículo vai para o anel — teleporte, quase de graça; criar um novo é montar corpo do
             // Havok e modelo 3D, ~15 ms de uma vez no ×2. O tipo do lugar ainda vem a cada 4ª troca.)
+            // (em alta velocidade — core/Rush.js — o mesmo, em qualquer aparelho e com os motoboys)
+            if (Rush.on) { if (this._relocate(car, mode) && car.courier) Couriers._next(car); return; }
             if (Config.perf.halfFar && !car.courier && ((this._recN = (this._recN | 0) + 1) & 3) !== 0) { this._relocate(car, mode); return; }
             const fresh = car.courier ? this._spawnCourier() : car.isBike ? this._spawnBike(car.spec.id, mode) : this._spawnCar(mode);
             if (!fresh) { this._relocate(car, mode); return; }                 // sem lugar para o novo: ao menos reposiciona este

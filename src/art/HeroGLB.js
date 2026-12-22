@@ -58,6 +58,9 @@ const HeroGLB = {
 	// Uma vez por modelo e alvo (D._dec).
 	reducedReady(D, tris) { const m = D._dec && D._dec.get(tris + (D._npcBase ? 'r' : '')); return m === null || (!!m && !m.isDisposed()); },
 	reduced(scene, D, tris) { const it = this.reducedSteps(scene, D, tris); let r = it.next(); while (!r.done) r = it.next(); return r.value; },
+	// CELLS: a célula já procurada de cada modelo (id do modelo | triângulos dele | alvo), gerada por tools/lod_cells.cjs: sem a busca (14
+	// malhas montadas e jogadas fora, ~10 ms cada). Modelo que mudou ou não está na tabela: procura.
+	CELLS: {},
 	*reducedSteps(scene, D, tris) {                                                     // (yields between the cell-size tries: NpcGLB.pump spreads it)
 		if (!D._dec) D._dec = new Map();
 		const key = tris + (D._npcBase ? 'r' : '');
@@ -72,7 +75,8 @@ const HeroGLB = {
 		for (let t = 0; t < I.length; t += 3) { const a = find0(I[t]), b = find0(I[t + 1]); up[b] = a; up[find0(I[t + 2])] = a; }
 		let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
 		for (let i = 0; i < nv; i++) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[i * 3 + c]); mx[c] = Math.max(mx[c], P[i * 3 + c]); }
-		const build = (cell) => {
+		yield;
+		const build = function* (cell) {
 			const cellOf = new Int32Array(nv), cid = new Map(), sum = [];
 			for (let i = 0; i < nv; i++) {
 				const k = Math.floor((P[i * 3] - mn[0]) / cell) + 1024 * (Math.floor((P[i * 3 + 1] - mn[1]) / cell) + 1024 * Math.floor((P[i * 3 + 2] - mn[2]) / cell));
@@ -80,12 +84,14 @@ const HeroGLB = {
 				if (c === undefined) { c = sum.length; cid.set(k, c); sum.push([0, 0, 0, 0]); }
 				cellOf[i] = c; const S = sum[c]; S[0] += P[i * 3]; S[1] += P[i * 3 + 1]; S[2] += P[i * 3 + 2]; S[3]++;
 			}
+			yield;
 			const rep = new Map(), best = new Map(), out = [];                          // (célula + ilha → o vértice que fica)
 			for (let i = 0; i < nv; i++) {
 				const c = cellOf[i], S = sum[c], k = c * nv * 8 + find(i), d = (P[i * 3] - S[0] / S[3]) ** 2 + (P[i * 3 + 1] - S[1] / S[3]) ** 2 + (P[i * 3 + 2] - S[2] / S[3]) ** 2;
 				const b = best.get(k);
 				if (b === undefined || d < b) { best.set(k, d); rep.set(k, i); }
 			}
+			yield;
 			const vOf = (i) => rep.get(cellOf[i] * nv * 8 + find(i));
 			for (let t = 0; t < I.length; t += 3) {
 				const a = vOf(I[t]), b = vOf(I[t + 1]), c = vOf(I[t + 2]);
@@ -94,13 +100,15 @@ const HeroGLB = {
 			}
 			return { out, cellOf, sum, vOf };
 		};
-		let lo = 0.002, hi = 0.12, R = null;
-		for (let it = 0; it < 14; it++) {                                                // (a célula que dá ~tris triângulos)
+		const ck = D._model + '|' + nt + '|' + key, cell = this.CELLS[ck];
+		let lo = 0.002, hi = 0.12, R = cell ? yield* build(cell) : null;
+		for (let it = 0; it < 14 && !cell; it++) {                                       // (a célula que dá ~tris triângulos)
 			if (it) yield;
-			const mid = Math.sqrt(lo * hi), r = build(mid);
+			const mid = Math.sqrt(lo * hi), r = yield* build(mid);
 			if (r.out.length / 3 > tris) lo = mid; else { hi = mid; R = r; }
 		}
-		if (!R) R = build(hi);
+		if (!R) R = yield* build(hi);
+		if (!cell) (this.cellsFound || (this.cellsFound = {}))[ck] = hi;                 // (lido por tools/lod_cells.cjs)
 		yield;
 		// a malha nova: só os vértices que ficaram, na posição média da célula
 		const used = new Map(), pos = [], nrm = [], uv = [], ji = [], jw = [], idx = [];

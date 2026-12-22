@@ -192,8 +192,8 @@ class RaceCar extends TrafficCar {
         this.locked = false;
     }
 }
-// Afinação do piloto da IA: aderência na curva (μ·g, m/s²: v = √(μg·R) — ~2 g, perto do que o carro do jogador segura antes de
-// derrapar: Config.vehicle.slipLimit), folga na curva, frenagem (m/s²) e o atrito do chão que come parte da aceleração pedida ao
+// Afinação do piloto da IA: aderência na curva (μ·g, m/s²: v = √(μg·R) — ~1,3 g, perto do que o carro do jogador segura:
+// Config.vehicle.arch.mu), folga na curva, frenagem (m/s²) e o atrito do chão que come parte da aceleração pedida ao
 // driveTo (sem ele o rival acelera pela metade).
-RaceCar.TUNE = { mu: 20, cornerPlus: 2, brake: 11, fric: 2 };
+RaceCar.TUNE = { mu: 13, cornerPlus: 1.5, brake: 10, fric: 2 };
 RaceCar._pr = {}; RaceCar._a = {}; RaceCar._b = {}; RaceCar._q = []; RaceCar._lanes = [];

@@ -898,7 +898,7 @@ if (wfK.w > 5.0) {
     vec3 Pw = vPositionW;
     vec2 Wp = vec2(abs(vNormalW.x) > 0.5 ? Pw.z : Pw.x, Pw.y);
     float yl = U.y * 3.0;
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float fw = max(length(fwidth(Wp)), 0.0005);
     #else
     float fw = 0.02;
@@ -923,7 +923,7 @@ if (wfK.w > 5.0) {
     vec2 a = R.xz * sc, b = R.yw * sc, wsz = max(b - a, vec2(0.05));
     float d = w3box(p, a, b);
     vec2 q = (p - a) / wsz;
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     vec2 qdx = dFdx(q), qdy = dFdy(q);
     #endif
     float FR = 0.08;
@@ -1165,7 +1165,7 @@ if (wfK.w > 5.0) {
         else if (wk > 12.5 && wk < 13.5) { tile = 15.0; }
         else { tile = 16.0; sC = vec3(0.5, 0.4, 0.3); }
         vec2 auv = (vec2(mod(tile, 8.0), floor(tile / 8.0)) + clamp(q, 0.008, 0.992)) * vec2(0.125, 0.25);
-        #ifdef WEBGL2
+        #if defined(WEBGL2) || defined(WEBGPU)
         vec4 AT = textureGrad(w3At, auv, qdx * vec2(0.125, 0.25), qdy * vec2(0.125, 0.25));
         #else
         vec4 AT = texture2D(w3At, auv);
@@ -1210,7 +1210,7 @@ if (wfK.w > 5.0) {
     // pixels — antes cada janela sorteava um claro ou um escuro e o prédio chiava (pontos pretos e brancos) a 300–700 m.
     // A média: a parede (o material, que já se desfaz sozinho em w3det) e o vidro pela janela FILTRADA (a integral do vão sobre a
     // pegada do pixel, como a fachada do mapa de longe — lod/FarProxy.js): as fileiras de janelas seguem ali, suaves, sem sorteio.
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float w3far = smoothstep(0.15, 0.55, fw / BAY);
     if (w3far > 0.0) {
         vec2 eU = max(fwidth(U) * 0.75, vec2(0.02));

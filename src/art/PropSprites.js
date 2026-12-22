@@ -90,7 +90,6 @@ const PropSprites = {
         jungle: 2.6, araucaria: 2.3, ipe: 2.3, juca: 2.2, banana: 1.8, fern: 1.0, flowers: 0.8, tuft: 0.5 },
 
     // Quanto cada tipo balança ao vento (0 = rígido). Troncos grossos balançam pouco; juncos, samambaias e folhas grandes, muito.
-    SWAY: { oak: 0.6, pine: 0.5, palm: 1.0, bush: 0.7, cypress: 0.6, orchard: 0.6, reed: 1.5, dry: 0.9, jungle: 0.55, araucaria: 0.45, ipe: 0.65, juca: 1.1, banana: 1.2, fern: 1.3, flowers: 1.0, tuft: 1.4 },
 
     // ------------------------------------------------------------------ modelos
     model(kind, seed) {
@@ -399,42 +398,10 @@ const PropSprites = {
     // Cores de uma linha da paleta por número de slot (para o assado HD).
     hdColors(row) { const out = {}, R = this.ROWS[row]; for (const k of Object.keys(this.SLOT)) out[this.SLOT[k]] = R[k]; return out; },
 
-    // ------------------------------------------------------------------ vento
-    // Cada planta que balança tem 3 MODOS de sprites, assados com o modelo realmente entortado (nada de distorcer pixels):
-    //   0 LEVE   vento normal (tempo bom)          1 FORTE   ventania (garoa/chuva forte)          2 INTENSO  tempestade (> 100 km/h)
-    // Cada modo é um ciclo de ANIM_FRAMES quadros (copa que vai e volta, galhos e folhas defasados; mais inclinação a favor do
-    // vento nos modos fortes). O shader escolhe o quadro pelo tempo + uma fase própria de cada planta (alfa da cor do vértice),
-    // então as árvores não balançam todas em uníssono. Plantas rígidas (rochas, silos, lixo...) usam só o atlas estático.
-    ANIM_FRAMES: 4,
-    MODES: [
-        { name: 'leve',    amp: 0.2,  lean: 0.0,  flutter: 0.2,  cps: 0.5 },     // amp/lean em unidades de mundo (× SWAY do tipo); cps = ciclos por segundo
-        { name: 'forte',   amp: 0.42, lean: 0.12, flutter: 0.45, cps: 1.1 },
-        { name: 'intenso', amp: 0.62, lean: 0.3,  flutter: 0.85, cps: 2.0 },
-    ],
-
-    // Entorta as primitivas de um modelo: deslocamento horizontal que cresce com a altura (a copa mexe, o pé fica), com um balanço
-    // principal em fase com o quadro, um desvio por peça (folhas/galhos defasados) e a inclinação constante a favor do vento (+X).
-    sway(prims, kind, mode, f) {
-        const M = this.MODES[mode], k = this.SWAY[kind] || 0.6;
-        let hm = 0.3;
-        for (const p of prims) { const y = p.t === 'c' ? Math.max(p.a[1], p.b[1]) : p.c[1]; if (y > hm) hm = y; }
-        const ph = (f / this.ANIM_FRAMES) * Math.PI * 2, A = M.amp * k, L = M.lean * k;
-        const off = (pt, i) => {
-            const h = Math.pow(Math.min(1, Math.max(0, pt[1]) / hm), 1.25);
-            const g = Math.sin(ph + pt[0] * 0.35 + pt[2] * 0.2), fl = Math.sin(ph * 2 + i * 1.9 + pt[0]);
-            return [pt[0] + (A * g + L + A * M.flutter * 0.5 * fl) * h, pt[1], pt[2] + (A * 0.45 * Math.cos(ph + 0.7 + i * 0.4) + A * M.flutter * 0.25 * fl) * h];
-        };
-        return prims.map((p, i) => {
-            const q = Object.assign({}, p);
-            if (p.t === 'c') { q.a = off(p.a, i); q.b = off(p.b, i); } else q.c = off(p.c, i);
-            return q;
-        });
-    },
-
-    registerSway() {
-        if (this._swayRegistered) return;
-        this._swayRegistered = true;
-        BABYLON.Effect.ShadersStore['propSwayVertexShader'] = `
+    registerShaders() {
+        if (this._shadersReady) return;
+        this._shadersReady = true;
+        BABYLON.Effect.ShadersStore['propSpriteVertexShader'] = `
             precision highp float;
             attribute vec3 position;
             attribute vec2 uv;
@@ -444,48 +411,28 @@ const PropSprites = {
             varying vec2 vUV;
             varying float vVariant;
             varying float vShade;
-            varying float vSway;
-            varying float vPh;
             varying vec3 vWorld;
             void main(void) {
                 vUV = uv;
                 vVariant = color.r;
                 vShade = color.g;
-                vSway = color.b;
-                vPh = color.a;
                 vWorld = (world * vec4(position, 1.0)).xyz;
                 gl_Position = worldViewProjection * vec4(position, 1.0);
             }`;
-        BABYLON.Effect.ShadersStore['propSwayFragmentShader'] = `
+        BABYLON.Effect.ShadersStore['propSpriteFragmentShader'] = `
             precision highp float;
             varying vec2 vUV;
             varying float vVariant;
             varying float vShade;
-            varying float vSway;
-            varying float vPh;
             varying vec3 vWorld;
             uniform sampler2D atlas;
-            uniform sampler2D anim0;
-            uniform sampler2D anim1;
-            uniform sampler2D anim2;
             uniform sampler2D palette;
             uniform vec2 palSize;
             uniform vec3 tint;
             uniform float shadowAlpha;
             uniform float cut;              // alfa mínimo desenhado (a máscara das copas: só o miolo, sem a sombra)
-            uniform float time;
-            uniform float mode;
-            uniform float cps;
-            uniform float animStep;
             uniform float sharp;            // gráfico suave (Smooth): px da tela por px da arte (≥ 1) | 0 = pixels duros (pixel art)
             uniform vec2 atlasSize;
-            uniform vec2 animSize;
-            vec4 raw(vec2 uv) {
-                if (vSway < 0.01) return texture2D(atlas, uv);
-                if (mode < 0.5) return texture2D(anim0, uv);
-                if (mode < 1.5) return texture2D(anim1, uv);
-                return texture2D(anim2, uv);
-            }
             // pixel do atlas empacotado (RG8: r = rampa*5+nível, 255 = sombra; g = alfa) → cor PRÉ-MULTIPLICADA
             vec4 px(vec4 t) {
                 if (t.g < 0.5) return vec4(0.0);
@@ -496,19 +443,18 @@ const PropSprites = {
             }
             void main(void) {
                 vec2 uv = vUV;
-                if (vSway > 0.01) uv += vec2(0.0, floor(mod(time * cps * 4.0 + vPh * 4.0, 4.0)) * animStep);
                 if (sharp > 0.5) {
                     // Gráfico suave: bilinear feito à mão sobre a cor JÁ pintada (o atlas tem códigos de paleta, não cores), com o miolo
                     // de cada pixel da arte nítido (sharp) — só a borda entre dois pixels é suavizada: sem serrilhado e sem borrar.
-                    vec2 sz = vSway > 0.01 ? animSize : atlasSize;
+                    vec2 sz = atlasSize;
                     vec2 p = uv * sz - 0.5, i = floor(p), f = clamp((p - i - 0.5) * sharp + 0.5, 0.0, 1.0);
-                    vec4 c = mix(mix(px(raw((i + 0.5) / sz)), px(raw((i + vec2(1.5, 0.5)) / sz)), f.x),
-                                 mix(px(raw((i + vec2(0.5, 1.5)) / sz)), px(raw((i + 1.5) / sz)), f.x), f.y);
+                    vec4 c = mix(mix(px(texture2D(atlas, (i + 0.5) / sz)), px(texture2D(atlas, (i + vec2(1.5, 0.5)) / sz)), f.x),
+                                 mix(px(texture2D(atlas, (i + vec2(0.5, 1.5)) / sz)), px(texture2D(atlas, (i + 1.5) / sz)), f.x), f.y);
                     if (c.a < max(0.02, cut)) discard;
                     gl_FragColor = vec4(c.rgb / c.a, c.a);
                     return;
                 }
-                vec4 c = px(raw(uv));
+                vec4 c = px(texture2D(atlas, uv));
                 if (c.a <= 0.0 || c.a < cut) discard;
                 if (c.a < 0.999) { gl_FragColor = vec4(0.0, 0.0, 0.05, shadowAlpha); return; }
                 gl_FragColor = vec4(c.rgb, 1.0);
@@ -516,29 +462,23 @@ const PropSprites = {
     },
 
     // mask = a MÁSCARA das copas (XRaySilhouette.addMask): só o miolo opaco, sem cor — marca no stencil onde a copa cobre o jogador.
-    swayMaterial(scene, name, atlas, anims, palette, mask = false) {
-        this.registerSway();
-        const m = new BABYLON.ShaderMaterial(name, scene, { vertex: 'propSway', fragment: 'propSway' }, {
+    spriteMaterial(scene, name, atlas, palette, mask = false) {
+        this.registerShaders();
+        const m = new BABYLON.ShaderMaterial(name, scene, { vertex: 'propSprite', fragment: 'propSprite' }, {
             attributes: ['position', 'uv', 'color'],
-            uniforms: ['worldViewProjection', 'world', 'palSize', 'tint', 'shadowAlpha', 'cut', 'time', 'mode', 'cps', 'animStep', 'sharp', 'atlasSize', 'animSize'],
-            samplers: ['atlas', 'anim0', 'anim1', 'anim2', 'palette'],
+            uniforms: ['worldViewProjection', 'world', 'palSize', 'tint', 'shadowAlpha', 'cut', 'sharp', 'atlasSize'],
+            samplers: ['atlas', 'palette'],
             needAlphaBlending: true,
         });
         m.setTexture('atlas', atlas);
-        anims.forEach((t, i) => m.setTexture('anim' + i, t));
         m.setTexture('palette', palette.texture);
         m.setVector2('palSize', new BABYLON.Vector2(palette.width, palette.height));
         m.setColor3('tint', SpriteMaterial.sharedTint());
         m.setFloat('shadowAlpha', 0.36);
         m.setFloat('cut', mask ? 0.6 : 0);
         m.disableColorWrite = mask;
-        m.setFloat('time', 0);
-        m.setFloat('mode', 0);
-        m.setFloat('cps', this.MODES[0].cps);
-        m.setFloat('animStep', 1 / this.ANIM_FRAMES);
         const size = (t) => { const s = t && t.getSize ? t.getSize() : { width: 1, height: 1 }; return new BABYLON.Vector2(s.width, s.height); };
         m.setVector2('atlasSize', size(atlas));
-        m.setVector2('animSize', size(anims[0]));          // (os 3 atlas animados têm o mesmo tamanho)
         m.setFloat('sharp', 0);                            // (Smooth.zoom liga o caminho suave)
         m.backFaceCulling = false;
         return m;
@@ -552,8 +492,7 @@ const PropSprites = {
     },
 
     // ------------------------------------------------------------------- atlas
-    // Atlas ESTÁTICO (todos os frames, parados) + 3 atlas ANIMADOS (um por modo de vento) só com as plantas que balançam: cada um com
-    // ANIM_FRAMES cópias da grade. Devolve { materials, rect(i), animRect(i), pick(kind, rnd), setWind(t, modo), setFocus }.
+    // Atlas ESTÁTICO (todos os frames, parados: a vegetação não balança). Devolve { materials, rect(i), pick(kind, rnd) }.
     //
     // SOB DEMANDA (com as árvores 3D — render/Trees3D.js — que é o padrão): toda planta, pedra, lixo, guarda-sol, fardo e silo do mapa
     // é um modelo 3D; nenhum quad usa o atlas. Então create() devolve a mesma interface SEM montar nada (pick funciona pela tabela de
@@ -573,13 +512,10 @@ const PropSprites = {
             get built() { return !!real; },
             frame: this.FRAME,
             get hd() { return real ? !!real.hd : typeof SpriteHD !== 'undefined' && SpriteHD.on; },
-            get atlas() { return get().atlas; }, get anims() { return get().anims; }, get W() { return get().W; }, get H() { return get().H; },
+            get atlas() { return get().atlas; }, get W() { return get().W; }, get H() { return get().H; },
             get hiMaterial() { return get().hiMaterial; }, get loMaterial() { return get().loMaterial; }, get maskMaterial() { return get().maskMaterial; },
             rect: (i) => get().rect(i),
-            animRect: (i) => get().animRect(i),
             pick: (kind, rnd) => this.pick(kind, rnd),
-            setWind: (t, mode, dt) => { if (real) real.setWind(t, mode, dt); },
-            _bind: () => { if (real) real._bind(); },
             materials: () => (real ? real.materials() : []),
             setSharp: (v) => { if (real) real.setSharp(v); },
         };
@@ -602,30 +538,6 @@ const PropSprites = {
         const tex = (buf, w, h) => SpriteMaterial.atlasTexture(scene, buf, w, h);       // 2 bytes/pixel (metade da memória)
         const atlas = tex(data, W, H);
 
-        // Atlas animados: j = índice entre as plantas que balançam; quadro f fica f*arows linhas abaixo (deslocamento constante no shader).
-        const sw = [], jOf = new Map();
-        this.FRAMES.forEach((fr, i) => { if (this.SWAY[fr.kind]) { jOf.set(i, sw.length); sw.push(i); } });
-        const AC = 16, arows = Math.ceil(sw.length / AC), AW = AC * F, AH = arows * this.ANIM_FRAMES * F;
-        // Só o vento LEVE (tempo bom) é assado na carga. Vento forte e tempestade (só com chuva, ~30% dos dias) são assados aos poucos
-        // quando o tempo vira (bakeStep, com orçamento por quadro) e descartados depois de um tempo de céu limpo: cada atlas tem
-        // 1920×1920 (≈7 MB de vídeo) e a carga ficava mais lenta com os três. Enquanto o atlas do modo não fica pronto, as plantas usam
-        // o maior modo já pronto (a chuva começa em garoa: dá tempo).
-        const bakeJob = (mode) => ({ mode, buf: new Uint8Array(AW * AH * 4), n: 0, total: this.ANIM_FRAMES * sw.length });
-        const bakeStep = (job, budgetMs) => {
-            const t1 = performance.now();
-            while (job.n < job.total && performance.now() - t1 < budgetMs) {
-                const f = Math.floor(job.n / sw.length), j = job.n % sw.length, fr = this.FRAMES[sw[j]];
-                const prims = this.sway(this.model(fr.kind, fr.seed), fr.kind, job.mode, f);
-                put(job.buf, AW, SpriteBaker.bake(prims, { size: F, shadowLen: 0.5 }), (j % AC) * F, (f * arows + Math.floor(j / AC)) * F);
-                job.n++;
-            }
-            if (job.n < job.total) return null;
-            const t = tex(job.buf, AW, AH);
-            job.buf = null;
-            return t;
-        };
-        const anims = [bakeStep(bakeJob(0), Infinity), null, null];
-
         // Paleta: 1 linha por variante; x = rampa*5 + nível (mesmo formato dos personagens).
         const PW = 8 * 5, PH = this.ROWS.length;
         const pdata = new Uint8Array(PW * PH * 4);
@@ -642,68 +554,31 @@ const PropSprites = {
         ptex.wrapU = ptex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
         const palette = { texture: ptex, width: PW, height: PH };
 
-        const bound = [anims[0], anims[0], anims[0]];      // modo sem atlas próprio usa o do vento leve
-        let job = null, calm = 0;
         const api = {
-            frame: F, W, H, atlas, anims,
-            hiMaterial: PropSprites.swayMaterial(scene, 'propsHi', atlas, bound, palette),
-            loMaterial: PropSprites.swayMaterial(scene, 'propsLo', atlas, bound, palette),
-            maskMaterial: PropSprites.swayMaterial(scene, 'propsMask', atlas, bound, palette, true),
+            frame: F, W, H, atlas,
+            hiMaterial: PropSprites.spriteMaterial(scene, 'propsHi', atlas, palette),
+            loMaterial: PropSprites.spriteMaterial(scene, 'propsLo', atlas, palette),
+            maskMaterial: PropSprites.spriteMaterial(scene, 'propsMask', atlas, palette, true),
             // Retângulo UV de um frame estático (norte = linha de cima da imagem).
             rect: (i) => {
                 const u0 = ((i % cols) * F) / W, v0 = (Math.floor(i / cols) * F) / H;
                 return [u0, v0, u0 + F / W, v0 + F / H];
             },
-            // Retângulo UV do quadro 0 do frame nos atlas animados (null se a planta não balança).
-            animRect: (i) => {
-                const j = jOf.get(i);
-                if (j === undefined) return null;
-                const u0 = ((j % AC) * F) / AW, v0 = (Math.floor(j / AC) * F) / AH;
-                return [u0, v0, u0 + F / AW, v0 + F / AH];
-            },
             // Escolhe um frame aleatório do tipo (rnd em 0..1).
             pick: (kind, rnd) => this.pick(kind, rnd),
-            // t = tempo (s); mode = 0 leve | 1 forte | 2 intenso. Chamado todo quadro (WorldBuilder.update): também assa aos poucos o
-            // atlas do modo pedido e solta os de vento forte depois de ~2 min de vento leve.
-            setWind: (t, mode, dt = 1 / 30) => {
-                if (mode > 0 && !anims[mode] && !job) job = bakeJob(mode);
-                if (job) {
-                    const done = bakeStep(job, 2);
-                    if (done) { anims[job.mode] = done; api._bind(); job = null; }
-                }
-                calm = mode === 0 ? calm + dt : 0;
-                if (calm > 120 && (anims[1] || anims[2])) {
-                    for (const k of [1, 2]) if (anims[k]) { anims[k].dispose(); anims[k] = null; }
-                    api._bind();
-                }
-                let use = mode;
-                while (use > 0 && !anims[use]) use--;
-                for (const m of api.materials()) { m.setFloat('time', t); m.setFloat('mode', use); m.setFloat('cps', PropSprites.MODES[use].cps); }
-            },
-            _bind: () => {
-                for (let k = 1; k < 3; k++) {
-                    const tx = anims[k] || anims[0];
-                    if (bound[k] === tx) continue;
-                    bound[k] = tx;
-                    for (const m of api.materials()) m.setTexture('anim' + k, tx);
-                }
-            },
             materials: () => [api.hiMaterial, api.loMaterial, api.maskMaterial],
             // Gráfico suave (Smooth.zoom): px da tela por px da arte; 0 = pixels duros.
             setSharp: (s) => { if (s === api._sharp) return; api._sharp = s; for (const m of api.materials()) m.setFloat('sharp', s); },
         };
-        console.log(`[PROPS] ${this.FRAMES.length} frames + ${sw.length}×${this.ANIM_FRAMES} de vento leve em ${(performance.now() - t0).toFixed(0)} ms (atlas animado ${AW}×${AH})`);
+        console.log(`[PROPS] ${this.FRAMES.length} quadros em ${(performance.now() - t0).toFixed(0)} ms`);
         return api;
     },
 
     // ------------------------------------------------------------------- atlas em alta definição (art/SpriteHD.js)
-    // Um atlas RGBA só (todos os quadros, parados, com mipmaps) + o mapa do VENTO (altura dilatada, meia resolução). O balanço é
-    // feito no shader: cada ponto da planta é amostrado de volta pelo deslocamento do vento × a altura dele (o pé fica, a copa vai),
-    // com o tremor das folhas por cima — os três modos (leve, forte, tempestade) são só intensidades, com transição suave, e nada é
-    // pré-assado. Mesma interface do create() de pixel art.
+    // Um atlas RGBA só (todos os quadros, parados, com mipmaps). Mesma interface do create() de pixel art.
     createHD(scene) {
         const t0 = performance.now(), q = SpriteHD.Q, F = this.FRAME, FP = Math.round(F * q), cols = 8, n = this.FRAMES.length, rows = Math.ceil(n / cols);
-        const W = cols * FP, H = rows * FP, data = new Uint8Array(W * H * 4), HP = FP >> 1, SW = cols * HP, SH = rows * HP, sway = new Uint8Array(SW * SH), ppu = Config.art.ppu * q;
+        const W = cols * FP, H = rows * FP, data = new Uint8Array(W * H * 4), ppu = Config.art.ppu * q;
         SpriteHD.lastMs = 0;
         // tipos assados com a câmera inclinada (caros: um raio por pixel): a geometria é feita uma vez e pintada nas cores de cada quadro
         const tilted = {};
@@ -721,38 +596,16 @@ const PropSprites = {
                 if (e < mg) { const f = e / mg; img[o] *= f; img[o + 1] *= f; img[o + 2] *= f; img[o + 3] *= f; }
             }
             for (let y = 0; y < FP; y++) data.set(img.subarray(y * FP * 4, (y + 1) * FP * 4), ((cy + y) * W + cx) * 4);
-            const k = this.SWAY[fr.kind];
-            if (!k) return;
-            const h2 = new Uint8Array(HP * HP);                                                   // altura em meia resolução (máximo de 2×2)
-            for (let y = 0; y < HP; y++) for (let x = 0; x < HP; x++) {
-                const o = 2 * y * FP + 2 * x;
-                h2[y * HP + x] = Math.max(res.hgt[o], res.hgt[o + 1], res.hgt[o + FP], res.hgt[o + FP + 1]);
-            }
-            const m = SpriteHD.swayMap(h2, HP, Math.ceil(0.95 * k * ppu / 2), Math.ceil(0.45 * k * ppu / 2));
-            for (let y = 0; y < HP; y++) sway.set(m.subarray(y * HP, (y + 1) * HP), (cy / 2 + y) * SW + cx / 2);
         });
         const atlas = SpriteHD.texture(scene, data, W, H, { name: 'propsHD' });
-        const gl2 = scene.getEngine().webGLVersion >= 2;
-        const swayTex = new BABYLON.RawTexture(sway, SW, SH, gl2 ? BABYLON.Constants.TEXTUREFORMAT_R : BABYLON.Constants.TEXTUREFORMAT_LUMINANCE, scene, false, false, BABYLON.Texture.BILINEAR_SAMPLINGMODE, BABYLON.Constants.TEXTURETYPE_UNSIGNED_BYTE);
-        swayTex.wrapU = swayTex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
-        const wind = { amp: this.MODES[0].amp, lean: 0, flutter: this.MODES[0].flutter, cps: this.MODES[0].cps, ph: 0, t: null };
-        const mat = (name, mask) => this.hdMaterial(scene, name, atlas, swayTex, mask, cols, rows, W, H);
+        const mat = (name, mask) => this.hdMaterial(scene, name, atlas, mask);
         const api = {
-            frame: F, W, H, atlas, anims: [], hd: true,
+            frame: F, W, H, atlas, hd: true,
             hiMaterial: mat('propsHi', false),
             loMaterial: mat('propsLo', false),
             maskMaterial: mat('propsMask', true),
             rect: (i) => { const u0 = ((i % cols) * FP) / W, v0 = (Math.floor(i / cols) * FP) / H; return [u0, v0, u0 + FP / W, v0 + FP / H]; },
-            animRect: () => null,
             pick: (kind, rnd) => this.pick(kind, rnd),
-            // vento: a intensidade do modo pedido chega devagar (rajada que aumenta, tempestade que passa) e a fase anda pelo tempo
-            setWind: (t, mode, dt = 1 / 30) => {
-                const M = PropSprites.MODES[Math.max(0, Math.min(2, mode))], k = 1 - Math.exp(-Math.max(0, dt) * 0.7);
-                wind.amp += (M.amp - wind.amp) * k; wind.lean += (M.lean - wind.lean) * k; wind.flutter += (M.flutter - wind.flutter) * k; wind.cps += (M.cps - wind.cps) * k;
-                wind.ph = (wind.ph + Math.max(0, Math.min(0.2, dt)) * wind.cps * Math.PI * 2) % (Math.PI * 2000);
-                for (const m of api.materials()) { m.setFloat('wphase', wind.ph); m.setFloat('amp', wind.amp); m.setFloat('lean', wind.lean); m.setFloat('flutter', wind.flutter); }
-            },
-            _bind: () => {},
             materials: () => [api.hiMaterial, api.loMaterial, api.maskMaterial],
             setSharp: () => {},
         };
@@ -760,62 +613,32 @@ const PropSprites = {
         return api;
     },
 
-    hdMaterial(scene, name, atlas, swayTex, mask, cols, rows, W, H) {
-        this.registerSway();
+    hdMaterial(scene, name, atlas, mask) {
+        this.registerShaders();
         if (!BABYLON.Effect.ShadersStore.propHDFragmentShader) {
             BABYLON.Effect.ShadersStore.propHDFragmentShader = `
                 precision highp float;
                 varying vec2 vUV;
-                varying float vVariant;
                 varying float vShade;
-                varying float vSway;
-                varying float vPh;
-                varying vec3 vWorld;
                 uniform sampler2D atlas;
-                uniform sampler2D swayMap;
                 uniform vec3 tint;
                 uniform float cut;
-                uniform float wphase;
-                uniform float amp;
-                uniform float lean;
-                uniform float flutter;
-                uniform vec2 cells;
-                uniform vec2 kuv;
-                uniform vec2 texel;
                 void main(void) {
-                    vec2 uv = vUV;
-                    if (vSway > 0.01) {
-                        vec2 cell = floor(vUV * cells), lo = cell / cells + texel, hi = (cell + 1.0) / cells - texel, loc = vUV * cells - cell;
-                        float ph = wphase + vPh * 6.2832;
-                        vec2 w = vec2(amp * sin(ph + loc.x * 0.8) + lean, 0.45 * amp * cos(ph + 0.7 + loc.y * 0.6)) * vSway;
-                        float fl = flutter * amp * vSway;
-                        vec2 jit = fl * vec2(0.5 * sin(ph * 2.0 + loc.x * 9.0 + loc.y * 5.0), 0.25 * cos(ph * 2.3 + loc.y * 11.0 - loc.x * 4.0));
-                        vec2 d = (w + jit) * vec2(kuv.x, -kuv.y);
-                        float h = pow(texture2D(swayMap, uv).r, 1.25);
-                        h = pow(texture2D(swayMap, uv - d * h).r, 1.25);
-                        uv = clamp(uv - d * h, lo, hi);
-                    }
-                    vec4 c = texture2D(atlas, uv);
+                    vec4 c = texture2D(atlas, vUV);
                     if (c.a < cut) discard;
                     gl_FragColor = vec4(c.rgb * tint * vShade, c.a);
                 }`;
         }
-        const m = new BABYLON.ShaderMaterial(name, scene, { vertex: 'propSway', fragment: 'propHD' }, {
+        const m = new BABYLON.ShaderMaterial(name, scene, { vertex: 'propSprite', fragment: 'propHD' }, {
             attributes: ['position', 'uv', 'color'],
-            uniforms: ['worldViewProjection', 'world', 'tint', 'cut', 'wphase', 'amp', 'lean', 'flutter', 'cells', 'kuv', 'texel'],
-            samplers: ['atlas', 'swayMap'],
+            uniforms: ['worldViewProjection', 'world', 'tint', 'cut'],
+            samplers: ['atlas'],
             needAlphaBlending: true,
         });
         m.setTexture('atlas', atlas);
-        m.setTexture('swayMap', swayTex);
         m.setColor3('tint', SpriteMaterial.sharedTint());
         m.setFloat('cut', mask ? 0.5 : 0.004);
         m.disableColorWrite = !!mask;
-        m.setFloat('wphase', 0); m.setFloat('amp', this.MODES[0].amp); m.setFloat('lean', 0); m.setFloat('flutter', this.MODES[0].flutter);
-        const span = this.FRAME / Config.art.ppu;                                               // u de mundo que um quadro cobre
-        m.setVector2('cells', new BABYLON.Vector2(cols, rows));
-        m.setVector2('kuv', new BABYLON.Vector2(1 / (cols * span), 1 / (rows * span)));
-        m.setVector2('texel', new BABYLON.Vector2(0.5 / W, 0.5 / H));
         m.alphaMode = BABYLON.Engine.ALPHA_PREMULTIPLIED;
         m.backFaceCulling = false;
         return m;

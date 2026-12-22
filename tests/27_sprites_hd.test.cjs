@@ -1,6 +1,6 @@
 // Sprites do mapa em alta definição (art/SpriteHD.js) e o rastro de pneu na grama e na areia (world/TireTracks.js):
 //   • árvores, guarda-sóis, pedras e tufos de grama saem do assador HD (borda macia, sem os degraus da pixel art) e balançam no
-//     vento pelo shader (sem atlas de animação);
+//     vegetação parada (sem vento);
 //   • tufos de grama nos quarteirões de grama; pássaros em 3D (ou em HD no modo 2D) e bichos da roça em HD (os bichos assados aos poucos);
 //   • o chão do mundo grande em HD (atlas de perto + atlas de longe) e os pisos novos (mata, cerrado, brejo, roça) sem emenda;
 //   • o chão certo para o rastro: grama e areia sim; asfalto, calçada e água não;
@@ -90,7 +90,7 @@ module.exports = {
         });
         c.ok(r.on && r.hd, 'sprites do mapa em alta definição (SpriteHD)');
         c.ok(!r.errs.length, `pintores do mundo grande sem erro (${r.errs.slice(0, 3).join(' | ')})`);
-        c.eq(r.mat, 'ShaderMaterial', 'props HD: vento pelo shader (deformação), sem atlas de animação');
+        c.eq(r.mat, 'ShaderMaterial', 'props HD: atlas parado, sem vento');
         c.ok(r.tuftKind > 0, `tufos de grama no atlas (${r.tuftKind} quadros)`);
         c.ok(r.soft > 0.05, `bordas macias nos sprites HD (${(r.soft * 100).toFixed(0)}% de pixels semitransparentes por opaco)`);
         c.ok(r.tufts > 50, `tufos de grama nos quarteirões de grama (${r.tufts})`);

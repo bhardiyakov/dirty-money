@@ -108,7 +108,8 @@ class WorldBuilder {
         // O PLANO D'ÁGUA (y = 0, o mundo inteiro) um pouco para TRÁS na profundidade: o asfalto e o chão da cidade ficam a 2 cm dele —
         // com a profundidade de 16 bits de muitos celulares, a água "brigava" com a rua e o asfalto inteiro piscava verde-água.
         // O deslocamento é de poucos degraus de profundidade: o chão de verdade abaixo da água (fundo da Lagoa, praia) segue escondido.
-        M.water.zOffset = 1; M.water.zOffsetUnits = 6;
+        // (de trás para a frente: este plano, o mar 3D — src/water, 2/12 —, o chão do terreno — TerrainBuilder, 1/4 — e a pista.)
+        M.water.zOffset = 3; M.water.zOffsetUnits = 24;
         M.road = this._mat('road', T.road);
         M.asphalt = this._mat('asphalt', T.asphalt);
         M.zebra = this._mat('zebra', T.zebra);
@@ -213,7 +214,9 @@ class WorldBuilder {
     _water() {
         // O plano d'água cobre o mundo inteiro (e uma margem de mar): é também o piso da física.
         const W = Config.world, size = Math.max(W.maxX - W.minX, W.maxZ - W.minZ) + Config.city.waterMargin * 2;
-        this.ground = BABYLON.MeshBuilder.CreateGround('water', { width: size, height: size }, this.scene);
+        // (em 64 × 64 pedaços: com 2 triângulos de quilômetros a profundidade interpolada perdia a precisão perto da câmera e, conforme o
+        // ângulo, a água passava por cima da estrada)
+        this.ground = BABYLON.MeshBuilder.CreateGround('water', { width: size, height: size, subdivisions: 64 }, this.scene);
         // (5 cm abaixo do zero, só no desenho: com a câmera a pé baixa, o deslocamento de profundidade do material — _createMaterials —
         // não bastava e a água, pintada de chão na terra, cobria o asfalto colado ao jogador; a física segue no zero)
         this.ground.position.set((W.minX + W.maxX) / 2, -0.05, (W.minZ + W.maxZ) / 2);
@@ -1404,15 +1407,12 @@ class WorldBuilder {
     }
 
     // Quad de sprite achatado (visto de cima) com o frame `idx` do atlas de props.
-    // Plantas que balançam usam os atlas animados (UV do quadro 0; o shader soma o deslocamento do quadro) e levam uma fase própria no alfa da cor.
     _spriteQuad(batch, idx, row, x, z, size, y) {
         const kind = PropSprites.FRAMES[idx].kind;
         if (Trees3D.wants(kind)) { Trees3D.add(batch, kind, x, y - PropSprites.HEIGHT[kind], z, size / (PropSprites.FRAME / Config.art.ppu)); return; }      // (etapa 5: a árvore em 3D)
-        const sway = PropSprites.SWAY[kind] || 0;
-        const [u0, v0, u1, v1] = (sway && this.props.animRect(idx)) || this.props.rect(idx);
-        const h = size / 2, s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, phase = s - Math.floor(s);
+        const [u0, v0, u1, v1] = this.props.rect(idx), h = size / 2;
         batch.quad([x - h, y, z + h], [x + h, y, z + h], [x - h, y, z - h], [x + h, y, z - h], [0, 1, 0],
-            [[u0, v0], [u1, v0], [u0, v1], [u1, v1]], [row, 1, sway, phase]);
+            [[u0, v0], [u1, v0], [u0, v1], [u1, v1]], [row, 1, 0, 1]);
     }
 
     // Postes de iluminação ao longo das calçadas (2 por trecho de rua e por lado, alternados).
@@ -1536,23 +1536,6 @@ class WorldBuilder {
         }
         this.chargeGlow.seal();
         this.chargeGlow.setLevel(1);
-    }
-
-    // Vento atual (0..~1,3) que balança a vegetação: brisa leve por padrão; sobe com a chuva e dispara na tempestade (rajadas).
-    // Modo de sprites do vento: 0 leve (tempo bom) | 1 forte (garoa e chuva forte) | 2 intenso (tempestade). Com histerese para não piscar.
-    windMode() {
-        const k = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
-        let m = this._windMode || 0;
-        if (m === 0 && k > 0.22) m = 1;
-        else if (m === 1 && k < 0.16) m = 0;
-        if (m === 1 && k > 0.86) m = 2;
-        else if (m === 2 && k < 0.8) m = 1;
-        return (this._windMode = m);
-    }
-
-    windStrength() {
-        const k = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0, t = this._windTime || 0;
-        return Math.min(1.3, 0.1 + 0.95 * k + 0.18 * k * Math.sin(t * 0.9) + 0.04 * Math.sin(t * 0.37));
     }
 
     // FAVELA (FavelaPlan): o chão de terra que o terreno não desenha (células de 4 u, tingidas pelo relevo), os becos cimentados
@@ -1897,7 +1880,7 @@ class WorldBuilder {
                 if (p.type === 'tree' || p.type === 'prop' || p.type === 'tuft') {
                     const fr = this.props.pick(p.kind, rng());
                     const high = PropSprites.HEIGHT[p.kind] > 2;
-                    this._spriteQuad(this._batch(high ? 'veg_hi' : 'veg_lo', p.x, p.z), fr.index, fr.row, p.x, p.z, base * p.s, PropSprites.HEIGHT[p.kind], PropSprites.SWAY[p.kind] || 0);
+                    this._spriteQuad(this._batch(high ? 'veg_hi' : 'veg_lo', p.x, p.z), fr.index, fr.row, p.x, p.z, base * p.s, PropSprites.HEIGHT[p.kind]);
                     continue;
                 }
                 if (p.type !== 'container') continue;
@@ -2055,7 +2038,7 @@ class WorldBuilder {
             const isTrim = key === 'trim' || key === 'xtrim' || key === 'btrim';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
             const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext';
-            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.roadCut : null, uvs: !isTrim });      // (degradê: rente ao terreno cortado junto da pista)
+            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim, fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
             this.meshes.push(mesh);
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
             if (key === 'veg_hi') {                                                          // copas: desenham DEPOIS de pedestres, carros e sprites do chao (que nao escrevem profundidade), sempre por cima
@@ -2100,8 +2083,6 @@ class WorldBuilder {
     update(dt, focus) {
         if (this.bridgeShadows) this.bridgeShadows.update();
         if (typeof Landmarks !== 'undefined') Landmarks.update(dt);       // (o bondinho)
-        this._windTime = (this._windTime || 0) + dt;
-        this.props.setWind(this._windTime, this.windMode(), dt);
         this._favFlicker(dt);
         if (focus && this.terrain && !Interiors.active) this.terrain.update(dt, focus);      // (dentro de uma loja: Interiors.streamOutside carrega em volta da porta)
         this._waterTime += dt;

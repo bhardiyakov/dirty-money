@@ -4,6 +4,9 @@
 //   • ARQUÉTIPO (Config.vehicle.arch, pela classe do catálogo): centro de massa (altura e para a frente), subesterço em alta e o
 //     arrasto do EMBALO (freio-motor + rolamento + ar). A massa é a do modelo (CarSheet). Quem usa: Vehicle.drive/_applyMotion (o carro
 //     do jogador), Vehicle._coastTick (sem motorista), CarArt3D.animate (rolagem/mergulho × comY), Game._burnout (limite de capotar).
+//   • PNEUS (Config.vehicle.tire, handle): o carro do jogador não anda em trilhos — a velocidade só muda de direção até onde o pneu segura.
+//     Frear e acelerar gastam a aderência que sobraria para virar; a mais de volante a frente escapa (abre a curva e perde velocidade);
+//     tração traseira com pé demais, freio de mão ou freada forte na curva soltam a traseira. Volante e pedais são progressivos.
 //   • NO AR (Config.vehicle.air): a altura do carro segue o chão (Relief.at) enquanto as rodas encostam; numa crista rápida o chão cai
 //     mais rápido que a gravidade deixa o carro cair e as rodas soltam — voo balístico, sem tração (só o controle no ar: arfagem pelo
 //     acelerador, rolagem e um pouco de guinada pelo volante, e o nariz pesado caindo). Pousou torto: capota (Vehicle.rollover);
@@ -28,6 +31,58 @@ const CarDynamics = {
     coastDrag(car, v, engineK = 1) {
         const A = car.arch, av = Math.abs(v), r = Math.min(1, av / Math.max(1, car.spec.maxSpeed || 26));
         return A.engine * engineK * (0.4 + 0.6 * r) + A.roll + A.aero * av * av;
+    },
+
+    // ------------------------------------------------------------------ pneus
+    // Aderência (m/s²) do carro agora: a da classe × pista molhada × habilidade × suspensão da tunagem × estado do pneu (k).
+    mu(car, k = 1) { return car.arch.mu * (Weather.cur ? Weather.cur.gripMul : 1) * Vehicle.playerGrip * (car.tuneGrip || 1) * k; },
+    // Freada máxima (m/s²): a de fábrica usa brakeK da aderência; freio melhor (tuneBrake 1..1,5) chega ao limite do pneu.
+    brakeA(car) {
+        const b = Config.vehicle.tire.brakeK;
+        return car.arch.mu * Math.min(1, b + (1 - b) * 2 * ((car.tuneBrake || 1) - 1)) * (Weather.cur ? Weather.cur.brakeMul : 1);
+    },
+    // O pedal (-1..1) com o tempo do pé: aprofunda em tire.throttle / tire.brake s; aliviar é na hora.
+    pedal(car, want, braking, dt) {
+        const T = Config.vehicle.tire, p0 = car._ped || 0, w = Math.abs(want);
+        const p = want * p0 < 0 || w === 0 ? 0 : Math.abs(p0);
+        return (car._ped = Math.sign(want) * Math.min(w, p + dt / (braking ? T.brake : T.throttle)));
+    },
+    // Um passo do carro do jogador no chão. H = { fwd, lat, yaw }: entra a velocidade à frente e de lado (m/s, no referencial do nariz) e
+    // a guinada extra (rad/s: pneu furado, desalinhamento); sai o que vale depois dos pneus. k = estado dos pneus (furado, careca).
+    handle(car, H, steer, dt, k) {
+        const V = Config.vehicle, T = V.tire, A = car.arch, af = Math.abs(H.fwd), mu = this.mu(car, k), hb = car._hb && af > V.hbMinSpeed;
+        // volante: gira até onde o jogador pede, no tempo do braço (mais lento em alta velocidade e em carro de direção mole)
+        const s0 = car._sw || 0, back = Math.abs(steer) < Math.abs(s0) || steer * s0 < 0;
+        const rate = Math.max(1.5, T.wheel * (1.2 - A.usK * 0.7) - af * T.wheelV) * (back ? T.wheelBack : 1) * dt;
+        const sw = car._sw = s0 + Math.max(-rate, Math.min(rate, steer - s0));
+        car.lastSteer = sw;
+        // círculo de atrito: a aceleração (m/s², + acelerando) já gasta parte da aderência de cada eixo
+        const use = Math.min(1, Math.abs(car._along || 0) / mu), brk = car.braking, left = (u) => Math.sqrt(Math.max(0.25, 1 - u * u));
+        const dF = A.drv === 'f' ? T.drive : A.drv === '4' ? T.drive * 0.5 : 0, dR = A.drv === 'r' ? T.drive : A.drv === '4' ? T.drive * 0.5 : 0;
+        const muF = mu * left(Math.min(1, use * (brk ? T.frontBrake : dF)));
+        const muR = mu * left(Math.min(1, use * (brk ? 1 - T.frontBrake : dR))) * (brk ? 1 - T.lift * use : 1);
+        // guinada pedida: devagar, o raio de giro do carro; rápido, até lock × a aderência — e a frente só entrega o que segura
+        const R = T.radius * (car.halfLen || 2.8) / 2.8 * Math.sqrt(2.1 / car.spec.turn) / Vehicle.playerTurn, v1 = Math.max(af, 1);
+        const ask = sw * Math.min(af / R, T.lock * mu / v1), cap = (1.08 - 0.2 * A.usK) * muF / v1;
+        const push = Math.max(0, Math.min(1, (Math.abs(ask) - cap) * v1 / mu * 2));
+        const want = (Math.max(-cap, Math.min(cap, ask)) + H.yaw * Math.min(1, af / 6)) * (H.fwd < 0 ? -1 : 1);
+        car._yaw += (want - car._yaw) * (1 - Math.exp(-V.yawInertia * Math.sqrt(1000 / car.spec.mass) * dt));
+        // traseira: a curva pede mais do que ela segura — solta. FREIO DE MÃO: solta de vez (com o volante virado). DRIFT: já de lado,
+        // acelerando e com o volante PARA DENTRO, a derrapagem se sustenta; aliviar, endireitar ou contra-esterçar devolvem a aderência.
+        let slip = af > V.slipMinSpeed ? Math.min(1, Math.max(0, af * Math.abs(car._yaw) - muR * 1.04) / mu * V.slipGain) : 0;
+        if (hb) slip = Math.max(slip, V.hbSlide * (0.5 + 0.5 * Math.min(1, Math.abs(steer) * 1.5)));
+        else if (car.slide > V.driftMin && (car.throttle || 0) > 0.4 && af > V.slipMinSpeed && steer * car._yaw > 0) slip = Math.max(slip, car.slide * V.driftHold);
+        car.slide += (slip - car.slide) * (1 - Math.exp(-(slip > car.slide ? 7 : 2.2) * dt));
+        if (car.slide < 1e-3) car.slide = 0;
+        // (bem atravessado, a guinada extra some: o carro não gira sozinho até rodar)
+        const beta = Math.atan2(Math.abs(H.lat), Math.max(af, 0.5));
+        H.yaw = car._yaw * (1 + (V.slipYaw * car.slide + (hb ? V.hbYaw : 0)) * Math.max(0, 1 - beta / 0.9));
+        // o pneu puxa a velocidade para a linha do nariz — até a aderência que sobrou; escorregando, menos
+        const grip = Math.min(muF, muR) * 1.12 * (1 - (1 - T.kinetic) * car.slide), pull = Math.abs(H.lat) * (1 - Math.exp(-T.stiff * k * dt));
+        H.lat -= Math.sign(H.lat) * Math.min(pull, grip * dt);
+        H.fwd *= Math.exp(-V.slipScrub * car.slide * dt);
+        if (push > 0 && af > 3) H.fwd -= Math.sign(H.fwd) * Math.min(af, push * T.push * dt);
+        car.push = push;                                                     // (0..1: a frente escapando — pneu cantando)
     },
 
     // ------------------------------------------------------------------ no ar

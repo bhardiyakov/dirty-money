@@ -23,6 +23,7 @@ declare const Water: {
     bed(material: BABYLON.StandardMaterial, bedTex: BABYLON.BaseTexture): BABYLON.StandardMaterial;
     surfGlsl(): string;
 };
+declare const GfxBackend: { format(format: number): number };
 declare const NightLights: { off?: boolean; P?: BABYLON.Vector4; W: BABYLON.Vector4; tex: BABYLON.BaseTexture | null; _emptyTex(): BABYLON.BaseTexture } | undefined;
 
 // Um boneco 3D na tela (Char3DActor): o nó raiz e se o pé dele está na água.

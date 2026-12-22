@@ -42,10 +42,13 @@ const Lighting = {
 	FX_DEFINE: '#define FX\n',
 	_fxOn: false, _fxEffect: null,
 
+	_night() { const g = typeof window !== 'undefined' && window.game; return g && g.dayNight ? Math.max(0, Math.min(1, g.dayNight.night)) : 0; },
+
 	// Liga ou desliga a variante com os efeitos de tela (ScreenFx.update, todo quadro: só troca quando muda e o shader já compilou).
 	fx(on) {
 		const t = this.grade;
 		if (!t || on === this._fxOn) return;
+		if (GfxBackend.webgpu) { this._fxOn = on; return; }                          // (WGSL: um shader só, os efeitos por uniform)
 		if (on && !(this._fxEffect && this._fxEffect.isReady())) return;
 		this._fxOn = on;
 		t.updateEffect(on ? Lighting.FX_DEFINE : null);
@@ -61,13 +64,16 @@ const Lighting = {
 		if (F.cor) {
 			const T = Config.light.gradeParams;
 			BABYLON.Effect.ShadersStore.luzCorFragmentShader = Lighting.GRADE_FS;
+			BABYLON.ShaderStore.ShadersStoreWGSL.luzCorFragmentShader = FilmPost.WGSL;
+			const wgsl = GfxBackend.webgpu ? [false, null, undefined, 'postprocess', undefined, false, undefined, BABYLON.ShaderLanguage.WGSL] : [];
 			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone && !Config.perf.gradeLite;      // (gradeLite: Medium/Low — Graphics) (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
-			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng);
+			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat', 'film'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng, ...wgsl);
 			t.onApply = (e) => {
 				// (a mesma passada faz a TV de tubo — render/CrtFilter.js —: uma passada de tela cheia a menos por quadro)
 				const C = this.crt, B = this.bloomFx, src = B ? B.ext : t;      // (com o brilho: a cena é a entrada dele)
 				if (C) { e.setFloat4('crt', C.curvature, C.scanlines, C.lineScale, C.vignette); e.setFloat('crtAb', C.aberration || 0); }
 				else { e.setFloat4('crt', -1, 0, 0, 0); e.setFloat('crtAb', 0); }
+				FilmPost.apply(e, this._night());
 				e.setFloat2('screen', src.width, src.height);
 				const H = this.hourGrade();                                               // a cor da hora (manhã limpa, tarde dourada, noite fria)
 				e.setFloat('contrast', T.contrast * H.con); e.setFloat('saturation', T.saturation * H.sat);
@@ -77,14 +83,14 @@ const Lighting = {
 				if (B) { e.setTextureFromPostProcess('textureSampler', B.ext); e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', B.k); }
 				else { e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', 0); }
 				e.setFloat('lift', T.lift); e.setFloat('roll', T.roll); e.setFloat('warm', T.warm); e.setFloat('vig', T.vignette);
+				if (wgsl.length) e.setFloat4('fx', 0, 0, 0, 0);
 				if (this._fxOn && typeof ScreenFx !== 'undefined') ScreenFx.apply(e);      // velocidade, impacto, vida baixa (render/ScreenFx.js)
 			};
 			// DUAS variantes do shader: a de sempre e a com os efeitos de tela (#define FX). As duas são compiladas já na carga (a troca
 			// não pode esperar a compilação: a tela ficaria um quadro sem imagem) e a com efeitos só entra enquanto algum está ativo.
 			// Com um shader só, o compilador da placa (HLSL, no Windows) tira as amostras de textura de dentro dos `if` e passa a fazê-las
 			// SEMPRE: 7 leituras de tela a mais por pixel, com tudo em zero.
-			t.updateEffect(Lighting.FX_DEFINE); this._fxEffect = t.getEffect();
-			t.updateEffect(null);
+			if (!wgsl.length) { t.updateEffect(Lighting.FX_DEFINE); this._fxEffect = t.getEffect(); t.updateEffect(null); }
 			this._fxOn = false;
 			this._cam = cam; this._eng = eng;
 			if (Config.perf.bloom && !(typeof location !== 'undefined' && /[?&]brilho=0\b/.test(location.search))) this.setBloom(true);
@@ -136,9 +142,8 @@ const Lighting = {
 		const bh = new BABYLON.PostProcess('luzBrilhoH', 'luzBrilhoBlur', ['dir'], null, 0.25, cam, L, eng, false, null, type);
 		const bv = new BABYLON.PostProcess('luzBrilhoV', 'luzBrilhoBlur', ['dir'], null, 0.25, cam, L, eng, false, null, type);
 		const B = this.bloomFx = { ext, bh, bv, k: Bp.kDay, thr: Bp.thrDay };
-		const night = () => { const g = typeof window !== 'undefined' && window.game; return g && g.dayNight ? Math.max(0, Math.min(1, g.dayNight.night)) : 0; };
 		ext.onApply = (e) => {
-			const n = night();
+			const n = this._night();
 			B.thr = Bp.thrDay + (Bp.thrNight - Bp.thrDay) * n; B.k = Bp.kDay + (Bp.kNight - Bp.kDay) * n;
 			e.setFloat2('texel', 1 / Math.max(1, ext.width), 1 / Math.max(1, ext.height));
 			e.setFloat2('thr', B.thr, Bp.knee);
@@ -213,6 +218,7 @@ const Lighting = {
 		#ifdef FX
 		uniform vec4 fx;
 		#endif
+		${FilmPost.GLSL_CURVE}
 		void main(void) {
 			// (NENHUM desvio que varie de pixel para pixel em volta das leituras de textura - nem sair cedo: o Chrome no Windows
 			// traduz o shader para Direct3D, que recusa ler textura num laço dentro de um desvio assim, e a tela ficava só no azul do céu)
@@ -262,6 +268,7 @@ const Lighting = {
 				c.b = mix(c.b, texture2D(textureSampler, uv - o).b, 0.85);
 			}
 			#endif
+			c = filmCurve(c);                                                           // exposição e o alto que se dobra (gfx/FilmPost.ts)
 			c = (c - 0.5) * contrast + 0.5;
 			float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 			float lk = smoothstep(0.04, 0.6, l);

@@ -504,7 +504,7 @@ const Roofs3D = {
                             float rust = mod(code, 10.0) / 9.0, dirt = floor(code / 10.0) / 9.0;
                             vec2 W = vPositionW.xz;
                             vec3 L = plate > 0.5 ? vec3(fract(W.x * 0.5) * 2.0 - 1.0, 0.0, fract(W.y * 0.5) * 2.0 - 1.0) : rfL;
-                            #ifdef WEBGL2
+                            #if defined(WEBGL2) || defined(WEBGPU)
                             float fw = length(fwidth(L.xz));
                             #else
                             float fw = 0.02;

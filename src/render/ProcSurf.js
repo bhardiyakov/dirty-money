@@ -66,7 +66,7 @@ ProcSurf.GLSL_MAIN = `
 #if PROCSURF == 1
 {
     vec2 P = psUV * 6.0;
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float aa = max(length(fwidth(P)), 0.002);
     #else
     float aa = 0.03;
@@ -88,7 +88,7 @@ ProcSurf.GLSL_MAIN = `
 #elif PROCSURF == 2
 {
     vec2 p = psUV * vec2(640.0, 480.0);
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float aa = max(length(fwidth(p)) * 0.7, 0.4);
     #else
     float aa = 1.0;
@@ -118,7 +118,7 @@ ProcSurf.GLSL_MAIN = `
 #elif PROCSURF == 3
 {
     vec2 P = psUV * 3.2;
-    #ifdef WEBGL2
+    #if defined(WEBGL2) || defined(WEBGPU)
     float aa = max(length(fwidth(P)), 0.002);
     #else
     float aa = 0.01;
@@ -176,8 +176,8 @@ ProcSurf.GLSL_MAIN = `
 {
     vec2 u = psUV;
     vec3 g = mix(vec3(0.18, 0.3, 0.4), vec3(0.62, 0.76, 0.86), smoothstep(0.0, 1.0, u.y * 0.8 + u.x * 0.3));
-    float ref = smoothstep(0.0, 0.06, 0.08 - abs(fract(u.x * 1.4 - u.y * 0.9) - 0.5));
-    g = mix(g, vec3(0.9, 0.95, 1.0), ref * 0.35);
+    float rejunte = smoothstep(0.0, 0.06, 0.08 - abs(fract(u.x * 1.4 - u.y * 0.9) - 0.5));
+    g = mix(g, vec3(0.9, 0.95, 1.0), rejunte * 0.35);
     float fr = min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y)), mid = abs(u.x - 0.5);
     float frame = 1.0 - smoothstep(0.05, 0.07, min(fr, mid));
     baseColor.rgb = mix(g, vec3(0.3, 0.22, 0.15), frame);

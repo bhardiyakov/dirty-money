@@ -1,4 +1,4 @@
-// GERADO de src/water/waterMaterial.ts (sha1 e2d5a6fb600f509bf978d101df15f66fc144d389) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterMaterial.ts (sha1 f8c66d177da752c60d41a8b02016549deacd56cc) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // O mar 3D na GPU: o que a malha perto da câmera (WaterShader) e o plano distante (WaterPlugin) têm em comum.
 //
@@ -140,7 +140,7 @@ const SeaShading = {
         return `
             // pegada do pixel no chão (u): a onda que cabe em poucos pixels sai da normal (senão o brilho pisca)
             float seaFootprint(vec2 p) {
-            #ifdef WEBGL2
+            #if defined(WEBGL2) || defined(WEBGPU)
                 return length(fwidth(p));
             #else
                 return 0.0;

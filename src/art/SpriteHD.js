@@ -364,20 +364,6 @@ const SpriteHD = {
         return out;
     },
 
-    // Mapa do VENTO de um quadro: a altura dilatada (máximo) rx px para os lados e rz px para cima/baixo e borrada — assim o ponto
-    // logo fora da copa, do lado para onde ela vai, já "sabe" a altura dela (o shader amostra de volta), e a copa não perde a borda.
-    swayMap(hgt, N, rx, rz) {
-        const a = new Float32Array(N * N), b = new Float32Array(N * N);
-        for (let i = 0; i < N * N; i++) a[i] = hgt[i] / 255;
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let m = 0; for (let i = -rx; i <= rx; i++) { const X = x + i; if (X >= 0 && X < N) { const v = a[y * N + X] * (1 - 0.25 * Math.abs(i) / rx); if (v > m) m = v; } } b[y * N + x] = m; }
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let m = 0; for (let j = -rz; j <= rz; j++) { const Y = y + j; if (Y >= 0 && Y < N) { const v = b[Y * N + x] * (1 - 0.25 * Math.abs(j) / rz); if (v > m) m = v; } } a[y * N + x] = m; }
-        const R = 2;
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, n = 0; for (let i = -R; i <= R; i++) { const X = x + i; if (X >= 0 && X < N) { s += a[y * N + X]; n++; } } b[y * N + x] = s / n; }
-        const out = new Uint8Array(N * N);
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, n = 0; for (let j = -R; j <= R; j++) { const Y = y + j; if (Y >= 0 && Y < N) { s += b[Y * N + x]; n++; } } out[y * N + x] = Math.round(s / n * 255); }
-        return out;
-    },
-
     // Textura RGBA (pré-multiplicada) de um atlas, com mipmaps (WebGL 2) e filtro trilinear.
     texture(scene, data, W, H, { mips = true, name = 'spriteHD' } = {}) {
         const gl2 = scene.getEngine().webGLVersion >= 2, mm = mips && gl2;

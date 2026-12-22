@@ -23,6 +23,8 @@ class TerrainBuilder {
         // Water.land: a água da orla sobe por cima do chão.
         this._roadSoil();
         this.ground = Water.land(TerrainSplat.create(this.scene, (i, j) => this._idFor(WorldMap.biome[j * WorldMap.nx + i], i, j)));
+        // (o chão a 5 mm da pista: um pouco para TRÁS na profundidade — mais que ele, só a água. Ver WorldBuilder._createMaterials)
+        this.ground.zOffset = 1; this.ground.zOffsetUnits = 4;
         this.cn = Math.round(this.W.chunk / this.W.cell);                // células por lado do pedaço
         this.ncx = Math.ceil(WorldMap.nx / this.cn); this.ncz = Math.ceil(WorldMap.nz / this.cn);
 
@@ -98,6 +100,7 @@ class TerrainBuilder {
     // Todo frame: reavalia quando o foco anda, e constrói pedaços dentro do orçamento de tempo.
     update(dt, focus) {
         if (!focus) return;
+        if (typeof Rush !== 'undefined') focus = Rush.ahead(focus.x, focus.z);      // (em alta velocidade, carrega à frente do carro)
         this._t -= dt;
         if (!this._last || this._t <= 0 || hypot(focus.x - this._last.x, focus.z - this._last.z) > 24) { this._t = 0.3; this._refresh(focus); }
         this._pump(this.W.buildBudgetMs);
@@ -250,13 +253,14 @@ class TerrainBuilder {
 
                 if (bio === B.SEA) continue;                                  // (a orla é pintada pelo shader do mar: WaterPlugin)
                 if (bio === B.CITY) continue;
+                const under = TerrainBuilder.underRoad(x0, z0, x1, z1);
 
                 const J = (i, j) => 0.95 + 0.1 * Pixel.hash(i, j, 5);                // variação de brilho por CANTO (contínua: sem xadrez de células)
                 const cNW = S(a, b + 1) * J(gi, gj + 1), cNE = S(a + 1, b + 1) * J(gi + 1, gj + 1), cSW = S(a, b) * J(gi, gj), cSE = S(a + 1, b) * J(gi + 1, gj);
                 const col = (s) => [s * 1, s * 1, s * 1];
                 // Um quadrado por célula, todos no material do chão: a textura, as divisas em degradê, as curvas de nível e a sombra
                 // dos paredões são pintadas no shader (TerrainSplat), em curvas — nada de degraus nas bordas das células.
-                ground.top(x0, z0, x1, z1, y, uvT, [col(cNW), col(cNE), col(cSW), col(cSE)]);
+                if (!under) ground.top(x0, z0, x1, z1, y, uvT, [col(cNW), col(cNE), col(cSW), col(cSE)]);
 
                 const hc = M.h[k];
                 this._plant(vegHi, vegLo, bio, gi, gj, x0 + c / 2, z0 + c / 2, hc, base);
@@ -289,12 +293,35 @@ class TerrainBuilder {
         if (!n || (n.edge && n.edge.layer)) return h;
         const hw = n.edge.w / 2, d = n.d - hw;
         if (d > 11) return h;
+        // (EMBAIXO da pista: o canto afunda, mais quanto mais para dentro — o terreno e a pista são cortados em triângulos diferentes e, no
+        // morro, o chão furava o asfalto em até 20 cm. Rente à água não há morro: ali o canto fica e o recuo de profundidade resolve.)
+        if (d <= 0) return !TerrainBuilder.paved(n, x, z) ? h : Math.max(h - Math.min(0.45, 0.1 - d * 0.3), Math.min(h, 0.04));
         // (a pista inclina de lado com o morro: a referência é a BEIRA dela do lado do vértice, não o eixo)
         const k = n.d > 1e-3 ? Math.min(n.d, hw) / n.d : 0, ex = n.x + (x - n.x) * k, ez = n.z + (z - n.z) * k, r = Relief.ground(ex, ez);
         // (só CORTA o que sobe acima da pista: o chão plano ou mais baixo fica onde está — rebaixado, ele afundava sob o nível do mar
         // e o plano d'água aparecia por cima da grama ao lado das ruas planas; o corte também nunca desce abaixo da lâmina d'água)
         if (h <= r + 0.05) return h;
         return Math.max(Math.min(h, r - 0.4 + Math.max(0, d - 4.3) * 0.8), Math.min(h, 0.04));
+    }
+
+    // As faixas de transição (blend_*): iguais ao terreno fora da pista; na beira dela, na altura do asfalto (não afundam com o chão).
+    static blendCut(x, z, h) {
+        const n = RoadPlan.nearestRoadPoint(x, z, 12);
+        return n && n.d <= n.edge.w / 2 ? h : TerrainBuilder.roadCut(x, z, h);
+    }
+    // O asfalto passa mesmo no ponto n (nearestRoadPoint)? A via livre (curva) para no corte do cruzamento, e o polígono dele deixa cunhas
+    // de chão na curva: ali o terreno continua.
+    static paved(n, x, z) {
+        const e = n.edge;
+        if (!e.free || (n.s > e.cutA + 0.3 && n.s < e.len - e.cutB - 0.3)) return true;
+        const P = (n.s <= e.cutA + 0.3 ? e.a : e.b).poly;
+        return !!P && RoadPlan.inPoly(P, x, z);
+    }
+    // A célula está INTEIRA embaixo da pista (os 4 cantos e o meio)? Ali o chão não é desenhado: ninguém o vê, e a 5 mm do asfalto ele
+    // piscava através dele de longe.
+    static underRoad(x0, z0, x1, z1) {
+        const inn = (x, z) => { const n = RoadPlan.nearestRoadPoint(x, z, 12); return !!n && !n.edge.layer && n.edge.cls !== 'bridge' && n.d < n.edge.w / 2 - 0.25 && TerrainBuilder.paved(n, x, z); };
+        return inn((x0 + x1) / 2, (z0 + z1) / 2) && inn(x0, z0) && inn(x1, z0) && inn(x0, z1) && inn(x1, z1);
     }
 
     // Vegetação e rochas da célula: tabelas por bioma [tipo, probabilidade, escala mín, escala máx].
@@ -394,7 +421,7 @@ class TerrainBuilder {
             if (!PropSprites.HEIGHT[kind]) { Trees3D.add(PropSprites.HEIGHT[kind] === undefined && (Trees3D.TALL[kind] || 2) > 2 ? hi : lo, kind, x, 0, z, s); continue; }      // (espécie só 3D: sem desenho no atlas)
             const fr = wb.props.pick(kind, Pixel.hash(gi, gj, 340 + t));
             const high = PropSprites.HEIGHT[kind] > 2;
-            wb._spriteQuad(high ? hi : lo, fr.index, fr.row, x, z, base * s, PropSprites.HEIGHT[kind], PropSprites.SWAY[kind] || 0);
+            wb._spriteQuad(high ? hi : lo, fr.index, fr.row, x, z, base * s, PropSprites.HEIGHT[kind]);
         }
     }
 

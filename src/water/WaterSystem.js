@@ -1,4 +1,4 @@
-// GERADO de src/water/WaterSystem.ts (sha1 167c3d63454f66e33e7df943fa89796539c05686) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/WaterSystem.ts (sha1 b6d0e6e6b95d74fe31a55424ba14399ac3fdd956) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterSystem: a água que se vê perto da câmera e o que ela precisa.
 //
@@ -107,6 +107,8 @@ const WaterSystem = {
             defines: rtOn ? ['#define FOG', '#define WATER_RT'] : ['#define FOG'], needAlphaBlending: !rtOn,
         });
         mat.backFaceCulling = false;
+        mat.zOffset = 2;
+        mat.zOffsetUnits = 12; // a 2–4 cm do chão e do plano d'água: a ordem é da profundidade recuada (WorldBuilder)
         this.mat = mat;
         this._u = { rect: new BABYLON.Vector4(0, 0, flat[0], flat[1]), light: new BABYLON.Vector4(1, 1, 1, 1), surf: new BABYLON.Vector4(0, 0, 1, 0),
             rt: new BABYLON.Vector4(1, 1, 1, 1), fog: new BABYLON.Vector4(0, 0, 0, 0), sun: new BABYLON.Vector3(0, 1, 0), sunC: new BABYLON.Color3(1, 1, 1),

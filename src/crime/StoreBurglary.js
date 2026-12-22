@@ -55,19 +55,32 @@ const Power = {
         return best;
     },
 
-    // A malha das caixas (uma só, com todas): corpo cinza, a porta com a fresta, a placa amarela de perigo; a sabotada fica aberta e preta.
+    // As caixas numa malha só: corpo cinza, a porta com a fresta, a placa amarela de perigo. As SABOTADAS ganham por cima, noutra malha, a
+    // porta aberta e preta — refazer a de todas a cada poste derrubado (Power.cutAt) custava ~20 ms de uma vez.
     _mesh(game) {
         const W = game && game.gameEngine && game.gameEngine.world; if (!W || !W.mats || typeof MeshBatch === 'undefined') return;
-        if (this._m) { this._m.dispose(); this._m = null; }
-        const fb = new MeshBatch(), gray = [0.5, 0.53, 0.56], dark = [0.3, 0.32, 0.35], yel = [0.95, 0.78, 0.12], blk = [0.06, 0.06, 0.07], red = [0.85, 0.2, 0.1];
-        for (const b of this._build()) {
-            const cut = this.isOutBlock(b.bid);
-            fb.obox(b.x, b.z, b.lx, b.lz, 0.3, 0.12, 0.75, 1.65, gray);
-            fb.obox(b.x + b.fx * 0.125, b.z + b.fz * 0.125, b.lx, b.lz, 0.27, 0.008, 0.8, 1.6, cut ? blk : dark);
-            fb.obox(b.x + b.fx * 0.135, b.z + b.fz * 0.135, b.lx, b.lz, 0.07, 0.006, 1.36, 1.5, cut ? red : yel);
-            if (cut) fb.obox(b.x + b.fx * 0.36 + b.lx * 0.28, b.z + b.fz * 0.36 + b.lz * 0.28, b.fx, b.fz, 0.24, 0.012, 0.8, 1.6, dark);      // (a porta arrancada, aberta)
+        const gray = [0.5, 0.53, 0.56], dark = [0.3, 0.32, 0.35], yel = [0.95, 0.78, 0.12], blk = [0.06, 0.06, 0.07], red = [0.85, 0.2, 0.1];
+        const build = (name, fb) => fb.build(name, game.scene, W.mats.bsolid, { vertexColors: true, receiveShadows: true, alwaysActive: false, relief: true });
+        if (!this._m) {
+            const fb = new MeshBatch();
+            for (const b of this._build()) {
+                fb.obox(b.x, b.z, b.lx, b.lz, 0.3, 0.12, 0.75, 1.65, gray);
+                fb.obox(b.x + b.fx * 0.125, b.z + b.fz * 0.125, b.lx, b.lz, 0.27, 0.008, 0.8, 1.6, dark);
+                fb.obox(b.x + b.fx * 0.135, b.z + b.fz * 0.135, b.lx, b.lz, 0.07, 0.006, 1.36, 1.5, yel);
+            }
+            this._m = build('powerBoxes', fb);
         }
-        this._m = fb.build('powerBoxes', game.scene, W.mats.bsolid, { vertexColors: true, receiveShadows: true, alwaysActive: false, relief: true });
+        if (this._mCut) { this._mCut.dispose(); this._mCut = null; }
+        const cut = this._build().filter((b) => this.isOutBlock(b.bid));
+        if (cut.length) {
+            const fb = new MeshBatch();
+            for (const b of cut) {
+                fb.obox(b.x + b.fx * 0.15, b.z + b.fz * 0.15, b.lx, b.lz, 0.275, 0.012, 0.795, 1.605, blk);
+                fb.obox(b.x + b.fx * 0.17, b.z + b.fz * 0.17, b.lx, b.lz, 0.07, 0.006, 1.36, 1.5, red);
+                fb.obox(b.x + b.fx * 0.36 + b.lx * 0.28, b.z + b.fz * 0.36 + b.lz * 0.28, b.fx, b.fz, 0.24, 0.012, 0.8, 1.6, dark);      // (a porta arrancada, aberta)
+            }
+            this._mCut = build('powerBoxesCut', fb);
+        }
         this._dirty = false;
     },
 
