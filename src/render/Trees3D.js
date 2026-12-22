@@ -7,8 +7,8 @@
 // em cima e escura embaixo: oclusão falsa) e normais "de folhagem" (saindo do centro da copa: luz macia, sem facetas).
 // As plantas de uma espécie numa célula de 64 u viram UMA malha com THIN INSTANCES (1 desenho por espécie e célula, também no mapa de
 // sombras): cada uma com escala, giro e TOM próprios (o tom sai do lugar dela, no shader). O material é o StandardMaterial do jogo
-// (a mesma luz do sol e do céu, a mesma sombra, o mesmo dia e noite) com o BALANÇO DO VENTO no vertex shader (mais no alto da copa,
-// mais forte com chuva). As árvores projetam e recebem a sombra do sol e escrevem profundidade: quem passa atrás delas aparece como a
+// (a mesma luz do sol e do céu, a mesma sombra, o mesmo dia e noite) e a planta é ESTÁTICA em todos os
+// níveis gráficos (sem vento). As árvores projetam e recebem a sombra do sol e escrevem profundidade: quem passa atrás delas aparece como a
 // silhueta dourada (XRaySilhouette), como atrás dos prédios.
 // Onde entram: WorldBuilder._spriteQuad (as plantas da cidade, dos parques, do Morro do Vigia, do Colosso e do mundo grande —
 // TerrainBuilder._plant) desvia as espécies daqui para batch.trees; quem monta a malha do batch chama build(). TODO tipo do PropSprites
@@ -41,7 +41,7 @@ const Trees3D = {
         capim: 'capim', boulder: 'rock', rock: 'rock', pebbles: 'pebbles',
         // objetos do cenário que eram desenhos chapados (PropSprites): guarda-sol, monte de lixo, entulho, fardo de feno, silo
         umbrella: 'parasol', trash: 'trashpile', debris: 'rubble', hay: 'haybale', silo: 'silo', stain: 'stain' },
-    // RÍGIDOS: não balançam com o vento (o alfa da cor = 0,2 — o shader pula o vento e pinta a cor lisa)
+    // RÍGIDOS (o alfa da cor = 0,2: o shader pinta a cor lisa)
     RIGID: new Set(['parasol', 'trashpile', 'rubble', 'haybale', 'silo', 'stain']),
     // altura do modelo na escala 1 (u): quem põe o canteiro e o desvio do vento usam
     TALL: { eucalyptus: 30, imperial: 14, silo: 9 },
@@ -213,7 +213,7 @@ const Trees3D = {
             for (let k = 0; k < p.mats.length / 16; k++) {
                 BABYLON.Matrix.FromArrayToRef(p.mats, k * 16, m);
                 const tx = p.mats[k * 16 + 12], tz = p.mats[k * 16 + 14];
-                // (o tom da planta, como no shader — TreeWindPlugin, CUSTOM_FRAGMENT_UPDATE_DIFFUSE —, pela translação dela)
+                // (o tom da planta, como no shader — TreeLookPlugin, CUSTOM_FRAGMENT_UPDATE_DIFFUSE —, pela translação dela)
                 const t1 = fr(Math.sin(tx * 12.9898 + tz * 78.233) * 43758.5453), t2 = fr(Math.sin(tx * 39.346 + tz * 11.135) * 43758.5453);
                 const kk = 0.8 + 0.34 * t1, kr = kk * (1 + (t2 - 0.5) * 0.24), kb = kk * (1 - (t2 - 0.5) * 0.34);
                 for (let j = 0; j < cnt; j++) {
@@ -558,38 +558,32 @@ const Trees3D = {
         m.specularColor = BABYLON.Color3.Black();
         m.backFaceCulling = false;                 // (as palmas e as folhas são finas: os dois lados)
         // (sem twoSidedLighting: as palmas viradas para baixo ficavam com a normal invertida — pretas; os dois lados usam a normal de cima)
-        if (!this._wind) this._wind = this._windClass();
-        new this._wind(m);
+        if (!this._look) this._look = this._lookClass();
+        new this._look(m);
         return (this._mat = m);
     },
-    // (o do manto assado: o mesmo, sem o vento e sem o tom por instância — os vértices já estão no mundo e o tom já está na cor)
+    // (o do manto assado: o mesmo, sem o tom por instância — os vértices já estão no mundo e o tom já está na cor)
     bakedMaterial(scene) {
         if (this._matB) return this._matB;
         const m = new BABYLON.StandardMaterial('trees3dBaked', scene);
         m.specularColor = BABYLON.Color3.Black();
         m.backFaceCulling = false;
-        if (!this._wind) this._wind = this._windClass();
-        new this._wind(m, true);
+        if (!this._look) this._look = this._lookClass();
+        new this._look(m, true);
         return (this._matB = m);
     },
-    _windClass() {
-        return class TreeWindPlugin extends BABYLON.MaterialPluginBase {
-            constructor(m, baked = false) { super(m, 'TreeWind', 120, { TREEWIND: false, TREEBAKED: false }); this._baked = baked; this._enable(true); }
-            getClassName() { return 'TreeWindPlugin'; }
-            prepareDefines(d) { d.TREEWIND = true; d.TREEBAKED = !!this._baked; }
-            getUniforms() { return { ubo: [{ name: 'trW', size: 4, type: 'vec4' }, { name: 'trP', size: 4, type: 'vec4' }], vertex: 'uniform vec4 trW;', fragment: 'uniform vec4 trW;\nuniform vec4 trP;' }; }
-            bindForSubMesh(ub) {
-                const t = (performance.now() / 1000) % 1000, w = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
-                ub.updateFloat4('trW', t, 0.05 + 0.13 * w, 0.8, 0.6);
-                ub.updateFloat4('trP', 0, 0, 0, 0);      // (desligado: a vegetação não some mais quando a câmera ou o personagem passam perto)
-            }
+    _lookClass() {
+        return class TreeLookPlugin extends BABYLON.MaterialPluginBase {
+            constructor(m, baked = false) { super(m, 'TreeLook', 120, { TREELOOK: false, TREEBAKED: false }); this._baked = baked; this._enable(true); }
+            getClassName() { return 'TreeLookPlugin'; }
+            prepareDefines(d) { d.TREELOOK = true; d.TREEBAKED = !!this._baked; }
             getCustomCode(shaderType) {
                 // (sem ponto e vírgula em comentário GLSL: o Babylon corta a linha ali)
                 // O TOM de cada planta (mais clara/escura, mais amarela/azulada) sai do lugar dela (a translação da instância): sem buffer de
                 // cor por instância
                 if (shaderType === 'fragment') return {
                     CUSTOM_FRAGMENT_DEFINITIONS: `
-                        #ifdef TREEWIND
+                        #ifdef TREELOOK
                         varying vec2 trTone;
                         float tfH(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
                         float tfN(vec3 p) {
@@ -604,10 +598,7 @@ const Trees3D = {
                     // sobre o verde (ipês) e, no WebGL 2, as normais entortadas pelo mesmo ruído (gradiente de superfície): a luz do sol
                     // pega os tufos — a copa deixa de ser uma bolha lisa.
                     CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
-                        #ifdef TREEWIND
-                        // (a copa NUNCA some perto da câmera nem do personagem: sem o pontilhado de antes — trP fica zerado)
-                        #endif
-                        #if defined(TREEWIND) && defined(VERTEXCOLOR)
+                        #if defined(TREELOOK) && defined(VERTEXCOLOR)
                         if (vColor.a > 0.25) {
                             // BORDA DA COPA RECORTADA: onde a superfície da bolha fica de lado para a câmera (a silhueta), o ruído das folhas
                             // abre buracos — a copa tem contorno de folhagem, não de bolha lisa
@@ -638,7 +629,7 @@ const Trees3D = {
                         }
                         #endif`,
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
-                        #if defined(TREEWIND) && !defined(TREEBAKED)
+                        #if defined(TREELOOK) && !defined(TREEBAKED)
                         baseColor.rgb *= mix(0.74, 1.02, trTone.x) * vec3(1.0 + (trTone.y - 0.5) * 0.2, 1.0, 1.0 - (trTone.y - 0.5) * 0.26);
                         #endif`,
                 };
@@ -646,7 +637,7 @@ const Trees3D = {
                     // (o banco do manto tem cor por instância: numa compilação sem INSTANCES — isReady(m) sem instâncias — o Babylon
                     // usa instanceColor sem declarar)
                     CUSTOM_VERTEX_DEFINITIONS: `
-                        #ifdef TREEWIND
+                        #ifdef TREELOOK
                         varying vec2 trTone;
                         #endif
                         #if defined(INSTANCESCOLOR) && !defined(INSTANCES)
@@ -656,17 +647,10 @@ const Trees3D = {
                         #ifdef TREEBAKED
                         trTone = vec2(0.5);
                         #endif
-                        #if defined(TREEWIND) && !defined(TREEBAKED)
+                        #if defined(TREELOOK) && !defined(TREEBAKED)
                         {
                             vec2 o = finalWorld[3].xz;
                             trTone = fract(sin(vec2(dot(o, vec2(12.9898, 78.233)), dot(o, vec2(39.346, 11.135)))) * 43758.5453);
-                            float hy = min(max(positionUpdated.y - 0.8, 0.0), 7.0);
-                            #ifdef VERTEXCOLOR
-                            if (abs(color.a - 0.2) < 0.04) hy = 0.0;                     // (objeto rígido: guarda-sol, silo, entulho — sem vento)
-                            #endif
-                            float ph = trW.x * 1.3 + dot(worldPos.xz, vec2(0.11, 0.17));
-                            float sw = (sin(ph) * 0.6 + sin(ph * 2.3 + 1.7) * 0.25 + sin(trW.x * 0.37 + worldPos.x * 0.02) * 0.4) * trW.y;
-                            worldPos.xz += vec2(trW.z, trW.w) * sw * hy * hy * 0.06;
                         }
                         #endif`,
                 };
@@ -984,7 +968,7 @@ Trees3D.PARTS = {
         const vd = BABYLON.CreateIcoSphereVertexData({ radius: 1, subdivisions: sub, flat: false });
         return (this._ico[sub] = { p: Array.from(vd.positions), i: Array.from(vd.indices) });
     },
-    // a = o ALFA da cor do vértice, que diz ao shader o que é (Trees3D._windClass): 0 = madeira (a cor já sombreada); folha e flor =
+    // a = o ALFA da cor do vértice, que diz ao shader o que é (Trees3D._lookClass): 0 = madeira (a cor já sombreada); folha e flor =
     // a cor da espécie SEM sombra e o sombreado (a oclusão falsa) codificado no alfa — leaf(sh) / flower(sh).
     // O TOM DA VEGETAÇÃO (a vibe pesada do jogo: um retrato do mundo do crime, não um cartão-postal): folha e flor (alfa ≥ 0,25) saem
     // dessaturadas, escurecidas e puxadas para o oliva/terra seco — o verde-pasto vivo vira mata suja, a flor vira pétala desbotada.

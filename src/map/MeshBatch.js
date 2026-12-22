@@ -196,7 +196,8 @@ class MeshBatch {
     // outro abriam frestas no chão, por onde aparecia o mar). Relevo que foge só no MIOLO (arestas retas): leque no centro, que não
     // mexe nas arestas. Antes eram 4 amostras por triângulo e a divisão em 4 — triângulo grande liso por cima de estrada cortada no
     // morro, e frestas entre os vizinhos.
-    _tessellate(max) {
+    // fine: chão rente a outro (a pista em cima do terreno) — a aresta curta também segue o relevo de perto (5 cm).
+    _tessellate(max, fine = false) {
         const P = this.pos, N = this.nor, U = this.uv, C = this.col, A = this.anc, I = this.idx, out = [], R = Relief;
         const mids = new Map();
         const mid = (a, b) => {
@@ -229,7 +230,7 @@ class MeshBatch {
             r = false;
             // (na encosta íngreme — serra, morro da favela — a aresta curta ainda cortava o relevo em até ~1 m: o chão desenhado ficava
             // acima dos pés de quem anda nele, e as pessoas pareciam afundadas. Aresta de até max/3 também parte se ela foge mais de 0,2 m.)
-            const len = Math.hypot(bx - ax, bz - az), tol = len > max ? 0.05 : len > max / 3 ? 0.2 : Infinity;
+            const len = Math.hypot(bx - ax, bz - az), tol = len > max ? 0.05 : len > max / 3 ? (fine ? 0.05 : 0.2) : Infinity;
             if (tol < Infinity) {
                 const ha = R.at(ax, az), hb = R.at(bx, bz);
                 for (const t of [0.25, 0.5, 0.75]) if (Math.abs(R.at(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > tol) { r = true; break; }
@@ -273,8 +274,8 @@ class MeshBatch {
     }
     // Sobe cada vértice a altura do chão (ou, numa construção ancorada, toda ela por igual — ver anchor).
     // clamp(x, z, h) → h: ajusta a altura de cada vértice (o terreno, rente às pistas: TerrainBuilder.roadCut)
-    _relief(clamp = null) {
-        const steps = this._reliefSteps(clamp, Infinity);
+    _relief(clamp = null, fine = false) {
+        const steps = this._reliefSteps(clamp, Infinity, fine);
         while (!steps.next().done);
     }
     // The same in steps (generator, `per` vertices a step): the terrain lays a chunk's ground over frames, then build(…, { relief: false }).
@@ -284,9 +285,9 @@ class MeshBatch {
         yield;
         yield* this._reliefSteps(clamp, per);
     }
-    *_reliefSteps(clamp, per) {
+    *_reliefSteps(clamp, per, fine = false) {
         const R = Relief, P = this.pos, A = this.anc;
-        this._tessellate(Config.relief.tess);
+        this._tessellate(Config.relief.tess, fine);
         yield;
         for (let v = 0, n = P.length / 3; v < n; v++) {
             if (v && v % per === 0) yield;
@@ -298,10 +299,10 @@ class MeshBatch {
 
     // uvs = false: sem coordenada de textura (os materiais de cor sólida — acabamentos, postes, plantas — não usam: 8 dos 48 bytes de cada
     // vértice a menos na placa de vídeo).
-    build(name, scene, material, { vertexColors = false, receiveShadows = true, alwaysActive = true, relief = false, clamp = null, uvs = true } = {}) {
+    build(name, scene, material, { vertexColors = false, receiveShadows = true, alwaysActive = true, relief = false, clamp = null, uvs = true, fine = false } = {}) {
         if (this.empty) return null;
         this._unspill();
-        if (relief && typeof Relief !== 'undefined' && Relief.on) this._relief(clamp);
+        if (relief && typeof Relief !== 'undefined' && Relief.on) this._relief(clamp, fine);
         this.anc = null;
         if (typeof GroundLift !== 'undefined' && (name.startsWith('world_') || name === 'calcadao')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
         const mesh = new BABYLON.Mesh(name, scene);

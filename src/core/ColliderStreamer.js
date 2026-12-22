@@ -31,7 +31,9 @@ class ColliderStreamer {
 	}
 
 	// Cria até `budget` corpos no raio `R` e descarta até `dropBudget` dos que ficaram longe. Devolve true se não sobrou nada pendente.
-	refresh(fx, fz, budget = Infinity, R = this.radius, dropBudget = Infinity) {
+	// ms: para antes de `budget` se já gastou isso criando (um corpo do Havok custa de 0,2 a 1 ms).
+	refresh(fx, fz, budget = Infinity, R = this.radius, dropBudget = Infinity, ms = Infinity) {
+		const t0 = performance.now();
 		const S = this.cell, r2 = R * R;
 		const i0 = Math.floor((fx - R) / S), i1 = Math.floor((fx + R) / S), j0 = Math.floor((fz - R) / S), j1 = Math.floor((fz + R) / S);
 		let made = 0, pending = false;
@@ -41,7 +43,7 @@ class ColliderStreamer {
 				if (it.agg) continue;
 				const dx = it.x - fx, dz = it.z - fz;
 				if (dx * dx + dz * dz > r2) continue;
-				if (made >= budget) { pending = true; break; }
+				if (made >= budget || (made > 0 && performance.now() - t0 > ms)) { pending = true; break; }
 				this._make(it); made++;
 			}
 		}
@@ -50,7 +52,7 @@ class ColliderStreamer {
 		for (let k = this.active.length - 1; k >= 0; k--) {
 			const it = this.active[k], dx = it.x - fx, dz = it.z - fz;
 			if (dx * dx + dz * dz <= far2) continue;
-			if (dropped >= dropBudget) { pending = true; break; }
+			if (dropped >= dropBudget || (dropped > 0 && performance.now() - t0 > ms * 1.5)) { pending = true; break; }
 			it.agg.dispose(); it.agg = null; dropped++;
 			this.active[k] = this.active[this.active.length - 1]; this.active.pop();
 		}
@@ -92,6 +94,6 @@ class ColliderStreamer {
 		if (this._t > 0 && !this._catchUp) return;
 		this._t = 0.25;
 		this._last = { x: fx, z: fz };
-		this._catchUp = !this.refresh(fx, fz, 10, this.radius, 20);      // (small batches: what is left goes on the next frames, not in one 10 ms hitch)
+		this._catchUp = !this.refresh(fx, fz, 10, this.radius, 20, 2);      // (small batches: what is left goes on the next frames, not in one 10 ms hitch)
 	}
 }

@@ -79,7 +79,7 @@ const Horizon = {
 
 	// As faixas pelo horizonte de agora: as do nível × horizonte ÷ começo (0,6× a 1,5×), nunca além do horizonte.
 	_radii() {
-		const B = this.base, F = this.cur, k = this.rings ? this.bandK : Math.max(0.6, Math.min(1.5, F / this.start)), d = this.detailK, R = this.R;
+		const B = this.base, F = this.cur, k = this.rings ? this.bandK : Math.max(0.6, Math.min(1.5, F / this.start)), d = this.detailK * (typeof Rush !== 'undefined' ? Rush.bandK() : 1), R = this.R;
 		R.big = Math.min(F, B.big * k);
 		R.mid = Math.min(R.big, d > 0 ? B.mid * k * d : R.big);
 		R.fine = Math.min(R.mid, d > 0 ? B.fine * k * d : R.big);

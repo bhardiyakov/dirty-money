@@ -785,6 +785,7 @@ class Game {
 		this._slowTick();
 		AutoSave.update(this, dt);                                              // salvamento automático, quando der (player/AutoSave.js)
 		this._dt = dt;
+		Rush.update(dt, this);
 		this._pollInput();
 		this.input.sprintTick(dt);                                              // impulso do sprint (a pé, nadando, pedalando): InputManager
 		this._lookD = this.input.takeLook(this.mode === 'player' && this.input.gunInHand);      // giro da câmera arrastando (aplicado em _look)
@@ -1034,7 +1035,7 @@ class Game {
 		if (this.physicsReady) StreetRacing.update(this, dt);                    // corridas: pontos de racha, autódromo, a corrida em andamento
 		Perf.lap('trânsito');
 		if (this.boats) this.boats.update(dt, this);
-		if (this.colliderStream) this.colliderStream.update(dt, this.camera.target.x, this.camera.target.z);
+		if (this.colliderStream) { const f = Rush.ahead(this.camera.target.x, this.camera.target.z); this.colliderStream.update(dt, f.x, f.z); }
 		Perf.lap('barcos/colisores');
 		if (this.vehicleManager) { this.carDamage.update(dt); if (typeof CarParts !== 'undefined') CarParts.update(dt, this); Throwables.update(dt); Rockets.update(dt); this.collisions.update(dt); this.doors.update(dt); this._updateAlarms(dt); this._passengerTick(dt); NearMiss.update(this, dt); }
 		if (this.vfx) this.vfx.update(dt);

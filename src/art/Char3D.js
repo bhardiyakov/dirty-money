@@ -857,10 +857,10 @@ const Char3D = {
 			if (this._types.has(key)) { this._types.get(key)._used = performance.now(); continue; }
 			if (pre++ < 3) this.typeModel(typeOf(a), (a.sheet && a.sheet.dmgLvl) | 0, lb);      // (no máximo 3 tipos novos por vez: sem rajada de assar e subir para a GPU)
 		}
-		// (aparelho fraco: no máximo 2 bonecos NOVOS por escolha — montar materiais e malhas de vários de uma vez era um pico de ~10 ms;
+		// (no máximo 2 bonecos NOVOS por escolha — montar materiais e malhas de vários de uma vez era um pico de ~10 ms;
 		// os outros entram na escolha seguinte, 0,15 s depois, e quase sempre ainda fora da tela)
 		let made = 0;
-		const MADE = Config.perf.halfFar ? 2 : 1e9;
+		const MADE = 2;
 		for (const a of keep) {
 			const C = this.npcs.get(a), M = modelOf(a);
 			if (C && M && C.model !== M) {
@@ -1043,23 +1043,11 @@ class Char3DModel {
 	// em bytes normalizados, UV em 16 bits, a posição na cabeça/peito em inteiros de 16 bits ×64; a posição no osso 1 é a própria
 	// 'position' — antes ia duas vezes)
 	_tris(name, P) {
-		const mesh = new BABYLON.Mesh(name, this.scene), n = P.n, vd = new BABYLON.VertexData(), idx = new Uint32Array(n);
-		for (let i = 0; i < n; i++) idx[i] = i;
+		const mesh = new BABYLON.Mesh(name, this.scene), vd = new BABYLON.VertexData(), { idx, sk, mt, fp, n1, n2, ux } = P.pack;      // (compactados no Worker: c3Pack)
 		vd.positions = P.p1; vd.indices = idx;
 		vd.applyToMesh(mesh, false);
 		const E = this.scene.getEngine(), VB = BABYLON.VertexBuffer;
 		const vb = (data, kind, size, type, norm) => mesh.setVerticesBuffer(new VB(E, data, kind, false, false, size, false, 0, size, type, !!norm));
-		const sk = new Uint8Array(n * 4), mt = new Int8Array(n * 4), fp = new Int16Array(n * 4), n1 = new Int8Array(n * 4), n2 = new Int8Array(n * 4), ux = new Uint16Array(n * 4);
-		const q8 = (v) => Math.max(-127, Math.min(127, Math.round(v * 127))), q16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 65535)));
-		for (let i = 0; i < n; i++) {
-			const o = i * 4, o3 = i * 3;
-			sk[o] = P.sk[o]; sk[o + 1] = P.sk[o + 1]; sk[o + 2] = Math.round(Math.max(0, Math.min(1, P.sk[o + 2])) * 255); sk[o + 3] = Math.round(Math.max(0, Math.min(1, P.sk[o + 3] || 0)) * 255);
-			mt[o] = P.mt[i * 2]; mt[o + 1] = P.mt[i * 2 + 1];
-			if (P.fp) { fp[o] = Math.round(P.fp[o] * 64); fp[o + 1] = Math.round(P.fp[o + 1] * 64); fp[o + 2] = Math.round(P.fp[o + 2] * 64); fp[o + 3] = P.fp[o + 3]; }
-			const N1 = P.n1, N2 = P.n2 || P.n1;
-			if (N1) { n1[o] = q8(N1[o3]); n1[o + 1] = q8(N1[o3 + 1]); n1[o + 2] = q8(N1[o3 + 2]); n2[o] = q8(N2[o3]); n2[o + 1] = q8(N2[o3 + 1]); n2[o + 2] = q8(N2[o3 + 2]); }
-			if (P.ux) { ux[o] = q16(P.ux[o]); ux[o + 1] = q16(P.ux[o + 1]); ux[o + 2] = q16(P.ux[o + 2] / 8); ux[o + 3] = q16(P.ux[o + 3]); }
-		}
 		vb(P.p2, 'p2', 3, VB.FLOAT); vb(sk, 'sk', 4, VB.UNSIGNED_BYTE); vb(mt, 'mt', 4, VB.BYTE); vb(fp, 'fp', 4, VB.SHORT);
 		vb(n1, 'in1', 4, VB.BYTE, true); vb(n2, 'n2', 4, VB.BYTE, true); vb(ux, 'ux', 4, VB.UNSIGNED_SHORT, true);
 		mesh.isPickable = false; mesh._char3d = true;
@@ -1378,8 +1366,8 @@ class Char3DActor {
 	}
 	update() {
 		const a = this.actor, M = this.model;
-		// (malhas montadas no máximo 1 por quadro no aparelho fraco: um modelo novo que fica pronto não monta todos os bonecos dele de uma vez)
-		if (M && M.ready && !this._built && (!Config.perf.halfFar || Char3D._builds++ < 1)) this._buildMeshes();
+		// (NPC: malhas montadas no máximo 1 por quadro: um modelo novo que fica pronto não monta todos os bonecos dele de uma vez)
+		if (M && M.ready && !this._built && (!this.pal || Char3D._builds++ < 1)) this._buildMeshes();
 		const c = a.clip, vis = !a.mesh.isDisposed() && a.mesh.isEnabled() && (a.mesh.isVisible || a._npcWait) && !!c;
 		if (!this._built || M.failed || !vis || !c.npc) {
 			this._hide3d(); this._show2d(true);
@@ -1389,7 +1377,7 @@ class Char3DActor {
 		// FORA DA CÂMERA (NPCs): nem desenha nem calcula a pose (a malha está no espaço dos ossos, sem caixa útil: o corte é pela posição)
 		if (this.pal && !this._inView(a)) {
 			this._hide3d(); this._show2d(false);
-			if (typeof NpcGLB !== 'undefined') NpcGLB.ensure(this);       // (streaming: the GLB is built off screen, ready before the camera turns)
+			if (typeof NpcGLB !== 'undefined' && !Rush.on) NpcGLB.ensure(this);       // (streaming: the GLB is built off screen, ready before the camera turns)
 			return;
 		}
 		// ESMAECER (NPCs): na borda do raio da vida (Zones.life) e ao nascer / ser reposicionado (SpriteActor._born, NPC.relocate) o boneco
