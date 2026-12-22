@@ -731,7 +731,7 @@ const CityGrid = {
             for (const dx of [-4, 4]) {
                 const x = cx + dx;
                 pumps.push({ x, z: Z(d), row: d === r1 ? 0 : 1 }); islands.push({ x, z: Z(d), hx: 0.95, hz: 0.52 });
-                box(x, d, 0.6, 0.36, 2.3, { mat: 'metal' });
+                box(x, d, 0.6, 0.36, 2.3, { mat: 'metal', pump: pumps[pumps.length - 1] });      // (pump: a bala avisa o GasStation)
                 for (const s of [-1.15, 1.15]) { bol.push({ x: x + s, z: Z(d) }); box(x + s, d, 0.09, 0.09, 0.9, { mat: 'metal' }); }
             }
             for (const dx of [-7.6, 7.6]) { piers.push({ x: cx + dx, z: Z(d) }); box(cx + dx, d, 0.24, 0.24, 4.8); }

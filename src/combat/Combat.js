@@ -755,7 +755,7 @@ class Combat {
             // 2) Prédios, muros, contêineres: a bala para se estiver ABAIXO do topo deles (atirar para o alto passa por cima, de cima
             //    para baixo também); e no chão/na água, se desceu até ele.
             let stop = false, ix = 0, iy = 0, iz = 0, hitO = null, hitGr = 0;
-            const dist = Math.sqrt(sl2), n = Math.max(1, Math.ceil(dist / 0.8));
+            const dist = Math.sqrt(sl2), n = Math.max(1, Math.ceil(dist / 0.6));      // (menor que a bomba de gasolina, 0,72)
             for (let k = 1; k <= n && !stop; k++) {
                 const f = k / n, x = b.px + sx * f, z = b.pz + sz * f, y = b.py + sy * f, gr = Combat.ground(x, z);
                 if (y - gr > 40) continue;                                         // (bem acima de tudo)
@@ -765,6 +765,7 @@ class Combat {
                 if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; hitGr = gr; }      // no chão
             }
             if (stop) {
+                if (hitO && hitO.pump) GasStation.hit(hitO.pump, b.dmg, b.owner, ix, iy, iz);
                 this._hx = ix; this._hy = iy; this._hz = iz; this._nx = -b.dirx; this._nz = -b.dirz;
                 this._mark(b, hitO, ix, iy, iz, hitGr);                            // a marca de bala na face da parede (ou no chão) — e o ponto/normal dela
                 if (typeof SparkFx !== 'undefined') {                              // faísca pelo MATERIAL (metal 60%, concreto 30%, terra nunca), pó e lascas

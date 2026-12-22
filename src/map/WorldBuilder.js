@@ -1167,6 +1167,8 @@ class WorldBuilder {
     // _stationGlow e GasStation), pilares revestidos na linha das ilhas —, e as ilhas de concreto com balizador amarelo nas pontas. As bombas
     // são o modelo em GLB (assets/props/bomba.glb), desenhadas pelo GasStation.
     _stationCanopy(c, t) {
+        // (sólidos para os carros: as bombas, os balizadores e os pilares)
+        for (const [L, hx, hz, h] of [[c.islands, 0.6, 0.36, 2.3], [c.bol, 0.09, 0.09, 0.9], [c.piers, 0.24, 0.24, 4.8]]) for (const q of L) this._collider(`posto_${Math.round(q.x * 10)}_${Math.round(q.z * 10)}`, q.x - hx, q.z - hz, q.x + hx, q.z + hz, h);
         const white = [0.92, 0.93, 0.95], conc = [0.62, 0.61, 0.58], yel = [0.92, 0.74, 0.1], blk = [0.12, 0.12, 0.13], y = Config.city.curbHeight, k = c.color.map((v) => v * 0.62);
         for (const p of c.piers) { t.solid(p.x - 0.2, p.z - 0.2, p.x + 0.2, p.z + 0.2, 0, c.h, white); t.solid(p.x - 0.24, p.z - 0.24, p.x + 0.24, p.z + 0.24, y, 1.1, c.color); }
         t.solid(c.x0 + 0.1, c.z0 + 0.1, c.x1 - 0.1, c.z1 - 0.1, c.h, c.h + 0.12, white);                                   // forro

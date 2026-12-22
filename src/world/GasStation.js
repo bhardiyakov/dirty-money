@@ -101,8 +101,10 @@ const GasStation = {
     // ------------------------------------------------------------------------------------------------ quadro
     update(dt, g, pos) {
         const L = CityGrid.stations;
-        if (!this.on || !L || !L.length) return;
+        if (!L || !L.length) return;
         this.g = g;
+        this._burning(dt, pos);
+        if (!this.on) return;
         const C = Config.gasStation;
         let best = null, bd = Infinity;
         for (const s of L) {
@@ -113,7 +115,7 @@ const GasStation = {
         if (this._shut > 0) this._shut -= dt;
         if (this.st && (best !== this.st || bd > C.off)) this._leave();
         if (!this.st && bd < C.on && !g.inside) this._enter(best);
-        if (this._mat) { const n = g.dayNight ? g.dayNight.night : 0; if (n !== this._n) { this._n = n; for (const D of this.draws.values()) D.pool.isVisible = n > 0.02; this._mat.pool.emissiveColor.set(0.15 * n, 0.16 * n, 0.165 * n); this._mat.lamp.emissiveColor.set(0.42 + 0.58 * n, 0.42 + 0.58 * n, 0.42 + 0.54 * n); for (const m of this._mat.signs) m.emissiveColor.set(0.7 * n + 0.1, 0.7 * n + 0.1, 0.7 * n + 0.1); } }
+        if (this._mat) { const n = g.dayNight ? g.dayNight.night : 0; if (n !== this._n) { this._n = n; for (const D of this.draws.values()) D.pool.isVisible = n > 0.02; this._mat.pool.emissiveColor.set(0.05 * n, 0.053 * n, 0.055 * n); this._mat.lamp.emissiveColor.set(0.42 + 0.58 * n, 0.42 + 0.58 * n, 0.42 + 0.54 * n); for (const m of this._mat.signs) m.emissiveColor.set(0.7 * n + 0.1, 0.7 * n + 0.1, 0.7 * n + 0.1); } }
         if (!this.st) return;
         this._fill(dt);
         this._traffic(dt, g);
@@ -135,6 +137,7 @@ const GasStation = {
         for (const m of D.near) m.setEnabled(lod === 2);
         for (const m of D.far) m.setEnabled(lod === 1);
         for (const m of D.all) m.setEnabled(lod > 0);
+        if (s.closed > 0) this._dark(D);
     },
     _build(g, s) {
         const sc = g.scene, D = { near: [], far: [], all: [], lod: -1 }, up = 0.13;
@@ -159,8 +162,9 @@ const GasStation = {
         D.all.push(this._quads(sc, quads, sign));
         const lamps = [];
         for (const dx of [-6, -2, 2, 6]) for (const p of [s.pumps[0], s.pumps[2]]) lamps.push([s.x + dx, p.z - 2.15], [s.x + dx, p.z + 2.15]);
-        D.all.push(this._lamps(sc, lamps, yC + c.h - 0.02, M.lamp, c), (D.pool = this._pool(sc, c, M.pool)));
+        D.all.push(D.lamp = this._lamps(sc, lamps, yC + c.h - 0.02, M.lamp, c), (D.pool = this._pool(sc, c, M.pool)));
         for (const m of [...D.near, ...D.far, ...D.all]) { m.isPickable = false; m.doNotSyncBoundingInfo = true; m.freezeWorldMatrix(); }
+        s.pumps.forEach((p, i) => { if (p.dead) this._ruin(D, s, i); });
         return D;
     },
     _canopyOf(s) {
@@ -187,7 +191,7 @@ const GasStation = {
             const u0 = uv[0] / 1024, u1 = uv[2] / 1024, v0 = 1 - uv[1] / 512, v1 = 1 - uv[3] / 512;
             U.push(u0, v0, u1, v0, u1, v1, u0, v1);
             for (let k = 0; k < 4; k++) N.push(0, 0, f);
-            I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+            I.push(b, b + 2, b + 1, b, b + 3, b + 2);
         }
         const m = new BABYLON.Mesh('postoLetras', sc), v = new BABYLON.VertexData();
         v.positions = P; v.uvs = U; v.normals = N; v.indices = I; v.applyToMesh(m);
@@ -336,7 +340,7 @@ const GasStation = {
         }
         // quem vem abastecer
         this._nextT -= dt;
-        if (!st.way || this._shut > 0 || this._nextT > 0 || this.visits.length >= C.cars) return;
+        if (!st.way || st.closed > 0 || this._shut > 0 || this._nextT > 0 || this.visits.length >= C.cars) return;
         this._nextT = 0.5;
         const slot = this._slot(st), { a, dir } = st.way;
         if (!slot) return;
@@ -393,7 +397,7 @@ const GasStation = {
     // Um por quadro (montar um boneco custa): os 4 frentistas, depois os clientes.
     _staff(dt, g) {
         const st = this.st, C = Config.gasStation;
-        if (this._shut > 0) return;
+        if (this._shut > 0 || st.closed > 0) return;
         const p = st.pumps.find((q) => !this.people.some((G) => G.pump === q));
         if (p && (hypot(p.x - Zones.cx, p.z - Zones.cz) > 45 || Zones.hidden(p.x, p.z, 1.5) || this.people.length < 4 && !this._seen)) { this.people.push(this._hire(g, st, p)); if (this.people.length >= 4) this._seen = true; return; }
         if (!p && this.people.filter((G) => !G.pump).length < (Config.perf.halfFar ? 2 : C.customers)) this.people.push(this._customer(g, st));
@@ -750,9 +754,89 @@ const GasStation = {
         for (const V of this.visits) { V.panic = true; V.done = true; V.pax = 0; }
     },
 
+    // ------------------------------------------------------------------------------------------------ a bomba explode
+    // Bala, fogo, batida e explosão chegam aqui (Combat, Throwables, Game._onCarImpact, CarDamage._blast). Uma bomba leva as outras.
+    hit(p, dmg, owner, x, y, z) {
+        if (p.dead) return;
+        p.hp = (p.hp === undefined ? Config.gasStation.pumpHp : p.hp) - dmg;
+        const g = this.g;
+        if (p.hp <= 0) this._queue(p, 0.05, owner === 'player' ? 'player' : 'env');
+        else if (g && x !== undefined) for (let i = 0; i < 5; i++) g.combat.spark(x + (Math.random() - 0.5) * 0.4, y + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.4, [1, 0.7, 0.2]);
+    },
+    onFire(inside, dmg) { for (const s of CityGrid.stations || []) for (const p of s.pumps) if (!p.dead && inside(p.x, p.z)) this.hit(p, dmg, 'player'); },
+    onCrash(car, dv, dvx, dvz, src) {
+        if (dv < Config.gasStation.crashDv || car.isBoat || !CityGrid.stations) return;
+        const c = car.position, f = car.fwdToRef(this._cf || (this._cf = new BABYLON.Vector3())), k = hypot(f.x, f.z) || 1, fx = f.x / k, fz = f.z / k, l = hypot(dvx, dvz) || 1;
+        for (const s of CityGrid.stations) for (const p of s.pumps) {
+            const dx = p.x - c.x, dz = p.z - c.z;
+            if (p.dead || Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
+            // a bomba encostada na lataria (com a folga da ilha e do balizador), do lado para onde ele ia
+            if (Math.abs(dx * fx + dz * fz) < car.halfLen + 1.5 && Math.abs(dx * fz - dz * fx) < car.halfW + 0.9 && -(dx * dvx + dz * dvz) / l > 0.2) this._queue(p, 0.06, src === 'player' ? 'player' : 'env');
+        }
+    },
+    onBlast(x, z, R, src) {
+        for (const s of CityGrid.stations || []) {
+            if (Math.abs(s.x - x) > R + 12 || Math.abs(s.z - z) > R + 12) continue;
+            for (const p of s.pumps) { const d = hypot(p.x - x, p.z - z); if (!p.dead && d < R * 0.8) this._queue(p, 0.18 + d * 0.035 + Math.random() * 0.2, src === 'player' ? 'player' : 'env'); }
+        }
+    },
+    _queue(p, t, src) { if (!p.dead && !this._fuses.some((f) => f.p === p)) this._fuses.push({ p, t, src }); },
+    _fuses: [], _ruins: [], _rise: [],
+    _burning(dt, pos) {
+        for (let i = this._fuses.length - 1; i >= 0; i--) { const f = this._fuses[i]; if ((f.t -= dt) <= 0) { this._fuses.splice(i, 1); this._explode(f.p, f.src); } }
+        for (let i = this._rise.length - 1; i >= 0; i--) { const r = this._rise[i]; if ((r.t -= dt) <= 0) { this._rise.splice(i, 1); this.g.carDamage._vfxBoom(r.x, r.y, r.z, r.k, 2); } }
+        for (let i = this._ruins.length - 1; i >= 0; i--) {                    // reabre: passou o tempo e o jogador está longe
+            const s = this._ruins[i];
+            s.closed -= dt;
+            if (s.closed <= 0 && hypot(s.x - pos.x, s.z - pos.z) > Config.gasStation.view) { this._ruins.splice(i, 1); this._rebuild(s); }
+        }
+    },
+    _explode(p, src) {
+        const g = this.g, s = CityGrid.stations.find((q) => q.pumps.includes(p)), C = Config.gasStation;
+        if (p.dead || !s) return;
+        const first = !(s.closed > 0), D = this.draws.get(s);
+        p.dead = true;
+        if (first) {
+            s.closed = C.closed; this._ruins.push(s);
+            for (const G of this.people) this._hang(G);                          // (antes de sumir com as bombas: o bico volta para a matriz dele)
+            for (let k = 0; k < 4; k++) { const a = k * 1.57 + Math.random(); this._rise.push({ x: p.x + Math.sin(a) * 5.5, y: 1, z: p.z + Math.cos(a) * 5.5, t: 0.05 + k * 0.05, k: 'large' }); }      // a gasolina espalhada pega fogo em volta
+            this._rise.push({ x: p.x, y: 7, z: p.z, t: 0.12, k: 'large' });
+            if (D) this._dark(D);
+        }
+        this._rise.push({ x: p.x, y: 12, z: p.z, t: 0.3, k: 'air' });               // a coluna de fogo passando da cobertura
+        if (D) this._ruin(D, s, s.pumps.indexOf(p));
+        g.carDamage.boomAt(p.x, p.z, src, C.blast, true);
+        if (src === 'player' && typeof Throwables !== 'undefined') Throwables._ignite(p.x, p.z);      // (a gasolina espalhada queima quem pisa)
+        if (s === this.st) this.onShot({ x: p.x, z: p.z });
+    },
+    _dark(D) { D.pool.setEnabled(false); D.lamp.setEnabled(false); },            // (sem energia: a cobertura apaga)
+    // A bomba i some das instâncias e fica o toco queimado no lugar.
+    _ruin(D, s, i) {
+        const sc = this.g.scene, p = s.pumps[i], K = D.ruin || (D.ruin = []), y = this.y(p.x, p.z) + 0.13;
+        for (const [m, n] of [[D.near[0], 1], [D.near[1], 2], [D.near[2], this.BICOS.length], [D.far[0], 1]]) {
+            if (!m) continue;
+            const M = m._thinInstanceDataStorage.matrixData, o = i * n * 16, was = M.slice(o, o + n * 16);
+            for (let k = 0; k < n; k++) M.fill(0, o + k * 16, o + k * 16 + 15);
+            m.thinInstanceBufferUpdated('matrix'); K.push(() => { M.set(was, o); m.thinInstanceBufferUpdated('matrix'); });
+        }
+        const mat = FlatMat.get(sc, '#15120f'), part = (w, h, d, x, yy, z, rx, rz) => {
+            const b = BABYLON.MeshBuilder.CreateBox('bombaQueimada', { width: w, height: h, depth: d }, sc);
+            b.position.set(p.x + x, y + yy, p.z + z); b.rotation.set(rx, 0, rz); b.material = mat; b.isPickable = false; b.setEnabled(D.lod !== 0); D.all.push(b);
+            K.push(() => { D.all.splice(D.all.indexOf(b), 1); b.dispose(); });
+        };
+        part(1.1, 0.55, 0.6, 0, 0.27, 0, 0, 0.05); part(0.13, 1.5, 0.13, -0.42, 0.85, 0.05, 0.2, 0.28); part(0.13, 1.1, 0.13, 0.4, 0.7, -0.05, -0.25, -0.4); part(0.8, 0.1, 0.5, 0.35, 0.1, 0.62, 0.3, 0.2);
+    },
+    _rebuild(s) {
+        const D = this.draws.get(s);
+        s.closed = 0;
+        for (const p of s.pumps) { p.dead = false; p.hp = undefined; }
+        if (D) { for (const f of D.ruin || []) f(); D.ruin = null; for (const m of [D.pool, D.lamp]) m.setEnabled(D.lod > 0); }
+    },
+
     // ------------------------------------------------------------------------------------------------ o jogador na bomba
     // Chamado por Game._fuelUpdate com o carro (a combustão) perto de uma bomba. true = o frentista cuida (o aviso vai em g._fuelPrompt).
     fuelUI(g, car, st) {
+        if (st.closed > 0) { g._fuelPrompt = `<b>${st.name}</b><small>🔥 destruído pela explosão — procure outro posto</small>`; return true; }
         if (!this.on || st !== this.st) return false;
         const J = this.jobs.find((j) => j.player && j.car === car);
         const E = () => !Panel.anyOpen() && !Panel.anyCool() && g.input.consumePress('e');

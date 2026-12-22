@@ -28,6 +28,12 @@ Sair devendo é furto: gera procura e o frentista reclama. Sem frentista por per
 - Clientes vão da calçada à loja, param na parede com o celular ou a bebida; às vezes é o passageiro do carro que está na bomba, e o carro espera.
 - Tiro perto: a gente foge, os carros arrancam e o posto fica sem ninguém por `gasStation.shut` segundos.
 
+## A bomba explode
+
+Bala (`GasStation.hit`), fogo no chão (`onFire`), batida de carro a partir de `crashDv` m/s (`onCrash`) e qualquer explosão por perto (`onBlast`, chamada por `CarDamage._blast`) estouram a bomba. Uma leva as outras em cadeia, com a potência `gasStation.blast` (carro = 1), chamas em volta e uma coluna de fogo acima da cobertura. Quem está perto morre ou voa, e os carros explodem. Se foi o jogador, é crime de explosão.
+
+As bombas somem das instâncias e fica o toco queimado. A cobertura apaga e o posto fecha por `gasStation.closed` segundos; reabre inteiro só com o jogador longe (`gasStation.view`). Bombas, balizadores e pilares têm corpo físico para os carros. Teste: `tests/126_posto_explode.test.cjs`.
+
 ## Animações
 
 `fr_idle`, `fr_wave`, `fr_take`, `fr_pump`, `fr_wipe`, `fr_card`, `fr_joia`, `fr_brabo`, no gerador `NpcGenAnims.js` (só 3D). Mudou um clipe: `node tools/asset_baker/bake.cjs --data`. Dá para ver todos em `animacoes.html`, grupo "Frentista (posto)".
