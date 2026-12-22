@@ -335,6 +335,7 @@ class CarDamage {
 		const g = this.g;
 		const fall = (d) => Math.max(0, 1 - d / R);
 		const from = { x, z };
+		GasStation.onBlast(x, z, R, src);                   // (as bombas de gasolina no alcance vão junto)
 
 		const pl = g.player;
 		if (pl.alive) {

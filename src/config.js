@@ -837,7 +837,10 @@ const Config = {
 	// POSTO DE GASOLINA (world/GasStation.js): on/off = distância (u) em que o posto mais perto ganha e perde a vida; near/view = até onde as
 	// bombas são o modelo inteiro / o de longe; cars = visitas ao mesmo tempo, uma a cada `every` s; npcRate = litros/s de quem não é o
 	// jogador (o dele: fuel.fillRate); shut = s sem gente depois de um tiro ouvido a menos de `hear` u; tip = gorjeta pelo para-brisa.
-	gasStation: { on: 110, off: 135, near: 45, view: 260, cars: 3, every: [7, 18], parked: 3, customers: 3, carSpeed: 4.6, laneSpeed: 7.5, walk: 1.45, npcRate: 2.6, shut: 90, hear: 45, tip: 5 },
+	// A EXPLOSÃO: pumpHp = dano de bala/fogo que uma bomba aguenta; crashDv = pancada de carro (m/s) que a estoura; blast = potência (carro
+	// = 1); closed = s até o posto reabrir (e só com o jogador longe).
+	gasStation: { on: 110, off: 135, near: 45, view: 260, cars: 3, every: [7, 18], parked: 3, customers: 3, carSpeed: 4.6, laneSpeed: 7.5, walk: 1.45, npcRate: 2.6, shut: 90, hear: 45, tip: 5,
+		pumpHp: 45, crashDv: 5, blast: 2.4, closed: 240 },
 	// CARROS ELÉTRICOS (Vehicle.electric: os modelos em `models`): sem gasolina — a BATERIA (0..100%) gasta como o tanque (`burn` %/s a
 	// fundo) e recarrega PARADO num ELETROPOSTO (WorldBuilder._chargers: até `max` pela cidade, a cada `spacing` u; no mapa/radar 🔌):
 	// `rate` %/s, `price` $ por %. Bomba de gasolina e galão não servem. Na reserva (abaixo de `reserve` %) também perde força, sem parar.

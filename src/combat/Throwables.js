@@ -517,6 +517,7 @@ const Throwables = {
 		if (g.gangs) for (const o of g.gangs.members) burn(o);
 		for (const c of (g.casualties || []).slice()) burn(c);
 		if (typeof Bystanders !== 'undefined') for (const b of Bystanders.live().slice()) burn(b);
+		GasStation.onFire((x, z) => this._inFire(F, x, z, 0.5), 30 * I * dt);
 		if (g.carDamage) for (const c of g.carDamage.allCars()) {
 			if (c.wrecked || !(c.hp > 0)) continue;
 			const hw = Math.max(c.halfW || 1, c.halfLen || 2);

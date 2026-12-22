@@ -3239,6 +3239,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (typeof StreetRacing !== 'undefined') StreetRacing.onImpact(this, car, dv, src);      // corrida: takedown, carro de corrida batido
 
 		const p = car.position;
+		GasStation.onCrash(car, dv, dvx, dvz, car === ac ? 'player' : src);      // bateu forte numa bomba de gasolina: explode
 		AudioFX.crash(p.x, p.z, Math.min(1, dv / 16));
 		if (car === ac) this.input.rumble(Math.min(1, dv / 12), 0.6, 120 + dv * 12);
 		if (car === ac || src === 'player') NearMiss.onImpact();           // bateu: a sequência de raspadas zera (vehicle/NearMiss.js)
