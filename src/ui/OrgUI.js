@@ -1,12 +1,12 @@
 // ============================================================================
-// OrgUI — o painel de ORGANIZAÇÃO (tecla U; no celular, o botão ORG): as abas FACÇÃO (crime/Faccao.js), ATACADO (crime/Atacado.js)
-// e BICHO (careers/BichoDraw.js). Uma janela só, com abas, para o jogador ver num lugar todas as obrigações e oportunidades do
+// OrgUI — o painel de ORGANIZAÇÃO (tecla U; no celular, o botão ORG): as abas FACÇÃO (crime/Faccao.js), ATACADO (crime/Atacado.js),
+// BICHO (careers/BichoDraw.js), REDE (os amigos — npc/Bonds.js) e ESQUEMAS (crime/Esquemas.js). Uma janela só, com abas, para o jogador ver num lugar todas as obrigações e oportunidades do
 // mundo do crime organizado (Brewer: informação agrupada por tarefa, estado sempre visível, próxima ação destacada).
 // ============================================================================
 
 const OrgUI = {
     tab: 'faccao', _p: null,
-    TABS: [['faccao', '⚖️ Facção'], ['atacado', '📦 Atacado'], ['bicho', '🦁 Bicho']],
+    TABS: [['faccao', '⚖️ Facção'], ['atacado', '📦 Atacado'], ['bicho', '🦁 Bicho'], ['rede', '🤝 Rede'], ['esquemas', '🗝️ Esquemas']],
 
     toggle(g) { if (this._p && this._p.open) return this.close(); if (g.menu.isOpen || g.death || g.arrest || g.sleeping || (typeof Panel !== 'undefined' && Panel.anyOpen())) return; this.show(g); },
     close() { if (this._p) this._p.close(); },
@@ -21,7 +21,7 @@ const OrgUI = {
             window.addEventListener('keydown', (e) => { if (this._p.open && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); e.stopPropagation(); this.close(); } }, true);
         }
         const tabs = `<div class="og-tabs">${this.TABS.map(([k, n]) => `<button class="og-t${k === this.tab ? ' on' : ''}" data-act="tab" data-arg="${k}">${n}${this._badge(g, k)}</button>`).join('')}</div>`;
-        const body = this.tab === 'atacado' ? this.atacado(g) : this.tab === 'bicho' ? this.bicho(g) : this.faccao(g);
+        const body = this.tab === 'atacado' ? this.atacado(g) : this.tab === 'bicho' ? this.bicho(g) : this.tab === 'rede' ? this.rede(g) : this.tab === 'esquemas' ? this.esquemas(g) : this.faccao(g);
         const keep = this._p.open ? this._p.$msg.textContent : '';
         this._p.show('ORGANIZAÇÃO', this._sub(g), tabs + body);
         if (keep) this._p.$msg.textContent = keep;
@@ -30,6 +30,8 @@ const OrgUI = {
         if (k === 'faccao' && Faccao.sits.length) return ' <i class="og-b">!</i>';
         if (k === 'faccao' && Faccao.status >= 2 && Faccao.cebolaLate > 0) return ' <i class="og-b">!</i>';
         if (k === 'atacado' && Atacado.debts.some((d) => d.late)) return ' <i class="og-b">!</i>';
+        if (k === 'rede' && typeof Bonds !== 'undefined' && Bonds.list.some((f) => f.ask)) return ' <i class="og-b">!</i>';
+        if (k === 'esquemas' && typeof Esquemas !== 'undefined' && Esquemas.run.length) return ` <i class="og-b y">${Esquemas.run.length}</i>`;
         if (k === 'bicho' && BichoDraw.pules.length) return ` <i class="og-b y">${BichoDraw.pules.length}</i>`;
         return '';
     },
@@ -42,6 +44,7 @@ const OrgUI = {
         if (a.startsWith('f:')) Faccao.act(g, a.slice(2), arg);
         else if (a.startsWith('a:')) Atacado.act(g, a.slice(2), arg);
         else if (a.startsWith('b:')) BichoDraw.act(g, a.slice(2), arg);
+        else if (a.startsWith('r:') || a.startsWith('e:')) { const t = this._net(g, a, arg); if (t) this._p.msg(t, true); }
         if (this._p.open) this.show(g);
     },
     _reqs(list) { return `<ul class="og-req">${list.map(([ok, t]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✔' : '○'} ${t}</li>`).join('')}</ul>`; },
@@ -138,6 +141,55 @@ const OrgUI = {
         return h + '</div>';
     },
 
+    // ------------------------------------------------------------------ REDE (npc/Bonds.js) e ESQUEMAS (crime/Esquemas.js)
+    _net(g, a, arg) {
+        const [id, w] = String(arg).split('|');
+        switch (a) {
+            case 'r:chat': return Bonds.chat(g, id);
+            case 'r:gift': return Bonds.gift(g, id);
+            case 'r:intro': return Bonds.intro(g, id);
+            case 'r:use': return Bonds.use(g, id, w || 'a');
+            case 'r:yes': return Bonds.answer(g, id, true);
+            case 'r:no': return Bonds.answer(g, id, false);
+            case 'r:cut': { const f = Bonds.drop(id, Bonds.get(id) && Bonds.get(id).known ? 'cortado da rede (X9)' : 'você cortou relação'); return f ? `${f.name} saiu da sua rede.` : null; }
+            case 'e:start': return Esquemas.start(g, arg);
+            case 'e:stop': return Esquemas.stop(g, arg);
+        }
+        return null;
+    },
+    rede(g) {
+        const N = Bonds, d = N.day(), B = (a, l, o = {}) => Panel.btn('r:' + a, l, o);
+        let h = `<p>Consideração é a moeda da rua. Trate bem quem cruza seu caminho e a pessoa oferece o contato; cada amigo tem um ofício, uma habilidade e gente para te apresentar. <b>${N.list.length}/${N.MAX}</b> amigos.</p><div class="dm-grid">`;
+        if (!N.list.length) h += '<div class="dm-card"><h4>Ninguém ainda</h4><p>Converse com as pessoas (de perto, ou tocando nelas no celular) e responda bem: quem gostar de você vai oferecer o número.</p></div>';
+        for (const f of N.list) {
+            const A = N.ARCH[f.arch], col = f.aff >= 60 ? '#22c55e' : f.aff >= 30 ? '#eab308' : '#ef4444', by = f.by && N.get(f.by);
+            const ab = ['a', 'b'].filter((w) => A[w]).map((w) => { const X = A[w], cd = (f.cd[X.id] || -99) > d; return B('use', `${X.label}${cd ? ` (dia ${f.cd[X.id]})` : ` · −${X.aff}`}`, { arg: f.id + '|' + w, on: !cd && f.aff >= X.aff && !f.x9, pri: true }); }).join('');
+            h += `<div class="dm-card${f.ask ? ' on' : f.known ? ' bad' : ''}"><h4>${f.emo} ${f.name}${f.known ? ' 🐀' : ''}<small>${A.label}${by ? ` · afilhado de ${by.name}` : ''}</small></h4>`
+                + `<p>${A.about}</p>${Panel.kv('Consideração', Math.round(f.aff))}${Panel.bar(f.aff / 100, col)}`
+                + (f.ask ? `<p>📞 <b>“${f.ask.t}”</b> <small>(até o dia ${f.ask.due})</small></p><div class="dm-btns">${B('yes', f.ask.v ? `Ajudar (${brl(f.ask.v)})` : 'Ajudar', { arg: f.id, pri: true, on: g.inventory.cash >= f.ask.v })}${B('no', 'Negar', { arg: f.id })}</div>` : '')
+                + `<div class="dm-btns">${ab}</div>`
+                + `<div class="dm-btns">${B('chat', 'Trocar ideia', { arg: f.id, on: f.chat !== d })}${B('gift', `Agrado ${brl(N.giftCost(f))}`, { arg: f.id, on: f.gift !== d && g.inventory.cash >= N.giftCost(f) })}${B('intro', `Me apresenta alguém (−10, precisa ${N.introNeed})`, { arg: f.id, on: N.introCan(f) })}${B('cut', f.known ? 'Cortar o X9' : 'Cortar relação', { arg: f.id })}</div></div>`;
+        }
+        h += '</div>';
+        if (N.feed.length) h += `<div class="dm-card"><h4>📝 Recados</h4>${N.feed.slice(-6).reverse().map((x) => `<p><small>dia ${x.d}</small> ${x.t}</p>`).join('')}</div>`;
+        return h;
+    },
+    esquemas(g) {
+        const E = Esquemas, B = (a, l, o = {}) => Panel.btn('e:' + a, l, o);
+        let h = '<p>Negócios que a sua rede abre. Cada dia o esquema pode CAIR: polícia investigando, amigo com pouca consideração ou um X9 na equipe aumentam o risco.</p><div class="dm-grid">';
+        for (const id of Object.keys(E.DEFS)) {
+            const D = E.DEFS[id], R = E.active(id), known = E.known(id);
+            if (!known) { h += `<div class="dm-card"><h4>❔ ???<small>sem pista</small></h4><p>Alguém na rua (ou um amigo matuto) pode te contar de um negócio grande.</p></div>`; continue; }
+            const pay = D.pay ? `${brl(D.pay[0])}–${brl(D.pay[1])}` : D.mul ? `${Math.round((D.mul - 1) * 100)}% de juros` : D.fee ? `custa ${brl(D.fee)}/dia` : 'todo dia';
+            h += `<div class="dm-card${R ? ' on' : ''}"><h4>${D.emo} ${D.name}<small>${D.days ? `${D.days} dia(s)` : 'contínuo'} · ${pay}</small></h4><p>${D.about}</p>`
+                + (R ? `${Panel.kv('Situação', D.daily ? 'rodando' : `faltam ${R.left} dia(s)`)}${Panel.kv('Risco hoje', Math.round(E.risk(g, R) * 100) + '%')}${D.daily ? `<div class="dm-btns">${B('stop', 'Encerrar', { arg: id })}</div>` : ''}`
+                    : `${this._reqs(E.reqs(g, id))}<div class="dm-btns">${B('start', 'Começar', { arg: id, pri: true, on: E.can(g, id) })}</div>`)
+                + '</div>';
+        }
+        h += '</div>';
+        if (E.log.length) h += `<div class="dm-card"><h4>📝 Histórico</h4>${E.log.slice(-6).reverse().map((x) => `<p><small>dia ${x.d}</small> ${x.t}</p>`).join('')}</div>`;
+        return h;
+    },
     _css() {
         const st = document.createElement('style');
         st.textContent = `

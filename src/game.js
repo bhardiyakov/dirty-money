@@ -1109,6 +1109,7 @@ class Game {
 			if (dB) StreetLife.update(this, dB);                                // a rua viva: movimento por hora, acontecimentos, conversas
 			Chaos.update(this, dt);                                       // pedestres entre si: esbarrão, roda de briga, dominó, bêbado, dança, desmaio, dinheiro voando
 			if (typeof StreetIdle !== 'undefined' && dB) StreetIdle.update(this, dB);
+			if (typeof Bonds !== 'undefined') Bonds.update(this, dt);                  // o olheiro amigo de vigia (npc/Bonds.js)
 			if (typeof Talk !== 'undefined') Talk.update(this, dt);                   // um pedestre puxa assunto com você, e você responde (npc/Talk.js)     // mendigos no centro e na periferia (sentar, ponto e conversa: WanderState)
 			Rescue.update(this, dt);                                      // feridos sangrando, quem liga para o 192 e as ambulâncias
 			Buses.update(this, dt);                                       // as linhas de ônibus: pontos, horários, os ônibus perto da câmera e o embarque
@@ -3074,6 +3075,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this._respawn('station', hours === null && light ? this._wakeInfo(O.hours).hours : hours);
 		this._flash(this.heat.arrestSummary(report) + (trunkMsg || ''));
 		if (typeof Faccao !== 'undefined') Faccao.afterArrest(this, report);       // (o delegado pode oferecer delação)
+		if (typeof Bonds !== 'undefined') Bonds.afterArrest(this, report);         // (o advogado amigo: habeas corpus)
 	}
 
 	// Desce do veículo no lugar onde ele parou (o jogador a pé fica sem posição enquanto dirige).

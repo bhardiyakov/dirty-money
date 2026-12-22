@@ -32,7 +32,7 @@ class GuideUI {
     index() {
         const out = [[null, 'O BÁSICO'], ['start', 'Começo rápido'], ['corres', 'Corres (quadro de trampos)'], ['puzzles', 'Cofres e caixas de força'], ['controls', 'Controles'], ['money', 'Dinheiro sujo × limpo'], ['police', 'Polícia e procurado'], ['bags', 'Bolsas, peso e fôlego'],
             ['fail', 'Prisão, morte e Tribunal'], [null, 'O MUNDO'], ['favela', 'Favela, facção e missões'], ['bairros', 'Mirante, Roça e Serra'], ['street', 'A rua: acontecimentos'], ['shops', 'Lojas, armas e itens'], ['vehicles', 'Veículos'], ['airport', 'Aeroporto, aviões e paraquedas'],
-            ['home', 'Casa, imóveis e save'], ['goals', 'Metas e desafios do dia'], [null, 'IMPÉRIO'], ['empire', 'Soldados, galpões e lavagem'], ['influence', 'Malha de influência'], ['dominion', 'Domínio e estações'], ['banks', 'Bancos'], ['pool', 'Sinuca no bar'], ['truco', 'Truco no bar'], [null, 'CRIME ORGANIZADO'], ['faccao', 'A família: batismo, cebola e disciplina'], ['debate', 'Situações e debates'], ['guerra', 'Guerra entre facções'], ['atacado', 'Atacado, consignado e varejo'], ['extracao', 'Bicho: extração e pule'], ['golpes', 'Golpes: vítimas e inquéritos'], [null, 'ASSALTOS, NEGÓCIOS E CARROS'], ['robbery', 'Assalto a lojas'], ['burglary', 'Roubo furtivo e invasão de casas'], ['traces', 'Rastros e fuga'], ['heists', 'Joalherias e golpes'], ['business', 'Negócios próprios'], ['mechanic', 'Mecânica e porta-malas'], ['racing', 'Corridas (rachas e autódromo)'], [null, 'EVOLUÇÃO'], ['level', 'Nível e habilidades'], ['notoriety', 'Notoriedade (dificuldade)'], ['achievements', 'Conquistas e platina'], [null, 'CARREIRAS DO CRIME'], ['careers', 'Como as carreiras funcionam']];
+            ['home', 'Casa, imóveis e save'], ['goals', 'Metas e desafios do dia'], [null, 'IMPÉRIO'], ['empire', 'Soldados, galpões e lavagem'], ['influence', 'Malha de influência'], ['dominion', 'Domínio e estações'], ['banks', 'Bancos'], ['pool', 'Sinuca no bar'], ['truco', 'Truco no bar'], [null, 'CRIME ORGANIZADO'], ['faccao', 'A família: batismo, cebola e disciplina'], ['debate', 'Situações e debates'], ['guerra', 'Guerra entre facções'], ['rede', 'Rede de consideração (amigos)'], ['esquemas', 'Esquemas do crime'], ['atacado', 'Atacado, consignado e varejo'], ['extracao', 'Bicho: extração e pule'], ['golpes', 'Golpes: vítimas e inquéritos'], [null, 'ASSALTOS, NEGÓCIOS E CARROS'], ['robbery', 'Assalto a lojas'], ['burglary', 'Roubo furtivo e invasão de casas'], ['traces', 'Rastros e fuga'], ['heists', 'Joalherias e golpes'], ['business', 'Negócios próprios'], ['mechanic', 'Mecânica e porta-malas'], ['racing', 'Corridas (rachas e autódromo)'], [null, 'EVOLUÇÃO'], ['level', 'Nível e habilidades'], ['notoriety', 'Notoriedade (dificuldade)'], ['achievements', 'Conquistas e platina'], [null, 'CARREIRAS DO CRIME'], ['careers', 'Como as carreiras funcionam']];
         if (this.g.careers) for (const c of this.g.careers.list) out.push(['career_' + c.id, `${c.icon} ${c.name}`]);
         out.push([null, 'MAIS'], ['tips', 'Dicas'], ['radio', 'Rádio, músicas e sons (créditos)']);
         return out;
@@ -124,6 +124,37 @@ GuideUI.PAGES = {
         <li>Calote por <b>apreensão da polícia</b> é circunstancial: explique e a família entende.</li></ul>
         <p>Resultados: <b>conscientizou</b> → reparação → gancho → exclusão → cobrança. Faltar à ideia é decidido sem você.</p>
         <div class="gd-tip">Na sintonia da <b>Disciplina</b> é você quem media os casos dos outros: pena proporcional ao erro e ao contexto.</div>`,
+
+    rede: () => `<h2>Rede de consideração</h2>
+        <p>A rua lembra de você. Quem você trata bem na conversa ganha <b>consideração</b> por você — e, passado o ponto, oferece o número: aceite e a pessoa entra na sua <b>Rede</b> (até <b>10 amigos</b>, em <b>Organização › 🤝 Rede</b>). Quem você destratou também lembra: na próxima vez vem cobrar, e um pedido de desculpa zera a conta.</p>
+        <table><tr><th>Ofício</th><th>O que faz por você</th></tr>
+        <tr><td>⚖️ Advogado</td><td>Pega teu caso (fiança menor, armas ficam) e, se você cair, o habeas corpus devolve metade da fiança.</td></tr>
+        <tr><td>🗂️ Escrivão</td><td>Some com o inquérito: ficha limpa.</td></tr>
+        <tr><td>👮 PM do arrego</td><td>Alivia uma estrela (ou a pressão no morro) e abre o esquema do ARREGO.</td></tr>
+        <tr><td>🪪 Despachante</td><td>Documento novo (a polícia perde a tua descrição) e chip bucha contra grampo.</td></tr>
+        <tr><td>💱 Doleiro · 🦁 Bicheiro</td><td>Lavam dinheiro por fora (taxa alta, sem fachada).</td></tr>
+        <tr><td>💍 Receptador · 🔧 Mecânico</td><td>Compra as joias sem rastro · esquenta o carro que a polícia procura.</td></tr>
+        <tr><td>👀 Olheiro</td><td>Vigia (avisa quando a polícia chega perto) e descobre quem te caguetou.</td></tr>
+        <tr><td>🩺 Enfermeira</td><td>Cuida dos ferimentos, sem ficha de hospital.</td></tr>
+        <tr><td>🚛 Matuto · 🏪 Comerciante</td><td>Conta de uma carga (abre esquema) · te dá um álibi (apaga o último crime).</td></tr></table>
+        <ul><li>Usar a habilidade <b>gasta consideração</b>; troca de ideia, agrado e favor feito <b>recuperam</b>. Amigo esquecido esfria.</li>
+        <li>Com 50 de consideração o amigo te <b>apresenta</b> alguém do círculo dele — e vira <b>padrinho</b>: se o afilhado caguetar, o padrinho perde consideração com você.</li>
+        <li>Amigos <b>pedem favores</b>: ajudar sobe muito, negar desce. Encomenda “pra guardar” pode estar quente.</li>
+        <li><b>X9</b>: amigo com pouca consideração e você com a ficha suja pode abrir a boca (inquérito aberto). Ninguém avisa quem foi: a fofoca da rua ou o olheiro entregam o rato 🐀, e você corta a relação.</li>
+        <li><b>Grampo</b>: com a polícia investigando, ligar pelo celular pode virar prova — o chip bucha protege.</li></ul>
+        <div class="gd-tip">Na conversa há assuntos novos: <b>fofoca</b> (bem ouvida, entrega o X9), <b>papo de negócio</b> (topar dá a pista de um esquema) e <b>proceder</b> (concordar soma conceito na facção).</div>`,
+
+    esquemas: () => `<h2>Esquemas do crime</h2>
+        <p>Negócios que a sua rede abre (<b>Organização › 🗝️ Esquemas</b>). Cada um pede amigos de certos ofícios e um investimento. Todo dia o esquema pode <b>cair</b>: polícia investigando, amigo envolvido com pouca consideração ou um X9 na equipe aumentam o risco. Caiu: perde o investido e a polícia abre inquérito.</p>
+        <table><tr><th>Esquema</th><th>Precisa</th><th>Rende</th></tr>
+        <tr><td>🕳️ O Túnel</td><td>Pista + comerciante, mecânico, matuto · R$ 60 mil</td><td>R$ 380–720 mil em 6 dias (dinheiro quente: atrai o bote)</td></tr>
+        <tr><td>🚛 Roubo de carga</td><td>Pista + matuto, receptador · R$ 12 mil</td><td>R$ 45–95 mil em 2 dias</td></tr>
+        <tr><td>💸 Agiotagem</td><td>R$ 10 mil</td><td>45% de juros em 5 dias, menos o calote (PM ou olheiro amigo cobram)</td></tr>
+        <tr><td>📱 Celular na cadeia</td><td>Advogado · R$ 6 mil</td><td>R$ 14–22 mil e conceito na facção</td></tr>
+        <tr><td>🍊 Laranja</td><td>Comerciante · R$ 8 mil</td><td>Lava até R$ 6 mil por dia (12%)</td></tr>
+        <tr><td>🦁 Ponto do bicho</td><td>Bicheiro · R$ 15 mil</td><td>Renda diária</td></tr>
+        <tr><td>🤝 Arrego</td><td>PM amigo · R$ 1.500/dia</td><td>Crime que a polícia não viu ao vivo não vira inquérito. Atrasou, o morro esquenta.</td></tr></table>
+        <div class="gd-tip"><b>O bote</b>: muito dinheiro na mão chama policial corrupto. O recado chega pelo Sargento Brito: pague, ou eles vêm te buscar (3 ★). Com um advogado amigo de peso, dá para mandá-los embora.</div>`,
 
     guerra: () => `<h2>Guerra entre facções</h2>
         <p>A relação com a facção rival passa por <b>paz</b>, <b>tensão</b>, <b>guerra</b> e <b>trégua</b>. Cada rival que você derruba esquenta o clima, e o tempo também mexe nele.</p>
