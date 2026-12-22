@@ -98,6 +98,20 @@ module.exports = {
                 const u = bike.velocity; bike.throwRider(1, 0, 9, 'crash', { x: u.x + 12, y: 0, z: u.z }); Vehicle.onThrow = f;
                 O.bike = { x: got && got.x - u.x };
             }
+            // ... e voa de verdade, com o corpo físico, de cima do banco (não basta pedir a velocidade)
+            const fly = game.vehicleManager.vehicles.find((v) => v.isBike && v !== bike && v.riderVariant != null && !v.wrecked && v.phys);
+            if (fly) {
+                await reset(); pl.teleport(new BABYLON.Vector3(X - 5, 0, Z - 6)); game.camera.manual = true; game.camera.manYaw = game.camera.yaw = 0;      // (a moto na frente da câmera: fora dela ninguém tem corpo físico)
+                const put = () => { fly.phys.disablePreStep = false; fly.body.position.set(X - 9, 0.6 + Relief.at(X - 9, Z), Z); fly.body.rotationQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(Math.PI / 2, 0, 0); fly.phys.setLinearVelocity(BABYLON.Vector3.Zero()); };
+                put(); await step(1); fly.phys.disablePreStep = true;
+                await step(150, () => fly.riderVariant != null && !(fly.visual.rider && Char3D.shownOf(fly.visual.rider)));
+                if (fly.riderVariant != null) {
+                    put(); await step(1); const x0 = fly.position.x, n = game.casualties.length, th = RoadRage.onThrow; RoadRage.onThrow = () => false;
+                    fly.throwRider(1, 0, 9, 'crash', { x: 12, y: 0, z: 0 }); RoadRage.onThrow = th;
+                    const c = game.casualties[n]; let phys = false; await step(150, () => { if (c && c.rag && c.rag.phys) phys = true; });
+                    if (c) O.fly = { phys, why: PhysRagdoll.stats.lastWhy, d: c.position.x - x0 };
+                }
+            }
             O.falls = { jab: Impact.falls(Impact.strike(Melee.punchL)), g9: Impact.dv(Impact.bullet(Weapons.pistol)) };
             O.clips = [...clips].filter((k) => /^(flail|tumble|hurt)/.test(k));
             return O;
@@ -108,8 +122,10 @@ module.exports = {
         c.ok(r.corpse && !r.corpse.on && Math.abs(r.corpse.dv - r.corpse.want) < 0.03, `o corpo morto também leva a bala (${JSON.stringify(r.corpse)})`);
         for (const g of r.blow) c.ok(!g.none && Math.abs(g.got - g.want) < 0.06, `${g.k}: ${g.none || `${g.J.toFixed(0)} N·s → ${g.got.toFixed(2)} m/s (esperado ${g.want.toFixed(2)})`}`);
         c.ok(!r.falls.jab && r.falls.g9 < 0.05, 'jab não derruba ninguém e bala não arremessa');
-        for (const g of r.car) c.ok(!g.none && g.d > g.lo * 0.6 && g.d < g.hi * 1.3 && g.keep > g.v * 0.7, g.none ? `carro a ${g.v}: ${g.none}` : `carro de ${g.kg} kg a ${g.v} m/s: ${g.d.toFixed(1)} m (Searle ${g.lo.toFixed(1)}–${g.hi.toFixed(1)}), pico ${g.top.toFixed(1)} m/s, o carro segue a ${g.keep.toFixed(1)}`);
+        // (+1,5 m: o trecho em que o corpo vai em cima do capô, junto com o carro — a fórmula conta a partir da projeção. Varia com o modelo que calhou)
+        for (const g of r.car) c.ok(!g.none && g.d > g.lo * 0.6 && g.d < g.hi * 1.3 + 1.5 && g.keep > g.v * 0.7, g.none ? `carro a ${g.v}: ${g.none}` : `carro de ${g.kg} kg a ${g.v} m/s: ${g.d.toFixed(1)} m (Searle ${g.lo.toFixed(1)}–${g.hi.toFixed(1)}), pico ${g.top.toFixed(1)} m/s, o carro segue a ${g.keep.toFixed(1)}`);
         if (r.bike) c.ok(Math.abs(r.bike.x - 12) < 0.01, 'o piloto sai com a velocidade que a moto tinha');
+        if (r.fly) c.ok(r.fly.phys && r.fly.d > 5 && r.fly.d < 20, `o piloto voa da moto a 12 m/s com o corpo físico (${r.fly.phys}, ${r.fly.why}): ${r.fly.d.toFixed(1)} m`);
         c.eq(r.clips.join(), '', 'nenhum clipe de arremesso ou de golpe');
         c.noErrors(errors, 'impactos');
         await close();

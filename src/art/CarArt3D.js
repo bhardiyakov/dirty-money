@@ -308,6 +308,26 @@ const CarArt3D = {
 		return (D._well = out.length ? out : null);
 	},
 
+	// O PERFIL DA LATARIA visto de lado (m sem a escala): a altura do topo (na faixa do meio da largura) em 13 pontos da traseira à
+	// frente — capô, para-brisa, teto e porta-malas de verdade, para o corpo de quem é atropelado (PhysRagdoll._cabin). Uma vez por modelo.
+	profileOf(id) {
+		const D = this._defs[id];
+		if (!D) return null;
+		if (D._prof !== undefined) return D._prof;
+		const b = this._read(D.body, D.q, D.pack), N = 12, hl = D.len / 2, dz = D.len / N, top = new Array(N + 1).fill(0), mx = D.wid * 0.36;
+		const put = (z, y) => { const t = (z + hl) / dz, i = Math.round(t); if (i >= 0 && i <= N && Math.abs(t - i) < 0.35) top[i] = Math.max(top[i], y); };
+		for (let i = 0; i + 2 < b.ni; i += 3) {
+			const v = [b.I[i], b.I[i + 1], b.I[i + 2]].map((j) => [b.P[j * 3] * b.q, b.P[j * 3 + 1] * b.q, b.P[j * 3 + 2] * b.q]);
+			// (as chapas grandes têm poucos vértices: cada aresta é percorrida)
+			for (let e = 0; e < 3; e++) {
+				const p = v[e], q = v[(e + 1) % 3], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / (dz * 0.5)));
+				for (let s = 0; s <= n; s++) { const t = s / n; if (Math.abs(p[0] + (q[0] - p[0]) * t) < mx) put(p[2] + (q[2] - p[2]) * t, p[1] + (q[1] - p[1]) * t); }
+			}
+		}
+		for (let i = 0; i <= N; i++) if (!top[i]) top[i] = Math.max(top[i - 1] || 0, i < N ? top[i + 1] : 0);
+		return (D._prof = { hl, hw: D.wid / 2, dz, top });
+	},
+
 	// A CABINE do modelo (m sem a escala), pelos vidros: a faixa de baixo (o peitoril) e a de cima (o teto) — onde começa e acaba o
 	// vidro (z) e a meia largura (x) em cada altura. Dá a caixa escura do interior (quads) e o lugar da CABEÇA do motorista (banco da
 	// esquerda) e do passageiro (o mesmo, espelhado): seat = (x, y, z, raio). null = sem vidro (moto, barco).

@@ -311,7 +311,7 @@ class NPC {
 	//   • NA PERNA (abaixo de ~0,8 m): a perna falha e ele CAI — com o corpo físico (Ragdoll 'trip': correndo, o embalo leva o corpo para
 	//     a frente por cima da perna presa; parado, ela é varrida e ele desaba), fica um instante no chão, levanta e sai correndo;
 	//   • CORRENDO (acima de Config.art.flinch.stagger.minRun m/s), em outro lugar: CAMBALEIA (Flinch.stagger) e segue correndo, sem
-	//     parar no clipe 'hurt' (fugindo, renova a fuga para longe do tiro).
+	//     parar (fugindo, renova a fuga para longe do tiro).
 	// false = a reação de sempre (hurt).
 	_shotReact(from) {
 		const sh = this._shot;

@@ -169,7 +169,7 @@ module.exports = {
             const L = game.combat.strikes || [];
             out.counter = !!(L.length && L[L.length - 1].counter);
             // contra-ataque × golpe normal: o dano
-            const M = Melee.punch, hit = (counter) => { n.hp = n.maxHp = 500; game.combat._land({ who: { position: P }, M, kind: 'punch', dmgMul: 1, source: 'player', counter, onHit: null }, n, N.x, N.z); return 500 - n.hp; };
+            const M = Melee.punch, hit = (counter) => { n.hp = n.maxHp = 500; game.combat._land({ who: { position: P, heading: () => Math.atan2(n.position.x - P.x, n.position.z - P.z) }, M, kind: 'punch', dmgMul: 1, source: 'player', counter, onHit: null }, n, N.x, N.z); return 500 - n.hp; };
             out.dmg = { normal: hit(false), counter: hit(true) };
             game.timeScale = 1; game._slowUntil = 0;
             return out;

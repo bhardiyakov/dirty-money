@@ -33,6 +33,15 @@ class Ragdoll {
         this.vel = opts.vel || (here ? opts.run : this.burst || this.car ? opts.run : { x: this.dx * p, y: 0, z: this.dz * p }) || null;
         this.limp = this.lethal || this.stay;       // (sem sentidos: nenhum músculo segura)
         const a = this.av.actor, T = Config.ragdoll.phys && Config.ragdoll.phys.trip;
+        // (quem sai de um veículo parte como ia nele: virado para a frente, sentado no banco ou montado)
+        if (this.from && this.from.body) {
+            const f = this.from.body.getDirection(BABYLON.Axis.Z);
+            a.setHeading(Math.atan2(f.x, f.z));
+            const V = this.from.visual;
+            const same = !!(V && V.rider && typeof Char3D !== 'undefined' && Char3D.handOver(V.rider, a) && Char3D.shownOf(a));
+            const rode = a.play(this.from.isBike ? 'ride_moto' : 'sit', 'none', { restart: true }), S = this.from.isBike && rode && V && V.seat;
+            if (S && S.y) this.pose = { h: same ? 0 : S.y, pitch: 0 };            // (a origem do clipe de pilotar é o BANCO: sem isso ele nasceria dentro do chão — o boneco que pilotava já está lá)
+        }
         this.heading = a.heading || 0;              // (cai de onde está virado: a física decide de bruços ou de costas)
         this.prone = jolt && !!opts.prone;
         this.t = 0; this.done = false; this.landed = jolt; this.phase = 'air';
@@ -197,6 +206,7 @@ class Casualty {
         const sheet = opts.look ? opts.look.sheet : game.sprites.sheets[opts.sheet || 'civA'];
         this.actor = new SpriteActor(game.scene, sheet, opts.look ? opts.look.row : opts.variant || 2, 'casualty');
         this.pos = new BABYLON.Vector3(pos.x, 0, pos.z);
+        if (typeof Char3D !== 'undefined') Char3D._pick = 0;                    // (o boneco 3D dele já no próximo quadro)
         this.threat = opts.threat || { x: pos.x, z: pos.z };
         this.state = 'rag';
         this.life = 0;
@@ -211,6 +221,9 @@ class Casualty {
             return;
         }
         this._knock = !opts.lethal && typeof Injury !== 'undefined' ? Injury.knock({ power: this.power, kind: 'crash' }) : null;
+        // (sem lugar nem clipe o boneco 3D não nasce, e sem ele não há corpo físico)
+        this.actor.setPosition(this.pos.x, this.pos.z);
+        this.actor.play('idle', 'none');
         this.rag = new Ragdoll({
             actor: this.actor, pos: this.pos,
             onEnd: (dead) => this._ragEnd(dead),

@@ -56,7 +56,7 @@ const Flinch = {
 	},
 
 	// CAMBALEIO de quem leva o tiro CORRENDO (o jogador e os NPCs — ver player.takeDamage e NPC.takeDamage): em vez de parar no clipe
-	// 'hurt', a corrida segue e o corpo todo balança por cima dela, como um boneco de molas — um pêndulo amortecido de 2 eixos (de lado e
+	// a corrida segue e o corpo todo balança por cima dela, como um boneco de molas — um pêndulo amortecido de 2 eixos (de lado e
 	// para a frente/trás) que o impacto empurra: inclina para onde a bala empurrou, passa um pouco do ponto ao se segurar e volta (some em
 	// ~1 s). O corpo inteiro inclina sobre os pés, o tronco mais (dobra na cintura), a cabeça fica para trás um instante (chicote) e o
 	// braço do outro lado abre para equilibrar. Na perna (`leg`), o corpo afunda para o lado da perna atingida (o passo falha).

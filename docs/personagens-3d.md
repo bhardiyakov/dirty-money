@@ -615,7 +615,7 @@ presas por `Physics6DoFConstraint` com limites de articulação.
   - Vale para pedestres (`NPC.die`), policiais (`PoliceOfficer.die`) e o jogador (`Game._startDeath`).
   - No jogador, a tela "FIM DA LINHA" espera o corpo assentar, como no atropelamento.
 - **Antes de desabar.** Quem morre pergunta antes (`PhysRagdoll.can`). Fora da câmera, longe, sem vaga, na água ou de carro, cai com o
-  clipe `dead` de sempre: o arremesso encenado não sabe só desabar.
+  clipe `dead` de sempre.
 - **Explosão.** O impulso por área no corpo todo (`Impact.burst`).
   Na borda da explosão, quem morre sem ser arremessado desaba na direção da onda.
 - **Queda.** A queda livre sem paraquedas já usava o arremesso letal, e agora ele é físico.
@@ -664,7 +664,7 @@ de parado deslizando pelo chão, e o NPC parava no estado `HURT`.
   - **na perna** (abaixo de ~0,8 m): cai pelo corpo físico, Ragdoll `'trip'` (não letal). Correndo, o embalo segue no tronco e nos
     braços (`Config.ragdoll.phys.trip.run`), a perna atingida fica (`legRun`) e é varrida para onde a bala empurrou (`sweep`): o corpo
     passa por cima dela e cai, em geral de bruços. Parado, a perna é varrida e ele desaba. Fica `rest` s (0,45) no chão, levanta
-    (`getup_f`/`getup`) e volta a fugir correndo. Sem corpo físico (2,5D, longe, sem vaga), o tombo encenado curto. `Config.npc.legShotFall`
+    (`getup_f`/`getup`) e volta a fugir correndo. Sem corpo físico (longe, fora da câmera, sem vaga), cai como ponto de massa. `Config.npc.legShotFall`
     desliga;
   - **correndo**, em outro lugar: cambaleia e segue fugindo, para longe do tiro, sem o estado `HURT`. Brigando, o estado da briga decide.
 - **Policial** (`PoliceOfficer._shotReact`): o mesmo. Na perna, cai pelo corpo físico (`'trip'`), levanta e o gerente o põe de volta

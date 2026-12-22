@@ -352,7 +352,7 @@ class PoliceOfficer {
     //   • NA PERNA (abaixo de ~0,8 m): CAI com o corpo físico (Ragdoll 'trip': correndo atrás de alguém, o embalo leva o corpo por cima da
     //     perna presa), fica um instante no chão, levanta e o gerente o põe de volta na perseguição;
     //   • CORRENDO (acima de Config.art.flinch.stagger.minRun m/s), em outro lugar: CAMBALEIA (Flinch.stagger) e segue correndo — sem
-    //     parar no clipe 'hurt' (o tiro ainda atrasa o dele: fireCd).
+    //     parar (o tiro ainda atrasa o dele: fireCd).
     _shotReact(from, source) {
         const sh = this._shot;
         if (!sh || this.free || this.arrest || this.vaulting || this.index < 0) return false;
@@ -367,7 +367,7 @@ class PoliceOfficer {
         }
         if (!running || typeof Flinch === 'undefined' || this.action) return false;
         if (!Flinch.stagger(this, { dx: sh.dx, dz: sh.dz, power: sh.power, ox: sh.ox, oz: sh.oz })) return false;
-        this.fireCd = Math.max(this.fireCd, this.spec.hurt);           // (o tiro dele atrasa como no 'hurt', mas a corrida segue)
+        this.fireCd = Math.max(this.fireCd, this.spec.hurt);           // (o tiro dele atrasa, mas a corrida segue)
         this.hurtTimer = 0;
         return true;
     }

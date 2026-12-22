@@ -56,11 +56,25 @@ corpo desaba no lugar (0,14 a 0,25 m).
 | 18 | 65 | 19,4 | 17,4 a 25 |
 | 22 | 79 | 32,6 | 26 a 37,4 |
 
+Os números mudam com o carro: num de capô comprido a pessoa vai em cima dele por mais um metro antes de ser projetada, e isso a fórmula
+não conta. O teste aceita até 30% acima da faixa mais 1,5 m.
+
+**A lataria cede.** Num carro real o capô amassa e o vidro trinca, e o corpo sai um pouco mais devagar que o carro. No jogo a lataria é
+rígida e punha o corpo na velocidade inteira (ou acima): a 15 m/s ele ia a 24 m. Agora ele sai com no máximo `Config.impact.carry` (0,88) da
+velocidade do carro no toque. É uma aproximação, não uma simulação de deformação. Medido no carro de 1050 kg: 10 m/s → 9,3 m; 15 m/s → 16,1 m
+(Searle: 12,1 a 17,4). As velocidades da tabela que não são essas foram medidas antes desse ajuste.
+
 **Voo.** Moto: 6 m/s → 3,9 m; 10 → 8,5; 15 → 18; 20 → 34. Para-brisa: 15 m/s → sai a 13,5 e para em 16 m; 25 → 24,2 e 52 m. Atravessar o
 vidro tira pouca velocidade.
 
 ## Detalhes
 
+- **A lataria que pega a pessoa é a do modelo desenhado** (`CarArt3D.profileOf` → `PhysRagdoll._cabin`): capô, para-brisa e teto viram
+  fatias convexas, então o corpo dobra sobre o capô e sobe no vidro na altura certa de cada carro. A batida do para-choque continua sendo
+  da caixa do carro.
+- **Quem sai de um veículo parte como ia nele**: sentado no carro, montado na moto (a altura do banco é a do modelo), virado para a frente.
+- **O piloto que cai é o mesmo boneco que pilotava** (`Char3D.handOver`). Um boneco novo esperava o clipe chegar e entrava esmaecendo, e sem
+  boneco à mostra não há corpo físico: o piloto voava invisível ou só como ponto de massa.
 - **O chão e os muros do corpo** (o retalho de 12 × 12 m) só existem para ele (bit 32 do Havok). Eles eram colisores para tudo, e o carro
   que atropelava parava seco na borda invisível do retalho.
 - **O corpo físico leva bala** (`PhysRagdoll.ray`): caído ou morto, o pedaço atingido recebe o momento dela.

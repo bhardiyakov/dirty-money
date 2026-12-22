@@ -58,7 +58,7 @@ const Config = {
 			fadeWater: 0.32 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
-		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para no clipe 'hurt' — o corpo
+		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para — o corpo
 		// balança numa mola de `w` rad/s e amortecimento `zeta`, por cima da corrida; o jogador perde até `dip` da velocidade e é levado
 		// `drift` m para onde a bala empurrou, em `dur` s.
 		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 },
@@ -737,7 +737,8 @@ const Config = {
 	// FÍSICA DOS IMPACTOS (combat/Impact.js; docs/impactos.md): e = restituição do golpe na carne; mass = a massa (kg) que cada região oferece a um golpe
 	// (a cabeça com o que o pescoço segura; o tronco com o que vem junto); body = o corpo inteiro; comH = altura do centro de massa (m);
 	// step = o quanto um passo segura (m); glassJ = energia (J) para romper o para-brisa laminado; bailPush = o impulso das pernas de quem pula (m/s).
-	impact: { e: 0.1, mass: { head: 6.5, chest: 40, belly: 45, legs: 18 }, body: 72, comH: 0.98, step: 0.45, glassJ: 1500, bailPush: 1.6 },
+	impact: { e: 0.1, mass: { head: 6.5, chest: 40, belly: 45, legs: 18 }, body: 72, comH: 0.98, step: 0.45, glassJ: 1500, bailPush: 1.6,
+		carry: 0.88 },                 // (atropelado: a parte da velocidade do carro com que o corpo é projetado — a lataria e o vidro cedem)
 
 	ragdoll: {
 		minPower: 3.5,

@@ -848,7 +848,9 @@ const Char3D = {
 			const C = this.npcs.get(a), M = modelOf(a);
 			if (C && M && C.model !== M) {
 				// machucou (outro nível de dano) ou o jogador trocou de roupa: o modelo novo entra quando estiver pronto (sem piscar)
-				if (M.ready) C.setModel(M);
+				// — e só com o clipe de agora já assado nele: sem isso o boneco sumia por alguns quadros a cada troca de detalhe; o corpo
+				// físico no ar não troca
+				if (M.ready && !a._ragInst && !(C.shown && C._last && [undefined, 'wait'].includes(M.clip(C._last.key)))) C.setModel(M);
 				continue;
 			}
 			if (C && !M) { this._free(C); this.npcs.delete(a); continue; }
@@ -866,6 +868,17 @@ const Char3D = {
 			}
 		}
 		for (const [a, C] of this.npcs) if (!keep.has(a)) { this._free(C); this.npcs.delete(a); }
+	},
+	// A MESMA PESSOA mudou de ator (o piloto que cai da moto vira um corpo solto): o boneco vai junto, com a pose que tinha — um novo
+	// esperaria o clipe chegar e entraria esmaecendo, e sem boneco à mostra não há corpo físico.
+	handOver(from, to) {
+		const C = this.npcs && this.npcs.get(from), g = this._game;
+		if (!C || !C.pal || from === to || (g && to === g.player.actor)) return false;
+		const old = this.npcs.get(to);
+		if (old) this._free(old);
+		this.npcs.delete(from); this.npcs.set(to, C);
+		C.actor = to; to._born = 0;
+		return true;
 	},
 	// Um boneco que saiu do raio: guardado para reaproveitar (até 40), ou destruído.
 	_pool: [],

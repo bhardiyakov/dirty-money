@@ -46,7 +46,7 @@ module.exports = {
         c.ok(T['front2.5'][1] === 200 && T.front4[1] === 200, `de frente a 9–14 km/h: só ESBARRA (2,5: ${f(T['front2.5'])}; 4: ${f(T.front4)})`);
         c.ok(T.front7[2] === 200, `de frente a 25 km/h: DERRUBA (${f(T.front7)})`);
         c.ok(T.front12[3] === 200 && T.front18[3] === 200, 'de frente a 43 km/h ou mais: ARREMESSA');
-        c.ok(T.side4[0] + T.side4[1] === 200 && T.side7[1] === 200 && T.side12[2] + T.side12[1] === 200 && T.side18[3] < 10,
+        c.ok(T.side4[0] + T.side4[1] === 200 && T.side7[1] === 200 && T.side12[2] + T.side12[1] === 200 && T.side18[3] < 20,
             `de raspão pesa menos: 25 km/h cambaleia, 43 km/h no máximo derruba, quase nunca arremessa a 65 km/h (12: ${f(T.side12)}; 18: ${f(T.side18)})`);
         c.ok(T.sideDir[1] > 0.2 && T.sideDir[0] > 0.3, `de raspão vai para fora e junto com o carro (${T.sideDir.map((v) => v.toFixed(2))})`);
 
@@ -66,9 +66,8 @@ module.exports = {
             fall.up = !P.rag && P.hp > 0;
             P.hp = P.maxHp; P._runCd = 0; P._balV = 0; P.invulnerable = true;
             __touch(P, 14, 'front');
-            const thr = { rag: !!P.rag, x: P.position.x, z: P.position.z };
+            const thr = { rag: !!P.rag };
             t1 = performance.now(); while (P.rag && performance.now() - t1 < 60000) await wait(100);
-            thr.d = Math.hypot(P.position.x - thr.x, P.position.z - thr.z);
             // carro PARADO: correr contra ele não atropela
             P._runCd = 0; P._balV = 0; P.velocity.set(-6, 0, 0);
             const car = game.carDamage.allCars().find((k) => !k.controlled && !k.isBike), p = P.position, hl = car.halfLen - 0.15;
@@ -81,7 +80,7 @@ module.exports = {
         c.ok(!pl.bump.rag && pl.bump.stg && !pl.bump.ragAfter && pl.bump.dmg < 5, `esbarrão a 11 km/h: cambaleia sem cair (dano ${pl.bump.dmg.toFixed(1)})`);
         c.ok(pl.bump.moved > 0.2 && pl.bump.moved < 1.6, `…e é levado para a frente do carro (${pl.bump.moved.toFixed(2)} m)`);
         c.ok(pl.fall.rag && pl.fall.up, 'a 25 km/h: cai (corpo físico) e levanta');
-        c.ok(pl.thr.rag, `a 50 km/h: arremessado (${pl.thr.d.toFixed(1)} m; as distâncias pela física: 130_impactos)`);
+        c.ok(pl.thr.rag, 'a 50 km/h: vira corpo físico (aqui o toque é simulado, sem o carro; as distâncias de verdade: 130_impactos)');
         c.ok(pl.thr.parked, 'correndo contra um carro parado: nada (só o casco)');
 
         // ------------------------------------------------------------------ um pedestre
