@@ -85,7 +85,7 @@ class FarProxy {
 		if (FarProxy.BIOME) return;
 		const B = WorldMap.B, T = FarProxy.BIOME = [];
 		T[B.SEA] = [0.2, 0.32, 0.4]; T[B.SAND] = [0.84, 0.78, 0.6]; T[B.GRASS] = [0.4, 0.56, 0.26]; T[B.FOREST] = [0.19, 0.34, 0.16];
-		T[B.FARM] = [0.6, 0.58, 0.32]; T[B.SWAMP] = [0.32, 0.41, 0.29]; T[B.ROCK] = [0.5, 0.48, 0.45]; T[B.FAVELA] = [0.55, 0.42, 0.31];
+		T[B.ROCK] = [0.5, 0.48, 0.45]; T[B.FAVELA] = [0.55, 0.42, 0.31];
 		T[B.SCRUB] = [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = [0.44, 0.58, 0.3];
 	}
 	static roofColor(kind) {
@@ -101,7 +101,7 @@ class FarProxy {
 	}
 	static groundColor(blk) {
 		if (blk.district === 'favela') return [0.55, 0.43, 0.32];
-		if (!blk.open) return [0.6, 0.59, 0.56];                                     // calçada e pátio
+		if (!blk.open) return blk.ground === 'grass' ? [0.44, 0.52, 0.33] : [0.6, 0.59, 0.56];      // (calçada e gramado | calçada e pátio)
 		const g = String(blk.ground || '');
 		if (/praia|areia|sand/.test(g)) return [0.86, 0.79, 0.6];
 		if (/mata|forest|bosque/.test(g)) return [0.2, 0.36, 0.17];
@@ -157,7 +157,7 @@ class FarProxy {
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
 			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), h = low[b * (nx + 1) + a];
 			const hx = R(x + 4, z) - R(x - 4, z), hz = R(x, z + 4) - R(x, z - 4), nl = Math.hypot(hx, 8, hz);
-			const c = T[bio(x, z)] || T[B.GRASS];
+			const c = Suburbios.zoneAt(x, z) && !Lagoa.zone(x, z, 0) ? T[B.CITY] : T[bio(x, z)] || T[B.GRASS];      // (nos bairros, o que sobra entre as quadras é rua)
 			g.P.push(x, h - sink, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(0, 0, 0, 0);
 		}
 		const row = nx + 1;
@@ -177,11 +177,16 @@ class FarProxy {
 		// (quadra plana — quase todas na cidade — fica num quadrilátero só: o relevo nos cantos e no meio quase igual)
 		const hs = [R(s[0], s[1]), R(s[2], s[1]), R(s[2], s[3]), R(s[0], s[3]), R((s[0] + s[2]) / 2, (s[1] + s[3]) / 2)], flat = Math.max(...hs) - Math.min(...hs) < 0.3;
 		const S = FarProxy.STEP / 2, nx = flat ? 1 : Math.max(1, Math.ceil((s[2] - s[0]) / S)), nz = flat ? 1 : Math.max(1, Math.ceil((s[3] - s[1]) / S));
-		const low = FarProxy.lowGrid(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz), row = nx + 1, base = g.P.length / 3;
-		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
+		const row = nx + 1, base = g.P.length / 3;
+		if (blk.poly && flat) {                                                      // (contorno de verdade: a caixa dele cobriria a rua)
+			for (const [x, z] of blk.poly) { g.P.push(x, R(x, z) - sink, z); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, 0); }
+			for (const [a, b, c] of CityGrid.triangulate(blk.poly)) g.I.push(base + a, base + c, base + b);
+		}
+		const low = blk.poly && flat ? null : FarProxy.lowGrid(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz);
+		if (low) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
 			g.P.push(s[0] + (s[2] - s[0]) * a / nx, low[b * row + a] - sink, s[1] + (s[3] - s[1]) * b / nz); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, 0);
 		}
-		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const v = base + b * row + a; g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1); }
+		if (low) for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { if (blk.poly && nx * nz > 1 && !RoadPlan.inPoly(blk.poly, s[0] + (s[2] - s[0]) * (a + 0.5) / nx, s[1] + (s[3] - s[1]) * (b + 0.5) / nz)) continue; const v = base + b * row + a; g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1); }
 		if (blk.open) return;
 		for (const lot of blk.lots || []) {
 			if (lot.safehouse || !lot.height) continue;

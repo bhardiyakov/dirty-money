@@ -16,7 +16,7 @@
 //
 //   Animals3D.on            ligado (Config.art.animals3d; `?bichos=2d` desliga)
 //   Animals3D.VAR[sp]       pelagens de cada espécie (nome)
-//   Animals3D.draw(lista)   desenha os bichos { sp, vr, x, z, h, ph, mv, run, gz, rs, dead, seed } (Livestock._render)
+//   Animals3D.draw(lista)   desenha os bichos { sp, vr, x, z, h, ph, mv, run, gz, rs, dead, seed } (world/StreetDogs.js)
 //   Animals3D.draw(l, 'ave') as AVES da cidade (world/Birds.js): pombo, gaivota, rolinha e bem-te-vi — `y` = altura do voo/poleiro,
 //                           `rs` = asa aberta (0 dobrada no corpo … 1 aberta, as pernas recolhidas) e `flap` = o ângulo da batida
 //                           (radianos); cada grupo ('pasto', 'ave') zera e desenha só as malhas dele.

@@ -10,7 +10,7 @@
 // (a mesma luz do sol e do céu, a mesma sombra, o mesmo dia e noite) e a planta é ESTÁTICA em todos os
 // níveis gráficos (sem vento). As árvores projetam e recebem a sombra do sol e escrevem profundidade: quem passa atrás delas aparece como a
 // silhueta dourada (XRaySilhouette), como atrás dos prédios.
-// Onde entram: WorldBuilder._spriteQuad (as plantas da cidade, dos parques, do Morro do Vigia, do Colosso e do mundo grande —
+// Onde entram: WorldBuilder._spriteQuad (as plantas da cidade, dos parques, do Morro do Vigia e do mundo grande —
 // TerrainBuilder._plant) desvia as espécies daqui para batch.trees; quem monta a malha do batch chama build(). TODO tipo do PropSprites
 // tem modelo aqui (capim, samambaia, flores, juncos, mato seco, pedras, guarda-sol, lixo, entulho, fardo, silo e a mancha do chão):
 // o atlas dos props não é nem montado (PropSprites.lazy).

@@ -1,6 +1,6 @@
 // ============================================================================
 // TerrainBuilder — desenha o terreno do mundo grande (WorldMap) em PEDAÇOS (chunks) só ao redor do foco:
-//   chão por bioma (grama, mata, mato seco, lavoura, pântano, pedra, terra da favela, areia) com SOMBREADO DE RELEVO
+//   chão por bioma (grama, mata, mato seco, pedra, terra da favela, areia) com SOMBREADO DE RELEVO
 //   (hillshade nos vértices), curvas de nível, faixa de sombra nos paredões, vegetação/rochas em sprites, espuma da costa
 //   e colisores dos paredões (Havok) — tudo descartado quando o pedaço fica longe.
 // O relevo é VISUAL: a malha é plana (y ≈ 0), então física, sprites, tiros e navegação continuam como antes.
@@ -211,19 +211,14 @@ class TerrainBuilder {
 
     _idFor(b, i, j) {
         const B = WorldMap.B, I = (k) => TerrainSplat.IDS.indexOf(k);
-        if (this._soil && this._soil[j * WorldMap.nx + i] && b !== B.SEA && b !== B.CITY && b !== B.SWAMP && !(WorldMap.flags[j * WorldMap.nx + i] & 1)) return I('earth');
+        if (this._soil && this._soil[j * WorldMap.nx + i] && b !== B.SEA && b !== B.CITY && !(WorldMap.flags[j * WorldMap.nx + i] & 1)) return I('earth');
         switch (b) {
             case B.SEA: case B.CITY: return TerrainSplat.NONE;
             case B.SAND: return I('sand');
             case B.FOREST: return I('forest');
             case B.SCRUB: return I('scrub');
             case B.ROCK: return I('rock');
-            case B.SWAMP: return I('swamp');
             case B.FAVELA: return I('earth');
-            case B.FARM: {                                              // talhões de 28×36 u: arado / verde / trigo
-                const v = Pixel.hash(Math.floor(i / 7), Math.floor(j / 9), 77);
-                return I(v < 0.34 ? 'farm0' : (v < 0.68 ? 'farm1' : 'farm2'));
-            }
             default: return I('grass');                                 // GRASS, RESORT
         }
     }
@@ -334,8 +329,6 @@ class TerrainBuilder {
         const V = {
             [B.FOREST]: [['pine', 0.7, 0.95, 1.3], ['oak', 0.55, 0.95, 1.3], ['bush', 0.45, 0.8, 1.2], ['fern', 0.3, 0.8, 1.3], ['araucaria', 0.08, 1.0, 1.35]],
             [B.GRASS]: [['oak', 0.1, 0.9, 1.25], ['bush', 0.14, 0.8, 1.1], ['flowers', 0.05, 0.8, 1.2], ['ipe', 0.02, 0.95, 1.3]],
-            [B.FARM]: [['oak', 0.012, 1.0, 1.3]],
-            [B.SWAMP]: [['reed', 0.7, 0.75, 1.1], ['cypress', 0.3, 0.9, 1.3], ['bush', 0.18, 0.8, 1.1], ['juca', 0.06, 0.9, 1.2], ['fern', 0.12, 0.8, 1.2]],
             [B.SCRUB]: [['dry', 0.4, 0.8, 1.2], ['boulder', 0.03, 0.6, 1.0], ['oak', 0.02, 0.9, 1.2]],
             [B.ROCK]: [['boulder', 0.16, 0.6, 1.25], ['pine', 0.1, 0.9, 1.2], ['dry', 0.08, 0.8, 1.1], ['bush', 0.05, 0.8, 1.1]],
             [B.SAND]: [['palm', 0.06, 0.9, 1.3], ['boulder', 0.01, 0.5, 0.8], ['dry', 0.03, 0.7, 1.0]],
@@ -343,17 +336,17 @@ class TerrainBuilder {
             [B.RESORT]: [['palm', 0.09, 0.9, 1.3], ['bush', 0.09, 0.8, 1.1], ['flowers', 0.06, 0.8, 1.2], ['juca', 0.03, 0.9, 1.2]],
         };
         // (no fim de cada tabela: os sorteios das plantas que já existiam continuam os mesmos)
-        for (const [b, p] of [[B.GRASS, 0.75], [B.FOREST, 0.35], [B.SCRUB, 0.5], [B.FARM, 0.2]]) if (V[b]) V[b] = V[b].concat(tufts(p));
+        for (const [b, p] of [[B.GRASS, 0.75], [B.FOREST, 0.35], [B.SCRUB, 0.5]]) if (V[b]) V[b] = V[b].concat(tufts(p));
         // espécies só em 3D (Trees3D): cacto no cerrado e nas pedras, bambuzal no brejo e na beira da mata, costela-de-adão no sub-bosque,
         // espada-de-são-jorge e folhagem na favela
         if (typeof Trees3D !== 'undefined' && Trees3D.on) {
             const add = (b, rows) => { if (V[b]) V[b] = V[b].concat(rows); };
             add(B.SCRUB, [['cactus', 0.03, 0.7, 1.2]]); add(B.ROCK, [['cactus', 0.02, 0.7, 1.1]]);
-            add(B.SWAMP, [['bamboo', 0.05, 0.8, 1.2]]); add(B.FOREST, [['monstera', 0.07, 0.8, 1.3], ['bamboo', 0.012, 0.8, 1.2]]); add(B.GRASS, [['bamboo', 0.004, 0.8, 1.2]]);
+            add(B.FOREST, [['monstera', 0.07, 0.8, 1.3], ['bamboo', 0.012, 0.8, 1.2]]); add(B.GRASS, [['bamboo', 0.004, 0.8, 1.2]]);
             add(B.FAVELA, [['sansevieria', 0.06, 0.8, 1.3], ['monstera', 0.03, 0.8, 1.2], ['capim', 0.14, 0.7, 1.1], ['fern', 0.08, 0.7, 1.1]]);
             // CAPIM-COLONIÃO (camada média, entre o tufo e o arbusto): pasto sujo, cerrado, beira de mata e de brejo
-            add(B.GRASS, [['capim', 0.16, 0.7, 1.15]]); add(B.SCRUB, [['capim', 0.32, 0.7, 1.2]]); add(B.FARM, [['capim', 0.03, 0.7, 1.0]]);
-            add(B.FOREST, [['capim', 0.06, 0.7, 1.1]]); add(B.SWAMP, [['capim', 0.12, 0.8, 1.2]]); add(B.ROCK, [['capim', 0.14, 0.6, 1.0]]);
+            add(B.GRASS, [['capim', 0.16, 0.7, 1.15]]); add(B.SCRUB, [['capim', 0.32, 0.7, 1.2]]);
+            add(B.FOREST, [['capim', 0.06, 0.7, 1.1]]); add(B.ROCK, [['capim', 0.14, 0.6, 1.0]]);
         }
         return V;
     }
@@ -380,7 +373,7 @@ class TerrainBuilder {
         if (typeof Speedway !== 'undefined' && Speedway.covers(cx, cz, 4)) return;                          // (o autódromo: sem mato na pista)
         // ROCHA EXPOSTA nas encostas (relevo de verdade): quanto mais íngreme, mais blocos de pedra meio enterrados e cascalho rolado
         // — o barranco deixa de ser uma rampa lisa com textura (também nos paredões, onde não nasce mais nada)
-        if (typeof Trees3D !== 'undefined' && Trees3D.on && typeof Relief !== 'undefined' && Relief.on && bio !== B.SAND && bio !== B.SWAMP) {
+        if (typeof Trees3D !== 'undefined' && Trees3D.on && typeof Relief !== 'undefined' && Relief.on && bio !== B.SAND) {
             const e = 2.5, R = (x, z) => Relief.at(x, z), gx = (R(cx + e, cz) - R(cx - e, cz)) / (2 * e), gz = (R(cx, cz + e) - R(cx, cz - e)) / (2 * e);
             const slope = Math.hypot(gx, gz), cl = WorldMap.flags[gj * WorldMap.nx + gi] & 1, c2 = this.W.cell;
             const pr = cl ? 0.32 : Math.min(0.32, Math.max(0, slope - 0.32) * 0.9);
@@ -395,19 +388,18 @@ class TerrainBuilder {
         if (typeof Landmarks !== 'undefined' && Landmarks.covers(cx, cz, 4)) return;                        // (os marcos)
         // BEIRA DA ESTRADA (transição de solo): na faixa de 1–3 m fora da pista, o mato invade — tufos, capim e cascalho rolado do
         // acostamento; a borda da estrada deixa de ser uma linha seca entre o asfalto e a grama
-        if (typeof Trees3D !== 'undefined' && Trees3D.on && bio !== B.SAND && bio !== B.SWAMP && RoadPlan.onPavement(cx, cz, 5)) {
+        if (typeof Trees3D !== 'undefined' && Trees3D.on && bio !== B.SAND && RoadPlan.onPavement(cx, cz, 5)) {
             const c3 = this.W.cell;
             for (let t = 0; t < 4; t++) {
                 const x = cx + (Pixel.hash(gi, gj, 500 + t) - 0.5) * c3, z = cz + (Pixel.hash(gi, gj, 510 + t) - 0.5) * c3;
                 if (!RoadPlan.onPavement(x, z, 3.2) || RoadPlan.onPavement(x, z, 0.9)) continue;
                 const r = Pixel.hash(gi, gj, 520 + t), s = 0.6 + 0.5 * Pixel.hash(gi, gj, 530 + t);
-                const kind = r < 0.42 ? 'tuft' : r < 0.6 ? (bio === B.FARM || bio === B.SCRUB || bio === B.GRASS ? 'capim' : 'fern') : r < 0.85 ? 'pebbles' : null;
+                const kind = r < 0.42 ? 'tuft' : r < 0.6 ? (bio === B.SCRUB || bio === B.GRASS ? 'capim' : 'fern') : r < 0.85 ? 'pebbles' : null;
                 if (kind) Trees3D.add(lo, kind, x, 0, z, kind === 'capim' ? s * 0.75 : s);
             }
         }
         if (!table) return;
         if (typeof Lagoa !== 'undefined' && Lagoa.covers(cx, cz, 4)) return;                                  // (a Lagoa: orla e prédios)
-        if (typeof Plantations !== 'undefined' && Plantations.covers(cx, cz, 2)) return;                      // (o eucaliptal: só eucalipto)
         const c = this.W.cell, wb = this.wb, dens = (Config.perf && Config.perf.vegDensity) || 1;      // (aparelho fraco: mata menos densa — Graphics)
         for (let t = 0; t < table.length; t++) {
             const [kind, p, s0, s1] = table[t];

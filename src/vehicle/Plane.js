@@ -1,5 +1,5 @@
 // ============================================================================
-// Plane — AVIÕES pilotáveis (o pátio do Aeroporto das Fazendas: map/Airport.js). Três modelos:
+// Plane — AVIÕES pilotáveis (o pátio do Aeroporto do Industriário: map/Airport.js). Três modelos:
 //   teco     TECO-TECO   monomotor de asa alta (Paulistinha), lento e dócil: decola curto, gira fácil, estola cedo.
 //   bimotor  BIMOTOR     executivo de asa baixa (Sêneca), dois motores: mais rápido, sobe mais.
 //   jato     JATINHO     executivo a jato (Phenom), cauda em T: o mais rápido e o que sobe mais — precisa da pista quase toda.

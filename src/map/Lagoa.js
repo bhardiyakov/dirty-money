@@ -47,7 +47,7 @@ const Lagoa = {
     water(x, z, m = 0) { return Math.abs(x - this.C.x) < this.RX * 1.15 + m && Math.abs(z - this.C.z) < this.RZ * 1.15 + m && this.sd(x, z) < m; },
     // Dentro do complexo (água, orla, avenida e quarteirões), com folga m.
     zone(x, z, m = 0) { const O = this.OUT + m; return Math.abs(x - this.C.x) < this.RX * 1.15 + O && Math.abs(z - this.C.z) < this.RZ * 1.15 + O && this.sd(x, z) < O; },
-    // O ponto é da Lagoa (zona ou um quarteirão dela, com folga m): nada de mato, fazenda ou casinha em cima.
+    // O ponto é da Lagoa (zona ou um quarteirão dela, com folga m): nada de mato ou casinha em cima.
     covers(x, z, m = 0) {
         if (this.zone(x, z, m)) return true;
         if (!this.built || !this.zone(x, z, this.OUT2 + m)) return false;
@@ -139,49 +139,35 @@ const Lagoa = {
     },
     _parkAt(i) { i = ((Math.round(i) % this.N) + this.N) % this.N; return this.park[i >= this.N / 4 && i < (3 * this.N) / 4 ? 0 : 1]; },
 
-    // Os PRÉDIOS: quarteirões QUADRADOS alinhados (os prédios do jogo são caixas alinhadas), um a cada ~34 u em volta, encaixados entre
-    // a avenida e o limite de fora (tamanho 28, 24 ou 20, um pouco para dentro ou para fora) — calçada em volta, jardim e a torre,
-    // encostada na calçada do lado da Lagoa (a porta: imóveis). O quarteirão mais a oeste vira o parque das QUADRAS; o mais a sudeste, o CLUBE.
+    // Os dois quarteirões que não são de prédio: o parque das QUADRAS (a oeste) e o CLUBE (a sudeste). A face de ruas que contém um deles
+    // não vira quarteirão comum (CityGrid._faceBlocks); _buildings monta os dois.
+    _res: {},
+    reserva(P) {
+        for (const [k, a] of [['quadras', Math.PI], ['clube', -0.55]]) {
+            const p = this.at(a / (Math.PI * 2) * this.N, this.RING + 28);
+            if (RoadPlan.inPoly(P, p[0], p[1])) { this._res[k] = CityGrid._areaCentroid(P); return true; }
+        }
+        return false;
+    },
+    // Os PRÉDIOS: os quarteirões entre os anéis e as radiais (map/Suburbios.js _radial; torres: CityGrid.LOTS.lagoa) — aqui ganham a piscina
+    // na cobertura e entram na lista da Lagoa.
     _buildings(rng) {
-        const dIn = this.PARK + this.AVE + 1.5, dOut = dIn + this.DEPTH + 2, cands = [];
-        // duas fileiras: a da frente (de frente para a Lagoa) e, onde couber, a de trás (deslocada meio passo)
-        for (const [row, a, b, step] of [[0, dIn, dOut, 34], [1, dOut + 5, dOut + 37, 36]]) {
-        const L = this.loop((a + b) / 2), n = Math.floor(L.len / step);
-        for (let k = 0; k < n; k++) {
-            const p = this.loopAt(L, k * step + step * (row ? 1 : 0.5)), nx = p.tz, nz = -p.tx;
-            let rect = null;
-            for (const S of [28, 24, 20]) {
-                for (const sh of [0, -3, 3, -6, 6]) {
-                    const cx = p.x + nx * sh, cz = p.z + nz * sh, R = [cx - S / 2, cz - S / 2, cx + S / 2, cz + S / 2];
-                    if (cands.some((c) => R[0] < c.rect[2] + 5 && R[2] > c.rect[0] - 5 && R[1] < c.rect[3] + 5 && R[3] > c.rect[1] - 5)) continue;
-                    if (this._rectOk(R, a, b)) { rect = R; break; }
-                }
-                if (rect) break;
+        for (const k of ['quadras', 'clube']) {
+            const c = this._res[k]; let R = null;
+            if (c) busca: for (const S of [28, 24, 20]) for (const [ox, oz] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4], [8, 0], [-8, 0], [0, 8], [0, -8]]) {
+                const q = [c[0] + ox - S / 2, c[1] + oz - S / 2, c[0] + ox + S / 2, c[1] + oz + S / 2].map(Math.round);
+                if (this._rectOk(q, this.PARK + this.AVE + 1, 110)) { R = q; break busca; }
             }
-            if (rect) cands.push({ k: row * 100 + k, row, rect, a: Math.atan2((rect[1] + rect[3]) / 2 - this.C.z, (rect[0] + rect[2]) / 2 - this.C.x) });
+            if (!R) { console.warn('[LAGOA] sem lugar: ' + k); continue; }
+            if (k === 'quadras') { this._sport(R); continue; }
+            const b = this._blk('clube', null, null, { biome: 'lagoa', slab: R, foot: [R[0] + this.SW, R[1] + this.SW, R[2] - this.SW, R[3] - this.SW] });
+            this.blocks.push(b); this._club(b);
         }
-        }
-        const ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))), big = (c) => c.rect[2] - c.rect[0] >= 24 && !c.row;
-        const sport = cands.filter(big).sort((p, q) => ang(p.a, Math.PI) - ang(q.a, Math.PI))[0], club = cands.filter((c) => c !== sport && big(c)).sort((p, q) => ang(p.a, -0.55) - ang(q.a, -0.55))[0];
-        for (const c of cands) {
-            const R = c.rect, F = [R[0] + this.SW, R[1] + this.SW, R[2] - this.SW, R[3] - this.SW];
-            if (c === sport) { this._sport(R); continue; }
-            const b = this._blk('predios' + c.k, null, null, { biome: 'lagoa', slab: R.slice(), foot: F });
+        for (const b of CityGrid.blocks) {
+            if (b.biome !== 'lagoa' || b.district === 'lagoa') continue;
+            b.district = 'lagoa';
+            for (const l of b.lots) { l.lagoa = true; l.pool = Math.min(l.x1 - l.x0, l.z1 - l.z0) >= 10 && rng() < 0.6; }
             this.blocks.push(b);
-            if (c === club) { this._club(b); continue; }
-            // a torre: encostada na calçada do lado da Lagoa (a frente), jardim nos outros lados
-            const W = F[2] - F[0], T = Math.max(8, W - 4), ccx = (F[0] + F[2]) / 2, ccz = (F[1] + F[3]) / 2, dx = this.C.x - ccx, dz = this.C.z - ccz;
-            let x0 = ccx - T / 2, z0 = ccz - T / 2;
-            if (Math.abs(dx) > Math.abs(dz)) x0 = dx < 0 ? F[0] : F[2] - T; else z0 = dz < 0 ? F[1] : F[3] - T;
-            x0 = Math.round(x0); z0 = Math.round(z0);
-            const S = CityGrid.LOTS.lagoa[0], fl = S.fl[0] + Math.floor(rng() * (S.fl[1] - S.fl[0] + 1));
-            CityGrid._addLot(b, x0, z0, x0 + T, z0 + T, fl, S.fac[Math.floor(rng() * S.fac.length)], S.roof[Math.floor(rng() * S.roof.length)]);
-            const l = b.lots[b.lots.length - 1];
-            CityGrid._gridInsert(l.obs); l.lagoa = true; l.pool = T >= 10 && rng() < 0.8;
-            for (const [qx, qz] of [[F[0] + 1.5, F[1] + 1.5], [F[2] - 1.5, F[1] + 1.5], [F[0] + 1.5, F[3] - 1.5], [F[2] - 1.5, F[3] - 1.5]]) {      // jardim nos cantos livres
-                if (qx > l.x0 - 1.5 && qx < l.x1 + 1.5 && qz > l.z0 - 1.5 && qz < l.z1 + 1.5) continue;
-                b.props.push({ type: 'tree', kind: rng() < 0.5 ? 'palm' : 'bush', x: qx, z: qz, s: 0.75 + rng() * 0.2, seed: Math.floor(rng() * 1000) });
-            }
         }
     },
     // O quadrado cabe: entre a avenida e o limite de fora (sd), sem via, água, quarteirão da cidade ou sólido por baixo.

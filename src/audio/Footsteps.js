@@ -44,9 +44,8 @@ const Footsteps = {
 		const B = WorldMap.B;
 		switch (WorldMap.biomeAt(x, z)) {
 			case B.SAND: return 'sand';
-			case B.GRASS: case B.FARM: case B.SCRUB: return 'grass';
+			case B.GRASS: case B.SCRUB: return 'grass';
 			case B.FOREST: return 'leaves';
-			case B.SWAMP: return 'mud';
 			case B.ROCK: return 'gravel';
 			case B.FAVELA: return 'dirt';
 			default: return 'concrete';                                         // ruas, estradas, centro

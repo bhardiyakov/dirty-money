@@ -235,7 +235,7 @@ const Corcovado = {
         if ((this._chatT -= dt) <= 0 && pl.walk === this.net && (pl.deckH || 0) > this.H - 1 && typeof Bubbles !== 'undefined') {
             this._chatT = 6 + Math.random() * 5;
             const a = this._tour.find((q) => hypot(q.mesh.position.x - pl.position.x, q.mesh.position.z - pl.position.z) < 9);
-            if (a) Bubbles.say(a, ['Que vista!', 'Tira uma foto minha com o Cristo?', 'Olha a Pedra do Farol lá embaixo!', 'Dá pra ver o Colosso daqui!', 'Wow… amazing!', 'Valeu a subida!'][Math.floor(Math.random() * 6)], { ms: 2600 });
+            if (a) Bubbles.say(a, ['Que vista!', 'Tira uma foto minha com o Cristo?', 'Olha a Pedra do Farol lá embaixo!', 'Dá pra ver a Lagoa inteira daqui!', 'Wow… amazing!', 'Valeu a subida!'][Math.floor(Math.random() * 6)], { ms: 2600 });
         }
     },
     // Posição (mundo) e altura do assoalho do trem com a frente em u (distância do pé, ao longo dos trilhos).

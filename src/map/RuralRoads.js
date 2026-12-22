@@ -21,6 +21,7 @@ const RuralRoads = {
         hwy:   { slope: 0.9, high: 0.006, wander: 0.7, wl: 260, t1: 4.5, t2: 26, prox: 3.0, water: 12, amp: 16, wave: 340 },
         dirt:  { slope: 1.4, high: 0.012, wander: 1.5, wl: 130, t1: 1.4, t2: 7, prox: 2.2, water: 10, amp: 20, wave: 170 },
         trail: { slope: 1.6, high: 0.0, wander: 2.2, wl: 60, t1: 0.45, t2: 2.2, prox: 1.4, water: 7, amp: 10, wave: 75 },
+        ave:   { slope: 0.9, high: 0.006, wander: 0.5, wl: 200, t1: 3.5, t2: 20, prox: 1.0, water: 12, amp: 8, wave: 260 },
         serra: { slope: 1.2, high: 0.004, wander: 1.6, wl: 110, t1: 0.9, t2: 5, prox: 2.2, water: 10, amp: 14, wave: 120 },
     },
 
@@ -32,28 +33,24 @@ const RuralRoads = {
         { id: 'R3', cls: 'hwy', name: 'Rodovia do Sul', pts: [[-1150, -700], [-760, -860], [-336, -930], [-294, -930]] },
         { id: 'R4', cls: 'hwy', name: 'Rodovia Central', pts: [[-294, 186], [-336, 186], [-700, 205], { on: 'R2', near: [-1205, 186] }] },
         { id: 'R5', cls: 'hwy', name: 'Rodovia dos Lagos', pts: [[-294, -246], [-336, -246], [-546, -252], [-760, -265], { on: 'R2', near: [-1200, -246] }] },
-        // (a Rodovia do Meio sai da Rodovia Central: o trecho sul, até a Estrada das Fazendas, é R6S — o AEROPORTO fica entre as duas)
+        // (a Rodovia do Meio sai da Rodovia Central: o trecho sul, até a Av. do Aeroporto, é R6S — o AEROPORTO fica entre as duas)
         { id: 'R6', cls: 'hwy', name: 'Rodovia do Meio', pts: [{ on: 'R4', near: [-778, 205] }, [-770, 420], { on: 'R1', near: [-785, 900] }] },
-        // (a oeste da LAGOA, e segue para o norte até a Rodovia Central, passando pelo estádio)
+        // (a oeste da LAGOA, e segue para o norte até a Rodovia Central)
         { id: 'R7', cls: 'hwy', name: 'Rodovia da Lagoa', pts: [{ on: 'R3', near: [-548, -895] }, [-552, -600], [-546, -252], [-532, 40], { on: 'R4', near: [-528, 196] }] },
         // ---- estradas de terra
         { id: 'D1', cls: 'dirt', name: 'Estrada da Favela', pts: [{ on: 'R4', near: [-600, 192] }, [-600, 342]] },
-        { id: 'D2', cls: 'dirt', name: 'Estrada do Engenho', pts: [{ on: 'R5', near: [-900, -250] }, [-890, -22]] },
-        { id: 'D3', cls: 'dirt', name: 'Estrada das Fazendas', pts: [[-294, -30], [-336, -30], [-600, -20], { on: 'D2', near: [-893, -24] }] },
-        { id: 'R6S', cls: 'hwy', name: 'Rodovia do Meio', pts: [{ on: 'R5', near: [-780, -250] }, { on: 'D3', near: [-792, -48] }] },
-        { id: 'D1S', cls: 'dirt', name: 'Estrada da Favela', pts: [{ on: 'R5', near: [-600, -245] }, { on: 'D3', near: [-604, -36] }] },
+        // ---- avenidas dos bairros a oeste do Centro (map/Suburbios.js: as ruas de dentro terminam nelas)
+        { id: 'PALM', cls: 'ave', name: 'Av. das Palmeiras', pts: [[-294, -30], [-336, -30], [-440, -32], { on: 'R7', near: [-540, -28] }] },
+        { id: 'AERO', cls: 'ave', name: 'Av. do Aeroporto', pts: [{ on: 'R7', near: [-540, -28] }, [-600, -22], [-792, -26], [-893, -24], [-1040, -6], [-1120, 14], { on: 'R2', near: [-1208, 4] }] },
+        { id: 'R6S', cls: 'hwy', name: 'Rodovia do Meio', pts: [{ on: 'R5', near: [-780, -250] }, { on: 'AERO', near: [-792, -26] }] },
         // (rente à borda oeste do autódromo, onde o chão é o patamar plano dele — antes ela subia a encosta escavada e virava paredão; termina no
         //  pé da ESTRADA DA SERRA, que sobe o morro em zigue-zague: Corcovado.serraPath)
         { id: 'D5', cls: 'dirt', name: 'Estrada da Serra do Meio', pts: [{ on: 'R4', near: [-975, 190] }, [-1004, 330]] },      // (o resto: D5B, reto, abaixo)
         { id: 'D6', cls: 'dirt', name: 'Estrada do Sítio', pts: [{ on: 'R2', near: [-1190, 400] }, { on: 'D5', near: [-1030, 400] }] },
         { id: 'D7', cls: 'dirt', name: 'Estrada do Valão', pts: [{ on: 'R6', near: [-780, 342] }, [-660, 342]] },
         { id: 'D8', cls: 'dirt', name: 'Estrada do Morro', pts: [{ on: 'R6', near: [-780, 558] }, [-660, 558]] },
-        { id: 'D9', cls: 'dirt', name: 'Estrada do Lago Grande', pts: [{ on: 'R7', near: [-552, -480] }, [-640, -430], [-720, -555], [-900, -560], [-1000, -440], { on: 'R5', near: [-1010, -250] }] },
-        { id: 'D10', cls: 'dirt', name: 'Estrada da Lagoa Funda', pts: [{ on: 'R7', near: [-552, -680] }, [-600, -790], { on: 'R3', near: [-790, -850] }] },
         { id: 'D11', cls: 'dirt', name: 'Estrada do Lago Norte', pts: [[-1075, 790], [-1040, 850], { on: 'R1', near: [-1000, 915] }] },      // (do alto da serra; não desce mais o paredão)
         { id: 'D12', cls: 'dirt', name: 'Estrada da Serra Norte', pts: [{ on: 'R1', near: [-560, 890] }, [-520, 1000], [-430, 1060], [-336, 1080], [-294, 1080]] },
-        // ---- Vila da Roça (bairros/Bairros.js): a estrada da vila, ao norte do lago, da Rodovia do Oeste à Estrada do Engenho
-        { id: 'D13', cls: 'dirt', name: 'Estrada da Roça', pts: [{ on: 'R2', near: [-1208, 4] }, [-1120, 14], [-1040, -6], [-960, 4], { on: 'D2', near: [-893, 2] }] },
         // ---- Alto da Serra (bairro rico): asfalto estreito e sinuoso pelo planalto entre a Serra do Norte e a do Oeste
         { id: 'S1', cls: 'serra', name: 'Estrada do Alto da Serra', pts: [{ on: 'R2', near: [-1190, 850] }, [-1262, 862], [-1335, 826], [-1392, 762], [-1398, 690], [-1348, 648], [-1276, 660], { on: 'R2', near: [-1196, 642] }] },
         { id: 'S2', cls: 'serra', name: 'Alameda das Hortênsias', pts: [{ on: 'S1', near: [-1300, 846] }, [-1306, 776], [-1290, 712], { on: 'S1', near: [-1300, 652] }] },
@@ -63,20 +60,12 @@ const RuralRoads = {
         { id: 'T2', cls: 'trail', name: 'Trilha da Serra do Meio', pts: [{ on: 'R4', near: [-920, 188] }, [-970, 290], [-1070, 300], { on: 'D5', near: [-1028, 330] }] },
         { id: 'T3', cls: 'trail', name: 'Trilha do Lago Norte', pts: [{ on: 'D11', near: [-1075, 800] }, [-930, 830], [-850, 780], { on: 'R6', near: [-786, 770] }] },
         { id: 'T4', cls: 'trail', name: 'Caminho da Serra do Sul', pts: [{ on: 'R3', near: [-560, -895] }, [-650, -970], [-800, -990], { on: 'R3', near: [-880, -800] }] },
-        { id: 'T5', cls: 'trail', name: 'Trilha dos Lagos', pts: [{ on: 'R5', near: [-1080, -250] }, [-1120, -150], [-1060, -60], { on: 'D2', near: [-893, -80] }] },
         { id: 'T6', cls: 'trail', name: 'Caminho da Praia', pts: [{ on: 'R7', near: [-552, -820] }, [-470, -1010], { on: 'R3', near: [-420, -925] }] },
         { id: 'T7', cls: 'trail', name: 'Trilha do Morro Leste', pts: [{ on: 'R1', near: [-470, 880] }, [-400, 790], [-336, 760], [-294, 760]] },
         { id: 'T8', cls: 'trail', name: 'Trilha da Serra do Oeste', pts: [{ on: 'R2', near: [-1195, 700] }, [-1280, 620], [-1290, 480], { on: 'R2', near: [-1192, 430] }] },
         { id: 'T9', cls: 'trail', name: 'Trilha do Mirante', pts: [{ on: 'R1', near: [-720, 895] }, [-730, 1000], [-650, 1090], [-560, 1085], { on: 'D12', near: [-515, 1010] }] },
-        { id: 'T10', cls: 'trail', name: 'Caminho da Margem', pts: [{ on: 'R5', near: [-700, -255] }, [-760, -300], [-880, -300], { on: 'R5', near: [-920, -252] }] },
-        // ---- o Corcovado (o Cristo no alto: Landmarks) e o estádio
+        // ---- o Corcovado (o Cristo no alto: Landmarks)
         { id: 'T11', cls: 'serra', name: 'Estrada do Morro do Vigia', pts: [{ on: 'SERRA', near: [-908, 682] }, [-900, 700], [-898, 750], [-905, 790], { on: 'T3', near: [-893, 805] }] },      // (do platô — a serra chega do pé do morro — para o norte, até a trilha do lago)
-        // ---- a LAGOA (map/Lagoa.js): a Av. da Lagoa da Prata dá a volta nela (via 'LG', traçada antes de todas) e estas ruas a ligam
-        { id: 'LG1', cls: 'serra', name: 'Av. Barão de Medeiros', pts: [{ on: 'LG', near: [-505, -600] }, { on: 'R7', near: [-562, -600] }] },
-        { id: 'LG2', cls: 'serra', name: 'Rua do Horto', pts: [{ on: 'LG', near: [-405, -385] }, { on: 'R5', near: [-405, -250] }] },
-        { id: 'LG3', cls: 'serra', name: 'Rua da Fonte', pts: [{ on: 'LG', near: [-305, -520] }, [-294, -520]] },
-        { id: 'LG4', cls: 'serra', name: 'Rua Mário Rangel', pts: [{ on: 'LG', near: [-370, -738] }, [-294, -790]] },
-        { id: 'S4', cls: 'serra', name: 'Av. do Estádio', pts: [{ on: 'D3', near: [-456, -26] }, [-458, 18], [-358, 18], { on: 'D3', near: [-356, -28] }] },      // (passa ao sul do estacionamento do Colosso e volta: sem ponta solta)
     ],
 
     routes: {},             // id → [[x, z], ...] (o traçado final)

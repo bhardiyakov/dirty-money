@@ -43,9 +43,6 @@ const Interiors = {
 		// The safe house: one more door (on the grid only — `_doors` lists the shops, which the careers send the player to).
 		const home = this.safeHouseDoor();
 		if (home) { const k = key(Math.floor(home.x / C), Math.floor(home.z / C)); (grid.get(k) || grid.set(k, []).get(k)).push(home); }
-		// The Colosso: the south gate is a door too (map/Maracana.js paints the room).
-		const st = typeof Maracana !== 'undefined' && Maracana.door();
-		if (st) { const k = key(Math.floor(st.x / C), Math.floor(st.z / C)); (grid.get(k) || grid.set(k, []).get(k)).push(st); }
 		this._key = key; this._C = C;
 		console.log(`[LOJAS] ${doors.length} portas indexadas`);
 	},
@@ -118,7 +115,7 @@ const Interiors = {
 	check(game, shop) {
 		if (shop.safehouse) return game.wanted.level > 0 ? { ok: false, msg: 'A polícia está na sua cola — não dá para entrar' } : { ok: true };
 		const hour = game.dayNight.hour;
-		if (!shop.bank && !shop.stadium && typeof Power !== 'undefined' && Power.forShop(shop)) return { ok: false, closed: true, msg: `FECHADO — sem energia no quarteirão (a luz volta às ~${Power.untilLabel(Power.blockOf(shop))})` };
+		if (!shop.bank && typeof Power !== 'undefined' && Power.forShop(shop)) return { ok: false, closed: true, msg: `FECHADO — sem energia no quarteirão (a luz volta às ~${Power.untilLabel(Power.blockOf(shop))})` };
 		if (!Economy.isOpen(shop.style, hour) && !(shop.bank && Banks.canBreakIn(shop.bank))) return { ok: false, closed: true, msg: `FECHADO — abre às ${Economy.opensAt(shop.style)}h${shop.bank && shop.bank.tier === 'hq' ? ' (ou corte a energia do quarteirão)' : ''}` };
 		if (game.wanted.level > 0) return { ok: false, msg: 'A polícia está na sua cola — não dá para entrar' };
 		if (typeof Robbery !== 'undefined' && Robbery.closedToday(shop)) return { ok: false, closed: true, msg: 'FECHADO — assaltada hoje: a perícia está lá dentro (reabre amanhã)' };
@@ -139,7 +136,6 @@ const Interiors = {
 			const ev = this._lift(game);                                                              // o elevador do terraço (art/InteriorLevels.js)
 			if (ev) return ev.up ? '<b>E</b> pegar o elevador<small>subir para o terraço</small>' : '<b>E</b> pegar o elevador<small>descer para o salão</small>';
 			if (game.player.onDeck) return '';                                                       // (lá em cima: nada do balcão nem da porta)
-			if (a.shop.stadium) { const sp = Maracana.prompt(game); if (sp) return sp; }       // bilheteria, catracas, assistir ao jogo
 			if (HomeDecor.active) return '';                                       // (decorando: a barra de móveis tem as instruções)
 			if (a.shop.home || a.shop.safehouse) { const hu = this.homeUse(game); if (hu) return this._owned(a.shop) ? (hu.prompt || this.HOME_PROMPT[hu.kind] || '') : (hu.kind === 'desk' ? '<b>E</b> ver a proposta de compra<small>você está só visitando o imóvel</small>' : '<b>VISITA</b><small>só dá para usar depois de comprar o imóvel</small>'); }
 			const door = a.data.door, dc = o.x + (door.x0 + door.x1) / 2, nearExit = hypot(p.x - dc, p.z - (o.z + 1.2)) < 2.3;
@@ -196,7 +192,6 @@ const Interiors = {
 				if (Robbery.interact(game)) return true;                             // anunciar o assalto (arma na mão, no balcão)
 			}
 			const shop = this.active.shop;
-			if (shop.stadium && Maracana.interact(game)) return true;                // o ingresso, assistir ao jogo
 			if (shop.home || shop.safehouse) {
 				const hu = this.homeUse(game);
 				if (hu && hu.kind !== 'desk' && !this._owned(shop)) { game._flash('Você está só visitando — compre o imóvel para usar isto'); return true; }
@@ -496,10 +491,10 @@ const Interiors = {
 			if (o && (!this.active || this.active.room !== o)) { if (o.i3d) o.i3d.dispose(); else { const m = o.mesh.material; o.mesh.dispose(); if (m) { if (m.diffuseTexture) m.diffuseTexture.dispose(); m.dispose(); } } delete this._rooms[old]; }
 		}
 		touch();
-		const data = shop.safehouse ? HouseView.stageRoom() : shop.stadium ? Maracana.room() : ShopStyles.get(shop.style, shop.variant, shop.reform || 0, !!shop.empty), IN = data.in, o = this.STAGE;
+		const data = shop.safehouse ? HouseView.stageRoom() : ShopStyles.get(shop.style, shop.variant, shop.reform || 0, !!shop.empty), IN = data.in, o = this.STAGE;
 		// EM 3D (art/Interior3D.js): a sala montada em volume a partir da gravação das peças — a câmera de 3ª pessoa anda dentro dela
 		let i3d = null;
-		if (typeof Interior3D !== 'undefined' && Interior3D.on && !shop.stadium) {
+		if (typeof Interior3D !== 'undefined' && Interior3D.on) {
 			try { i3d = shop.safehouse ? Interior3D.buildHome(game.scene, data, o) : Interior3D.build(game.scene, data, o); } catch (e) { console.error('[LOJAS] sala 3D:', e); i3d = null; }
 		}
 		if (i3d) {
@@ -588,8 +583,7 @@ const Interiors = {
 		if (!burgle) { try { life = ShopLife.enter(game, shop, data); } catch (e) { console.error('[LOJAS] clientela:', e); this._dropLife(); } }
 		this._useActors(game, burgle ? (shop.res && typeof HomeBurglary !== 'undefined' ? HomeBurglary.cast(shop, data) : []) : life ? data.patrons.filter((e) => e.type) : (data.clerk ? [data.clerk] : []).concat(data.patrons), shop);
 		const ar = this._exitArrow(game.scene); ar.setEnabled(true); ar.visibility = 0; this._tickArrow(game, 0);
-		if (shop.stadium) Maracana.onEnter(game, data);                         // catracas, o jogo rolando
-		this.zoom = room.i3d ? (shop.safehouse ? 0.34 : 0.42) : shop.safehouse ? 0.36 : shop.stadium ? 0.9 : 0.5;  // (o barraco é um cômodo só: a câmera chega mais perto; o estádio é grande)
+		this.zoom = room.i3d ? (shop.safehouse ? 0.34 : 0.42) : shop.safehouse ? 0.36 : 0.5;  // (o barraco é um cômodo só: a câmera chega mais perto)
 		game.camera.setZoomMul(this.zoom);
 		game.camera.snapTo(this.focus(pl.position, game.camera, game.gameEngine.engine.getAspectRatio(game.camera.camera)));
 		game.scene.physicsEnabled = false;
@@ -658,7 +652,6 @@ const Interiors = {
 		game.shopUI.close();
 		this._unloadCity(game, false);
 		if (a.shop.bank) Banks.onLeave(game);
-		if (a.shop.stadium) Maracana.onLeave(game);
 		if (typeof Robbery !== 'undefined') Robbery.onLeave(game);              // assalto: estrelas, testemunhas e rastros (já na calçada)
 		if (typeof StoreBurglary !== 'undefined') StoreBurglary.onLeave(game);  // arrombamento: quem viu a saída, as pistas, o caso da perícia
 	},
@@ -721,7 +714,6 @@ const Interiors = {
 			}
 		}
 		if (a.shop.bank) Banks.update(dt, game);
-		if (a.shop.stadium) Maracana.tick(dt, game);                                  // a bola, os jogadores, o placar
 		if (typeof Robbery !== 'undefined') Robbery.update(dt, game);
 		if (typeof StoreBurglary !== 'undefined' && StoreBurglary.session) { StoreBurglary.update(dt, game); if (!this.active) return; }
 		if (typeof Heists !== 'undefined') { Heists.interiorTick(dt); Heists.scoutTick(dt, game); }

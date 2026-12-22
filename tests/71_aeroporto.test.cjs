@@ -1,5 +1,5 @@
 // AEROPORTO, AVIÕES E PARAQUEDAS (map/Airport.js, vehicle/Plane.js, player/Parachute.js):
-//   • o Aeroporto das Fazendas: pista 09/27 plana, sem estrada cortando, sem pedestre na pista, no mapa;
+//   • o Aeroporto do Industriário: pista 09/27 plana, sem estrada cortando, sem pedestre na pista, no mapa;
 //   • três aviões no pátio (teco-teco, bimotor, jatinho); o balcão aluga avião, vende paraquedas e o salto do aeroclube;
 //   • voar: acelerar, decolar dentro da pista (os três), subir, curvar, estolar sem velocidade, pousar devagar e nivelado, descer;
 //     bater no chão rápido = explosão; decolar sem alugar = roubo (a torre chama a polícia);
@@ -39,7 +39,7 @@ module.exports = {
             const biome = WorldMap.biomeAt(-760, 140) === WorldMap.B.GRASS;
             return { built: Airport.built, len: R.x1 - R.x0, flat: +(Math.max(...hs) - Math.min(...hs)).toFixed(2), crossing, walk, park, poi, biome, solids: Airport.solids.length, glow: !!Airport._glow };
         });
-        c.ok(A.built && A.len >= 400 && A.flat < 0.5 && A.biome, `Aeroporto das Fazendas: pista de ${A.len} m, plana (desnível ${A.flat} m), gramado em volta`);
+        c.ok(A.built && A.len >= 400 && A.flat < 0.5 && A.biome, `Aeroporto do Industriário: pista de ${A.len} m, plana (desnível ${A.flat} m), gramado em volta`);
         c.ok(A.crossing === 0 && A.poi, `nenhuma estrada cortando o aeroporto (${A.crossing}); no mapa como ponto de interesse`);
         c.ok(A.walk === 0 && A.park, 'pedestres fora da pista e do pátio (o estacionamento continua andável)');
 

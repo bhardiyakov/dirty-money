@@ -121,8 +121,6 @@ const TileFactory = {
         // Terreno do mundo grande.
         T.dirt = floor('dirt', 101);
         T.rock = floor('rock', 111);
-        T.swamp = tex(this.swamp(121));
-        T.farm0 = tex(this.farm(131, 0)); T.farm1 = tex(this.farm(141, 1)); T.farm2 = tex(this.farm(151, 2));
         T.scrub = tex(this.scrub(161));
         T.forest = tex(this.forest(171));
         T.earth = floor('earth', 181);
@@ -293,32 +291,6 @@ const TileFactory = {
         }
         for (let i = 0; i < 40; i++) p.set(r() * 80, r() * 80, warm);
         for (let i = 0; i < 40; i++) { const x = r() * 80, y = r() * 80; p.set(x, y, light); p.set(x + 1, y + 1, dark); }
-        return p;
-    },
-
-    // Pântano: lama verde-escura com poças e algas.
-    swamp(seed) {
-        const p = new PixelCanvas(80, 80);
-        p.noiseFill(['#3f5a3a', '#4a6640', '#364e33', '#566f46', '#2f4630'].map(Pixel.hex), seed, 8, 0.5);
-        const r = Pixel.rng(seed * 7 + 2), mud = Pixel.hex('#2a3b2c'), alga = Pixel.hex('#8aa457'), water = Pixel.hex('#35546a');
-        for (let b = 0; b < 5; b++) {                                   // poças
-            const cx = r() * 80, cy = r() * 80, rad = 3 + r() * 5;
-            for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) if (x * x + y * y * 1.6 < rad * rad) p.set(cx + x, cy + y, (x + y) % 5 === 0 ? water : mud);
-        }
-        for (let i = 0; i < 70; i++) p.set(r() * 80, r() * 80, alga);
-        return p;
-    },
-
-    // Plantação: fileiras de cultivo. kind 0 = terra arada com brotos, 1 = lavoura verde madura, 2 = trigo dourado.
-    farm(seed, kind) {
-        const p = new PixelCanvas(80, 80);
-        const pals = [['#9c5030', '#aa5c38', '#8a4426', '#b4663e'], ['#5c9a3c', '#66a542', '#528c36', '#70ae4c'], ['#c9a94a', '#d6b756', '#bd9c40', '#dfc366']];
-        p.noiseFill(pals[kind].map(Pixel.hex), seed, 7, 0.35);
-        const r = Pixel.rng(seed * 11 + kind), dark = Pixel.hex(['#5e2a16', '#3a6a28', '#8e7430'][kind]), light = Pixel.hex(['#c07850', '#9acb68', '#efd985'][kind]);
-        for (let y = 0; y < 80; y += 8) {                               // sulcos a cada 0,4u
-            for (let x = 0; x < 80; x++) { p.set(x, y, dark); p.set(x, y + 1, dark); if (kind && r() < 0.5) p.set(x, y + 3, light); }
-            if (kind === 0) for (let x = 2; x < 80; x += 6) { p.set(x, y + 4, Pixel.hex('#6fae48')); p.set(x, y + 3, Pixel.hex('#6fae48')); }
-        }
         return p;
     },
 

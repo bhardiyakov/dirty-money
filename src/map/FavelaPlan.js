@@ -40,7 +40,7 @@ const FavelaPlan = {
     alleys: [], squares: [], bollards: [], lots: [], props: [], graph: null, groundBoxes: [], walkRects: [],
 
     // As 3 ruas principais (pontos de controle; viram curvas suaves). Ligam a avenida oeste da cidade (x = -294) às estradas de terra
-    // das fazendas (x = -660 e a de x = -600 que sobe do sul) e se cruzam no morro. A Estrada do Morro passa na frente da safe house;
+    // do interior (x = -660 e a de x = -600 que sobe do sul) e se cruzam no morro. A Estrada do Morro passa na frente da safe house;
     // a Rua da Caixa d'Água dá a volta por cima e desce até ela (a ponta que passa do cruzamento é podada).
     MAIN: [
         { name: 'Rua do Valão', pts: [[-294, 342], [-336, 340], [-380, 356], [-428, 337], [-478, 352], [-528, 332], [-574, 350], [-600, 342], [-630, 338], [-660, 342]] },

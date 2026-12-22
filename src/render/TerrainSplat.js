@@ -16,9 +16,9 @@
 // ============================================================================
 
 const TerrainSplat = {
-    IDS: ['sand', 'grass', 'forest', 'scrub', 'rock', 'swamp', 'earth', 'farm0', 'farm1', 'farm2'],
+    IDS: ['sand', 'grass', 'forest', 'scrub', 'rock', 'earth'],
     NONE: 255,
-    TILE: 80, COLS: 4, ROWS: 3,
+    TILE: 80, COLS: 3, ROWS: 2,
     HK: 32,                                  // altura × HK em 16 bits (até ~2000 u)
 
     // CHÃO REALISTA (GroundPhotos.TERRAIN, WebGL2): as camadas de FOTO de cada tipo num texture array com mipmaps — cada uma no seu
@@ -45,9 +45,9 @@ const TerrainSplat = {
         const F = TileFactory, H = (n, ...a) => { const t = CityHD.paint(n, ...a); const d = t.g.getImageData(0, 0, T, T).data; t.cv.width = t.cv.height = 0; return { data: d }; };
         const blank = { data: new Uint8Array(T * T * 4) };
         const src = photo ? Object.fromEntries(this.IDS.map((k) => [k, blank])) : hd ? { sand: H('sand', 61), grass: H('grass', 51), forest: H('forest', 171), scrub: H('scrub', 161), rock: H('rock', 111),
-            swamp: H('swamp', 121), earth: H('earth', 181), farm0: H('farm', 131, 0), farm1: H('farm', 141, 1), farm2: H('farm', 151, 2) }
+            earth: H('earth', 181) }
             : { sand: F.sand(61), grass: F.grass(51), forest: F.forest(171), scrub: F.scrub(161), rock: F.rock(111),
-                swamp: F.swamp(121), earth: F.earth(181), farm0: F.farm(131, 0), farm1: F.farm(141, 1), farm2: F.farm(151, 2) };
+                earth: F.earth(181) };
         if (hd) CityHD.release();
         const AW = T * this.COLS, AH = T * this.ROWS, atlas = new Uint8Array(AW * AH * 4);
         this.IDS.forEach((key, n) => {

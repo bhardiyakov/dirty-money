@@ -202,7 +202,7 @@ class Game {
 		this.gps = null;                             // destino marcado no mapa: { x, z, label } (só um marcador, sem rota)
 		this.showPrompts = true;
 		this.birds = new Birds(this);                 // aves: pombos, gaivotas, rolinhas, bem-te-vis (fogem de gente, carros e tiros)
-		this.livestock = new Livestock(this);         // bichos da roça: vaca, cavalo, porco, galinha, cabra (nos cercados da Vila da Roça)
+		this.dogs = new StreetDogs(this);             // vira-latas da favela e dos bairros a oeste
 		this.gameEngine.world.game = this;            // StreetProps (postes) usa os efeitos do jogo
 		this.puddles = new Puddles(this);             // poças nas ruas: enchem com chuva forte e somem aos poucos
 		this.chopper = null;                          // helicóptero que o jogador pilota (modo 'heli')
@@ -988,7 +988,7 @@ class Game {
 		// --- Itens no chão (coleta só a pé) e painel do inventário ---
 		this._updateGps(dt);
 		if (this.birds) this.birds.update(dt);
-		if (this.livestock) this.livestock.update(dt);
+		this.dogs.update(dt);
 		if (this.puddles && dA) this.puddles.update(dA);
 		if (this.vehicleManager && this.gameEngine.world.street) {
 			this.gameEngine.world.street.update(dt, this.carDamage.allCars(), this);       // (lista reaproveitada; barcos são ignorados lá)
@@ -1127,7 +1127,6 @@ class Game {
 			Laundry.syncMap(this, dt);                                                       // fachadas compradas → mapa e radar
 			Heists.build(this); Mechanic.build(this); Business.syncMap(this, dt);           // joalherias, oficinas, seus negócios no mapa
 			Dealers.build(this); Dealers.update(dt); Tuning.build(this); Tuning.update(dt); Garage.update(dt); PersonalBike.update(dt); this.carUI.update(dt);      // concessionárias (vitrine) e garagens (seus carros)
-			if (typeof Maracana !== 'undefined' && dA) Maracana.update(dA, this);               // o estacionamento do Colosso: carros de verdade nas vagas
 			if (typeof Airport !== 'undefined' && dA) Airport.update(dA, this);                 // as luzes da pista à noite, a biruta
 			if (typeof Lagoa !== 'undefined') Lagoa.update(dt, this);                      // os ciclistas da ciclovia da Lagoa
 		}

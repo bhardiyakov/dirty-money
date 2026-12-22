@@ -4,8 +4,8 @@
 //   • a costa e as divisas de bioma CURVAS (sem a escada das células de 4 u): o campo de terra/água e as cores são interpolados e o
 //     contorno é entortado por ruído;
 //   • relevo sombreado (luz do noroeste) com o oco dos vales mais escuro; o paredão de pedra com as fendas;
-//   • texturas por bioma: copas de árvore na mata (e soltas no gramado), os talhões das fazendas com as fileiras do plantio (os
-//     mesmos talhões de 28×36 u do chão em 3D: TerrainBuilder._idFor), ondinhas na areia, poças no pântano, moitas no cerrado.
+//   • texturas por bioma: copas de árvore na mata (e soltas no gramado), ondinhas na areia,
+//     moitas no cerrado.
 // O que é construído (ruas, quarteirões, prédios, marcos) é vetorial, por cima (MapRenderer.drawView).
 //
 // Níveis de detalhe: o mundo inteiro a 0,25 px/u (pintado uma vez, no começo: é o "rascunho") e LADRILHOS de 512 px a 0,5, 1, 2, 4
@@ -25,12 +25,11 @@ const MapPaint = {
     _tiles: new Map(),
     _want: [],                // ladrilhos que o último desenho adiado (GPS) pediu: [lvl, i, j], o mais perto do centro primeiro
 
-    // Cores de base por bioma (WorldMap.B); a fazenda tem a cor de cada talhão (FARM).
+    // Cores de base por bioma (WorldMap.B).
     BASE: {
         1: [232, 214, 160], 2: [104, 162, 72], 3: [52, 112, 50], 4: [196, 166, 92], 5: [92, 122, 78], 6: [140, 134, 124],
         7: [170, 136, 100], 8: [170, 160, 98], 9: [150, 152, 156], 10: [112, 172, 90],
     },
-    FARM: [[170, 88, 52], [126, 164, 76], [208, 180, 102]],          // arado (terra vermelha), verde, trigo
     // Mar: [profundidade (u), r, g, b]
     SEA: [[0, 104, 206, 206], [5, 66, 172, 196], [18, 40, 128, 176], [48, 28, 90, 148], [120, 20, 62, 120]],
     LAKE: [[0, 98, 150, 128], [3, 74, 134, 124], [10, 54, 114, 116], [30, 42, 98, 108], [80, 36, 88, 100]],      // água doce (verde-azulada, parada)
@@ -220,9 +219,8 @@ const MapPaint = {
     _paint(img, w, h, x0, zTop, ppu, y0 = 0, y1 = h) {
         const C = this._prep(), M = WorldMap, B = M.B, WD = Config.world, c = WD.cell, nx = M.nx, nz = M.nz;
         const land = C.land, soft = C.soft, dep = C.dep, col = C.col, shade = C.shade, bio = M.biome, d32 = new Uint32Array(img.data.buffer);      // (1 escrita por pixel: ABGR)
-        const NZ = this._noise(), CD = this._crowns(true), CS = this._crowns(false), FARM = this.FARM;
+        const NZ = this._noise(), CD = this._crowns(true), CS = this._crowns(false);
         const hd = ppu >= 2, mid = ppu >= 1, inv = 1 / ppu, SL = this._seaLut(), SN = SL.length / 3 - 1, OC = M.isSea;
-        let fpi = 1e9, fpj = 1e9, fF = FARM[0];                                    // (talhão do pixel anterior: o hash só quando muda)
         const N2 = (u, v) => {                                                    // ruído bilinear em texels (período 256)
             const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, a = iu & 255, b = (iv & 255) << 8, a1 = (a + 1) & 255, b1 = ((iv + 1) & 255) << 8;
             const r0 = NZ[b + a] + (NZ[b + a1] - NZ[b + a]) * fu, r1 = NZ[b1 + a] + (NZ[b1 + a1] - NZ[b1 + a]) * fu;
@@ -273,18 +271,6 @@ const MapPaint = {
                             else f *= cv;
                             break;
                         }
-                        case B.FARM: {                                                   // talhão de 7×9 células: arado / verde / trigo
-                            const gi = Math.floor((x - WD.minX) / c), pi = Math.floor(gi / 7), pj = Math.floor(gj / 9);
-                            if (pi !== fpi || pj !== fpj) { fpi = pi; fpj = pj; const v = Pixel.hash(pi, pj, 77); fF = FARM[v < 0.34 ? 0 : (v < 0.68 ? 1 : 2)]; }
-                            r = fF[0]; g = fF[1]; b = fF[2];
-                            f = 0.97 + (nF - 0.5) * 0.08;
-                            if (hd) f *= 0.93 + 0.09 * Math.sin(z * 4.83);                // fileiras do plantio (a cada 1,3 u)
-                            if (mid) {
-                                const ex = (x - WD.minX) - Math.floor(gi / 7) * 7 * c, ez = (z - WD.minZ) - Math.floor(gj / 9) * 9 * c;
-                                if (ex < 0.6 || ez < 0.6) f *= 0.8;                         // a divisa (trilha entre os talhões)
-                            }
-                            break;
-                        }
                         case B.ROCK: {
                             const cr = Math.abs(N2(x * 1.6 + 40, z * 1.6 + 90) * 2 - 1);      // fendas (ruído "de crista")
                             f = (0.9 + 0.2 * N2(x * 0.5, z * 0.5)) * (cr < 0.045 && nM > 0.45 ? 0.8 : 1) + (nF - 0.5) * 0.14;
@@ -293,12 +279,6 @@ const MapPaint = {
                         case B.SAND:
                             f = 1 + 0.035 * Math.sin((x * 0.9 + z * 0.35 + nM * 6) * 2.4) + (nF - 0.5) * 0.06;
                             break;
-                        case B.SWAMP: {
-                            const pd = N2(x * 0.55 + 300, z * 0.55 + 120);                      // poças d'água parada
-                            if (pd > 0.64) { const t = Math.min(0.75, (pd - 0.64) * 6); r += (66 - r) * t; g += (104 - g) * t; b += (104 - b) * t; }
-                            f = 0.94 + (nF - 0.5) * 0.18;
-                            break;
-                        }
                         case B.SCRUB: {                                                  // moitas baixas (as copas soltas, menores)
                             f = 0.95 + (nF - 0.5) * 0.14;
                             const cv = hd ? CR(CS, x * 1.7, z * 1.7) : 1;
@@ -308,7 +288,7 @@ const MapPaint = {
                         default:
                             f = 0.96 + (nF - 0.5) * 0.1;
                     }
-                    f *= bb === B.FARM ? 1 + (s - 1) * 0.6 : s;                          // (o talhão é plano: relevo mais suave)
+                    f *= s;
                     r *= f; g *= f; b *= f;
                     if (edge < 0.6) {                                                    // beira d'água: areia molhada / barranco
                         const t = 1 - (edge - 0.5) / 0.1, k = bb === B.SAND ? 0.82 : 0.86;

@@ -594,50 +594,6 @@ Object.assign(CityTile.prototype, {
         for (let k = 0; k < 14; k++) this.pebble(r() * this.w, r() * this.h, 0.35 + r() * 0.5, ['#8a6d4a', '#a89070', '#6e5a40'][k % 3], r() * 3);
         this.grain(0.3, seed + 2, 0.01, 'soft-light');
     },
-    // Brejo: lama verde-escura com poças d'água (brilho do céu e borda úmida), algas e talos de junco cortados.
-    p_swamp(seed) {
-        this.base(['#2f4630', '#364e33', '#3f5a3a', '#4a6640', '#566f46'], 16, seed, 3);
-        this.clouds(0.5, 8, seed + 1, 'soft-light', 2);
-        this.relief((u, v) => CityHD.fbm(u, v, 4, 4, seed + 7, 3), 0.4, Math.min(3, this.Q), 0.4, 3, 0.8);
-        const g = this.g, r = this.rng;
-        for (let k = 0; k < 6; k++) {                                                           // poças
-            const cx = r() * this.w, cy = r() * this.h, rx = 3 + r() * 6, ry = 2 + r() * 4, pts = [];
-            for (let a = 0; a < 14; a++) { const t = a / 14 * Math.PI * 2, f = 0.75 + r() * 0.35; pts.push([cx + Math.cos(t) * rx * f, cy + Math.sin(t) * ry * f]); }
-            pts.push(pts[0], pts[1]);
-            this.wrapAt(cx, cy, rx * 1.3, () => {
-                g.save(); g.translate(0, -0.4); this.curve(pts); g.fillStyle = 'rgba(30,40,20,0.5)'; g.fill(); g.restore();
-                this.curve(pts); g.fillStyle = this.lin(cx - rx, cy - ry, cx + rx, cy + ry, [[0, [96, 128, 140]], [0.5, [44, 74, 90]], [1, [30, 52, 64]]]); g.fill();
-                g.save(); this.curve(pts); g.clip(); this.line(cx - rx * 0.6, cy - ry * 0.3, cx + rx * 0.2, cy - ry * 0.6, 'rgba(220,240,255,0.45)', 0.5); g.restore();
-            });
-        }
-        for (let k = 0; k < 60; k++) { const x = r() * this.w, y = r() * this.h; this.wrapAt(x, y, 1, () => this.circ(x, y, 0.3 + r() * 0.35, ['#8aa457', '#a8c060', '#6a8a40'][k % 3])); }
-        for (let k = 0; k < 18; k++) { const x = r() * this.w, y = r() * this.h; this.wrapAt(x, y, 2, () => { this.circ(x + 0.3, y + 0.35, 0.45, 'rgba(10,20,10,0.4)'); this.circ(x, y, 0.4, '#7c9440'); this.circ(x - 0.1, y - 0.1, 0.18, '#b6c070'); }); }
-        this.grain(0.3, seed + 2, 0.01, 'soft-light');
-    },
-    // Plantação: fileiras a cada 0,4 u. kind 0 = terra arada (sulco e camalhão com relevo) com brotos; 1 = lavoura verde madura; 2 = trigo.
-    p_farm(seed, kind) {
-        const P = [['#7a3a20', '#8a4426', '#9c5030', '#aa5c38'], ['#3f6a2a', '#4a7a30', '#528c36', '#5c9a3c'], ['#a8892e', '#bd9c40', '#c9a94a', '#d6b756']][kind];
-        this.base(P, 20, seed, 3);
-        this.clouds(0.35, 10, seed + 1, 'soft-light', 2);
-        const rows = Math.round(this.h / 8);
-        this.relief((u, v) => { const t = (v * rows) % 1, ridge = 0.5 + 0.5 * Math.cos((t - 0.5) * Math.PI * 2); return 0.6 * ridge + 0.4 * CityHD.fbm(u, v, 6, 6, seed + 3, 2); }, kind ? 0.22 : 0.32, Math.min(3, this.Q), kind ? 0.12 : 0.2, 2, 0.75);
-        const g = this.g, r = this.rng;
-        if (kind === 0) {
-            for (let y = 4; y < this.h; y += 8) for (let x = 2 + r() * 3; x < this.w; x += 5 + r() * 3) this.wrapAt(x, y, 2, () => { for (let l = 0; l < 3; l++) { const a = -Math.PI / 2 + (l - 1) * 0.7; this.line(x, y, x + Math.cos(a) * 1.1, y + Math.sin(a) * 1.1, '#6fae48', 0.35); } });
-            for (let k = 0; k < 24; k++) this.pebble(r() * this.w, r() * this.h, 0.3 + r() * 0.4, '#c07850', r() * 3);
-        } else {
-            const leafC = kind === 1 ? ['#3a6a28', '#5ca040', '#7cc050', '#9ad068'] : ['#8e7430', '#c9a94a', '#e2c868', '#f2dc8a'];
-            for (let y = 4; y < this.h; y += 8) for (let x = r() * 2; x < this.w; x += 1.6 + r() * 1.2) {
-                const c = leafC[Math.floor(r() * leafC.length)], L = 2 + r() * 2;
-                this.wrapAt(x, y, 4, () => {
-                    for (let l = 0; l < 3; l++) { const a = -Math.PI / 2 + (r() - 0.5) * 1.4; this.line(x + 0.3, y + 0.4, x + Math.cos(a) * L + 0.3, y + Math.sin(a) * L + 0.4, 'rgba(30,30,10,0.25)', 0.45); this.line(x, y, x + Math.cos(a) * L, y + Math.sin(a) * L, c, 0.38); }
-                    if (kind === 2 && r() < 0.6) this.ell(x, y - L, 0.35, 0.8, '#f0d878', g, (r() - 0.5) * 0.6);
-                });
-            }
-        }
-        this.grain(0.3, seed + 2, 0.01, 'soft-light');
-    },
-
     p_rock(seed) {
         if (GroundPhotos.draw(this, 'rock')) return;
         this.base(['#5f5d5a', '#6f6d69', '#7c7a75', '#86837d', '#908d86'], 22, seed, 4);

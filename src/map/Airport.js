@@ -1,19 +1,19 @@
 // ============================================================================
-// Airport — o AEROPORTO DAS FAZENDAS: um aeródromo regional no meio da planície, entre a Estrada do Engenho e a Rodovia da Lagoa (a
-// oeste do Colosso). A Rodovia do Meio e a Estrada da Favela terminam nas vias do entorno (map/RuralRoads.js: as estradas desviam do
-// terreno) e o relevo é achatado (WorldMap.buildTerrain) — grama, nada de fazenda, sítio, plantação ou árvore em cima (Landmarks.covers).
+// Airport — o AEROPORTO DO INDUSTRIÁRIO: um aeródromo regional no meio da planície, entre a Rodovia do Oeste e a da Lagoa (a
+// oeste da Vila Colosso). A Rodovia do Meio e a Estrada da Favela terminam nas vias do entorno (map/RuralRoads.js: as estradas desviam do
+// terreno) e o relevo é achatado (WorldMap.buildTerrain) — grama, nada de casa ou árvore em cima (Landmarks.covers).
 //   PISTA 09/27   leste-oeste, 410 × 30 m, asfalto com as marcas de verdade: faixas de cabeceira ("piano"), números, eixo tracejado,
 //                 zona de toque, bordas; LUZES de borda e de cabeceira (verdes/vermelhas) que acendem ao anoitecer.
 //   TAXIWAY       paralela, com o eixo amarelo e três ligações com a pista; PÁTIO de concreto com 3 vagas de avião (os aviões do jogo:
 //                 vehicle/Plane.js) na frente do TERMINAL (vidro, marquise e o letreiro); HANGAR aberto para o pátio; TORRE DE CONTROLE;
-//                 tanques de combustível; BIRUTA no fim da pista; CERCA em volta, com o portão no estacionamento (pela Estrada das Fazendas).
+//                 tanques de combustível; BIRUTA no fim da pista; CERCA em volta, com o portão no estacionamento (pela Av. do Aeroporto).
 //   O BALCÃO      na porta do terminal (E): paraquedas, salto de paraquedas e aluguel de avião (player/Parachute.js, vehicle/Plane.js).
 //   covers(x, z, m)  terreno do aeroporto?     dist(x, z)  distância até ele (0 dentro)     build() / meshes(wb) / drawMap(...) / update(dt, g)
 // ============================================================================
 
 const Airport = {
-    NAME: 'Aeroporto das Fazendas',
-    // O terreno (dois retângulos: o corpo e a ponta oeste da pista, que passa ao norte da Estrada da Roça).
+    NAME: 'Aeroporto do Industriário',
+    // O terreno (dois retângulos: o corpo e a ponta oeste da pista, que passa ao norte da Av. do Aeroporto).
     AREAS: [[-872, 12, -555, 178], [-985, 40, -872, 178]],
     H0: 1.0,                                         // a altura do platô (m)
     RUNWAY: { x0: -975, x1: -565, z: 140, w: 30, name: ['09', '27'] },
@@ -24,7 +24,7 @@ const Airport = {
     TOWER: { x: -590, z: 70, r: 4, h: 22 },
     TANKS: [[-862, 28], [-848, 28]],
     PARK: [-852, 14, -770, 44],
-    FORE: [-770, 2, -670, 19],                       // calçada/praça da porta do terminal (até a Estrada das Fazendas)
+    FORE: [-770, 2, -670, 19],                       // calçada/praça da porta do terminal (até a Av. do Aeroporto)
     GATE: [-742, -702],                               // o portão (x) na cerca sul
     SOCK: { x: -572, z: 164 },
     // Vagas no pátio: os aviões estacionados de frente para a taxiway (norte).
@@ -33,6 +33,7 @@ const Airport = {
     TARGET: { x: -925, z: 78 },                       // o alvo do salto de paraquedas do aeroclube (a grama a oeste do hangar)
     built: false,
     solids: [],
+    _sign(wb, text, x, y, z, w, h, bg, fg) { return Corcovado._sign.call({ W: (a, b) => [a, b] }, wb, text, x, y, z, w, h, bg, fg); },
 
     // ---------------------------------------------------------------- lugar
     // (EXTRA: a praça e o estacionamento, na frente do terminal — sem mato nem árvore; as estradas só desviam das AREAS: blocks)
@@ -139,7 +140,7 @@ const Airport = {
         const P = this.PARK, F = this.FORE;
         this._top(wb, 'asphalt', P[0], P[1], P[2], P[3], 0.04, 8);
         this._top(wb, 'open_plaza', F[0], F[1], F[2], F[3], 0.05, 6);
-        this._top(wb, 'asphalt', this.GATE[0], -6, this.GATE[1], F[1], 0.035, 8);                                   // (a entrada, da Estrada das Fazendas)
+        this._top(wb, 'asphalt', this.GATE[0], -6, this.GATE[1], F[1], 0.035, 8);                                   // (a entrada, da Av. do Aeroporto)
     },
     // Tinta: branca na pista, amarela na taxiway e no pátio.
     _meshMarks(wb) {
@@ -195,7 +196,7 @@ const Airport = {
           for (const dx of [-12, 0, 12]) b.solid(mc + dx - 0.2, T[1] - 4.8, mc + dx + 0.2, T[1] - 4.4, 0, 4.2, c('#8a9099'));
           b.solid(mc - 3, T[1] - 0.05, mc + 3, T[1] + 0.25, 0.9, 3.4, c('#2b3440'));                               // a porta
           b.solid(T[0] + 10, T[3] - 0.2, T[2] - 10, T[3] + 6, 3.6, 4.0, c('#e9ebee'));                             // a marquise do embarque
-          Maracana._sign(wb, this.NAME.toUpperCase(), mc, this.ground() + h + 0.2, T[1] - 1.7, 34, 2.6, '#123a6b', '#ffffff'); }
+          this._sign(wb, this.NAME.toUpperCase(), mc, this.ground() + h + 0.2, T[1] - 1.7, 34, 2.6, '#123a6b', '#ffffff'); }
         // ---- HANGAR: paredes de chapa, a porta aberta para o pátio, o teto em arco (degraus)
         { const b = trim((Hg[0] + Hg[2]) / 2, (Hg[1] + Hg[3]) / 2), h = Hg[4], wall = c('#8c9a8f'), dark = c('#6e7a71');
           b.solid(Hg[0], Hg[1], Hg[0] + 0.6, Hg[3], 0, h, wall);
@@ -206,7 +207,7 @@ const Airport = {
           const r = xtrim((Hg[0] + Hg[2]) / 2, (Hg[1] + Hg[3]) / 2), span = Hg[3] - Hg[1];
           for (let i = 0; i < 6; i++) { const f = i / 6, f1 = (i + 1) / 6, y = h + Math.sin(Math.PI * (f + f1) / 2) * 3.2;      // o arco do teto, em faixas
             r.solid(Hg[0], Hg[1] + span * f, Hg[2], Hg[1] + span * f1, y - 0.3, y, c(i % 2 ? '#a9b4ad' : '#9fa9a2')); }
-          Maracana._sign(wb, 'HANGAR 1', Hg[2] - 1, this.ground() + h - 2, Hg[1] - 0.5, 8, 1.4, '#1f2a33', '#ffd34d'); }
+          this._sign(wb, 'HANGAR 1', Hg[2] - 1, this.ground() + h - 2, Hg[1] - 0.5, 8, 1.4, '#1f2a33', '#ffd34d'); }
         // ---- TORRE DE CONTROLE: fuste, a cabine de vidro, o teto e a antena com a luz vermelha
         { const b = trim(W.x, W.z), h = W.h;
           b.cyl(W.x, W.z, W.r * 0.8, 0, h, c('#d9d6ce'), 12);
@@ -223,7 +224,7 @@ const Airport = {
         // ---- placas da taxiway (amarelas) e do estacionamento
         const T2 = this.TAXI;
         for (const [lx, txt] of [[T2.links[0], 'A ← 09'], [T2.links[1], 'B'], [T2.links[2], '27 → C']]) { const b = trim(lx + 9, T2.z + 9); b.solid(lx + 8, T2.z + 8.6, lx + 12, T2.z + 9, 0, 1.4, c('#f0c419')); b.solid(lx + 8.6, T2.z + 8.5, lx + 11.4, T2.z + 8.6, 0.4, 1.2, c('#1b1d20')); void txt; }
-        Maracana._sign(wb, 'AEROPORTO ✈ ESTACIONAMENTO', (this.PARK[0] + this.PARK[2]) / 2, this.ground() + 2.2, this.PARK[1] - 0.6, 12, 1.4, '#123a6b', '#ffffff');
+        this._sign(wb, 'AEROPORTO ✈ ESTACIONAMENTO', (this.PARK[0] + this.PARK[2]) / 2, this.ground() + 2.2, this.PARK[1] - 0.6, 12, 1.4, '#123a6b', '#ffffff');
         { const b = trim((this.PARK[0] + this.PARK[2]) / 2, this.PARK[1]); for (let x = this.PARK[0] + 3; x < this.PARK[2] - 2; x += 3) for (const z of [this.PARK[1] + 4, this.PARK[3] - 8]) b.solid(x - 0.06, z, x + 0.06, z + 5, 0.045, 0.06, c('#f2f2ee')); }
     },
     _meshFence(wb) {

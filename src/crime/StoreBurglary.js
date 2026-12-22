@@ -170,7 +170,7 @@ const StoreBurglary = {
     GUNS: [['pistol', 0.3, 48], ['revolver', 0.2, 36], ['shotgun', 0.17, 24], ['pistol_sil', 0.13, 36], ['smg', 0.12, 90], ['rifle', 0.08, 30]],
     LABEL: { register: 'abrir a gaveta do caixa', safe: 'arrombar o cofre', dvr: 'arrancar o HD do gravador', stock: 'limpar a prateleira', case: 'quebrar a vitrine', alarm: 'desligar a central do alarme', wipe: 'limpar as digitais' },
 
-    tierOf(shop) { if (shop && shop.res) return shop.tier || 1; return shop && !shop.bank && !shop.home && !shop.safehouse && !shop.stadium ? (Robbery.TIER[shop.style] || 0) : 0; },
+    tierOf(shop) { if (shop && shop.res) return shop.tier || 1; return shop && !shop.bank && !shop.home && !shop.safehouse ? (Robbery.TIER[shop.style] || 0) : 0; },
     gloves() { return typeof Outfit !== 'undefined' && Outfit.worn && Outfit.worn.hands === 'luvas'; },
     burglar(game) { return game.careers && game.careers.by && game.careers.by.burglar; },
     skill(game, k) { const B = this.burglar(game); return B ? B.skill(k) : 0; },
