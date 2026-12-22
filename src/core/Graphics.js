@@ -275,7 +275,6 @@ const Graphics = {
 		// de sombra, que só desenha prédios, carros, árvores e gente: o mapa era quase metade vértices de acabamento)
 		P.trimShadow = this.level !== 'medium';
 		// (PÓS no Medium e no Low: sem o desfoque leve da gradação — 8 leituras a mais por pixel da tela inteira, Lighting; o brilho das luzes fica)
-		P.surfaceLook = this.level !== 'low' && !this.minimal;                        // (brilho do sol e do céu nas superfícies: gfx/SurfaceLook)
 		P.gradeLite = this.level === 'medium' || this.level === 'low';
 		P.halfFarR = P.minimal ? 8 : P.halfFar ? 15 : 22;
 		if (P.minimal) { P.cover = false; P.waterMirror = false; if (Config.light) Config.light.contactAO = false; }
@@ -311,6 +310,8 @@ const Graphics = {
 		// A REFRAÇÃO da água (src/water: o fundo e quem está na água desenhados à parte, em meia resolução): fora em celular modesto e em placa
 		// fraca. (com o antisserrilhado ditando o nível, o Mínimo é o padrão até em placa boa: aí quem decide é a máquina)
 		const weak = (l) => l === 'low' || l === 'min';
+		// (brilho do sol e do céu nas superfícies, gfx/SurfaceLook: também no detalhe barato do Automático, se a placa aguenta)
+		P.surfaceLook = !(weak(this.level) || P.minimal) || (!P.phone && this.aaTier !== null && !weak(this.detect()));
 		P.waterRefract = !P.phone && !(weak(this.level) || P.minimal ? this.aaTier === null || weak(this.detect()) : false);
 		if (P.lite && typeof document !== 'undefined') document.documentElement.classList.add('no-blur');      // (no frosted-glass panels: ver Theme)
 		// O NÍVEL como ficou (antes dos ajustes avançados): é o "Automático" de cada linha de Ajustes › Gráficos avançados

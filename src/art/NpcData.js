@@ -46,7 +46,6 @@ const NpcData = {
 	dmgClips(player) { return player ? this.d.dmg.player : this.d.dmg.npc; },
 
 	// Quadro de trabalho e os pés nele, por resolução k (o atlas tem frame × frame px; pivô = os pés).
-	frameFor(k) { const g = this.d.geom; return Math.round((g.frame * k) / g.refK); },
 	pivFor(k) { const g = this.d.geom; return [Math.round((g.pivot[0] * k) / g.refK), Math.round((g.pivot[1] * k) / g.refK)]; },
 
 	fullSpec(spec) { return Object.assign({}, this.d.DEFAULT, spec || {}); },

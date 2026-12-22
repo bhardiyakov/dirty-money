@@ -135,7 +135,6 @@ class SkillTree {
         this.apply();
         return `Prestígio ${this.prestige}: +${this.prestige}% de pagamento e de XP`;
     }
-    get treeDone() { return SkillTree.NODES.every((n) => this.rank(n.id) >= n.max); }
     get ranksTotal() { return SkillTree.NODES.reduce((s, n) => s + n.max, 0); }
     get ranksOwned() { return SkillTree.NODES.reduce((s, n) => s + this.rank(n.id), 0); }
 

@@ -1,5 +1,5 @@
 // ============================================================================
-// HeliArt — helicópteros ilustrados (vetor em canvas, alta resolução), no lugar do antigo sprite em pixel art (HeliSheet).
+// HeliArt — helicópteros ilustrados (vetor em canvas, alta resolução), no lugar do antigo sprite em pixel art.
 //
 // Visto de cima, nariz para o norte (+Z), mastro do rotor no centro do quadro. Estilo de quadrinho, como os carros do atlas:
 // contorno escuro, pintura com sombreado (luz vindo de cima/esquerda), painéis rebitados, cockpit de vidro com reflexo, grade e

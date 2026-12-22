@@ -38,7 +38,7 @@ module.exports = {
             let tr = null; for (const b of CityGrid.extraBlocks || []) for (const p of b.pieces || []) if (!tr && p.kind === 'tractor') tr = p;
             if (!tr) return null;
             const o = CityGrid.obstaclesAround(tr.x, tr.z, 0.5).some((q) => tr.x > q.x0 && tr.x < q.x1 && tr.z > q.z0 && tr.z < q.z1);
-            const col = game.gameEngine.world.colliders.some((q) => q.node.name.startsWith('roca_tractor'));
+            const col = game.gameEngine.world.colliders.some((q) => q.name.startsWith('roca_tractor'));
             return { o, col };
         });
         c.ok(t && t.o && t.col, 'o trator é sólido (quem anda e a física)');

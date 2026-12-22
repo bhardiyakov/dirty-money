@@ -54,7 +54,6 @@ class Inventory {
     // Capacidade do carregador (pente estendido do Armeiro: +50%, ver careers/CareerGunsmith.js → magBonus).
     magOf(key) { return Math.round(Weapons[key].mag * (this.magBonus && this.magBonus[key] ? 1.5 : 1)); }
     reserve(key) { return this.weapons[key].reserve || 0; }
-    canFire(key) { return this.isGun(key) && this.mag(key) > 0; }
     canReload(key) {
         return this.isGun(key) && this.mag(key) < this.magOf(key) && this.reserve(key) > 0;
     }

@@ -56,7 +56,6 @@ class GangManager {
 
     // ---------------------------------------------------------------- grupos
     get total() { return this.groups ? this.groups.reduce((s, g) => s + g.alive, 0) : 0; }
-    get deepTotal() { return this.groups ? this.groups.filter((g) => g.deep).reduce((s, g) => s + g.alive, 0) : 0; }
 
     // Ponto do morro (beco ou rua) perto de (x, z), a até maxD u: o nó mais perto do grafo da favela `F`.
     _spot(x, z, maxD, F = FavelaPlan) {

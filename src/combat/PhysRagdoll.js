@@ -427,8 +427,6 @@ class PhysRagdollInst {
 		out.set(L[s], L[s + 1], L[s + 2]);
 		return BABYLON.Vector3.TransformCoordinatesToRef(out, P.node.computeWorldMatrix(true), out);
 	}
-	// Velocidade da bacia (m/s) — o rastro de sangue só pinta quando ele anda.
-	pelvisVel(out) { out = out || new BABYLON.Vector3(); this.parts[0].body.getLinearVelocityToRef(out); return out; }
 
 	// O TÔNUS (Config.ragdoll.phys.tone) — o ANGULAR DRIVE: em cada eixo angular de cada junta, um motor de POSIÇÃO do Havok (mola-
 	// amortecedor: rigidez `stiff`, amortecimento `damp`) que puxa para a pose de montagem, com teto de força `maxF` (passou dele,

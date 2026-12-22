@@ -6,6 +6,12 @@
 
 const SUN_DIST = 160;   // distância do "sol" (câmera de sombra) ao ponto focado.
 
+// O Babylon guarda duas cópias a mais do código de CADA variante de shader, só para depuração e para o ShadowDepthWrapper (que o jogo
+// não usa): ~38 MB vivos na memória JS depois da carga. Aqui elas nem são guardadas.
+for (const k of ['_vertexSourceCodeBeforeMigration', '_fragmentSourceCodeBeforeMigration']) {
+	Object.defineProperty(BABYLON.Effect.prototype, k, { get: () => '', set() { /* descartado */ } });
+}
+
 class GameEngine {
 	constructor(canvasId) {
 		this.canvas = document.getElementById(canvasId);

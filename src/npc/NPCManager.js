@@ -485,26 +485,12 @@ class NPCManager {
         return nearest;
     }
 
-    // Nº de pedestres (que não o roubado) dentro do raio — testemunhas do crime.
-    countWitnesses(pos, excludeId, radius) {
-        let n = 0;
-        for (const npc of this.npcs) {
-            if (npc.id === excludeId) continue;
-            if (BABYLON.Vector3.Distance(pos, npc.position) < radius) n++;
-        }
-        return n;
-    }
-
     get count() {
         return this.npcs.length;
     }
 
     get fleeingCount() {
         return this.npcs.reduce((n, npc) => n + (npc.alive && npc.state === 'FLEE' ? 1 : 0), 0);
-    }
-
-    get deadCount() {
-        return this.npcs.reduce((n, npc) => n + (npc.alive ? 0 : 1), 0);
     }
 
     // Quantos estão esperando o sinal abrir (para o HUD/debug).

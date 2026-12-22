@@ -134,7 +134,8 @@ por material.
 | `vendor/webgpu/` | glslang e twgsl do Babylon |
 
 TypeScript estrito, sem `any`. Compilar: `npm run build:water`. Desligar para comparar: `?superficie=0`. WebGPU: `?gpu=webgpu`.
-O brilho das superfícies fica fora dos presets Baixo e Mínimo.
+`?superficie=1` força. O Automático usa o detalhe Mínimo com antisserrilhado 8×: nele o brilho das superfícies entra se a placa não
+estiver na lista das fracas. Escolhendo Baixo ou Mínimo à mão, não entra.
 
 ### Diferenças do WebGPU que quebravam o jogo
 
@@ -186,8 +187,19 @@ O custo novo fica todo no shader de pixel e não foi medido em placa de verdade.
 ### Automática
 `node tests/run.cjs visual_gpu` abre o jogo nas duas APIs, exige zero erro de validação da placa e compara as imagens.
 
+### Primeira medição numa placa de verdade (Intel Iris Xe, 22/12/2026)
+
+| API | Nível | FPS no Centro | Mediana | P95 | Desenhos |
+| --- | --- | --- | --- | --- | --- |
+| WebGL2 | Mínimo + 8×, 768 × 365 | 58,8 | 16,8 ms | 22,9 ms | 135 |
+| WebGPU | HD, sombra 4096, 1152 × 547 | 27,0 | 34,3 ms | 55,5 ms | 437 |
+
+Níveis diferentes: as duas linhas **não** comparam as APIs. A primeira mostra o jogo no limite de 60 Hz da tela.
+
 ### Numa placa de verdade
-1. Abrir com `?bench` e anotar; repetir com `?bench&gpu=webgpu`. Três rodadas de cada, janela do mesmo tamanho.
+1. Abrir com `?bench&gfx=medium&gpu=webgl` e anotar; repetir com `?bench&gfx=medium&gpu=webgpu`. O `gfx=` é obrigatório: sem ele
+   as duas rodadas podem usar níveis diferentes. Três rodadas de cada, janela do mesmo tamanho. A linha "CPU por sistema" diz onde o
+   tempo vai; `render (cena)` inclui a espera pelo driver.
 2. No Chrome, `chrome://gpu` deve mostrar WebGPU "Hardware accelerated".
 3. Captura de quadro: Spector.js no WebGL2; PIX (Windows) ou Metal Debugger (macOS) no WebGPU.
 

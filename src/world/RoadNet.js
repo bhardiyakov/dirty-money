@@ -19,7 +19,6 @@ const RoadNet = {
     // Pernas FECHADAS (bloqueio de rua): (cruzamento, perna de saída). Nenhuma rota nova sai por uma perna fechada (carros que já
     // estavam nela só vão até a barreira). `d` = a direção da saída (vale a perna mais alinhada com ela) ou a própria perna.
     closed: new Set(),
-    dirIndex(d) { return this.DIRS.findIndex((x) => x.dx === d.dx && x.dz === d.dz); },
     armOf(inter, d) { let best = null, bd = -2; for (const a of inter.arms) { const c = a.dx * d.dx + a.dz * d.dz; if (c > bd) { bd = c; best = a; } } return best; },
     legKey(inter, d) { const a = d.e ? d : this.armOf(inter, d); return inter.id + ':' + (a ? a.idx : -1); },
     setClosed(inter, d, on) { const k = this.legKey(inter, d); if (on) this.closed.add(k); else this.closed.delete(k); },
@@ -27,7 +26,6 @@ const RoadNet = {
 
     right(d) { return { dx: d.dz, dz: -d.dx }; },
     left(d) { return { dx: -d.dz, dz: d.dx }; },
-    turnDir(d, turn) { return turn === 'straight' ? d : turn === 'right' ? this.right(d) : turn === 'left' ? this.left(d) : { dx: -d.dx || 0, dz: -d.dz || 0 }; },
 
     // Distância do eixo ao centro da faixa, no trecho e.
     lane(e) { return e.w / 4; },
@@ -184,9 +182,6 @@ const RoadNet = {
         }
         return best;
     },
-
-    // Cruzamento à frente na faixa que passa por (x, z) com heading d (ou null).
-    interAhead(x, z, d) { const l = this.locate(x, z, d.dx, d.dz); return l ? (l.fwd ? l.e.b : l.e.a) : null; },
 
     // Encaixa (x, z) numa faixa válida com heading ~ (hx, hz): devolve { point, d, e, fwd } ou null.
     snapToLane(x, z, hx, hz) {

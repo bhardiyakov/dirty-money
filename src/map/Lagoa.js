@@ -71,8 +71,6 @@ const Lagoa = {
         const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, nx = p.nx + (q.nx - p.nx) * t, nz = p.nz + (q.nz - p.nz) * t, l = Math.hypot(nx, nz) || 1;
         return [x + nx / l * d, z + nz / l * d];
     },
-    // Índice da beira mais perto da direção de (x, z).
-    idxOf(x, z) { const a = Math.atan2(z - this.C.z, x - this.C.x); return Math.round(((a / (Math.PI * 2)) % 1 + 1) % 1 * this.N) % this.N; },
     // O eixo da Av. da Lagoa da Prata: laço fechado (o primeiro ponto repetido no fim), a cada ~6 u.
     ringPath() {
         const P = this.off(this.RING);

@@ -375,7 +375,7 @@ const NpcArt = {
 		for (const A of Object.values(this.atlases)) if (A.live) this.dropAtlas(A.id);      // (a look being drawn: only on the old scene's GPU — Wardrobe starts it again)
 		for (const A of Object.values(this.atlases)) for (const P of A.pages) {
 			if (P.up) { P.up = null; P.st = 'ready'; }                     // (envio pela metade na cena antiga: recomeça nesta — os pixels ainda estão em P.px)
-			if (P.tex || P.mat) { P.tex = null; P.mat = P.sil = P.silO = null; if (A.file && P.st === 'ready' && !P.px) P.st = 'idle'; }
+			if (P.tex || P.mat) { P.tex = null; P.mat = null; if (A.file && P.st === 'ready' && !P.px) P.st = 'idle'; }
 		}
 		this._live.clear(); this._res = 0; this._upQ = []; this._zombies = [];
 		const eng = scene.getEngine();                                      // envio das páginas em faixas: o orçamento é reposto a cada quadro (_upFrame)
@@ -568,7 +568,6 @@ const NpcArt = {
 			varying vec2 vG;
 			uniform vec4 clipA;          // recorte da carroceria (entrando no carro): centro (x, z) e frente (fx, fz)
 			uniform vec4 clipB;          // meio comprimento, meia largura, altura máxima na imagem (m) e o modo em w (ver main)
-			uniform vec4 silhouette;     // X-ray pass: tint (rgb) and strength (a), 0 = the normal drawing
 			uniform sampler2D lfTex;     // campo de luz da noite (NightLights): centro x, z, 1 / tamanho e força em lfP
 			uniform vec4 lfP;
 			uniform vec4 fogP;           // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
@@ -662,9 +661,6 @@ const NpcArt = {
 					if (clipB.w > 1.5 || (abs(dot(d, clipA.zw)) < clipB.x && abs(dot(d, vec2(clipA.w, -clipA.z))) < clipB.y)) discard;
 				}
 				if (c.a < 0.02) discard;
-				// X-ray pass (XRaySilhouette): a flat tinted silhouette instead of the drawing (premultiplied).
-				// (only above the feet line: below it is the ground contact - shadow, a foot stepping forward - which the ground itself covers)
-				if (silhouette.a > 0.0) { if (vW.y < 0.05) discard; gl_FragColor = vec4(silhouette.rgb, 1.0) * (silhouette.a * smoothstep(0.2, 0.6, c.a)); return; }
 				// luz da noite (NightLights): a do campo de luz no ponto do chão sob o pixel, × a cor do desenho (o personagem sob o poste, no
 				// farol de um carro, na frente de uma vitrine)
 				if (lfP.w > 0.0) {
@@ -688,7 +684,7 @@ const NpcArt = {
 	_newMaterial(P, prefix) {
 		const A = P.A, m = new BABYLON.ShaderMaterial(prefix + A.id + '_' + P.i, this._scene, { vertex: 'npcArt', fragment: 'npcArt' }, {
 			attributes: ['position', 'color', 'fr', 'fr2'],
-			uniforms: ['world', 'viewProjection', 'ppu', 'lift', 'stand', 'atlasSize', 'hs', 'palRows', 'tint', 'shadeC', 'sharp', 'mini', 'aa', 'la', 'fmt', 'clipA', 'clipB', 'silhouette', 'lfP', 'eye', 'fogP', 'fogC'],
+			uniforms: ['world', 'viewProjection', 'ppu', 'lift', 'stand', 'atlasSize', 'hs', 'palRows', 'tint', 'shadeC', 'sharp', 'mini', 'aa', 'la', 'fmt', 'clipA', 'clipB', 'lfP', 'eye', 'fogP', 'fogC'],
 			samplers: ['atlas', 'palette', 'lfTex'],
 			defines: this.aa > 1 ? ['#define AA', '#define AAN ' + this.aa] : [],
 			needAlphaBlending: true,
@@ -702,7 +698,6 @@ const NpcArt = {
 		m.setColor3('tint', SpriteMaterial.sharedTint());
 		m.setColor3('shadeC', this._shadeC);
 		m.setFloat('la', this._gl2 ? 0 : 1);
-		m.setVector4('silhouette', this.NO_SILHOUETTE);                   // (always bound: the X-ray twin shares this shader program)
 		m.alphaMode = BABYLON.Engine.ALPHA_PREMULTIPLIED;
 		m.backFaceCulling = false;
 		return m;
@@ -718,23 +713,6 @@ const NpcArt = {
 		m.setFloat('sharp', this._sharpOf(P.A));
 		m.setFloat('mini', this._miniOf(P.A));
 		m.setVector2('stand', this._stand);
-	},
-	// X-ray material of a page (XRaySilhouette): the same drawing, painted as a flat silhouette only where something closer to the camera
-	// already wrote depth (GREATER), without writing depth itself. Refreshed on every call: only the player's current page uses it.
-	SILHOUETTE: new BABYLON.Vector4(1.0, 0.86, 0.38, 0.62),
-	NO_SILHOUETTE: new BABYLON.Vector4(0, 0, 0, 0),
-	// over = true: the twin painted over the canopies (no depth test: the stencil of the canopy mask says where).
-	silhouetteOf(P, over = false) {
-		const key = over ? 'silO' : 'sil';
-		let m = P[key];
-		if (!m) {
-			m = P[key] = this._newMaterial(P, over ? 'npcXrayO_' : 'npcXray_');
-			m.setVector4('silhouette', this.SILHOUETTE);
-			m.depthFunction = over ? BABYLON.Constants.ALWAYS : BABYLON.Constants.GREATER;
-			m.disableDepthWrite = true;
-		}
-		this._refresh(m, P);
-		return m;
 	},
 
 	// TAMANHO dos personagens no mundo: px por metro na resolução de referência (atlas com k = 0,5). Um atlas em alta definição
@@ -979,9 +957,7 @@ const NpcArt = {
 	_free(P) {
 		if (P.tex) { P.tex.dispose(); this._res -= this._bytes(P); this._live.delete(P); }
 		if (P.mat) P.mat.dispose();
-		if (P.sil) P.sil.dispose();
-		if (P.silO) P.silO.dispose();
-		P.tex = P.mat = P.sil = P.silO = null;
+		P.tex = P.mat = null;
 	},
 	// (tick) Atlas descartados que alguém ainda desenhava: quem já não espera uma página nova (ou esperou 10 s) larga o último quadro
 	// (_lostPage: some até desenhar de novo); sem ninguém, as texturas saem da GPU.
@@ -1213,7 +1189,6 @@ class NpcSheet {
 		return A < Math.PI / 4 ? 'hurt' : A > Math.PI * 0.75 ? 'hurt_b' : a > 0 ? 'hurt_r' : 'hurt_l';
 	}
 	// Troca o atlas / a lista de atlas (o jogador com outra roupa, machucado…): os clipes são procurados de novo.
-	setAtlas(id) { this.atlasName = id; this.clips = {}; }
 	setChain(list) { this.chain = list.filter(Boolean); this.atlasName = this.chain[0]; this.clips = {}; }
 	_resolve(name, weapon) { const def = CharacterRig.CLIPS[name]; if (!def) return null; let w = weapon || 'none'; if (def.weapons && !def.weapons.includes(w)) return null; return { def, w, key: name + ':' + w }; }
 	warm() {} queue() {} pump() { return false; } disposeClips() { this.clips = {}; }

@@ -282,7 +282,6 @@ class CarLibrary {
     }
 
     peek(modelId) { return this.sheet(modelId); }
-    readyOf(cls) { return this.sheet(this.variantOf(cls)); }
 
     // Nada a liberar nem a assar: o atlas é único e fica na GPU (~10 MB com mipmaps, todos os modelos, cores e amassados).
     sweep() { return 0; }
@@ -305,14 +304,6 @@ class CarLibrary {
         return pool[Math.floor(Math.random() * pool.length)];
     }
 
-    // Modelo aleatório pelos pesos do catálogo.
-    randomModel() {
-        const M = CarSheet.MODELS;
-        const keys = Object.keys(M);
-        let r = Math.random() * keys.reduce((s, k) => s + M[k].weight, 0);
-        for (const k of keys) { r -= M[k].weight; if (r <= 0) return k; }
-        return 'sedan_medio';
-    }
 }
 memoStatics(CarSheet, 'SLOT', 'PAINTS', 'CLASSES', 'POOLS', 'MODELS');
 memoStatics(DoorSheet, 'SPEC');

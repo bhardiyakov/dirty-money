@@ -27,7 +27,6 @@ const Power = {
     blockOf(shop) { return shop && shop.id ? String(shop.id).split('|')[0] : null; },
     isOutBlock(bid) { const o = bid && this.out[bid]; return !!o && o.until > Traces.now(); },
     forShop(shop) { return !!shop && !shop.safehouse && !shop.home && this.isOutBlock(this.blockOf(shop)); },
-    isOut(x, z) { const b = CityGrid._blockAtPoint(x, z); return !!b && this.isOutBlock(b.id); },
     untilLabel(bid) { const o = this.out[bid]; if (!o) return ''; const h = Math.floor(o.until % 24), m = Math.floor((o.until % 1) * 60); return `${h}h${m ? String(m).padStart(2, '0') : ''}`; },
 
     // Uma caixa por quarteirão com loja: na fachada, ao lado da primeira porta (do lado sem outra porta perto).

@@ -529,7 +529,7 @@ class HeroGLBRig {
 		}
 		return M;
 	}
-	// opts: { material (o da cor do NPC; sem ele, o do arquivo), xray (as cópias da silhueta: só o jogador), name }
+	// opts: { material (o da cor do NPC; sem ele, o do arquivo), name }
 	constructor(scene, C3, D, opts = {}) {
 		this.C3 = C3; this.D = D;
 		const n = D.joints.length, J = D.joints;

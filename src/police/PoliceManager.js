@@ -34,7 +34,6 @@ class PoliceManager {
         this.weaponsFreeUntil = -1;
         this._quiet = 0;             // tempo sem procurado/alerta (limpa os reforços)
         this._nextId = 100;
-        this._gunAlertCd = 0;
         this._nextCarId = 50;
         this._nextBackup = 0;        // quando pode chegar a próxima viatura de reforço
         this._respawn = [];                       // instantes de reposição de viaturas de patrulha destruídas
@@ -150,12 +149,6 @@ class PoliceManager {
 
     // Testemunhas ligaram (assalto): só atende quem estiver a até Config.police.callRadius do local. Devolve quantos vêm.
     callPolice(pos) { return this.alertNear(pos, Config.police.callRadius); }
-
-    // O jogador está com arma de fogo na mão e foi visto: armas liberadas enquanto durar a vista.
-    notifyGunDrawn(pos) {
-        this.weaponsFreeUntil = Math.max(this.weaponsFreeUntil, this.time + 2.5);
-        if (this._gunAlertCd <= 0) { this._gunAlertCd = 1.5; this.alertNear(pos, 70); }
-    }
 
     // O procurado mudou de nível (o Game avisa): despacha/dispensa as forças desse nível.
     onWantedChange(level, prev, why) {
@@ -486,7 +479,6 @@ class PoliceManager {
     // quem viu avisa os despachados. `playerSeen` diz se alguém te enxerga agora (alimenta a fuga).
     update(dt, pos, vel, level) {
         this.time += dt;
-        this._gunAlertCd -= dt;
         this.heliCooldown -= dt;
         this.level = level;
         this.playerPos.copyFrom(pos);

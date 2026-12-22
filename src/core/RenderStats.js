@@ -106,7 +106,7 @@ const RenderStats = {
             texMB: mem.texMB, geoMB: mem.geoMB, npcMB: typeof NpcArt !== 'undefined' && NpcArt.mem ? NpcArt.mem().texMB : null,
             res: `${eng.getRenderWidth()}×${eng.getRenderHeight()}`, dpr: +(1 / eng.getHardwareScalingLevel()).toFixed(2),
             msaa: typeof Smooth !== 'undefined' && Smooth.pp ? Smooth.pp.samples || 0 : 0,
-            shadowSize: shadowOn ? sg.mapSize : 0, preset: typeof Graphics !== 'undefined' ? Graphics.level : '?',
+            shadowSize: shadowOn ? sg.mapSize : 0, preset: typeof Graphics !== 'undefined' ? (Graphics.minimal ? 'min' : Graphics.level) : '?',
         };
     },
 
@@ -146,10 +146,5 @@ const RenderStats = {
     },
 
     // Nome da placa de vídeo (para a tabela do benchmark).
-    gpuName() {
-        try {
-            const gl = this.g.scene.getEngine()._gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
-            return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-        } catch (e) { return '?'; }
-    },
+    gpuName() { return (typeof Graphics !== 'undefined' && Graphics.gpu().renderer) || '?'; },
 };

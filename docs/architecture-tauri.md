@@ -118,7 +118,7 @@ the AOI, not the world population. If profiling ever shows channel latency, the 
 
 ## 6. Migration plan from the legacy build
 
-1. **World pack exporter** (next task): run the legacy generator (`src/map/MapData.js`, `WorldBuilder.js`,
+1. **World pack exporter** (next task): run the legacy generator (`src/map/CityGrid.js`, `WorldBuilder.js`,
    `RoadPlan.js`, `RuralPlan.js`) headless and emit `world.pack` — building/wall footprints as colliders, repeated props
    (trees, postes, hidrantes, guarda-sóis) as instances. Unique merged geometry (`MeshBatch`, terrain) becomes per-chunk
    static meshes, not instances. Ship it as a resource mapped to `world/world.pack`.

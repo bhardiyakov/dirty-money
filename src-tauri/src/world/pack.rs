@@ -7,7 +7,7 @@
 //!   colliders: collider_count × (min_x, min_z, max_x, max_z: f32)
 //!   instances: instance_count × (u16 prototype, u16 reserved, x, y, z, yaw, scale_x, scale_y, scale_z: f32, u32 tint)
 //!
-//! The pack is produced offline by exporting the legacy JS map generator (MapData/WorldBuilder) — see
+//! The pack is produced offline by exporting the legacy JS map generator (CityGrid/WorldBuilder) — see
 //! docs/architecture-tauri.md. Until that exporter exists, `procedural_test_world` provides a stand-in city.
 
 use std::collections::{BTreeMap, HashMap};

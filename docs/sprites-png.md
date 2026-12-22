@@ -103,7 +103,7 @@ Para **voltar** uma folha ao desenho por código, apague a entrada dela no `mani
 ## 5. Ainda desenhados por código (próximos passos)
 
 Mesmo esquema (`SpriteIO.indices(key, W, H)` antes de desenhar), ainda não ligado em: vegetação e objetos
-(`PropSprites`), barcos (`BoatSheet`), helicópteros (`HeliSheet`), pássaros (`Birds`), itens (`ItemSprites`),
+(`PropSprites`), barcos (`BoatSheet`), helicópteros (`HeliArt`), pássaros (`Birds`), itens (`ItemSprites`),
 esconderijos (`HideSprites`), armas (`WeaponArt`), interiores (`HouseArt`, `ShopArt`) e as texturas do chão e
 fachadas (`TileFactory`, que não são indexadas — usarão PNG comum).
 
