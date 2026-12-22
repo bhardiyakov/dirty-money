@@ -10,6 +10,8 @@
 //   • os StandardMaterial do mundo, por um plugin registrado para todos (RegisterMaterialPlugin, antes do mundo ser montado): chão,
 //     paredes, telhados, acabamentos, carros 3D e árvores 3D. A luz cai com a altura (o poste ilumina o pé do prédio, não o telhado);
 //   • os personagens 2,5D (NpcArt, uniforms lfTex/lfP), no ponto do chão sob cada pixel do desenho.
+// FARÓIS: a fonte tem o desenho do facho baixo e vai marcada no alfa da textura — nas paredes a luz para na altura do facho. Lanternas,
+// setas, ré, neon e giroflex (girando) entram no mesmo desenho (CarLights.lightSrc), e a lataria dos carros também lê o campo (CarArt3D).
 // CHÃO MOLHADO: com chuva (Weather.cur.k), o chão reflete as luzes — o campo lido em pontos atrás de cada pixel, na direção oposta à
 // câmera, vira um rastro de luz que vem até quem olha, como no asfalto molhado de verdade.
 // As POÇAS pintadas no chão (os quads aditivos dos postes, das lojas, da favela e o do farol) saem: agora o chão é iluminado de fato.
@@ -89,10 +91,17 @@ const NightLights = {
 						if (lfP.w > 0.0) {
 							vec2 lfUV = (vPositionW.xz - lfP.xy) * lfP.z + 0.5;
 							if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) {
-								vec3 lfL = texture2D(lfTex, lfUV).rgb;
-								float lfH = clamp(1.0 - max(vPositionW.y - 1.0, 0.0) / 8.0, 0.12, 1.0);
+								vec4 lfT = texture2D(lfTex, lfUV);
+								vec3 lfL = lfT.rgb;
+								float lfY = vPositionW.y - lfW.w;                                  // (altura a partir do chão do foco)
+								float lfH = clamp(1.0 - max(lfY - 1.0, 0.0) / 8.0, 0.12, 1.0);
+								// (a parte dos FARÓIS: inteira no chão, na ladeira também, e até ~1 m na parede — dali para cima, só a sobra)
+								float lfB = clamp(lfT.a / max(max(lfL.r, lfL.g), 0.001), 0.0, 1.0);
+								lfH *= mix(1.0, max(smoothstep(0.75, 0.95, normalW.y), 1.0 - 0.86 * smoothstep(0.75, 1.9, lfY)), lfB);
 								// (a luz SATURA macio: postes vizinhos somam, mas o chão no máximo ~2x a própria cor — sem estourar no branco)
-								color.rgb += baseColor.rgb * 1.0 * (vec3(1.0) - exp(-lfL * lfP.w * lfH * 1.2));
+								// (o que passa do nível de um poste — farol, freio, giroflex debaixo da luz da rua — ainda soma, numa segunda curva)
+								vec3 lfE = lfL * lfP.w * lfH;
+								color.rgb += baseColor.rgb * (vec3(1.0) - exp(-lfE * 1.2) + 0.75 * (vec3(1.0) - exp(-max(lfE - 1.3, 0.0) * 0.4)));
 								// CHÃO MOLHADO (chuva): o reflexo das luzes num rastro que vem na direção da câmera — o campo de luz lido em
 								// pontos ATRÁS do pixel (para longe da câmera), só no que é chão (normal para cima, baixo)
 								#ifdef NIGHTSEA
@@ -100,7 +109,7 @@ const NightLights = {
 								#else
 								float lfWet = lfW.z;
 								#endif
-								if (lfWet > 0.0 && normalW.y > 0.85 && vPositionW.y < 1.0) {
+								if (lfWet > 0.0 && normalW.y > 0.85 && lfY < 1.0) {
 									vec3 lfR = vec3(0.0);
 									#ifdef NIGHTLITE
 									for (int i = 1; i <= 3; i++) {
@@ -113,7 +122,7 @@ const NightLights = {
 										lfR += texture2D(lfTex, q).rgb * (1.0 - float(i) * 0.14);
 									}
 									#endif
-									color.rgb += (vec3(1.0) - exp(-lfR * 0.22 * lfWet * lfP.w)) * 0.6;
+									color.rgb += (vec3(1.0) - exp(-lfR * 0.09 * lfWet * lfP.w)) * 0.3 * clamp(vec3(1.0) - color.rgb, 0.0, 1.0);      // (o que já está claro não estoura)
 								}
 							}
 							// a TELA DO CELULAR acesa (NightLights.phones): uma luz branca pequena, de perto, virada para o rosto de quem olha
@@ -142,7 +151,7 @@ const NightLights = {
 		this.g = game;
 		const sc = game.scene, S = Graphics.level === 'low' || Graphics.phoneOn ? 256 : 512;      // (celular modesto: o campo de luz em 256)
 		const rtt = this.tex = new BABYLON.RenderTargetTexture('nightLight', S, sc, false, true, BABYLON.Constants.TEXTURETYPE_HALF_FLOAT);
-		rtt.clearColor = new BABYLON.Color4(0, 0, 0, 1);
+		rtt.clearColor = new BABYLON.Color4(0, 0, 0, 0);
 		rtt.wrapU = rtt.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 		rtt.refreshRate = 0;
 		const cam = this.cam = new BABYLON.FreeCamera('nightLightCam', new BABYLON.Vector3(0, 200, 0), sc);
@@ -181,11 +190,24 @@ const NightLights = {
 			precision highp float;
 			varying vec2 vUV; varying vec4 vC;
 			void main(void) {
-				float d = 1.0 - clamp(dot(vUV, vUV), 0.0, 1.0);
-				gl_FragColor = vec4(vC.rgb * vC.a * d * d * d, 1.0);
+				if (vC.a >= 0.0) {
+					float d = 1.0 - clamp(dot(vUV, vUV), 0.0, 1.0);
+					gl_FragColor = vec4(vC.rgb * vC.a * d * d * d, 0.0);
+					return;
+				}
+				// FAROL (força negativa): o desenho do FACHO BAIXO — dois focos que saem das lâmpadas e se juntam, abrindo, com o ponto
+				// forte adiante do capô, a borda nítida perto do carro e o lado da calçada alcançando mais longe. No alfa vai quanto desta
+				// luz é de farol: quem lê corta na altura do facho (a parede acende até a linha do farol, não até o telhado)
+				float t = vUV.x * 0.5 + 0.5, v = vUV.y;
+				float tt = t * (1.0 + 0.22 * smoothstep(-0.25, 0.45, v));
+				float w = 0.075 + 0.52 * pow(t, 0.8), l1 = (v - 0.085) / w, l2 = (v + 0.085) / w;
+				float lat = exp(-l1 * l1 * 2.2) + exp(-l2 * l2 * 2.2);
+				float hot = (tt - 0.27) / 0.16, along = smoothstep(0.0, 0.07, t) * pow(max(1.0 - tt * 0.98, 0.0), 1.7) * (0.75 + 0.6 * exp(-hot * hot));
+				float k = -vC.a * lat * along * (1.0 - smoothstep(0.8, 1.0, abs(v))) * (1.0 - smoothstep(0.85, 1.0, t));
+				gl_FragColor = vec4(vC.rgb * k, k);
 			}`;
 		const m = new BABYLON.ShaderMaterial('nightSrc', sc, { vertex: 'nightSrc', fragment: 'nightSrc' }, { attributes: ['position', 'uv', 'color'], uniforms: ['viewProjection'] });
-		m.alphaMode = BABYLON.Constants.ALPHA_ONEONE;
+		m.alphaMode = BABYLON.Constants.ALPHA_ONEONE_ONEONE;      // (soma também o alfa: a parte dos faróis)
 		m.needAlphaBlending = () => true;
 		m.disableDepthWrite = true;
 		m.depthFunction = BABYLON.Constants.ALWAYS;
@@ -285,7 +307,7 @@ const NightLights = {
 	_q: 0,
 	WARM: [1.0, 0.8, 0.52],
 	_quad(x, z, ax, az, ra, rb, r, g, b, k) {
-		if (this._q >= this.CAP || k <= 0.005) return;
+		if (this._q >= this.CAP || Math.abs(k) <= 0.005) return;
 		const q = this._q++, P = this._pos, Cc = this._col, px = -az, pz = ax, o = q * 12, y = 0;
 		const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 		for (let i = 0; i < 4; i++) {
@@ -314,7 +336,7 @@ const NightLights = {
 		this.cam.orthoLeft = -H; this.cam.orthoRight = H; this.cam.orthoBottom = -H; this.cam.orthoTop = H;
 		P.set(f.x, f.z, 1 / (2 * H), Config.light.nightGain * lvl);
 		const yaw = CompassCamera.yaw || 0, wet = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0;
-		this.W.set(Math.sin(yaw), Math.cos(yaw), Math.min(1, wet * 1.2), 0);      // (o rastro do reflexo: para o norte da tela, longe da câmera)
+		this.W.set(Math.sin(yaw), Math.cos(yaw), Math.min(1, wet * 1.2), typeof Relief !== 'undefined' ? Relief.at(f.x, f.z) : 0);      // (o rastro do reflexo: para o norte da tela, longe da câmera)
 		this._q = 0;
 		const St = this._st || (this._st = this.street);
 		const { G, C: cell } = this._grid, i0 = Math.floor((f.x - H) / cell), i1 = Math.floor((f.x + H) / cell), j0 = Math.floor((f.z - H) / cell), j1 = Math.floor((f.z + H) / cell);
@@ -332,11 +354,7 @@ const NightLights = {
 			}
 		}
 		for (const s of (game.carLights && game.carLights.lightSrc) || []) {
-			if (s.kind === 'head') {                                  // farol: o facho comprido (~30 m, abrindo) e um foco forte logo à frente do capô
-				this._quad(s.x, s.z, s.fx, s.fz, 15, 6.5, 1.0, 0.9, 0.72, 1.9 * s.k);
-				this._quad(s.x - s.fx * 8, s.z - s.fz * 8, s.fx, s.fz, 6, 4, 1.0, 0.92, 0.78, 1.3 * s.k);
-			}
-			else this._quad(s.x, s.z, 1, 0, 3, 3, 1.0, 0.12, 0.08, 0.7 * s.k);
+			this._quad(s.x, s.z, s.fx, s.fz, s.ra, s.rb, s.r, s.g, s.b, s.k);      // (k < 0 = o desenho do farol)
 		}
 		this._phones(game, lvl);
 		// os quads que sobraram: área zero

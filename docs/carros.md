@@ -182,6 +182,20 @@ quadro, e o tempo de quadro. O painel `?perf` e a aba INFO do modo dev mostram a
 
 ## Faróis nas lentes, vidros com gente dentro e interior escuro (dezembro/2026)
 
+**Luz dos veículos (truques no lugar de luz de verdade).** Nenhuma luz da Babylon: `CarLights` escreve cada lâmpada em três lotes,
+um desenho cada, para a rua inteira.
+
+- *Clarão* (`render/LampFlares.js`): miolo, halo e raios que abrem quando a lâmpada aponta para a câmera. A conta é feita na placa;
+  de longe a lâmpada nunca fica menor que um ponto, e o trânsito aparece até `CarLights.FAR` (260 m; antes, 62 m).
+- *Luz na rua* (`render/NightLights.js`, `lightSrc`): manchas no campo de luz da noite. O farol tem o desenho do facho baixo e vai
+  marcado no alfa: na parede a luz para na altura do facho. Freio, seta, ré, neon e o giroflex girando usam o mesmo campo, que
+  ilumina chão, paredes, pessoas e agora a lataria (`car3d`: a luz e o reflexo dela no verniz).
+- *Feixe no ar* (`render/HeadBeams.js`): quase nada na noite limpa, mais forte na chuva; some ao tocar o chão. No Baixo e no celular,
+  só com chuva.
+- O bico que mergulha na freada encurta o facho; freio e seta acendem e apagam em ~0,1 s; a ladeira inclina tudo junto.
+
+Teste: `tests/127_luz_veiculos.test.cjs`.
+
 **Faróis e lanternas no lugar certo, em 3D.** O brilho aceso vinha da folha 2D (`CarSheet.lamps`) ou de uma conta genérica igual
 para todos os modelos (altura = 42% do carro, afastamento = 68% da meia largura): no 3D ele flutuava fora da lente, e o quad ficava
 DEITADO no chão (o visual 2,5D). Agora:
@@ -193,9 +207,7 @@ DEITADO no chão (o visual 2,5D). Agora:
 - `Car3DActor.lampGeom` ganhou a lanterna separada do farol (`yR`, `xR`, `zR`, `hH`, `hT`, `xo`; `real` = veio da malha).
 - `Car3DActor.bodyPoint(x, y, z, o)` faz a mesma conta da suspensão do shader (mergulho, rolagem, guinada, sobe e desce): o brilho
   acompanha a frente que mergulha na freada.
-- `CarLights` põe cada brilho (farol, lanterna, freio, setas e a ponta do feixe `HeadBeams`) no miolo da lente, como halo REDONDO de
-  frente para a câmera (`GlowBatch.billboard`). O halo é puxado 0,6 m na direção do olho, na mesma linha de visão: o lugar na tela
-  não muda, e a profundidade achatada do carro não corta a metade de baixo dele. De dia fica só o miolo; à noite o halo abre.
+- `CarLights` põe cada clarão no miolo da lente (`lampGeom.zFm/zRm` = o meio dela no comprimento).
 - No shader, o farol e a lanterna acesos ILUMINAM a lataria em volta da lente (luz branca no para-choque e no capô, vermelha na
   traseira), forte à noite e quase nada de dia. O miolo da lente (a lâmpada) brilha mais que a borda. O lado com a lâmpada quebrada
   não acende. Uniformes por modelo `lmH`/`lmT`, só no LOD 0/1.

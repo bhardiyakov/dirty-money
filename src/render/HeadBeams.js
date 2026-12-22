@@ -19,17 +19,19 @@ class HeadBeams {
 			attribute vec4 icolor;
 			attribute vec4 world0; attribute vec4 world1; attribute vec4 world2; attribute vec4 world3;
 			uniform mat4 viewProjection;
-			varying vec3 vN; varying vec3 vW; varying vec2 vUV; varying vec4 vC;
+			varying vec3 vN; varying vec3 vW; varying vec2 vUV; varying vec4 vC; varying float vG;
 			void main(void) {
 				mat4 w = mat4(world0, world1, world2, world3);
 				vec4 wp = w * vec4(position, 1.0);
 				vW = wp.xyz; vUV = uv; vC = icolor;
+				vG = world3.y - world0.w + world1.w * uv.y;            // (o chão debaixo do feixe: a altura da lâmpada e o quanto a rua sobe até a ponta, nos cantos livres da matriz)
+				wp.w = 1.0;
 				vN = normalize((w * vec4(normal, 0.0)).xyz);
 				gl_Position = viewProjection * wp;
 			}`;
 		BABYLON.Effect.ShadersStore.headBeamFragmentShader = `
 			precision highp float;
-			varying vec3 vN; varying vec3 vW; varying vec2 vUV; varying vec4 vC;
+			varying vec3 vN; varying vec3 vW; varying vec2 vUV; varying vec4 vC; varying float vG;
 			uniform vec3 cameraPosition;
 			uniform float level;
 			float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -41,7 +43,7 @@ class HeadBeams {
 				e = pow(e, 1.35);
 				float fall = pow(1.0 - t, 1.55) * smoothstep(0.0, 0.07, t);
 				float dust = 0.9 + 0.1 * h(floor(vW.xz * 6.0) + floor(vW.y * 6.0));
-				float a = fall * e * dust * vC.a * level;
+				float a = fall * e * dust * vC.a * level * smoothstep(-0.02, 0.55, vW.y - vG) * smoothstep(1.0, 5.0, length(cameraPosition - vW));      // (some ao tocar o chão: sem o corte reto do cone no asfalto)
 				gl_FragColor = vec4(vC.rgb * a, a);
 			}`;
 	}
@@ -76,15 +78,16 @@ class HeadBeams {
 
 	begin() { this.n = 0; }
 
-	// Um feixe: vértice em (x, y, z), eixo (dx, dy, dz) (unitário), comprimento len, raio no fim rad, cor + intensidade (a).
-	add(x, y, z, dx, dy, dz, len, rad, r, g, b, a) {
+	// Um feixe: vértice em (x, y, z), eixo (dx, dy, dz) (unitário), comprimento len, raio no fim rad, cor + intensidade (a); h = altura
+	// da lâmpada acima da rua e rise = quanto a rua sobe até a ponta do feixe.
+	add(x, y, z, dx, dy, dz, len, rad, r, g, b, a, h = 0.7, rise = 0) {
 		if (this.n >= this.cap) return;
 		// base: eixo Z = direção; X = normalize(up × dir); Y = dir × X
 		let ux = dz, uz = -dx; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;      // (up × dir, com up = (0,1,0): (dz, 0, -dx))
 		const vx = dy * uz, vy = dz * ux - dx * uz, vz = -dy * ux;                           // (dir × X)
 		const M = this.mats, o = this.n * 16;
-		M[o] = ux * rad; M[o + 1] = 0; M[o + 2] = uz * rad; M[o + 3] = 0;
-		M[o + 4] = vx * rad; M[o + 5] = vy * rad; M[o + 6] = vz * rad; M[o + 7] = 0;
+		M[o] = ux * rad; M[o + 1] = 0; M[o + 2] = uz * rad; M[o + 3] = h;
+		M[o + 4] = vx * rad; M[o + 5] = vy * rad; M[o + 6] = vz * rad; M[o + 7] = rise;
 		M[o + 8] = dx * len; M[o + 9] = dy * len; M[o + 10] = dz * len; M[o + 11] = 0;
 		M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1;
 		const c = this.n * 4; this.cols[c] = r; this.cols[c + 1] = g; this.cols[c + 2] = b; this.cols[c + 3] = a;

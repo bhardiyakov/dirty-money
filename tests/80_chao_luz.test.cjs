@@ -29,7 +29,7 @@ module.exports = {
             return {
                 on: GV.on, n: N, ages, cob, sides, plug, ground: ground.length, notReady,
                 ao: ao.length, aoAlpha: ao.every((m) => m.hasVertexAlpha && !m.receiveShadows && m.material.name === 'contactAO'),
-                sod, led, lamps: lamps.length, doorL, wl: (Walls3D.lamps || []).length,
+                sod, led, lamps: lamps.length, doorL, wl: (Walls3D.lamps || []).length, posto: GasStation.lights().length,
             };
         });
         c.ok(a.on && a.n === 256, `chão variado ligado (mapa de zonas ${a.n}×${a.n})`);
@@ -38,7 +38,7 @@ module.exports = {
         c.ok(!a.plug.length && a.ground > 0 && a.notReady === 0, `o desenho do chão nos materiais (sem: ${a.plug.join(', ') || 'nenhum'}), shader pronto em ${a.ground} malhas`);
         c.ok(a.ao > 0 && a.aoAlpha, `sombra de contato assada em volta dos prédios (${a.ao} malhas, alfa no vértice, sem sombra em tempo real)`);
         c.ok(a.sod > 20 && a.led > 20, `postes de sódio (${a.sod}) e de LED (${a.led}) pelo bairro, de ${a.lamps}`);
-        c.ok(a.wl > 100 && a.doorL === a.wl, `lâmpadas de porta e portarias no campo de luz da noite (${a.doorL} de ${a.wl})`);
+        c.ok(a.wl > 100 && a.doorL === a.wl + a.posto, `lâmpadas de porta, portarias e postos no campo de luz da noite (${a.doorL} de ${a.wl} + ${a.posto})`);
 
         // o desenho do chão muda o quadro: a câmera olhando a rua, com e sem o desenho
         const d = await page.evaluate(() => {
