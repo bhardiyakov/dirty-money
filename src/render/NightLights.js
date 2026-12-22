@@ -200,6 +200,7 @@ const NightLights = {
 		for (const s of wb.shopList || []) add(s.x, s.z, { t: 1, s });
 		for (const l of wb._favLamps || []) add(l.x, l.z, { t: 2, l });
 		for (const l of (typeof Walls3D !== 'undefined' && Walls3D.on && Walls3D.lamps) || []) add(l.x, l.z, { t: 3, l });      // lâmpada da porta e portaria (render/Walls3D.js)
+		if (typeof GasStation !== 'undefined') for (const l of GasStation.lights()) add(l.x, l.z, { t: 3, l });                  // debaixo da cobertura dos postos
 		this._grid = { G, C };
 	},
 

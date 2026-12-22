@@ -100,6 +100,8 @@ class TrafficCar extends Vehicle {
         else if (!this.hold && !this.parkBrake && (this.mode === 'parked' || this.mode === 'abandoned')) this._roll(dt);      // freio solto: rola / é empurrado
         else if (this.hold || this.mode === 'parked' || this.mode === 'abandoned') {   // hold: jogador está roubando este carro
             if (!this._resting()) this.driveTo(0, 0, dt, 6, 16);              // segura o carro parado (já parado: não toca na física)
+        } else if (this.visit) {
+            this.visit.drive(dt, env);                             // (no posto de gasolina: world/GasStation.js)
         } else {
             this.aiUpdate(dt, env);
         }

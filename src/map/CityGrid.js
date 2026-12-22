@@ -669,8 +669,8 @@ const CityGrid = {
 
     // ============================================================ postos de gasolina
     // Alguns quarteirões comerciais/residenciais/industriais grandes viram POSTO (espaçados ≥ 300 u): conveniência ao fundo (norte),
-    // cobertura vermelha com 4 bombas na frente. `CityGrid.stations` = { x, z, pumps: [{ x, z }], zone: [x0, z0, x1, z1], name }
-    // (o RuralPlan acrescenta os das rodovias). Quem enche o tanque é o Game (_fuelUpdate).
+    // cobertura com 4 bombas na frente (stationPlan). `CityGrid.stations` = { x, z, pumps: [{ x, z, row }], zone: [x0, z0, x1, z1], name, … }
+    // (o RuralPlan acrescenta os das rodovias). Quem enche o tanque é o frentista (world/GasStation.js).
     _pickStations(cells) {
         this.stations = [];
         // (quarteirão em polígono: o maior retângulo que cabe na pegada, se for grande o bastante)
@@ -695,28 +695,64 @@ const CityGrid = {
     },
 
     _station(block, rng) {
-        const [fx0, fz0, fx1, fz1] = block._stationRect || block.foot, cx = (fx0 + fx1) / 2, cz = fz0 + 10.5;
         const colors = [[0.85, 0.2, 0.18], [0.18, 0.5, 0.82], [0.9, 0.7, 0.12], [0.2, 0.62, 0.38]], color = colors[Math.floor(rng() * colors.length)];
-        // loja ao fundo (norte), com vitrines voltadas para a cobertura
-        const hw = Math.min(9, (fx1 - fx0 - 2) / 2), k = hw / 9;
-        this._addLot(block, cx - hw, fz1 - 10, cx + hw, fz1 - 2, 1, 'concrete1', 'conc1');
-        const lot = block.lots[block.lots.length - 1];
-        lot.shops = hw >= 9 ? [{ side: 'S', a: lot.x0 + 2, kind: 1 }, { side: 'S', a: lot.x0 + 9, kind: 0 }] : [{ side: 'S', a: lot.x0 + 1, kind: 1 }];
-        this._carveDoors(lot);
-        // cobertura (4,6 u) sobre 4 bombas em linha, x = cx ± 2/6
-        block.canopies = [{ x0: cx - hw, z0: cz - 5, x1: cx + hw, z1: cz + 5, h: 4.6, color }];
-        block.towers = [{ kind: 'sign', x: fx0 + 2, z: fz0 + 2 }];
-        const pumps = [];
-        for (const dx of [-6.5 * k, -2.2 * k, 2.2 * k, 6.5 * k]) {
-            const px = cx + dx, pz = cz;
-            this.obstacles.push({ x0: px - 0.5, z0: pz - 0.5, x1: px + 0.5, z1: pz + 0.5, h: 1.6, mat: 'metal' });
-            block.towers.push({ kind: 'pump', x: px, z: pz });
-            pumps.push({ x: px, z: pz });
-        }
-        this.obstacles.push({ x0: fx0 + 1.8, z0: fz0 + 1.8, x1: fx0 + 2.2, z1: fz0 + 2.2, h: 8 });
+        const rect = block._stationRect || block.foot, cx = (rect[0] + rect[2]) / 2, cz = rect[1] + 10.5;
         const name = 'Posto ' + ['Rápido', 'Sol', 'Central', 'Estrela', 'Brasa', 'Litoral', 'Ponte', 'Norte', 'Veloz', 'Tigre', 'Alvorada', 'Pioneiro'][Math.abs(Math.round(cx / 7 + cz)) % 12];
-        this.stations.push({ x: cx, z: cz, pumps, zone: [cx - hw - 4, cz - 9, cx + hw + 4, cz + 9], name });
+        const p = this.stationPlan(block, rect, !this.stationStreet(rect, -1) && this.stationStreet(rect, 1) ? 1 : -1, color, name);
+        this.obstacles.push(...p.solids);
+        this._carveDoors(p.lot);
         block.stationName = name;
+    },
+
+    // PLANTA DO POSTO (cidade e rodovia — RuralPlan._gas) num retângulo livre [x0, z0, x1, z1]; front = −1 (a rua fica do lado z0) ou +1 (z1).
+    // Da rua para o fundo (d): duas FILEIRAS de bombas (2 + 2, cada uma na sua ilha), com pista dos dois lados de cada uma — os carros param
+    // ao longo de X, a LANE u da bomba —, a cobertura sobre elas e a loja (conveniência e lanchonete) no fundo, com VAGAS dos lados.
+    // Quem dá vida a isto é o world/GasStation.js. Devolve { station, lot, solids (obstáculos a pôr no mapa) }.
+    PUMP_LANE: 2.15,
+    // A faixa da rua que passa na frente do retângulo (front: −1 = lado z0, +1 = z1) no sentido da mão direita: os carros entram por ela.
+    stationStreet(rect, front) {
+        const cx = (rect[0] + rect[2]) / 2, z = (d) => (front < 0 ? rect[1] - d : rect[3] + d);
+        for (let d = 3; d <= 24; d += 3) if ([-10, 0, 10].every((k) => { const l = RoadNet.snapToLane(cx + k, z(d), front, 0); return l && l.d.dx * front > 0.9 && (l.point.z - z(0)) * front > 0; })) return true;
+        return false;
+    },
+    stationPlan(block, rect, front, color, name) {
+        const [x0, z0, x1, z1] = rect, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, big = D >= 28, Z = (d) => (front < 0 ? z0 + d : z1 - d);
+        const r1 = big ? 6 : 4.8, r2 = big ? 13 : 11.2, dep = big ? 8 : 7, back = big ? 2 : 0.5, hw = Math.min(9, W / 2 - 1), solids = [];
+        const box = (x, d, hx, hz, h, extra) => solids.push(Object.assign({ x0: x - hx, z0: Z(d) - hz, x1: x + hx, z1: Z(d) + hz, h }, extra));
+        // a loja: a vitrine virada para as bombas
+        const sd = D - back - dep, za = Math.min(Z(sd), Z(sd + dep)), zb = Math.max(Z(sd), Z(sd + dep)), side = front < 0 ? 'S' : 'N';
+        this._addLot(block, cx - hw, za, cx + hw, zb, 1, 'concrete1', 'conc1');
+        const lot = block.lots[block.lots.length - 1];
+        lot.shops = hw >= 9 ? [{ side, a: lot.x0 + 2, kind: 1 }, { side, a: lot.x0 + 9, kind: 0 }] : [{ side, a: cx - 3, kind: 1 }];
+        const store = { x: lot.shops[0].a + 3, z: Z(sd - 1.3), front: Z(sd), x0: lot.x0, x1: lot.x1 };
+        // bombas, ilhas (com balizador nas pontas) e os pilares da cobertura, na linha das ilhas (fora das pistas)
+        const pumps = [], islands = [], bol = [], piers = [];
+        for (const d of [r1, r2]) {
+            for (const dx of [-4, 4]) {
+                const x = cx + dx;
+                pumps.push({ x, z: Z(d), row: d === r1 ? 0 : 1 }); islands.push({ x, z: Z(d), hx: 0.95, hz: 0.52 });
+                box(x, d, 0.6, 0.36, 2.3, { mat: 'metal' });
+                for (const s of [-1.15, 1.15]) { bol.push({ x: x + s, z: Z(d) }); box(x + s, d, 0.09, 0.09, 0.9, { mat: 'metal' }); }
+            }
+            for (const dx of [-7.6, 7.6]) { piers.push({ x: cx + dx, z: Z(d) }); box(cx + dx, d, 0.24, 0.24, 4.8); }
+        }
+        const cz0 = Math.min(Z(r1 - 3.6), Z(r2 + 3.3)), cz1 = Math.max(Z(r1 - 3.6), Z(r2 + 3.3));
+        (block.canopies || (block.canopies = [])).push({ x0: cx - 9, z0: cz0, x1: cx + 9, z1: cz1, h: 4.8, color, piers, islands, bol });
+        // vagas dos lados da loja, de frente para o muro do fundo (2,7 u cada; as que couberem no terreno)
+        const bays = [];
+        for (const s of [-1, 1]) for (let x = hw + 2.2; x + 1.35 <= W / 2 && bays.length < 6; x += 2.7) bays.push({ x: cx + s * x, z: Z(sd + 2.4), h: front < 0 ? 0 : Math.PI });
+        // o totem de preços na frente, no canto
+        const slim = W < 32, sign = { kind: 'sign', x: slim ? cx : x0 + 1.4, z: Z(slim ? 0.45 : 1.4), color, station: true };      // (terreno estreito: no meio, as entradas ficam nos cantos)
+        (block.towers || (block.towers = [])).push(sign);
+        box(sign.x, slim ? 0.45 : 1.4, 1.1, 0.25, 7);
+        const st = {
+            x: cx, z: (Z(r1) + Z(r2)) / 2, pumps, name, color, front, rect, store, bays, sign, sd,
+            zone: [cx - Math.min(W / 2, 13), Math.min(Z(0.5), Z(sd)), cx + Math.min(W / 2, 13), Math.max(Z(0.5), Z(sd))],
+            apron: [x0, Math.min(Z(0), Z(sd + 5.2)), x1, Math.max(Z(0), Z(sd + 5.2))],
+        };
+        (block.stationPlans || (block.stationPlans = [])).push(st);
+        this.stations.push(st);
+        return { station: st, lot, solids };
     },
 
     // ============================================================ lojas

@@ -1118,6 +1118,7 @@ class Game {
 			Perf.lap('rua viva');
 			if (this.motoTaxis) this.motoTaxis.update(dt, gs.pos);
 			MotoStands.update(dt, this, gs.pos); this.motoUI.update(dt);
+			GasStation.update(dt, this, gs.pos);
 			if (this.motoRide) this.motoRide.update(dt);
 			if (this.missions) this.missions.update(dt, gs.pos);
 			RealEstate.build(this); RealEstate.update(dt); this.propertyUI.update(dt);
@@ -1514,6 +1515,7 @@ class Game {
 				this.npcManager.alertShot(pos);
 				this.heat.commit('gunfire');
 				if (this.policeManager) this.policeManager.notifyPlayerShot(pos);
+				GasStation.onShot(pos);
 			}
 			if (this.birds) this.birds.scare(pos.x, pos.z, 28);
 			return;
@@ -2264,6 +2266,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 
 		const st = this._stationAt(car.position);
 		if (!st) return;
+		if (GasStation.fuelUI(this, car, st)) return;                      // o frentista atende; sem ele, o autosserviço abaixo
 		if (car.speed > 2.5) { this._fuelPrompt = `<b>${st.name}</b><small>pare perto de uma bomba para abastecer</small>`; return; }
 		if (frac > 0.999) { this._fuelPrompt = `<b>${st.name}</b><small>tanque cheio</small>`; return; }
 		const inv = this.inventory;

@@ -72,6 +72,10 @@ const AnimCatalog = {
             ['sit', 'Sentado'], ['sit_table', 'Sentado à mesa'], ['sit_eat', 'Sentado comendo'], ['sit_drink', 'Sentado bebendo'],
             ['browse', 'Olhando a vitrine'], ['pay', 'Pagando no caixa'], ['work', 'Atendendo (balcão)'],
         ]],
+        ['Frentista (posto)', [
+            ['fr_idle', 'Esperando, com a estopa'], ['fr_wave', 'Chamando o carro'], ['fr_take', 'Tirar / devolver o bico'], ['fr_pump', 'Abastecendo'],
+            ['fr_wipe', 'Lavando o para-brisa'], ['fr_card', 'Cobrando na maquininha'], ['fr_joia', 'Joia de despedida'], ['fr_brabo', 'Reclamando do calote'],
+        ]],
         ['Academia', [
             ['gym_curl', 'Rosca direta'], ['gym_bench', 'Supino'], ['gym_squat', 'Agachamento'],
         ]],

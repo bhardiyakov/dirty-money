@@ -830,10 +830,14 @@ const Config = {
 	respawn: { hoursMin: 12, hoursMax: 14 },
 
 	// Gasolina (só veículos terrestres): burn = litros/s com o acelerador a fundo e o carro em velocidade máxima (0,1 do valor em marcha
-	// lenta — ~11 min a fundo num tanque de 45 L); price = $ por litro; fillRate = litros/s ao abastecer (segurar E num posto); warn = fração
+	// lenta — ~11 min a fundo num tanque de 45 L); price = $ por litro; fillRate = litros/s ao abastecer (o frentista ou, sem ele, segurar E); warn = fração
 	// do tanque que dispara o aviso. RESERVA: abaixo de `reserve` L o motor não morre — perde força (o acelerador vai a `limp`) e dá para
 	// chegar devagar a um posto; o último `reserve` L não acaba nunca. Carro encontrado na rua tem de start×tanque a cheio.
 	fuel: { burn: 0.07, price: 1.6, fillRate: 7, warn: 0.2, reserve: 1.5, limp: 0.4, start: 0.55 },
+	// POSTO DE GASOLINA (world/GasStation.js): on/off = distância (u) em que o posto mais perto ganha e perde a vida; near/view = até onde as
+	// bombas são o modelo inteiro / o de longe; cars = visitas ao mesmo tempo, uma a cada `every` s; npcRate = litros/s de quem não é o
+	// jogador (o dele: fuel.fillRate); shut = s sem gente depois de um tiro ouvido a menos de `hear` u; tip = gorjeta pelo para-brisa.
+	gasStation: { on: 110, off: 135, near: 45, view: 260, cars: 3, every: [7, 18], parked: 3, customers: 3, carSpeed: 4.6, laneSpeed: 7.5, walk: 1.45, npcRate: 2.6, shut: 90, hear: 45, tip: 5 },
 	// CARROS ELÉTRICOS (Vehicle.electric: os modelos em `models`): sem gasolina — a BATERIA (0..100%) gasta como o tanque (`burn` %/s a
 	// fundo) e recarrega PARADO num ELETROPOSTO (WorldBuilder._chargers: até `max` pela cidade, a cada `spacing` u; no mapa/radar 🔌):
 	// `rate` %/s, `price` $ por %. Bomba de gasolina e galão não servem. Na reserva (abaixo de `reserve` %) também perde força, sem parar.

@@ -1,6 +1,6 @@
 // ============================================================================
 // PropGLB — OBJETOS DE CENÁRIO em GLB (assets/props/*.glb, preparados por tools/prop_glb/bake.cjs: as peças do Tripo juntas, uma
-// folha de textura só por modelo, base no chão, em metros). Hoje: o POSTE DE RUA da cidade e o SEMÁFORO.
+// folha de textura só por modelo, base no chão, em metros). Hoje: o POSTE DE RUA da cidade, o SEMÁFORO e a BOMBA DE GASOLINA (world/GasStation.js).
 //
 //   • Lido aqui mesmo (o Babylon do jogo vem sem o carregador de glTF): uma malha por grupo (o semáforo vem em 4: poste, braço, caixa
 //     das lentes e caixinha do pedestre — montadas pelo cruzamento), a imagem do atlas. glTF é destro: Z é espelhado na leitura (o
@@ -13,7 +13,7 @@
 // ============================================================================
 
 const PropGLB = {
-	URLS: { poste: './assets/props/poste.glb', semaforo: './assets/props/semaforo.glb' },
+	URLS: { poste: './assets/props/poste.glb', semaforo: './assets/props/semaforo.glb', bomba: './assets/props/bomba.glb' },
 	// medidas tiradas do modelo preparado (assets/props/poste.json): a luminária a 2,10 m da coluna, embaixo a 5,74 m, em cima 5,97 m
 	LAMP: { arm: 2.1, lightY: 5.72, top: 5.97 },
 	// semáforo (assets/props/semaforo.json): braço de 3,13 m a 4,6 m de altura; caixa de 4,44 a 5,87 m com as 3 lentes e as palas (tools/prop_glb/spec/semaforo.json: box);

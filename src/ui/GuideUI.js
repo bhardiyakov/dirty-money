@@ -316,7 +316,7 @@ GuideUI.PAGES = {
     vehicles: () => `<h2>Veículos</h2>
         <ul><li><kbd>F</kbd> entra/rouba (tira o motorista). Carro estacionado está <b>trancado</b>: <kbd>F</kbd> quebra o vidro (alarme) ou <kbd>G</kbd> arromba na manha (mini-game).</li>
         <li>Carro trancado roubado pede <b>ligação direta</b>: alguns segundos parado, exposto. A habilidade <b>Mecânica</b> (Desmanche) encurta.</li>
-        <li>Batidas amassam; muito dano faz fumaça, fogo e explosão. Gasolina acaba: <b>segure <kbd>E</kbd></b> parado numa bomba de posto.</li>
+        <li>Batidas amassam; muito dano faz fumaça, fogo e explosão. Gasolina acaba: <b>pare ao lado de uma bomba</b> do posto, aperte <kbd>E</kbd> quando o frentista chegar e diga quanto quer. Arrancar sem pagar é furto. Sem frentista (teve tiro, ele fugiu), <b>segure <kbd>E</kbd></b>: autosserviço.</li>
         <li>Barcos e jet skis na marina e na orla; <b>helicóptero</b> nos helipontos (Espaço sobe, Shift desce, Q/E gira, <kbd>F</kbd> no ar = pular). Mototáxi nos pontos de mototáxi (marcados no mapa). <b>Aviões</b> no aeroporto (página própria).</li>
         <li>No <b>desmanche</b> (Desmanche): <kbd>E</kbd> dentro do carro desmancha por dinheiro; a <b>oficina</b> (<kbd>O</kbd>) faz funilaria, motor, blindagem e fundo falso.</li></ul>`,
 
