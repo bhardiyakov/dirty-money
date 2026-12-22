@@ -26,7 +26,7 @@ const Baile = {
     scheduled(game) {
         const h = game.dayNight.hour, d = Economy.day;
         const night = h >= 21 ? d : (h < 5 ? d - 1 : -1);
-        return night >= 0 && (night % 7 === this.day0 || night % 7 === this.day0 + 1);
+        return night >= 0 && (night % 7 === this.day0 || night % 7 === this.day0 + 1 || (this === Baile && Morro.baileOn(night)));      // (ou o baile que você bancou)
     },
 
     site() {

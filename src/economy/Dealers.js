@@ -120,6 +120,7 @@ const Dealers = {
         if (clean && inv.clean < price) return { ok: false, msg: inv.cash >= price ? 'Aqui só aceitam dinheiro LIMPO. Lave o seu nas fachadas' : `Faltam ${brl(price - inv.clean)} de dinheiro limpo` };
         if (!clean && inv.cash < price) return { ok: false, msg: `Faltam ${brl(price - inv.cash)}` };
         if (clean) inv.clean -= price; else inv.cash -= price;
+        Golpes.onSpend(price);
         Garage.add({ model, paint, hp: 1, fuel: 1, mods: {}, bought: true, paid: price, dirty: !clean, day: Economy.day }, G);
         return { ok: true, msg: `Comprado: ${Catalog.label(model)} (-${brl(price)}) — ${G.boat ? 'está na sua vaga da marina' : `está na garagem de ${G.name}`}` };
     },

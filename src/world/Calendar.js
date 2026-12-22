@@ -34,7 +34,7 @@ const Calendar = {
         if (c === 27) out.push({ id: 'reveillon', h0: 22, h1: 25, icon: '🎆', name: 'Réveillon', where: 'na orla — queima de fogos à meia-noite' });
         if (day % 7 === 5) out.push({ id: 'truco', h0: 19, h1: 23, icon: '🏆', name: 'Torneio de truco', where: 'nos bares (inscrição R$ 500)' });
         if (day % 7 === 4 || day % 7 === 5) out.push({ id: 'baile', h0: 21, h1: 29, icon: '🔊', name: 'Baile funk', where: 'no morro' });
-        return out;
+        return out.concat(Submundo.agenda(day));
     },
     _carnaval(day) {
         const g = window.game, E = g && g.empire;

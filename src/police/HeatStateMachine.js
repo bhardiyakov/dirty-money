@@ -57,6 +57,7 @@ const CRIME_SEVERITY = Object.freeze({
     arson: 3,
     explosion: 3,
     extortion: 3,
+    prison_break: 4,                 // foragido (crime/Cadeia.js)
     armed_robbery: 4,
     homicide: 4,
     cop_assault: 4,
@@ -450,6 +451,9 @@ class HeatStateMachine {
 
     _processArrest() {
         const report = this.lastArrest, inventory = this.game.inventory;
+        report.stars = this._arrestStars;                                                                    // (os autos: crime/Processo.js)
+        report.crimes = this.record.crimes.concat(this.anonymous.crimes).map((c) => ({ type: c.type, severity: c.severity }));
+        report.profile = Object.assign({}, this.game.evidence && this.game.evidence.playerProfile);
         report.lawyer = this.hasLawyer;
         report.rookie = !report.lawyer && typeof Rookie !== 'undefined' && Rookie.on(this.game);      // (iniciante: defensor público)
         if (report.rookie) { Rookie.used('arrest'); report.rookieLeft = Rookie.left(this.game); }

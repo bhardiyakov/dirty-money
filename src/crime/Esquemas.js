@@ -64,9 +64,10 @@ const Esquemas = {
         if (!this.can(g, id)) return 'Faltam requisitos.';
         g.inventory.cash -= D.cost || 0;
         const R = { id, day: this.day(), left: D.days || 0, crew: this.crew(id).map((f) => f.id) };
+        Golpes.onStart(R, D);                                                   // (a equipe de especialistas — crime/Golpes.js)
         this.run.push(R);
         this.note(`${D.emo} ${D.name}: começou.`);
-        return `${D.emo} ${D.name} começou${D.days ? ` — ${D.days} dia(s) até o resultado` : ' — roda todo dia'}.`;
+        return `${D.emo} ${D.name} começou${D.days ? ` — ${R.left} dia(s) até o resultado` : ' — roda todo dia'}.`;
     },
     stop(g, id) {
         const i = this.run.findIndex((r) => r.id === id); if (i < 0) return null;
@@ -80,12 +81,13 @@ const Esquemas = {
         let p = D.risk;
         if (g.heat && g.heat.state === HeatState.INVESTIGATION) p += 0.04;
         for (const id of R.crew) { const f = typeof Bonds !== 'undefined' && Bonds.get(id); if (!f) { p += 0.08; continue; } if (f.x9) p += 0.15; else if (f.aff < 30) p += (30 - f.aff) / 300; }
-        return Math.min(0.6, p);
+        return Submundo.clamp(p + Golpes.riskAdd(R), 0.005, 0.6);
     },
     _fall(g, R) {
         const D = this.DEFS[R.id];
         this.run.splice(this.run.indexOf(R), 1);
         if (g.heat && D.crime) g.heat.fileEvidence(D.crime);
+        Golpes.onFall(g, R);
         const rat = typeof Bonds !== 'undefined' ? R.crew.map((id) => Bonds.get(id)).filter(Boolean).find((f) => f.x9) : null;
         if (rat) rat.known = true;
         const t = `🚨 ${D.emo} ${D.name} CAIU: a polícia chegou${D.cost ? `, o investimento (${brl(D.cost)}) foi junto` : ''} e abriu inquérito${rat ? ` — quem abriu a boca foi ${rat.name} 🐀` : ''}.`;
@@ -100,12 +102,19 @@ const Esquemas = {
             const calote = cobrador ? 0.08 : 0.25 + Math.random() * 0.15;
             v = Math.round(D.cost * D.mul * (1 - calote)); extra = calote > 0.1 ? ` (${Math.round(calote * 100)}% deu calote)` : ' (o cobrador garantiu)';
         } else v = this._r(D.pay[0], D.pay[1]);
+        v = Math.round(v * Golpes.payMul(R));
+        const cut = Golpes.onPay(g, R, v);
+        v -= cut; if (cut) extra = ` (a equipe levou ${brl(cut)})`;
         inv.cash += v;
         if (R.id === 'jumbo' && typeof Faccao !== 'undefined' && Faccao.status >= 1) { Faccao.addC(4, 'celulares na cadeia'); extra = ' e +4 de conceito na facção'; }
         if (D.hot) this.hotUntil = this.day() + 5;
         for (const id of R.crew) { const f = typeof Bonds !== 'undefined' && Bonds.get(id); if (f) Bonds._aff(f, 6); }        // (deu certo: a equipe te considera mais)
         const t = `💰 ${D.emo} ${D.name} deu certo: ${brl(v)} em dinheiro vivo${extra}.`;
         this.note(t); this.flash(g, t);
+        if (Golpes.BIG.includes(R.id)) {
+            Submundo.news(R.id, R.id === 'tunel' ? `Túnel até o cofre: quadrilha leva ${brl(v)} e some por baixo da rua` : 'Carga de eletrônicos some na estrada; motorista não viu nada');
+            Submundo.onScore(g, { id: R.id, name: D.name, total: v, kind: 'esquema' });
+        }
     },
     _daily(g, R) {
         const D = this.DEFS[R.id], inv = g.inventory;
@@ -121,6 +130,7 @@ const Esquemas = {
                 return;
             }
             inv.cash -= fee;
+            if (Corregedoria.S.proofs.length < 2) Corregedoria.record(g, 'o arrego do batalhão');
             if (typeof Standing !== 'undefined') Standing.heat = Math.max(0, (Standing.heat || 0) - 5);
         }
     },
@@ -133,12 +143,13 @@ const Esquemas = {
         }
         // o BOTE: polícia corrupta atrás do dinheiro grande
         const rich = g.inventory.cash >= 150000 || this.hotUntil >= this.day();
-        if (!this.bote && rich && Math.random() < 0.3 && typeof Phone !== 'undefined') {
+        const show = Golpes.boteChance() + (Imprensa.priority() ? 0.08 : 0);                 // (ostentação e fama também atraem)
+        if (!this.bote && !Corregedoria.shielded() && !Cadeia.inside() && Math.random() < Math.max(rich ? 0.3 : 0, show) && typeof Phone !== 'undefined') {
             const v = Math.round(Math.max(20000, g.inventory.cash * 0.3) / 1000) * 1000;
             this.bote = { v, due: this.day() + 1 };
             Phone._msg('brito', `Uns colegas meus estão sabendo do teu dinheiro… e não são gente boa. ${brl(v)} e eles esquecem teu endereço.`,
                 [{ label: `Pagar ${brl(v)}`, act: 'boteYes' }, { label: 'Não pago nada', act: 'boteNo' }]);
-        } else if (this.bote && this.day() > this.bote.due) { this.bote = null; this._raid(g); }
+        } else if (this.bote && !Cadeia.inside() && this.day() > this.bote.due) { this.bote = null; this._raid(g); }
     },
     _raid(g) { if (g.wanted) g.wanted.ensureLevel(3, 'bote'); this.flash(g, '🚔 Os policiais do bote vieram te buscar!'); this.note('🚔 O bote: você não pagou e eles vieram.'); },
     // Phone (Phone._act default): a resposta ao bote
@@ -150,6 +161,7 @@ const Esquemas = {
             const inv = g.inventory;
             if (inv.cash + inv.clean < B.v) { this.flash(g, `O bote é de ${brl(B.v)} — você não tem tudo isso`); return null; }
             const a = Math.min(inv.cash, B.v); inv.cash -= a; inv.clean -= B.v - a;
+            Corregedoria.record(g, 'o bote cobrou para esquecer o seu endereço');
             this.bote = null; this.note(`🚔 Pagou o bote: ${brl(B.v)}.`);
             return 'Tá pago. Some da minha vida.';
         }

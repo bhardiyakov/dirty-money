@@ -487,6 +487,7 @@ const Robbery = {
         const shop = s.shop, pos = { x: shop.x, z: shop.z }, R = this.robber(game), pm = game.policeManager;
         this.robbedDay[shop.id] = Economy.day; this.count++;
         if (typeof WorldMemory !== 'undefined' && !s.heist) WorldMemory.onRobbed(shop, how, s.loot.cash + s.loot.goods + s.loot.jv);
+        if (!s.heist && how !== 'busted') Submundo.onScore(game, { id: shop.id, name: shop.name, style: shop.style, total: s.loot.cash + s.loot.goods + s.loot.jv, kind: 'robbery' });
         for (const h of [s.clerk, s.guard, ...s.hostages]) if (h && h.a) h.a.play('idle');      // (o Interiors repõe posição e visibilidade na próxima loja)
         const awake = [s.clerk, s.guard, ...s.hostages].filter((h) => h && h.st !== 'asleep').length + s.out;
         const total = s.loot.cash + s.loot.goods + s.loot.jv;

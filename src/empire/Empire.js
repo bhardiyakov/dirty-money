@@ -102,7 +102,7 @@ class Empire {
     // Multiplicador do alcance de visão da polícia no ponto (alerta, delegado aliado, domínio, estação).
     policeSightMul(x, z) {
         const d = this.districtAt(x, z);
-        return (this.alerts[d] ? 1.6 : 1) * this.influence.sightMul(d) * this.dominion.sightMul(d) * this.fx('sight') * (Empire.DISTRICTS[d] ? Empire.DISTRICTS[d].police : 1);
+        return (this.alerts[d] ? 1.6 : 1) * this.influence.sightMul(d) * this.dominion.sightMul(d) * this.fx('sight') * (Empire.DISTRICTS[d] ? Empire.DISTRICTS[d].police : 1) * Imprensa.sightMul();      // (famoso: alvo prioritário)
     }
     escalateMul(x, z) { return this.influence.escalateMul(this.districtAt(x, z)); }
 

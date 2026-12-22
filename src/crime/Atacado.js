@@ -129,9 +129,9 @@ const Atacado = {
         if (g && g.empire && g.empire.biz) r += 0.6 * g.empire.biz.active().length;
         if (typeof RivalArc !== 'undefined' && RivalArc.outcome === 'partner') r += 2;
         if (typeof Faccao !== 'undefined' && Faccao.status >= 4) r += 3;
-        return Math.round(r * 10) / 10;
+        return Math.round(r * Morro.rateMul() * 10) / 10;                       // (a gestão da boca — crime/Morro.js)
     },
-    retailKg() { return Math.round(this.RETAIL * (typeof Faccao !== 'undefined' && Faccao.war.state === 'guerra' ? 1.15 : 1) * (this._fx('guns') > 1 ? 1.2 : 1)); },
+    retailKg() { return Math.round(this.RETAIL * Morro.priceMul() * (typeof Faccao !== 'undefined' && Faccao.war.state === 'guerra' ? 1.15 : 1) * (this._fx('guns') > 1 ? 1.2 : 1)); },
     onNewDay(g) {
         if (!g || !g.inventory) return;
         const today = this.day();

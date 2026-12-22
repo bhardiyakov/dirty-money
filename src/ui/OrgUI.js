@@ -1,12 +1,13 @@
 // ============================================================================
 // OrgUI — o painel de ORGANIZAÇÃO (tecla U; no celular, o botão ORG): as abas FACÇÃO (crime/Faccao.js), ATACADO (crime/Atacado.js),
-// BICHO (careers/BichoDraw.js), REDE (os amigos — npc/Bonds.js) e ESQUEMAS (crime/Esquemas.js). Uma janela só, com abas, para o jogador ver num lugar todas as obrigações e oportunidades do
+// BICHO (careers/BichoDraw.js), REDE (os amigos — npc/Bonds.js), ESQUEMAS (crime/Esquemas.js) e as do submundo — MORRO, JUSTIÇA, NOME e FAMÍLIA (crime/Submundo.js). Uma janela só, com abas, para o jogador ver num lugar todas as obrigações e oportunidades do
 // mundo do crime organizado (Brewer: informação agrupada por tarefa, estado sempre visível, próxima ação destacada).
 // ============================================================================
 
 const OrgUI = {
     tab: 'faccao', _p: null,
-    TABS: [['faccao', '⚖️ Facção'], ['atacado', '📦 Atacado'], ['bicho', '🦁 Bicho'], ['rede', '🤝 Rede'], ['esquemas', '🗝️ Esquemas']],
+    TABS: [['faccao', '⚖️ Facção'], ['atacado', '📦 Atacado'], ['bicho', '🦁 Bicho'], ['rede', '🤝 Rede'], ['esquemas', '🗝️ Esquemas'],
+        ['morro', '🏘 Morro'], ['justica', '⚖️ Justiça'], ['nome', '📰 Nome'], ['familia', '🏠 Família e rixas']],      // (abas novas e seções extras: crime/Submundo.js)
 
     toggle(g) { if (this._p && this._p.open) return this.close(); if (g.menu.isOpen || g.death || g.arrest || g.sleeping || (typeof Panel !== 'undefined' && Panel.anyOpen())) return; this.show(g); },
     close() { if (this._p) this._p.close(); },
@@ -21,7 +22,7 @@ const OrgUI = {
             window.addEventListener('keydown', (e) => { if (this._p.open && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); e.stopPropagation(); this.close(); } }, true);
         }
         const tabs = `<div class="og-tabs">${this.TABS.map(([k, n]) => `<button class="og-t${k === this.tab ? ' on' : ''}" data-act="tab" data-arg="${k}">${n}${this._badge(g, k)}</button>`).join('')}</div>`;
-        const body = this.tab === 'atacado' ? this.atacado(g) : this.tab === 'bicho' ? this.bicho(g) : this.tab === 'rede' ? this.rede(g) : this.tab === 'esquemas' ? this.esquemas(g) : this.faccao(g);
+        const own = this[this.tab] ? this[this.tab](g) : '', extra = Submundo.html(g, this.tab), body = own + extra;
         const keep = this._p.open ? this._p.$msg.textContent : '';
         this._p.show('ORGANIZAÇÃO', this._sub(g), tabs + body);
         if (keep) this._p.$msg.textContent = keep;
@@ -32,6 +33,7 @@ const OrgUI = {
         if (k === 'atacado' && Atacado.debts.some((d) => d.late)) return ' <i class="og-b">!</i>';
         if (k === 'rede' && typeof Bonds !== 'undefined' && Bonds.list.some((f) => f.ask)) return ' <i class="og-b">!</i>';
         if (k === 'esquemas' && typeof Esquemas !== 'undefined' && Esquemas.run.length) return ` <i class="og-b y">${Esquemas.run.length}</i>`;
+        if (Submundo.badge(g, k)) return ' <i class="og-b">!</i>';
         if (k === 'bicho' && BichoDraw.pules.length) return ` <i class="og-b y">${BichoDraw.pules.length}</i>`;
         return '';
     },
@@ -45,6 +47,7 @@ const OrgUI = {
         else if (a.startsWith('a:')) Atacado.act(g, a.slice(2), arg);
         else if (a.startsWith('b:')) BichoDraw.act(g, a.slice(2), arg);
         else if (a.startsWith('r:') || a.startsWith('e:')) { const t = this._net(g, a, arg); if (t) this._p.msg(t, true); }
+        else if (a.startsWith('s:')) { const t = Submundo.act(g, a.slice(2), arg); if (t) this._p.msg(t.replace(/<[^>]+>/g, ''), true); }
         if (this._p.open) this.show(g);
     },
     _reqs(list) { return `<ul class="og-req">${list.map(([ok, t]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✔' : '○'} ${t}</li>`).join('')}</ul>`; },
@@ -195,6 +198,7 @@ const OrgUI = {
         st.textContent = `
             #orgBox .og-tabs { display: flex; gap: 6px; margin-bottom: 4px; justify-content: center; flex-wrap: wrap; }
             #orgBox .og-t { font: 700 13px var(--font); color: var(--tx-2); background: var(--card); border: 1px solid var(--line-2); border-radius: 99px; padding: 7px 14px; cursor: pointer; }
+            #orgBox .dm-row { flex-wrap: wrap; } #orgBox .dm-row .t { flex: 1 1 120px; }
             #orgBox .og-t.on { color: #fff; background: var(--card-on, rgba(255,255,255,.14)); border-color: var(--tx); }
             #orgBox .og-b { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 99px; background: #f43f5e; color: #fff; font: 800 11px var(--font); font-style: normal; text-align: center; }
             #orgBox .og-b.y { background: #fbbf24; color: #111; }

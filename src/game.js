@@ -1099,6 +1099,7 @@ class Game {
 			this.gangs.update(dt, gs.pos, gs.vel, !!(this.hiding && !this.hiding.seen) || this.mode === 'heli');
 			if (this.op) this.op.update(dt, gs.pos);
 			Perf.lap('favela (gangues/moto/missões)');
+			Submundo.update(this, dt);                                          // processo, cadeia, morro, rixas, família… e os bondes (crime/Submundo.js)
 			RivalArc.update(this, dt);                                          // o arco do Dentinho: bocas, capangas, emboscadas, o galpão
 			Perf.lap('Dentinho (bocas/capangas)');
 			if (this.watch && dB) this.watch.update(dB, gs.pos);
@@ -2159,7 +2160,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			const chop = this._chopperNear();
 			const spot = !car && !chop && this._nearHideSpot();
 			const fence = !car && !spot && CityGrid.nearestVault(this.player.position.x, this.player.position.z, 1.6);
-			const shopP = (!car && !chop) ? (this.careers && this.careers.prompt()) || (this.missions && this.missions.prompt()) || (this.propertyUI.cool <= 0 && RealEstate.prompt(this)) || (this.carUI.cool <= 0 && (Dealers.prompt(this) || Garage.prompt(this))) || (this.motoUI.cool <= 0 && MotoStands.prompt(this)) || Mechanic.prompt(this) || (typeof Corcovado !== 'undefined' && Corcovado.prompt(this)) || (typeof Landmarks !== 'undefined' && Landmarks.prompt(this)) || (typeof Airport !== 'undefined' && Airport.prompt(this)) || Stands.prompt(this) || Rescue.prompt(this) || Buses.prompt(this) || StreetLife.prompt(this) || (typeof StreetIdle !== 'undefined' && StreetIdle.prompt(this)) || Witnesses.prompt(this) || Calendar.prompt(this) || Personas.prompt(this) || RivalArc.prompt(this) || Aid.prompt(this) || Interiors.prompt(this) : '';
+			const shopP = (!car && !chop) ? Submundo.prompt(this) || (this.careers && this.careers.prompt()) || (this.missions && this.missions.prompt()) || (this.propertyUI.cool <= 0 && RealEstate.prompt(this)) || (this.carUI.cool <= 0 && (Dealers.prompt(this) || Garage.prompt(this))) || (this.motoUI.cool <= 0 && MotoStands.prompt(this)) || Mechanic.prompt(this) || (typeof Corcovado !== 'undefined' && Corcovado.prompt(this)) || (typeof Landmarks !== 'undefined' && Landmarks.prompt(this)) || (typeof Airport !== 'undefined' && Airport.prompt(this)) || Stands.prompt(this) || Rescue.prompt(this) || Buses.prompt(this) || StreetLife.prompt(this) || (typeof StreetIdle !== 'undefined' && StreetIdle.prompt(this)) || Witnesses.prompt(this) || Calendar.prompt(this) || Personas.prompt(this) || RivalArc.prompt(this) || Aid.prompt(this) || Interiors.prompt(this) : '';
 			if (shopP) html = shopP;
 			else if (spot) html = `<b>E</b> esconder-se ${spot.kind === 'dumpster' ? 'na caçamba' : (spot.kind === 'barrel' ? 'no latão' : 'no caixote')}<small>se a polícia não te viu entrar, você some do radar</small>`;
 			else if (fence && fence.bridgeRail && (this.player.underBridge || this.player.depth > 0)) html = '';      // (nadando sob a ponte: não dá para subir)
@@ -2660,6 +2661,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 	// E: sair do esconderijo | entrar no esconderijo ao alcance (caçamba, caixote, latão) | senão, assaltar.
 	_interact() {
 		if (Buses.ride) { Buses.interact(this); return; }               // dentro do ônibus: descer antes / pular a viagem
+		if (!this.hiding && !this.player.busy && Submundo.interact(this)) return;      // a casa da família, a festa da elite, a troca do quadro
 		if (this.careers && this.careers.interact()) return;
 		if (this.missions && this.missions.interact()) return;
 		if (!this.propertyUI.open && this.propertyUI.cool <= 0 && RealEstate.interact(this)) return;
@@ -3051,6 +3053,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (this.empire) this.empire.onWake();
 		HangProbe.mark('respawn: gangues');
 		if (this.gangs) this.gangs.clear();
+		Submundo.onRespawn(this);
 		HangProbe.mark('respawn: espalhar polícia');
 		if (this.policeManager) this.policeManager.scatter(p);              // horas depois: a polícia já não está onde estava
 		if (home && !RealEstate.homeSpawn()) Interiors.wakeAtSafeHouse(this);      // (a safe house: ao lado da cama, lá dentro)
@@ -3074,6 +3077,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (typeof Banks !== 'undefined') Banks.lose();                    // (e as cédulas marcadas)
 		this._respawn('station', hours === null && light ? this._wakeInfo(O.hours).hours : hours);
 		this._flash(this.heat.arrestSummary(report) + (trunkMsg || ''));
+		Processo.onArrest(this, report, report.stars);                             // (3 ★ ou foragido: audiência — crime/Processo.js)
 		if (typeof Faccao !== 'undefined') Faccao.afterArrest(this, report);       // (o delegado pode oferecer delação)
 		if (typeof Bonds !== 'undefined') Bonds.afterArrest(this, report);         // (o advogado amigo: habeas corpus)
 	}
@@ -3195,7 +3199,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (lost === null) { lost = this.inventory.fine(0.5 * (1 - (SkillTree.m.hospital || 0))); this.inventory.ravage(); }
 		this._respawn(where, hours);
 		if (where === 'hospital') this._flash(`☠ Você acordou no hospital. Conta: -${brl(lost)}`);
-		if (custody) this._flash(this.heat.arrestSummary(custody));
+		if (custody) { this._flash(this.heat.arrestSummary(custody)); if (Processo.onArrest(this, custody, custody.stars)) this.evidence.clear(); }
 	}
 
 	_closeInventory() {

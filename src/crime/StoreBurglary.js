@@ -582,6 +582,7 @@ const StoreBurglary = {
             B.addXp(xp);
         }
         if (game.skills) game.skills.addXp(15 * s.tier);
+        Submundo.onScore(game, { id: shop.id, name: shop.name, style: shop.res ? null : shop.style, total, kind: 'burglary' });
         const L = [];
         if (prints) L.push('🖐 digitais');
         if (cam) L.push('📹 câmeras gravaram');

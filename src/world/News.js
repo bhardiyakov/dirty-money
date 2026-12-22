@@ -51,7 +51,7 @@ const News = {
             case 'rivalgone': return '"Dentinho", nome conhecido do crime, é visto deixando a cidade de ônibus';
             case 'rivalbetray': return 'Denúncia anônima entrega nome de suspeito à Polícia Civil';
             case 'bigwin': return e.game === 'truco' ? `Jogador fatura ${v} no truco ${p ? 'no ' + p : at} e humilha a mesa` : `Taco de ouro: apostador leva ${v} na sinuca ${p ? 'do ' + p : at}`;
-            default: return null;
+            default: return e.text || null;                              // (Submundo.news: a manchete já vem escrita)
         }
     },
 

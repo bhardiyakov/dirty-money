@@ -163,6 +163,7 @@ const Heists = {
         const fenced = Math.round(gross * 0.85), cutPct = this.cuts(), cuts = Math.round(fenced * cutPct), mine = fenced - cuts;
         const pay = game.careers.payout(game.careers.by.robber, mine);
         game.inventory.addCash(pay);
+        if (J) Submundo.onScore(game, { id: J.id, name: J.name, style: 'jewelry', total: pay, kind: 'heist' });
         for (const r of ['hacker', 'driver', 'gunman']) this.xp[p.crew[r]] = (this.xp[p.crew[r]] || 0) + 1;
         this.done++; this.best = Math.max(this.best, pay);
         this.history.unshift({ store: J.name, day: Economy.day, take: R.take, pay });
