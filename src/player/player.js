@@ -58,10 +58,11 @@ class Player {
 
     // Dano de bala. Cambaleia (sem travar o jogador por muito tempo). quiet: sem a animação de cambalear
     // (atropelamento/queda têm a própria animação).
-    // `quiet` pode ser a POSIÇÃO de quem atirou ({ x, z } — Combat): aí ele cambaleia para o lado certo (frente, costas, lados — NpcSheet.hurtClip).
+    // `quiet` pode ser a POSIÇÃO de quem atirou ({ x, z } — Combat): aí ele cambaleia para o lado certo (Flinch.stagger).
     takeDamage(amount, quiet = false) {
         if (this.hp <= 0 || this.invulnerable) return;       // (rendido: ninguém atira)
         if (quiet && typeof quiet === 'object') { this._hitFrom = quiet; quiet = false; }
+        this._killImp = (this._shot && this._shot.imp) || this._blow || null;      // (o momento do que o matou: Impact.collapse)
         this._killFrom = this._hitFrom || null;                // (de onde veio o último golpe: se matar, o corpo desaba para o outro lado — Game._startDeath)
         amount *= 1 - (SkillTree.m.dmgTaken || 0) - Outfit.m.dmgTaken;      // habilidade Sangue frio | roupa (jaqueta de couro, coturno)
         if (this.armor > 0) {                                 // colete: absorve 75% do dano até acabar (Colete ajustado: mais)
@@ -74,14 +75,9 @@ class Player {
         this._sinceHit = 0;
         if (this.hp <= 0 && this.rag && !this.rag.lethal) { this.rag.lethal = true; this._collapsed = true; }      // (morreu caído — pelo tiro na perna —: não levanta mais; a tela de morte não o derruba de novo)
         this.hitFlash = 0.35;                       // vinheta vermelha na tela
-        // CORRENDO: não para no clipe 'hurt' (a corrida seguia por baixo e o boneco travava parado): CAMBALEIA — o corpo balança por
-        // cima da corrida (Flinch.stagger), perde um pouco do passo e é levado para onde a bala empurrou (_staggerTick)
+        // CAMBALEIA: o corpo balança por cima do que fazia (Flinch.stagger), perde um pouco do passo e é levado para onde foi empurrado
         if (!this.busy && !quiet && this.hp > 0 && this._legFall()) { this._hitFrom = null; this._shot = null; return; }
-        if (!this.busy && !quiet && this._staggerHit()) { this._hitFrom = null; this._shot = null; return; }
-        if (!this.busy && !quiet) {
-            const F = this._hitFrom, P = this.root.position, clip = F && typeof NpcSheet !== 'undefined' ? NpcSheet.hurtClip(this.root.rotation.y, F.x - P.x, F.z - P.z) : 'hurt';
-            if (!this.playAction(clip, { lock: 0.6 }) && clip !== 'hurt') this.playAction('hurt', { lock: 0.6 });
-        }
+        if (!this.busy && !quiet) this._staggerHit();
         this._hitFrom = null; this._shot = null;
     }
 
@@ -94,21 +90,19 @@ class Player {
         if (this._legFallCd > 0) return false;
         const l = Math.hypot(sh.dx, sh.dz) || 1, h = this.root.rotation.y, rx = Math.cos(h), rz = -Math.sin(h);
         const side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L', v = this.velocity, sp = Math.hypot(v.x, v.z);
-        const phys = typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position);
-        if (phys) this.ragdoll({ dx: sh.dx / l, dz: sh.dz / l, power: 1.4, kind: 'trip', side, run: sp > 0.5 ? { x: v.x, z: v.z } : null });
-        else this.ragdoll({ dx: sp > 0.5 ? v.x / sp : sh.dx / l, dz: sp > 0.5 ? v.z / sp : sh.dz / l, power: sp > 3 ? 3 : 1.5 });
+        this.ragdoll({ dx: sh.dx / l, dz: sh.dz / l, power: sh.imp ? Impact.dv(Math.hypot(sh.imp.J.x, sh.imp.J.z)) : 0, kind: 'trip', side, imp: sh.imp, run: sp > 0.5 ? { x: v.x, z: v.z } : null });
         this._legFallCd = Infinity;                                             // (vale do chão até `cooldown` s de jogo depois de levantar — _ragEnd, tickHealth)
         return true;
     }
 
-    // Cambaleio de quem leva o tiro correndo (ver takeDamage). Precisa vir de algum lado (_hitFrom) e estar correndo em terra firme.
+    // Cambaleio de quem leva tiro ou golpe (ver takeDamage). Precisa vir de algum lado (_hitFrom) e estar em terra firme.
     _staggerHit() {
         const S = Config.art.flinch && Config.art.flinch.stagger, F = this._hitFrom, P = this.root.position;
-        if (!S || !F || this.speed < (S.minRun || 3.2) || this.swimming || this.depth > 0 || this.crouched || this.action || typeof Flinch === 'undefined') return false;
+        if (!S || !F || this.swimming || this.depth > 0 || this.crouched || typeof Flinch === 'undefined') return false;
         const sh = this._shot, dx = sh ? sh.dx : P.x - F.x, dz = sh ? sh.dz : P.z - F.z, l = Math.hypot(dx, dz);
         if (!(l > 1e-4)) return false;
         const leg = !!(sh && sh.y < 0.8);
-        if (!Flinch.stagger(this, { dx, dz, power: sh ? sh.power : 0.8, leg, ox: sh ? sh.ox : 0, oz: sh ? sh.oz : 0 })) return false;
+        if (!this._blow && !Flinch.stagger(this, { dx, dz, power: sh ? sh.power : 0.8, leg, ox: sh ? sh.ox : 0, oz: sh ? sh.oz : 0 })) return false;
         this._stg = { t: 0, dur: S.dur || 0.55, dx: dx / l, dz: dz / l, dip: leg ? S.legDip || 0.6 : S.dip || 0.35, drift: S.drift || 0.35 };
         return true;
     }
@@ -142,26 +136,25 @@ class Player {
         this.cancelSequence();
         if (this.action && !fall) this.action = null;                // (o golpe interrompe o que ele fazia)
         const P0 = this.root.position; this._hitFrom = { x: P0.x - dx, z: P0.z - dz };      // (o golpe veio de lá: cambaleia para o lado certo)
-        this.takeDamage(amount, fall);                               // (cambaleia: o clipe 'hurt')
+        this.takeDamage(amount, fall);                               // (cambaleia)
         if (this.hp <= 0) return;
-        if (fall) { this.ragdoll({ dx, dz, power: M.fall * 0.85 }); return; }
+        if (fall) { this.ragdoll({ dx, dz, power: M.fall, imp: this._blow, vel: { x: 0, z: 0 } }); return; }
         const p = this.root.position;
         p.x += dx * M.push; p.z += dz * M.push;
         MapGeo.resolveCircle(p, 0.35);
     }
 
-    // Arremessado (ragdoll): perde o controle, voa/rola/desliza e levanta. kind: 'hit' (atropelado) | 'bail'
-    // (pulou de um veículo: cambalhota). lethal: termina caído (o jogo cuida do "WASTED").
-    ragdoll({ dx, dz, power, kind = 'hit', lethal = false, side, run, lift }) {
+    // Vira corpo físico (o = as opções do Ragdoll): perde o controle, cai e levanta. lethal: termina caído (o jogo cuida do "WASTED").
+    ragdoll(o) {
         this.cancelSequence();
         this.diving = false;
-        if (kind === 'bail' && typeof Blood !== 'undefined') Blood.dirty(this);     // pulou do veículo andando e rolou no chão: SUJO
+        if (o.kind === 'bail' && typeof Blood !== 'undefined') Blood.dirty(this);     // pulou do veículo andando e rolou no chão: SUJO
         this.resetTactics();
         this.action = null; this.aimTimer = 0;
         this.velocity.setAll(0);
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.root.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx, dz, power, kind, lethal, side, run, lift, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            Object.assign({}, o, { onLand: () => AudioFX.thud(this.position.x, this.position.z) }));
         this.root.rotation.y = this.rag.heading;
         this.state = 'ragdoll';
     }
@@ -294,7 +287,7 @@ class Player {
         this.crouched = false; this.cover = null; this.coverLock = null;
         this.aimTimer = 0;
         this.root.rotation.y = this.roll.heading;
-        if (!this.actor.play('roll', 'none', { restart: true })) this.actor.play('tumble', 'none', { restart: true });
+        if (!this.actor.play('roll', 'none', { restart: true })) this.actor.play('run', 'none', { restart: true });
         return true;
     }
 
@@ -474,21 +467,44 @@ class Player {
         return true;
     }
 
+    // O golpe de mão já acertou (ou passou) e o braço está voltando: o próximo do combo pode emendar daqui, sem esperar a guarda.
+    get chains() {
+        const a = this.action;
+        return !!a && !this.rag && !this.frozen && !this.roll && Player.COMBO.includes(a.name) && a.name !== 'roundhouse' && this.actor.phase * Melee[a.name].dur > Melee[a.name].t1 + 0.07;
+    }
+    // SOCO FORTE (Game._control: segurou o ataque de mãos vazias): arma o corpo inteiro e solta. null = agora não dá.
+    power() {
+        if ((this.busy && !this.chains) || this.look !== 'none' || this.swimming) return null;
+        this._combo = 0;
+        return this.playAction('power', { lock: 0.08 }) ? 'power' : null;
+    }
+    // VOADORA (ataque de mãos vazias no pique): salta para onde corre. No ar não há atrito: ele segue com a velocidade que tinha
+    // (action.fly, m/s) até pousar (FLY: s do clipe — NpcGenAnims.flyKick); quem ele acerta fica com parte dela (Game._onAttack).
+    flyKick() {
+        const v = this.velocity, s = Math.hypot(v.x, v.z);
+        if (s < Player.FLY.min || this.swimming || this.crouched || !this.playAction('flykick', { lock: 0 })) return null;
+        this.action.fly = { x: v.x, z: v.z };
+        this._combo = 0;
+        return 'flykick';
+    }
+
     // Golpe principal conforme a arma na mão: combo de mãos (soco + soco + chute), taco ou tiro.
     // Retorna o nome da ação iniciada ('punch' | 'punchL' | 'kick' | 'swing' | 'shoot') ou null.
     // force: permite reiniciar o clipe de tiro (rajada de SMG) mesmo ocupado atirando.
     primary(force = false) {
-        if (this.busy && !(force && this.action.name === 'shoot')) return null;
+        if (this.busy && !this.chains && !(force && this.action.name === 'shoot')) return null;
         const w = this.weapon, look = this.look;
         let ok;
         if (look === 'knife' && this.actor.sheet.getClip('stab', 'knife')) {      // faca: a facada (Melee.stab)
             ok = this.playAction('stab', { lock: 0.35, weapon: 'knife' });
         } else if (look === 'none' || look === 'knife') {           // punhos (e a faca sem o desenho novo): COMBO soco esquerdo → soco direito → chute
             const now = performance.now() / 1000;
+            if (this.chains) this._comboEnd = now;                                  // (emendou: segue a sequência)
             if (now - (this._comboEnd || 0) > Player.COMBO_GAP) this._combo = 0;     // demorou: recomeça do 1º soco
             const ball = look === 'none' && typeof Pelada !== 'undefined' && Pelada.ballNear(this.position, this.root.rotation.y);      // (perto da bola da pelada: chuta a bola)
             // (alguém CAÍDO E VIVO aos pés — apagado, agonizando —: o chute no chão, que empurra o corpo — Combat.downedAhead, NPC.hitDown)
             const floor = !ball && look === 'none' && typeof Combat !== 'undefined' && Combat.cur && Combat.cur.downedAhead(this.position.x, this.position.z, this.root.rotation.y);
+            if (!ball && !floor && look === 'none' && this.flyKick()) return 'flykick';
             const name = ball || floor ? 'kick' : Player.COMBO[this._combo % Player.COMBO.length];
             ok = this.playAction(name, { lock: name === 'kick' || name === 'roundhouse' ? 0.2 : 0.25, onDone: () => { this._comboEnd = performance.now() / 1000; } });
             if (ok && !ball && !floor) this._combo = (this._combo + 1) % Player.COMBO.length;
@@ -714,6 +730,8 @@ class Player {
             this.skidding = false;
             this._steered = false;                                                  // (na água o corpo vira para onde nada — o giro abaixo; o de terra não roda aqui)
         } else this._landVelocity(moveDir, maxSpeed, dt, aiming || !!this.coverLock || !!this.action || this.dragFace != null);      // (arrastando pelos pés: anda de costas/de lado, de frente para o corpo)
+        const fly = this.action && this.action.fly;
+        if (fly && this.actor.phase * Melee.flykick.dur < Player.FLY.land) { this.velocity.x = fly.x; this.velocity.z = fly.z; }
         if (this.velocity.lengthSquared() < 1e-4) this.velocity.setAll(0);
 
         // Integra posição, mas confinado à terra (desliza na beira da água). Na água, as ondas levam junto (Waves.current: vai e volta
@@ -1073,6 +1091,7 @@ class Player {
 
 // Combo de mãos (punhos e faca): cada clique/Espaço/RT solta o próximo golpe; parado mais que COMBO_GAP s depois de um golpe,
 // recomeça do 1º. O chute fecha o combo (derruba — ver Melee.kick).
+Player.FLY = { min: 6.2, land: 0.73 };      // (voadora: velocidade mínima da corrida, m/s — acima do trote —, e quando os pés voltam ao chão, s)
 Player.COMBO = ['punchL', 'punch', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse'];
 Player.COMBO_GAP = 0.6;
 // Puxão (yank) de uma ação: a FASE do clipe (0..1, vale para qualquer nº de quadros) em que o gesto acontece. Padrão 0,5 = o antigo

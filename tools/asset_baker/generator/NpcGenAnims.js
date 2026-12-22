@@ -943,26 +943,34 @@ function NpcGenAnims(G) {
         return chestOrg(p);
     }
     const G_L = [-6.5, 13.5, 11.0], G_R = [6.5, 10.0, 9.0];
-    // Golpes sem arma (soco de direita, jab de esquerda, chute) que começam e acabam no REPOUSO (= o 1º quadro do idle sem arma, para
-    // onde o jogo volta; sem salto ao entrar nem ao sair): os pés ficam na base do idle (o quadril gira e avança sobre eles),
-    // as mãos saem do repouso (IK no ponto exato da FK: fkArmIK), sobem à guarda, golpeiam e voltam. Chaves no TEMPO (s), casadas com
-    // a janela de acerto do Melee (t0..t1) e com a duração do clipe (attackT); K quadros em t = j·D/K (os do atlas: o resample os
-    // mantém). A: chaves [[t, v]…] — cy/py giro do peito/pélvis, lunge/px avanço/lado, drop agachar, lean/pp inclinação do peito/pélvis
-    // (+ = para trás), R/L mão (em relação ao peito; 'rest' = a do repouso), w = 0 repouso … 1 guarda; legR(p, t) = a perna do chute.
     const REST = 'rest';
-    function strike(K, D, A) {
-        const rest = idle(1)[0], rh = { R: fkArmIK(rest, 'R'), L: fkArmIK(rest, 'L') }, out = [];
-        const PO = { R: nrm([1.0, -0.3, -0.9]), L: nrm([-1.0, -0.3, -0.9]) };
+    // ------------------------------------------------------------------ GOLPES (docs/golpes.md)
+    // Corpo a corpo com o CORPO TODO, em ~30 quadros por segundo (um quadro a cada 33 ms: nada é inventado entre eles). A ordem é a dos
+    // estudos de boxe e caratê: pé → quadril → tronco → ombro → cotovelo → punho — cada pedaço chega ao pico depois do que o empurra;
+    // a volta é mais lenta que a ida. A (chaves no tempo, s): as do strike (w, cy, py, lunge, px, drop, lean, pp, R/L, poleR/poleL) e
+    //   fR/fL  o PÉ: [dx, dy, altura] a partir de onde ele está parado · aR/aL  [giro, ponta] do pé (ponta < 0: calcanhar no ar)
+    //   air    altura do voo (voadora), somada ao quadril e aos dois pés · hx  a cabeça a mais (graus; + = para trás)
+    //   run    começa vindo da corrida (não do repouso)
+    // O clipe começa e acaba no REPOUSO; Melee.t0/t1/dur (combat/Combat.js) são destes tempos: mudou aqui, muda lá.
+    function golpe(D, A) {
+        const K = Math.round(D * 30), rest = idle(1)[0], rh = { R: fkArmIK(rest, 'R'), L: fkArmIK(rest, 'L') }, out = [];
+        const PO = { R: nrm([1.0, -0.5, -0.9]), L: nrm([-1.0, -0.5, -0.9]) }, yaw0 = { R: -12, L: 12 };
         for (let j = 0; j < K; j++) {
             const t = (j * D) / K, k = (ks) => (ks ? keys(ks, t) : 0);
-            if (j === 0 || j === K - 1) { out.push(clonePose(rest)); continue; }
-            const p = base(), w = k(A.w), cy = k(A.cy), lean = k(A.lean);
-            p.pelvis_t = V.add(rest.pelvis_t, [k(A.px), k(A.lunge), -k(A.drop)]);
-            p.pelvis_R = mm3(Rz(deg(k(A.py))), Rx(deg(k(A.pp))));
-            p.leg.R = rest.leg.R.slice(); p.leg.L = rest.leg.L.slice();
-            if (A.legR) A.legR(p, t);
+            if ((j === 0 && !A.run) || j === K - 1) { out.push(clonePose(rest)); continue; }
+            const p = base(), w = k(A.w), cy = k(A.cy), py = k(A.py), lean = k(A.lean), air = A.air ? A.air(t) : 0;
+            p.pelvis_t = V.add(rest.pelvis_t, [k(A.px), k(A.lunge), air - k(A.drop)]);
+            p.pelvis_R = mm3(Rz(deg(py)), Rx(deg(k(A.pp))));
+            for (const sd of ['R', 'L']) {
+                const F = A['f' + sd], an = A['a' + sd], f0 = rest.leg[sd][1];
+                if (!F && !an && !air) { p.leg[sd] = rest.leg[sd].slice(); continue; }
+                const o = F ? keys(F, t) : [0, 0, 0], q = an ? keys(an, t) : [yaw0[sd], 0], up = max(0, o[2]) + air, s = sd === 'R' ? 1 : -1, hi = clip(up / 6, 0, 1);
+                // (no chão, girar a ponta sobe o tornozelo; no ar, não. O joelho aponta para a frente do quadril; alto, abre um pouco)
+                const kn = A['k' + sd] ? keys(A['k' + sd], t) : V.lerp([0.12 * s, 1.0, 0.0], [0.2 * s, 1.0, 0.7], hi);
+                p.leg_ik(sd, [f0[0] + o[0], f0[1] + o[1], f0[2] + max(0, o[2]) + air + (groundLift(q[1]) / (G.ADULT ? G.ADULT.leg : 1)) * (1 - hi)], nrm(mv3(Rz(deg(py * 0.6)), kn)), footRot(q[0], q[1]));
+            }
             p.chest_R = mm3(Rz(deg(cy)), Rx(deg(-4 * w + lean)));
-            p.head_R = mm3(Rz(deg(-cy * 0.7)), Rx(deg(HEAD_TILT - 6 * w - lean * 0.5)));
+            p.head_R = mm3(Rz(deg(-(cy + py) * 0.82)), Rx(deg(HEAD_TILT - 6 * w - lean * 0.6 + k(A.hx))));
             const C = p.bones().chest;
             for (const sd of ['R', 'L']) {
                 const ro = mv3(C.R, rh[sd].q), off = keys(A[sd].map(([tt, v]) => [tt, v === REST ? ro : v]), t);
@@ -972,110 +980,139 @@ function NpcGenAnims(G) {
         }
         return out;
     }
-    // direto de direita: 0,43 s (attackT), punho esticado em 0,11–0,21 s (Melee.punch 0,09–0,25)
-    const punchCross = (K = 9) => strike(K, 6 / 14, {
-        w: [[0, 0], [0.06, 1], [0.28, 1], [0.375, 0]],
-        cy: [[0, 0], [0.06, 6], [0.115, 30], [0.2, 28], [0.28, -6], [0.375, 0]], py: [[0, 0], [0.06, 4], [0.115, 12], [0.2, 11], [0.28, 0]],
-        lunge: [[0, 0], [0.06, 0.2], [0.115, 2.4], [0.2, 2.0], [0.28, 0.5], [0.375, 0]], drop: [[0, 0], [0.115, 1.6], [0.24, 1.2], [0.375, 0]],
-        R: [[0, REST], [0.06, [8.0, 6.0, 9.0]], [0.115, [1.5, 32.5, 11.5]], [0.2, [1.8, 31.0, 11.5]], [0.28, G_R], [0.375, REST]],
-        L: [[0, REST], [0.1, [-7.0, 11.0, 10.0]], [0.2, [-7.0, 10.0, 10.0]], [0.28, G_L], [0.375, REST]],
+    // JAB de esquerda (0,46 s; contato 0,14–0,20): o passo curto do pé da frente leva o peso, o ombro sobe para o queixo, o braço
+    // estica reto e volta pelo mesmo caminho; a direita fica no queixo.
+    const punchJab = () => golpe(0.46, {
+        w: [[0, 0], [0.05, 1], [0.32, 1], [0.43, 0]],
+        py: [[0, 0], [0.05, 3], [0.12, -12], [0.2, -11], [0.32, -2], [0.43, 0]], cy: [[0, 0], [0.06, 5], [0.145, -25], [0.2, -23], [0.31, -4], [0.43, 0]],
+        lunge: [[0, 0], [0.05, -0.3], [0.14, 3.2], [0.2, 3.0], [0.34, 0.8], [0.43, 0]], drop: [[0, 0], [0.06, 1.2], [0.15, 1.6], [0.32, 1.0], [0.43, 0]], lean: [[0, 0], [0.15, -4], [0.32, -1], [0.43, 0]],
+        fL: [[0, [0, 0, 0]], [0.04, [0, 0.4, 0.5]], [0.12, [0.5, 4.6, 0]], [0.24, [0.5, 4.6, 0]], [0.32, [0.3, 2.2, 0.7]], [0.41, [0, 0, 0]]], aL: [[0, [12, 0]], [0.12, [2, 0]], [0.24, [2, 0]], [0.41, [12, 0]]],
+        aR: [[0, [-12, 0]], [0.14, [-14, -12]], [0.22, [-14, -10]], [0.36, [-12, 0]]],
+        L: [[0, REST], [0.06, [-6.0, 12.0, 12.5]], [0.105, [-4.6, 21.0, 15.0]], [0.145, [-2.6, 32.5, 17.0]], [0.19, [-2.6, 32.0, 17.0]], [0.24, [-4.0, 21.5, 15.0]], [0.31, [-6.0, 12.5, 12.5]], [0.43, REST]],
+        R: [[0, REST], [0.07, [5.2, 10.0, 13.0]], [0.31, [5.2, 10.0, 13.0]], [0.43, REST]],
     });
-    // jab de esquerda: 0,36 s, punho esticado em 0,085–0,16 s (Melee.punchL 0,05–0,20)
-    const punchJab = (K = 8) => strike(K, 5 / 14, {
-        w: [[0, 0], [0.045, 1], [0.23, 1], [0.31, 0]],
-        cy: [[0, 0], [0.04, -10], [0.085, -26], [0.16, -24], [0.23, -10], [0.31, 0]], py: [[0, 0], [0.085, -6], [0.16, -6], [0.23, 0]],
-        lunge: [[0, 0], [0.085, 1.5], [0.16, 1.2], [0.23, 0.2], [0.31, 0]], drop: [[0, 0], [0.085, 1.2], [0.2, 1.0], [0.31, 0]],
-        L: [[0, REST], [0.085, [-3.0, 31.0, 11.5]], [0.16, [-3.2, 30.0, 11.5]], [0.23, G_L], [0.31, REST]],
-        R: [[0, REST], [0.09, G_R], [0.23, G_R], [0.31, REST]],
+    // DIRETO de direita (0,60 s; contato 0,19–0,25): o calcanhar de trás sobe e o pé gira, o quadril vira (0,16), o tronco vem atrás
+    // (0,19) e só então o braço estica; a esquerda volta para o rosto. O peso termina na perna da frente.
+    const punchCross = () => golpe(0.6, {
+        w: [[0, 0], [0.07, 1], [0.42, 1], [0.56, 0]],
+        py: [[0, 0], [0.08, -8], [0.165, 24], [0.25, 25], [0.4, 4], [0.56, 0]], cy: [[0, 0], [0.09, -10], [0.2, 30], [0.26, 29], [0.41, 0], [0.56, 0]],
+        lunge: [[0, 0], [0.08, -0.6], [0.19, 4.0], [0.26, 4.0], [0.42, 1.0], [0.56, 0]], px: [[0, 0], [0.08, 0.8], [0.2, -1.4], [0.42, -0.3], [0.56, 0]],
+        drop: [[0, 0], [0.09, 1.8], [0.2, 2.2], [0.3, 2.0], [0.44, 1.0], [0.56, 0]], lean: [[0, 0], [0.08, 2], [0.2, -8], [0.27, -7], [0.42, -1], [0.56, 0]],
+        fL: [[0, [0, 0, 0]], [0.06, [0, 0.6, 0.6]], [0.14, [0.5, 4.0, 0]], [0.32, [0.5, 4.0, 0]], [0.42, [0.2, 1.8, 0.7]], [0.52, [0, 0, 0]]], aL: [[0, [12, 0]], [0.14, [6, 0]], [0.52, [12, 0]]],
+        aR: [[0, [-12, 0]], [0.09, [-10, -8]], [0.18, [26, -30]], [0.27, [28, -30]], [0.42, [2, -8]], [0.54, [-12, 0]]],
+        R: [[0, REST], [0.08, [8.0, 5.0, 12.0]], [0.14, [7.0, 14.0, 14.0]], [0.2, [0.8, 36.6, 17.0]], [0.245, [0.6, 36.2, 17.0]], [0.32, [4.0, 20.0, 14.5]], [0.42, [6.0, 10.5, 12.5]], [0.56, REST]],
+        L: [[0, REST], [0.07, [-5.0, 13.0, 13.0]], [0.18, [-4.6, 8.5, 14.0]], [0.42, [-5.5, 10.0, 12.5]], [0.56, REST]],
     });
     const punch = () => punchCross();
-    // chute frontal (perna direita): 0,58 s, pé esticado em 0,15–0,25 s (Melee.kick 0,12–0,33). O peso vai para o pé esquerdo (o
-    // quadril desliza sobre ele), o tronco inclina para trás como contrapeso; o pé volta ao lugar do repouso.
-    function kick(K = 10) {
-        const rest = idle(1)[0], f0 = rest.leg.R[1], z0 = f0[2] - ANKLE_H, s0 = [f0[0], f0[1], z0];
-        const ank = [[0, s0], [0.07, [9.0, 6.0, 12.0]], [0.15, [7.0, 22.0, 18.0]], [0.25, [7.0, 21.5, 17.5]], [0.34, [9.0, 7.0, 12.0]], [0.43, [f0[0] - 0.8, f0[1] + 1.6, z0 + 2.5]], [0.49, s0]];
-        const fp = [[0, 0], [0.07, -25], [0.15, 35], [0.25, 35], [0.34, -15], [0.43, -4], [0.49, 0]], fy = [[0, -12], [0.07, -10], [0.43, -10], [0.49, -12]];
-        return strike(K, 7 / 12, {
-            w: [[0, 0], [0.08, 1], [0.42, 1], [0.52, 0]],
-            cy: [[0, 0], [0.08, -10], [0.42, -10], [0.52, 0]], lean: [[0, 0], [0.07, 6], [0.15, 14], [0.25, 14], [0.34, 6], [0.43, 2], [0.52, 0]],
-            pp: [[0, 0], [0.15, 6], [0.25, 6], [0.34, 0]], px: [[0, 0], [0.07, -2.5], [0.34, -2.5], [0.45, -0.6], [0.52, 0]],
-            drop: [[0, 0], [0.07, -0.6], [0.34, -0.6], [0.45, 0.6], [0.52, 0]],
-            L: [[0, REST], [0.08, [-7.0, 12.0, 8.5]], [0.42, [-7.0, 12.0, 8.5]], [0.52, REST]],
-            R: [[0, REST], [0.08, [8.5, 2.0, 9.0]], [0.42, [8.5, 2.0, 9.0]], [0.52, REST]],
-            legR: (p, t) => {
-                const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
-                p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.2, 1.0, 0.6], air)), footRot(keys(fy, t), pitch));
-            },
-        });
-    }
+    // CHUTE FRONTAL (perna direita; 0,87 s; contato 0,28–0,36): o joelho sobe primeiro (0,18), o quadril empurra para a frente e a
+    // perna estica como um pistão, a sola à frente; dobra de novo antes de descer. O pé de apoio abre, o tronco vai para trás.
+    const kick = () => golpe(26 / 30, {
+        w: [[0, 0], [0.08, 1], [0.62, 1], [0.8, 0]],
+        py: [[0, 0], [0.1, -5], [0.29, 12], [0.37, 12], [0.55, 0], [0.8, 0]], cy: [[0, 0], [0.12, 4], [0.29, -14], [0.37, -14], [0.6, -2], [0.8, 0]],
+        pp: [[0, 0], [0.18, 3], [0.29, 13], [0.37, 13], [0.5, 3], [0.7, 0]], lean: [[0, 0], [0.1, -5], [0.2, 2], [0.29, 12], [0.37, 12], [0.52, 2], [0.66, -3], [0.8, 0]], hx: [[0, 0], [0.29, -8], [0.37, -8], [0.55, 0]],
+        px: [[0, 0], [0.1, -3.4], [0.5, -3.4], [0.68, -0.8], [0.8, 0]], lunge: [[0, 0], [0.09, -0.6], [0.2, 0.8], [0.3, 3.4], [0.37, 3.4], [0.52, 1.0], [0.68, 0.8], [0.8, 0]],
+        drop: [[0, 0], [0.08, 1.4], [0.18, 0.4], [0.3, -0.4], [0.5, 0.4], [0.66, 1.8], [0.8, 0]],
+        aL: [[0, [12, 0]], [0.12, [16, 0]], [0.28, [40, -8]], [0.38, [40, -8]], [0.56, [22, 0]], [0.78, [12, 0]]],
+        fR: [[0, [0, 0, 0]], [0.07, [0, -1.0, 1.0]], [0.13, [-1.0, 2.0, 9.0]], [0.19, [-2.0, 7.0, 16.5]], [0.235, [-3.0, 14.0, 19.0]], [0.285, [-4.0, 27.0, 23.0]], [0.35, [-4.0, 27.0, 23.0]], [0.42, [-3.0, 12.5, 18.0]], [0.5, [-2.0, 6.5, 12.0]], [0.6, [-0.8, 4.0, 4.0]], [0.68, [0, 2.5, 0]], [0.74, [0, 1.0, 0.7]], [0.8, [0, 0, 0]]],
+        aR: [[0, [-12, 0]], [0.07, [-10, -30]], [0.19, [-6, -8]], [0.285, [-4, 58]], [0.35, [-4, 58]], [0.44, [-6, 6]], [0.6, [-10, -14]], [0.68, [-12, 0]], [0.8, [-12, 0]]],
+        R: [[0, REST], [0.1, [6.0, 10.0, 12.0]], [0.29, [12.0, -2.0, 4.0]], [0.38, [12.0, -2.0, 4.0]], [0.56, [6.5, 9.0, 11.0]], [0.8, REST]],
+        L: [[0, REST], [0.1, [-5.5, 12.5, 12.5]], [0.29, [-5.0, 15.0, 13.0]], [0.56, [-5.5, 12.5, 12.0]], [0.8, REST]],
+    });
 
-    // ---- MAIS GOLPES (combo: jab → direto → gancho → uppercut → cotovelada → joelhada → chute giratório). Mesmo método do direto/jab:
-    // chaves no tempo (s), a janela do acerto casada com o Melee (t0..t1) e o clipe começando/terminando no repouso.
-    // GANCHO de direita (0,5 s): o punho vem de fora, em arco, com o corpo girando forte; acerta em 0,12–0,22 s (Melee.hook 0,11–0,25).
-    const punchHook = (K = 10) => strike(K, 7 / 14, {
-        w: [[0, 0], [0.06, 1], [0.34, 1], [0.46, 0]],
-        cy: [[0, 0], [0.07, -16], [0.14, 36], [0.22, 32], [0.34, -4], [0.46, 0]], py: [[0, 0], [0.07, -7], [0.14, 18], [0.22, 15], [0.34, 0]],
-        lunge: [[0, 0], [0.07, -0.3], [0.14, 2.0], [0.22, 1.6], [0.34, 0.3], [0.46, 0]], drop: [[0, 0], [0.07, 0.8], [0.14, 1.8], [0.3, 1.0], [0.46, 0]],
-        lean: [[0, 0], [0.07, 3], [0.14, -3], [0.34, 0]],
-        R: [[0, REST], [0.07, [17.5, 4.0, 10.5]], [0.14, [8.5, 25.5, 11.5]], [0.22, [-1.0, 27.0, 11.5]], [0.34, G_R], [0.46, REST]],
-        L: [[0, REST], [0.1, [-5.0, 12.5, 12.0]], [0.34, [-5.0, 12.5, 12.0]], [0.46, REST]],
-        poleR: [[0, [1.0, -0.3, -0.9]], [0.07, [1.0, -0.6, -0.3]], [0.14, [0.9, -0.2, 0.5]], [0.3, [1.0, -0.3, -0.9]], [0.46, [1.0, -0.3, -0.9]]],
+    // ---- MAIS GOLPES (combo: jab → direto → gancho → uppercut → cotovelada → joelhada → chute giratório)
+    // GANCHO de direita (0,62 s; contato 0,18–0,25): o cotovelo sobe à altura do ombro e fica dobrado em ~90°; quem leva o punho é o
+    // giro do quadril e do tronco, em arco, e ele passa do alvo.
+    const punchHook = () => golpe(0.62, {
+        w: [[0, 0], [0.07, 1], [0.44, 1], [0.58, 0]],
+        py: [[0, 0], [0.1, -14], [0.175, 24], [0.26, 30], [0.42, 6], [0.58, 0]], cy: [[0, 0], [0.11, -20], [0.205, 26], [0.27, 34], [0.42, 6], [0.58, 0]],
+        lunge: [[0, 0], [0.1, -0.4], [0.2, 2.6], [0.28, 2.4], [0.44, 0.6], [0.58, 0]], px: [[0, 0], [0.1, 2.0], [0.22, -1.8], [0.44, -0.4], [0.58, 0]], drop: [[0, 0], [0.1, 2.6], [0.2, 1.4], [0.3, 1.8], [0.46, 1.0], [0.58, 0]],
+        lean: [[0, 0], [0.1, -5], [0.21, -2], [0.3, -4], [0.58, 0]],
+        aR: [[0, [-12, 0]], [0.1, [-14, -4]], [0.19, [30, -32]], [0.29, [36, -32]], [0.44, [4, -8]], [0.56, [-12, 0]]], aL: [[0, [12, 0]], [0.2, [22, 0]], [0.3, [22, 0]], [0.5, [12, 0]]],
+        R: [[0, REST], [0.06, [8.0, 8.0, 12.0]], [0.11, [18.5, 3.0, 14.0]], [0.155, [18.0, 15.0, 16.0]], [0.195, [9.5, 25.5, 17.0]], [0.24, [-2.5, 26.5, 17.0]], [0.29, [-9.0, 19.0, 15.5]], [0.42, [5.5, 11.0, 12.5]], [0.58, REST]],
+        L: [[0, REST], [0.07, [-5.0, 11.5, 13.5]], [0.42, [-5.0, 10.5, 13.5]], [0.58, REST]],
+        poleR: [[0, [1.0, -0.5, -0.9]], [0.1, [1.0, -0.7, 0.0]], [0.19, [1.0, 0.1, 0.35]], [0.28, [0.8, 0.5, 0.3]], [0.42, [1.0, -0.5, -0.9]], [0.58, [1.0, -0.5, -0.9]]],
     });
-    // UPPERCUT de esquerda (0,5 s): agacha, o punho sobe de baixo para o queixo enquanto o corpo estica; acerta em 0,14–0,24 s.
-    const uppercut = (K = 10) => strike(K, 7 / 14, {
-        w: [[0, 0], [0.06, 1], [0.34, 1], [0.46, 0]],
-        cy: [[0, 0], [0.07, 10], [0.15, -22], [0.24, -18], [0.34, 0], [0.46, 0]], py: [[0, 0], [0.07, 5], [0.15, -10], [0.24, -8], [0.34, 0]],
-        lunge: [[0, 0], [0.07, 0.2], [0.15, 1.8], [0.24, 1.4], [0.34, 0.3], [0.46, 0]], drop: [[0, 0], [0.07, 3.6], [0.15, -0.6], [0.24, 0.0], [0.34, 0.8], [0.46, 0]],
-        lean: [[0, 0], [0.07, -6], [0.15, 8], [0.24, 6], [0.34, 0]],
-        L: [[0, REST], [0.07, [-6.5, 7.0, 0.5]], [0.15, [-3.0, 24.0, 19.5]], [0.24, [-3.5, 22.0, 20.5]], [0.34, G_L], [0.46, REST]],
-        R: [[0, REST], [0.08, [7.0, 11.0, 11.0]], [0.34, [7.0, 11.0, 11.0]], [0.46, REST]],
-        poleL: [[0, [-1.0, -0.3, -0.9]], [0.07, [-1.0, 0.1, -0.9]], [0.15, [-1.0, -0.6, -0.2]], [0.34, [-1.0, -0.3, -0.9]], [0.46, [-1.0, -0.3, -0.9]]],
+    // UPPERCUT de esquerda (0,64 s; contato 0,20–0,28): afunda as pernas do lado do soco, depois estica tudo — a força vem do chão e o
+    // punho sobe com a palma virada para ele, até acima do queixo.
+    const uppercut = () => golpe(0.64, {
+        w: [[0, 0], [0.07, 1], [0.46, 1], [0.6, 0]],
+        py: [[0, 0], [0.12, 14], [0.2, -16], [0.29, -18], [0.44, -2], [0.6, 0]], cy: [[0, 0], [0.13, 18], [0.225, -20], [0.3, -22], [0.45, -2], [0.6, 0]],
+        lunge: [[0, 0], [0.12, 0.6], [0.22, 3.0], [0.3, 2.8], [0.46, 0.6], [0.6, 0]], px: [[0, 0], [0.12, -2.2], [0.24, 0.6], [0.6, 0]],
+        drop: [[0, 0], [0.08, 3.4], [0.13, 5.4], [0.22, -0.6], [0.29, -1.0], [0.44, 1.0], [0.6, 0]], lean: [[0, 0], [0.12, -14], [0.225, 7], [0.3, 9], [0.45, 0], [0.6, 0]],
+        aL: [[0, [12, 0]], [0.12, [14, -4]], [0.22, [-18, -30]], [0.3, [-20, -30]], [0.46, [6, -6]], [0.58, [12, 0]]], aR: [[0, [-12, 0]], [0.13, [-12, 0]], [0.22, [-8, -14]], [0.3, [-8, -14]], [0.46, [-12, 0]]],
+        L: [[0, REST], [0.07, [-7.0, 9.0, 7.0]], [0.13, [-8.0, 7.0, -3.0]], [0.175, [-5.5, 16.5, 5.0]], [0.22, [-2.6, 22.5, 19.0]], [0.275, [-2.2, 18.5, 27.0]], [0.34, [-4.0, 14.5, 20.0]], [0.45, [-6.0, 12.0, 12.5]], [0.6, REST]],
+        R: [[0, REST], [0.08, [5.0, 10.0, 13.5]], [0.45, [5.0, 10.0, 13.5]], [0.6, REST]],
+        poleL: [[0, [-1.0, -0.5, -0.9]], [0.13, [-0.8, -1.0, -0.3]], [0.22, [-0.6, -0.1, -1.0]], [0.3, [-0.5, 0.6, -1.0]], [0.45, [-1.0, -0.5, -0.9]], [0.6, [-1.0, -0.5, -0.9]]],
     });
-    // COTOVELADA de direita (0,43 s): perto do alvo, o cotovelo corta de lado para a frente com o giro do tronco; acerta em 0,09–0,17 s.
-    const elbowStrike = (K = 9) => strike(K, 6 / 14, {
-        w: [[0, 0], [0.05, 1], [0.28, 1], [0.375, 0]],
-        cy: [[0, 0], [0.05, -14], [0.11, 40], [0.17, 36], [0.28, -4], [0.375, 0]], py: [[0, 0], [0.05, -6], [0.11, 16], [0.17, 14], [0.28, 0]],
-        lunge: [[0, 0], [0.05, -0.2], [0.11, 1.6], [0.17, 1.2], [0.375, 0]], drop: [[0, 0], [0.11, 1.4], [0.28, 0.8], [0.375, 0]],
-        R: [[0, REST], [0.05, [12.0, 7.0, 12.5]], [0.11, [5.5, 15.5, 13.0]], [0.17, [4.5, 16.0, 13.0]], [0.28, G_R], [0.375, REST]],
-        L: [[0, REST], [0.08, [-6.0, 14.0, 11.5]], [0.2, [-4.0, 17.0, 11.5]], [0.28, G_L], [0.375, REST]],
-        poleR: [[0, [1.0, -0.3, -0.9]], [0.05, [1.0, -0.5, 0.1]], [0.11, [0.35, 1.0, 0.25]], [0.17, [0.35, 1.0, 0.25]], [0.28, [1.0, -0.3, -0.9]], [0.375, [1.0, -0.3, -0.9]]],
+    // COTOVELADA de direita (0,52 s; contato 0,14–0,22): perto, o punho cola no peito e o cotovelo corta de lado com o giro do tronco.
+    const elbowStrike = () => golpe(0.52, {
+        w: [[0, 0], [0.05, 1], [0.36, 1], [0.48, 0]],
+        py: [[0, 0], [0.07, -10], [0.14, 24], [0.21, 28], [0.35, 4], [0.48, 0]], cy: [[0, 0], [0.08, -16], [0.16, 36], [0.22, 42], [0.36, 4], [0.48, 0]],
+        lunge: [[0, 0], [0.07, 0.2], [0.15, 4.0], [0.22, 3.8], [0.38, 0.8], [0.48, 0]], drop: [[0, 0], [0.08, 2.0], [0.16, 1.2], [0.36, 1.0], [0.48, 0]], lean: [[0, 0], [0.16, -7], [0.24, -6], [0.48, 0]],
+        fL: [[0, [0, 0, 0]], [0.05, [0, 0.6, 0.6]], [0.12, [0.5, 4.4, 0]], [0.28, [0.5, 4.4, 0]], [0.37, [0.2, 2.0, 0.7]], [0.46, [0, 0, 0]]],
+        aR: [[0, [-12, 0]], [0.07, [-12, -6]], [0.15, [26, -30]], [0.23, [30, -30]], [0.36, [0, -6]], [0.46, [-12, 0]]],
+        R: [[0, REST], [0.05, [11.0, 8.0, 12.0]], [0.09, [12.0, 6.0, 14.5]], [0.15, [3.0, 12.0, 15.5]], [0.21, [-3.5, 11.5, 15.0]], [0.35, [6.0, 10.5, 12.5]], [0.48, REST]],
+        L: [[0, REST], [0.07, [-5.5, 14.0, 13.0]], [0.16, [-6.0, 9.5, 13.5]], [0.35, [-5.5, 11.0, 12.5]], [0.48, REST]],
+        poleR: [[0, [1.0, -0.5, -0.9]], [0.07, [1.0, -0.4, 0.3]], [0.13, [0.9, 0.8, 0.0]], [0.17, [0.4, 1.0, -0.1]], [0.22, [0.0, 1.0, -0.1]], [0.35, [1.0, -0.4, -0.9]], [0.48, [1.0, -0.5, -0.9]]],
     });
-    // JOELHADA (0,5 s): as duas mãos puxam a cabeça do alvo para baixo e o joelho direito sobe forte; acerta em 0,14–0,26 s.
-    function kneeStrike(K = 10) {
-        const rest = idle(1)[0], f0 = rest.leg.R[1], z0 = f0[2] - ANKLE_H, s0 = [f0[0], f0[1], z0];
-        const ank = [[0, s0], [0.07, [7.0, 3.0, 12.0]], [0.15, [4.5, 12.0, 25.0]], [0.26, [4.5, 12.5, 25.5]], [0.34, [6.0, 5.0, 14.0]], [0.43, [f0[0] - 0.5, f0[1] + 1.0, z0 + 2.0]], [0.49, s0]];
-        const fp = [[0, 0], [0.07, -20], [0.15, -48], [0.26, -48], [0.34, -20], [0.49, 0]], fy = [[0, -12], [0.15, -6], [0.26, -6], [0.49, -12]];
-        return strike(K, 7 / 14, {
-            w: [[0, 0], [0.07, 1], [0.4, 1], [0.49, 0]],
-            cy: [[0, 0], [0.07, -6], [0.15, 8], [0.26, 8], [0.4, 0], [0.49, 0]], lean: [[0, 0], [0.07, 2], [0.15, 12], [0.26, 12], [0.34, 5], [0.49, 0]],
-            px: [[0, 0], [0.07, -1.5], [0.34, -1.5], [0.49, 0]], lunge: [[0, 0], [0.15, 1.6], [0.26, 1.4], [0.49, 0]], drop: [[0, 0], [0.07, -0.4], [0.26, -0.6], [0.4, 0.4], [0.49, 0]],
-            R: [[0, REST], [0.07, [3.5, 16.0, 13.0]], [0.15, [2.0, 18.0, 5.5]], [0.26, [2.0, 18.0, 5.0]], [0.4, G_R], [0.49, REST]],
-            L: [[0, REST], [0.07, [-3.5, 16.0, 13.0]], [0.15, [-2.0, 18.0, 5.5]], [0.26, [-2.0, 18.0, 5.0]], [0.4, G_L], [0.49, REST]],
-            legR: (p, t) => {
-                const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
-                p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.15, 0.9, 1.4], air)), footRot(keys(fy, t), pitch));
-            },
-        });
-    }
-    // CHUTE GIRATÓRIO (roundhouse, 0,67 s): gira sobre o pé de apoio e a perna varre em arco até a altura do tronco — o finalizador do
-    // combo; o pé acerta em 0,22–0,33 s (Melee.roundhouse 0,20–0,36), o corpo se inclina para trás de contrapeso.
-    function roundhouse(K = 11) {
-        const rest = idle(1)[0], f0 = rest.leg.R[1], z0 = f0[2] - ANKLE_H, s0 = [f0[0], f0[1], z0];
-        const ank = [[0, s0], [0.1, [13.0, -2.0, 12.0]], [0.2, [14.0, 10.0, 25.0]], [0.28, [8.5, 22.0, 31.0]], [0.36, [3.0, 24.0, 30.0]], [0.46, [5.0, 12.0, 17.0]], [0.56, [f0[0] - 0.5, f0[1] + 1.5, z0 + 2.5]], [0.64, s0]];
-        const fp = [[0, 0], [0.1, -10], [0.2, 15], [0.28, 30], [0.36, 30], [0.46, 0], [0.64, 0]], fy = [[0, -12], [0.1, -35], [0.28, 10], [0.36, 25], [0.46, -5], [0.64, -12]];
-        return strike(K, 8 / 12, {
-            w: [[0, 0], [0.1, 1], [0.54, 1], [0.66, 0]],
-            cy: [[0, 0], [0.1, -14], [0.28, 18], [0.36, 22], [0.5, 4], [0.66, 0]], py: [[0, 0], [0.1, -10], [0.2, 26], [0.36, 34], [0.5, 8], [0.66, 0]],
-            lean: [[0, 0], [0.1, 4], [0.28, 22], [0.36, 22], [0.5, 8], [0.66, 0]], pp: [[0, 0], [0.28, 6], [0.36, 6], [0.5, 0]],
-            px: [[0, 0], [0.1, -2.5], [0.36, -3.0], [0.54, -0.8], [0.66, 0]], drop: [[0, 0], [0.1, -0.4], [0.36, -0.8], [0.54, 0.6], [0.66, 0]],
-            R: [[0, REST], [0.1, [9.0, 6.0, 10.0]], [0.28, [14.0, 4.0, 14.0]], [0.36, [14.0, 4.0, 14.0]], [0.54, G_R], [0.66, REST]],
-            L: [[0, REST], [0.1, [-12.0, 10.0, 12.0]], [0.28, [-16.0, 6.0, 14.0]], [0.36, [-16.0, 6.0, 14.0]], [0.54, G_L], [0.66, REST]],
-            legR: (p, t) => {
-                const a = keys(ank, t), pitch = keys(fp, t), air = clip(a[2] / 4, 0, 1);
-                p.leg_ik('R', [a[0], a[1], ANKLE_H + a[2] + groundLift(pitch) * (1 - air)], nrm(V.lerp([0.12, 1.0, 0.0], [0.7, 0.8, 0.9], air)), footRot(keys(fy, t), pitch));
-            },
-        });
-    }
+    // JOELHADA (0,64 s; contato 0,22–0,31): as mãos sobem à nuca do outro e puxam para baixo enquanto o quadril entra e o joelho sobe.
+    const kneeStrike = () => golpe(0.64, {
+        w: [[0, 0], [0.08, 1], [0.48, 1], [0.6, 0]],
+        py: [[0, 0], [0.1, -10], [0.23, 16], [0.31, 16], [0.46, 0], [0.6, 0]], cy: [[0, 0], [0.1, 4], [0.23, -8], [0.31, -8], [0.46, 0], [0.6, 0]], pp: [[0, 0], [0.12, -3], [0.23, 12], [0.31, 12], [0.44, 0]],
+        lean: [[0, 0], [0.1, -8], [0.23, 4], [0.31, 4], [0.46, -4], [0.6, 0]], px: [[0, 0], [0.1, -3.0], [0.38, -3.0], [0.52, -0.6], [0.6, 0]], lunge: [[0, 0], [0.1, 0.4], [0.23, 4.4], [0.31, 4.4], [0.46, 1.2], [0.6, 0]],
+        drop: [[0, 0], [0.09, 1.6], [0.23, -0.8], [0.31, -0.8], [0.46, 1.4], [0.6, 0]],
+        aL: [[0, [12, 0]], [0.12, [16, 0]], [0.23, [26, -20]], [0.31, [26, -20]], [0.44, [16, 0]], [0.6, [12, 0]]],
+        fR: [[0, [0, 0, 0]], [0.07, [0, -4.0, 0.8]], [0.12, [-0.5, -4.0, 5.0]], [0.18, [-2.0, 2.0, 12.0]], [0.235, [-3.5, 6.0, 17.5]], [0.3, [-3.5, 6.5, 17.5]], [0.38, [-2.0, 3.0, 9.0]], [0.47, [-0.5, 1.5, 0]], [0.53, [0, 0.8, 0.6]], [0.6, [0, 0, 0]]],
+        aR: [[0, [-12, 0]], [0.08, [-10, -28]], [0.2, [-6, -46]], [0.31, [-6, -50]], [0.42, [-10, -16]], [0.5, [-12, 0]], [0.6, [-12, 0]]],
+        R: [[0, REST], [0.1, [3.6, 21.0, 18.0]], [0.16, [3.0, 21.0, 16.0]], [0.24, [4.0, 13.0, 4.0]], [0.31, [4.5, 12.0, 3.0]], [0.46, [6.0, 10.5, 12.0]], [0.6, REST]],
+        L: [[0, REST], [0.1, [-3.6, 21.0, 18.0]], [0.16, [-3.0, 21.0, 16.0]], [0.24, [-4.0, 13.0, 4.0]], [0.31, [-4.5, 12.0, 3.0]], [0.46, [-6.0, 11.5, 12.0]], [0.6, REST]],
+    });
+    // CHUTE GIRATÓRIO (roundhouse, 0,97 s; contato 0,34–0,44): o pé de apoio gira ~70° para fora, o quadril abre e vira por cima, o
+    // joelho chega dobrado e a canela chicoteia no fim, na altura do peito; a perna dobra, volta por onde veio e pousa atrás.
+    const roundhouse = () => golpe(29 / 30, {
+        w: [[0, 0], [0.09, 1], [0.7, 1], [0.9, 0]],
+        py: [[0, 0], [0.1, -12], [0.24, 30], [0.35, 62], [0.44, 70], [0.56, 44], [0.72, 10], [0.9, 0]], cy: [[0, 0], [0.12, -14], [0.26, -4], [0.36, -20], [0.44, -22], [0.58, -8], [0.9, 0]],
+        pp: [[0, 0], [0.24, 6], [0.36, 12], [0.44, 12], [0.6, 3], [0.9, 0]], lean: [[0, 0], [0.1, -5], [0.26, 8], [0.36, 16], [0.44, 16], [0.6, 4], [0.76, -3], [0.9, 0]], hx: [[0, 0], [0.36, -10], [0.44, -10], [0.62, 0]],
+        px: [[0, 0], [0.12, -4.0], [0.36, -5.0], [0.5, -5.0], [0.76, -0.8], [0.9, 0]], lunge: [[0, 0], [0.1, 0], [0.34, 2.6], [0.46, 2.4], [0.74, 0.2], [0.9, 0]], drop: [[0, 0], [0.09, 1.8], [0.24, 0.2], [0.36, -0.8], [0.46, -0.6], [0.6, 0.4], [0.76, 1.8], [0.9, 0]],
+        aL: [[0, [12, 0]], [0.12, [22, 0]], [0.24, [54, -14]], [0.36, [86, -14]], [0.46, [90, -12]], [0.62, [60, -8]], [0.78, [24, 0]], [0.9, [12, 0]]],
+        fR: [[0, [0, 0, 0]], [0.08, [1.5, -2.0, 1.0]], [0.15, [5.0, -2.0, 9.0]], [0.22, [7.5, 3.0, 17.0]], [0.29, [5.5, 12.0, 23.0]], [0.35, [-4.0, 25.0, 28.0]], [0.405, [-12.0, 25.5, 28.0]], [0.45, [-15.5, 19.5, 25.0]], [0.53, [-8.0, 11.0, 19.0]], [0.62, [1.0, 4.0, 11.0]], [0.7, [1.5, -1.0, 3.0]], [0.77, [0.8, -1.4, 0]], [0.83, [0.4, -0.6, 0.6]], [0.9, [0, 0, 0]]],
+        aR: [[0, [-12, 0]], [0.08, [-14, -34]], [0.22, [10, -20]], [0.35, [50, -34]], [0.45, [66, -34]], [0.6, [20, -14]], [0.77, [-12, 0]], [0.9, [-12, 0]]],
+        kR: [[0, [0.12, 1, 0]], [0.15, [0.9, 0.7, 0.2]], [0.26, [0.9, 0.9, 0.5]], [0.36, [0.6, 0.6, 1.0]], [0.46, [0.5, 0.6, 1.0]], [0.62, [0.7, 1.0, 0.4]], [0.77, [0.12, 1, 0]], [0.9, [0.12, 1, 0]]],
+        R: [[0, REST], [0.1, [6.0, 10.0, 12.5]], [0.26, [12.0, 6.0, 8.0]], [0.36, [13.0, -9.0, -2.0]], [0.45, [13.0, -10.0, -2.0]], [0.62, [8.0, 6.0, 9.0]], [0.76, [6.0, 10.0, 12.0]], [0.9, REST]],
+        L: [[0, REST], [0.1, [-5.5, 12.0, 13.0]], [0.36, [-3.5, 13.0, 14.0]], [0.48, [-3.5, 13.0, 14.0]], [0.74, [-5.5, 11.5, 12.5]], [0.9, REST]],
+    });
+    // SOCO FORTE (segurar o ataque: 1,0 s; contato 0,40–0,48): o corpo inteiro arma para trás — peso na perna de trás, o ombro some, o
+    // punho atrás da orelha —, um instante parado, o passo grande à frente e tudo desenrola: quadril (0,34), tronco (0,39), braço
+    // (0,41). O corpo passa do alvo e demora a se recompor: é o preço dele.
+    const powerPunch = () => golpe(1.0, {
+        w: [[0, 0], [0.1, 1], [0.8, 1], [0.96, 0]],
+        py: [[0, 0], [0.18, -24], [0.28, -28], [0.355, 26], [0.46, 38], [0.6, 34], [0.8, 4], [0.96, 0]], cy: [[0, 0], [0.2, -30], [0.3, -36], [0.405, 34], [0.5, 46], [0.62, 40], [0.82, 4], [0.96, 0]],
+        lunge: [[0, 0], [0.2, -3.6], [0.28, -3.6], [0.4, 6.4], [0.5, 7.6], [0.64, 6.6], [0.84, 1.2], [0.96, 0]], px: [[0, 0], [0.2, 2.6], [0.29, 2.6], [0.42, -1.6], [0.64, -1.2], [0.96, 0]],
+        drop: [[0, 0], [0.2, 3.6], [0.29, 3.8], [0.41, 3.4], [0.52, 4.6], [0.66, 4.0], [0.84, 1.4], [0.96, 0]], lean: [[0, 0], [0.2, 9], [0.29, 10], [0.41, -12], [0.52, -20], [0.64, -16], [0.84, -3], [0.96, 0]],
+        fL: [[0, [0, 0, 0]], [0.16, [0, -0.6, 0.4]], [0.24, [0, 0.6, 2.0]], [0.34, [0.8, 9.0, 0]], [0.68, [0.8, 9.0, 0]], [0.78, [0.4, 4.5, 1.0]], [0.9, [0, 0, 0]]], aL: [[0, [12, 0]], [0.24, [12, 10]], [0.34, [4, 0]], [0.68, [4, 0]], [0.9, [12, 0]]],
+        fR: [[0, [0, 0, 0]], [0.36, [0, 0, 0]], [0.52, [-0.6, 2.4, 0]], [0.68, [-0.6, 2.4, 0]], [0.8, [-0.2, 1.0, 0.5]], [0.9, [0, 0, 0]]], aR: [[0, [-12, 0]], [0.2, [-24, 0]], [0.29, [-24, -4]], [0.4, [30, -38]], [0.52, [38, -44]], [0.68, [34, -36]], [0.88, [-12, 0]], [0.96, [-12, 0]]],
+        R: [[0, REST], [0.1, [9.0, 5.0, 11.0]], [0.2, [16.0, -7.0, 17.0]], [0.3, [17.0, -9.0, 18.5]], [0.355, [15.5, 7.0, 20.0]], [0.41, [1.5, 38.0, 18.0]], [0.46, [-1.5, 36.5, 15.0]], [0.54, [-9.0, 27.0, 4.0]], [0.64, [-8.0, 20.0, 1.0]], [0.8, [6.0, 10.5, 11.5]], [0.96, REST]],
+        L: [[0, REST], [0.12, [-5.0, 15.0, 12.5]], [0.28, [-3.0, 21.0, 15.0]], [0.4, [-7.5, 8.0, 12.5]], [0.6, [-9.0, 6.0, 11.0]], [0.8, [-5.5, 11.0, 12.0]], [0.96, REST]],
+        poleR: [[0, [1.0, -0.5, -0.9]], [0.2, [1.0, -0.6, 0.0]], [0.3, [1.0, -0.6, 0.0]], [0.41, [1.0, -0.6, -0.7]], [0.54, [1.0, -0.3, -0.5]], [0.8, [1.0, -0.5, -0.9]], [0.96, [1.0, -0.5, -0.9]]],
+    });
+    // VOADORA (correndo + ataque: 1,1 s; no ar 0,18–0,73; contato 0,38–0,58): o último passo planta a esquerda e afunda, o joelho
+    // direito puxa o corpo para cima, no ar a esquerda recolhe e a direita estica com a sola à frente; pousa na direita, dobra e
+    // absorve. O voo é o de um corpo solto (g): 0,55 s no ar = 0,37 m de subida. Quem anda com o corpo é o jogo (Player: action.fly).
+    const FLY = { t0: 0.18, t1: 0.73, h: 11.4 };
+    const flyKick = () => golpe(1.1, {
+        run: true, air: (t) => { const u = (t - FLY.t0) / (FLY.t1 - FLY.t0); return u > 0 && u < 1 ? 4 * FLY.h * u * (1 - u) : 0; },
+        w: [[0, 0.6], [0.1, 1], [0.85, 1], [1.05, 0]],
+        py: [[0, 6], [0.12, -8], [0.26, 6], [0.42, 22], [0.58, 22], [0.74, 6], [1.05, 0]], cy: [[0, -10], [0.12, 10], [0.28, -8], [0.42, -20], [0.58, -20], [0.76, -4], [1.05, 0]],
+        pp: [[0, -6], [0.14, -4], [0.28, 8], [0.42, 22], [0.58, 22], [0.72, 2], [0.84, -8], [1.05, 0]], lean: [[0, -8], [0.12, -8], [0.24, 0], [0.42, 12], [0.58, 12], [0.73, -8], [0.84, -20], [0.95, -10], [1.05, 0]], hx: [[0, 0], [0.42, -16], [0.58, -14], [0.74, 4], [1.05, 0]],
+        lunge: [[0, 0], [0.12, 0.6], [0.2, 2.0], [0.42, 3.0], [0.58, 3.0], [0.74, 2.0], [0.86, 2.4], [1.05, 0]], px: [[0, 0], [0.12, -1.6], [0.3, -0.8], [0.74, 1.6], [0.88, 1.0], [1.05, 0]],
+        drop: [[0, 1.0], [0.1, 4.6], [0.18, 0.2], [0.42, 0], [0.7, 0.4], [0.76, 2.8], [0.84, 7.6], [0.93, 4.6], [1.05, 0]],
+        fL: [[0, [2.0, 6.0, 1.2]], [0.06, [2.4, 4.0, 0]], [0.13, [2.4, -1.0, 0]], [0.19, [2.0, -5.0, 0]], [0.27, [2.0, -8.0, 6.0]], [0.38, [3.0, -3.0, 11.5]], [0.56, [3.0, -3.0, 11.5]], [0.68, [1.0, -5.0, 5.0]], [0.78, [0, -5.0, 0.4]], [0.9, [0, -4.0, 0]], [0.97, [0, -2.0, 0.8]], [1.05, [0, 0, 0]]],
+        aL: [[0, [8, 14]], [0.06, [8, 0]], [0.13, [8, -10]], [0.19, [8, -44]], [0.28, [10, -50]], [0.42, [16, -36]], [0.58, [16, -36]], [0.72, [12, -24]], [0.8, [12, -14]], [0.92, [12, -8]], [1.05, [12, 0]]],
+        fR: [[0, [-1.0, -10.0, 7.0]], [0.09, [-1.5, -2.0, 7.0]], [0.18, [-2.5, 6.0, 12.0]], [0.28, [-3.5, 9.0, 15.5]], [0.34, [-4.0, 16.0, 18.0]], [0.4, [-5.0, 29.0, 23.0]], [0.55, [-5.0, 29.0, 22.5]], [0.64, [-3.0, 18.0, 11.0]], [0.73, [-1.5, 9.0, 0]], [0.9, [-1.0, 7.0, 0]], [0.98, [-0.4, 3.0, 0.9]], [1.05, [0, 0, 0]]],
+        aR: [[0, [-6, -50]], [0.12, [-6, -20]], [0.28, [-6, -6]], [0.4, [-4, 62]], [0.55, [-4, 62]], [0.66, [-8, 24]], [0.73, [-10, 6]], [0.78, [-12, 0]], [1.05, [-12, 0]]],
+        R: [[0, [8.0, 8.0, 6.0]], [0.1, [11.0, -8.0, 2.0]], [0.22, [10.0, 10.0, 12.0]], [0.4, [14.0, -8.0, 3.0]], [0.57, [14.0, -8.0, 4.0]], [0.74, [12.0, 6.0, 4.0]], [0.85, [11.0, 12.0, -3.0]], [1.05, REST]],
+        L: [[0, [-10.0, -6.0, 2.0]], [0.1, [-8.0, 10.0, 9.0]], [0.22, [-8.0, 14.0, 14.0]], [0.4, [-6.0, 15.0, 13.0]], [0.57, [-6.0, 15.0, 13.0]], [0.74, [-14.0, 8.0, 6.0]], [0.85, [-12.0, 12.0, -1.0]], [1.05, REST]],
+    });
 
     function batHoldShoulder(p) {
         const c = chestOrg(p), grip = V.add(c, [10.5, 8.0, 7.5]);
@@ -1493,41 +1530,6 @@ function NpcGenAnims(G) {
             standLegs(p, 10.5, [0.4, 0.4], 10);
             p.arm_fk('R', { flex: af, abd: aa, elbow: ae });
             p.arm_fk('L', { flex: af * 0.8, abd: aa + 2, elbow: ae * 1.15 });
-            return p;
-        });
-    }
-    // REAÇÕES POR DIREÇÃO (o jogo escolhe pelo lado de onde veio o golpe/tiro — NPC.update, Player): o `hurt` acima é o golpe pela FRENTE
-    // (o corpo vai para trás). Por TRÁS: empurrado para a frente — quadril à frente, tronco e cabeça caindo para a frente, braços jogados
-    // para trás e para fora. Pelo LADO: o tronco dobra para longe do golpe (rolagem), o quadril escorrega para o outro lado, o braço do
-    // lado atingido sobe para se proteger. side = +1: o golpe veio da DIREITA dele (dobra para a esquerda); −1: da esquerda.
-    function hurtBack() {
-        // [pélvis y (frente +), z, pélvis Rx (− = para a frente), peito Rx, cabeça Rx, braços [flexão (− = para trás), abertura, cotovelo]]
-        const K = [[1.4, -0.8, -6, -14, -6, [-26, 30, 24]], [2.2, -1.6, -9, -22, -10, [-38, 40, 34]], [1.0, -0.9, -4, -9, -3, [-16, 24, 26]], [0.2, -0.2, 0, -1, 0, [2, 13, 16]]];
-        return K.map(([py, pz, pp, cp, hp, [af, aa, ae]]) => {
-            const p = base();
-            p.pelvis_t = [0, py, pz];
-            p.pelvis_R = Rx(deg(pp));
-            p.chest_R = Rx(deg(cp));
-            p.head_R = Rx(deg(HEAD_TILT + hp));
-            standLegs(p, 10.5, [0.4, 0.4], 10);
-            p.arm_fk('R', { flex: af, abd: aa, elbow: ae });
-            p.arm_fk('L', { flex: af * 0.9, abd: aa + 3, elbow: ae * 1.1 });
-            return p;
-        });
-    }
-    function hurtSide(side) {
-        // [pélvis x (para longe do golpe), z, rolagem do peito (graus, para longe), rolagem da cabeça, braço do lado atingido [flexão, abertura, cotovelo]]
-        const K = [[1.6, -0.7, 12, 8, [38, 34, 92]], [2.4, -1.4, 18, 13, [48, 40, 104]], [1.1, -0.8, 7, 5, [24, 26, 70]], [0.2, -0.2, 1, 0, [6, 14, 18]]];
-        const hit = side > 0 ? 'R' : 'L', far = side > 0 ? 'L' : 'R';
-        return K.map(([px, pz, cr, hr, [af, aa, ae]]) => {
-            const p = base();
-            p.pelvis_t = [-side * px, 0, pz];
-            p.pelvis_R = Ry(deg(side * cr * 0.35));
-            p.chest_R = Ry(deg(side * cr));
-            p.head_R = mm3(Ry(deg(side * hr)), Rx(deg(HEAD_TILT + 4)));
-            standLegs(p, 11.5, [0.4, 0.4], 10);
-            p.arm_fk(hit, { flex: af, abd: aa, elbow: ae });                          // (o braço do lado atingido sobe: protege)
-            p.arm_fk(far, { flex: 6, abd: 18 + aa * 0.4, elbow: 20 });                // (o outro abre: equilíbrio)
             return p;
         });
     }
@@ -3644,14 +3646,16 @@ function NpcGenAnims(G) {
         shoot: { fps: 16, loop: false, k: { shotgun: 7, rpg: 5, '*': 4 }, n: { shotgun: 10, rpg: 8, '*': 6 }, fn: (w, o, n) => shootFn(w, n), fpsFor: { pistol: 15, revolver: 13, shotgun: 12, smg: 18, pistol_sil: 15, rpg: 10, launcher: 12, minigun: 22 }, loopFor: { minigun: true } },
         holdup: { fps: 6, loop: true, k: 4, n: 6, fn: (w, o, n) => (w === 'knife' ? knifeHoldup(n) : holdup(w === 'none' ? 'pistol' : w, n)) },
         swing: { fps: 14, loop: false, k: 7, n: 10, fn: seq((w) => batSwing(w === 'baton' ? 'baton' : 'bat')) },
-        punch: { fps: 14, loop: false, k: 6, n: 9, fn: seq(() => punchCross()) },
-        punchL: { fps: 14, loop: false, k: 5, n: 8, fn: seq(() => punchJab()) },
-        kick: { fps: 12, loop: false, k: 7, n: 10, fn: seq(() => kick()) },
-        hook: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => punchHook()) },                // gancho de direita
-        uppercut: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => uppercut()) },             // uppercut de esquerda
-        elbow: { fps: 14, loop: false, k: 6, n: 9, fn: seq(() => elbowStrike()) },              // cotovelada de direita
-        knee: { fps: 14, loop: false, k: 7, n: 10, fn: seq(() => kneeStrike()) },               // joelhada
-        roundhouse: { fps: 12, loop: false, k: 8, n: 11, fn: seq(() => roundhouse()) },         // chute giratório (finalizador)
+        punch: { fps: 30, loop: false, k: 18, n: 18, fn: seq(() => punchCross()) },
+        punchL: { fps: 30, loop: false, k: 14, n: 14, fn: seq(() => punchJab()) },
+        kick: { fps: 30, loop: false, k: 26, n: 26, fn: seq(() => kick()) },
+        hook: { fps: 30, loop: false, k: 19, n: 19, fn: seq(() => punchHook()) },
+        uppercut: { fps: 30, loop: false, k: 19, n: 19, fn: seq(() => uppercut()) },
+        elbow: { fps: 30, loop: false, k: 16, n: 16, fn: seq(() => elbowStrike()) },
+        knee: { fps: 30, loop: false, k: 19, n: 19, fn: seq(() => kneeStrike()) },
+        roundhouse: { fps: 30, loop: false, k: 29, n: 29, fn: seq(() => roundhouse()) },
+        flykick: { fps: 30, loop: false, k: 33, n: 33, fn: seq(() => flyKick()) },
+        power: { fps: 30, loop: false, k: 30, n: 30, fn: seq(() => powerPunch()) },
         throw: { fps: 12, loop: false, k: 7, n: 7, fn: seq(() => throwAnim()) },
         gym_curl: { fps: 9, loop: true, k: 12, n: 14, fn: (w, o, n) => gymCurl(w, n) },               // academia: rosca direta (w1/w2/w3 = faixa de peso)
         gym_bench: { fps: 8, loop: true, k: 12, n: 14, fn: (w, o, n) => gymBench(w, n) },             // supino
@@ -3663,9 +3667,6 @@ function NpcGenAnims(G) {
         molotov_hold: { fps: 8, loop: true, k: 6, n: 8, fn: (w, o, n) => holdLoop(n, 'molotov') },
         molotov_throw: { fps: 16, loop: false, k: 7, n: 10, fn: seq(() => throwRelease('molotov')) },
         hurt: { fps: 12, loop: false, k: 4, n: 6, fn: seq(() => hurt()) },
-        hurt_b: { fps: 12, loop: false, k: 4, n: 6, fn: seq(() => hurtBack()) },           // golpe/tiro por TRÁS: empurrado para a frente
-        hurt_l: { fps: 12, loop: false, k: 4, n: 6, fn: seq(() => hurtSide(-1)) },          // pela ESQUERDA dele: dobra para a direita
-        hurt_r: { fps: 12, loop: false, k: 4, n: 6, fn: seq(() => hurtSide(1)) },           // pela DIREITA dele: dobra para a esquerda
         leap: { fps: 14, loop: false, k: 6, n: 9, fn: seq(() => leap()) },                 // pulo para fora do caminho do carro (StreetReact)
         limp: { fps: 9, loop: true, k: 8, n: 12, fn: (w, o, n) => limp(n) },              // mancando (ferido)
         dead: { fps: 12, loop: false, k: 8, n: 10, fn: seq(() => death(false)) },        // (a poça de sangue é a do jogo — Blood.deathPool —, não desenhada)
@@ -3782,7 +3783,7 @@ function NpcGenAnims(G) {
     // levantando, fazendo força = dor; caído/morto = olhos fechados (morrendo: dor e depois fechados).
     const EXPR = {};
     for (const [e, l] of Object.entries({
-        rage: ['punch', 'punchL', 'kick', 'swing', 'stab', 'shoot', 'crouch_shoot', 'holdup', 'grenade_throw', 'molotov_throw', 'throw', 'carjack', 'fr_brabo'],
+        rage: ['punch', 'punchL', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse', 'power', 'flykick', 'kick', 'swing', 'stab', 'shoot', 'crouch_shoot', 'holdup', 'grenade_throw', 'molotov_throw', 'throw', 'carjack', 'fr_brabo'],
         angry: ['aim', 'crouch_aim', 'draw', 'strafe', 'grenade_pin', 'grenade_hold', 'molotov_light', 'molotov_hold', 'baton_idle', 'baton_walk'],
         scared: ['scared', 'surrender', 'kneel', 'handsup', 'flail'],
         pain: ['hurt', 'getup', 'gym_curl', 'gym_bench', 'gym_squat', 'walk_heavy', 'run_heavy', 'climb'],

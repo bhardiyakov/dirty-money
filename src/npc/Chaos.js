@@ -125,7 +125,7 @@ class ChaosFaintState extends ChaosState {
         }
     }
     get down() { return this.phase !== 'up'; }
-    pose() { return this.phase === 'fall' ? { clip: 'hurt_b', fb: 'hurt' } : this.phase === 'up' ? { clip: 'getup', fb: 'idle' } : { clip: 'lie', fb: 'idle' }; }
+    pose() { return this.phase === 'fall' ? { clip: 'kneel', fb: 'idle' } : this.phase === 'up' ? { clip: 'getup', fb: 'idle' } : { clip: 'lie', fb: 'idle' }; }
 }
 
 // Dinheiro voando: corre de nota em nota e pega antes dos outros (e de você).

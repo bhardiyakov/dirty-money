@@ -282,7 +282,11 @@ class FightState {
         this.timer -= dt; this.cd -= dt; this.repath -= dt;
         if (typeof Posture !== 'undefined') Posture.tick(npc, dt);
         if (this.attackT > 0 && (this.attackT -= dt) <= 0) { this.clip = null; this.clipW = null; }
-        if (this.stun > 0) { this.stun -= dt; this._stop(); return; }                 // atordoado: cambaleia, não reage
+        if (this.stun > 0) {                                                           // atordoado: não reage; o corpo procura o equilíbrio, para um lado e para o outro
+            const a = Math.floor(this.stun / 0.55); this.stun -= dt; this._stop();
+            if (typeof Flinch !== 'undefined' && Math.floor(this.stun / 0.55) !== a) { const h = Math.random() * 6.28; Flinch.stagger(this.npc, { dx: Math.sin(h), dz: Math.cos(h), omega: 1.1 }); }
+            return;
+        }
         if (this.stagger > 0) { this.stagger -= dt; this._stop(); return; }
         const dx = foe.position.x - p.x, dz = foe.position.z - p.z, d = hypot(dx, dz);
         if (this.windup > 0) {                                                      // segurando o golpe (a janela para reagir)
@@ -380,7 +384,7 @@ class FightState {
     static HOLD = 0.12;            // (fração do clipe em que ele fica parado: o recuo do golpe)
     _pick() {                                                  // soco/chute de mão limpa: variado (jab, direto, gancho, cotovelo, joelho...)
         const r = Math.random();
-        return r < 0.12 ? 'kick' : r < 0.2 ? 'roundhouse' : r < 0.3 ? 'knee' : r < 0.4 ? 'uppercut' : r < 0.5 ? 'elbow' : r < 0.62 ? 'hook' : (this._jab = !this._jab) ? 'punchL' : 'punch';
+        return r < 0.05 ? 'power' : r < 0.14 ? 'kick' : r < 0.2 ? 'roundhouse' : r < 0.3 ? 'knee' : r < 0.4 ? 'uppercut' : r < 0.5 ? 'elbow' : r < 0.62 ? 'hook' : (this._jab = !this._jab) ? 'punchL' : 'punch';
     }
     _attack(g) {
         const npc = this.npc, w = this.weapon, cw = w === 'knife' || w === 'bat' ? w : 'none', W = Config.posture.windup;
@@ -388,7 +392,7 @@ class FightState {
         if (!npc.actor.play(kind, cw, { restart: true })) return;
         npc.actor.setPhase(FightState.HOLD);
         this.clip = kind; this.clipW = cw; this.pending = { kind, cw };
-        this.windup = (W[0] + Math.random() * (W[1] - W[0])) * (kind === 'kick' || kind === 'swing' || kind === 'roundhouse' ? 1.25 : 1);      // (golpe pesado: antecipação maior)
+        this.windup = (W[0] + Math.random() * (W[1] - W[0])) * (kind === 'kick' || kind === 'swing' || kind === 'roundhouse' || kind === 'power' ? 1.25 : 1);      // (golpe pesado: antecipação maior)
         const h = npc.heading, p = npc.position;
         g.combat.spark(p.x + Math.sin(h + 0.6 * this.side) * 0.35, 1.45, p.z + Math.cos(h + 0.6 * this.side) * 0.35, [1, 0.95, 0.75], Math.min(0.35, this.windup));      // (o brilho do aviso)
     }
@@ -396,7 +400,7 @@ class FightState {
         const npc = this.npc, P = this.pending;
         this.windup = 0; this.pending = null;
         if (!P || this.clip !== P.kind) return;
-        const kind = P.kind, cw = P.cw, dur = this._dur({ punch: 0.43, punchL: 0.36, hook: 0.5, uppercut: 0.5, elbow: 0.43, knee: 0.5, roundhouse: 0.67, kick: 0.58, stab: 0.45, swing: 0.6 }[kind]);
+        const kind = P.kind, cw = P.cw, dur = this._dur(Melee[kind].dur);
         this.attackT = dur * (1 - FightState.HOLD);                                         // (o golpe dura o resto do clipe)
         this.cd = this.attackT + 0.35 + Math.random() * 0.6;
         g.combat.strike({ position: npc.position, heading: () => npc.heading, ok: () => npc.alive && !npc.rag && npc.fsm.current === this && this.clip === kind },
@@ -500,9 +504,9 @@ class FightState {
     // O que o desenho toca agora (NPC.update): cambaleando, o golpe/o tiro, correndo ou em guarda — com a arma na mão.
     anim(speed) {
         const w = this.weapon;
-        if (this.stun > 0) return { clip: 'hurt', w: 'none', rate: 0.5 };                // atordoado: cambaleando devagar
+        if (this.stun > 0) return { clip: 'idle', w, rate: 0.5 };                         // atordoado: o corpo balança (Flinch.stagger, em update)
         if (this.windup > 0 && this.clip) return { clip: this.clip, w: this.clipW || w, rate: 0 };      // segurando o golpe
-        if (this.stagger > 0) return { clip: 'hurt', w: 'none', rate: 1 };
+        if (this.stagger > 0) return { clip: 'idle', w, rate: 1 };
         if (this.clip) return { clip: this.clip, w: this.clipW || w, rate: 1 };
         if (speed > 0.5) return { clip: 'run', w, rate: Math.max(0.5, speed / Config.anim.run) };
         return { clip: 'idle', w, rate: 1 };

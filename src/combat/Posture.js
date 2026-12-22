@@ -12,7 +12,7 @@
 // ============================================================================
 
 const Posture = {
-	HEAVY: { kick: 1, swing: 1, baton: 1 },
+	HEAVY: { kick: 1, swing: 1, baton: 1, power: 1, flykick: 1 },
 	maxOf(t) {
 		const P = Config.posture.max, S = t.fsm && t.fsm.current;
 		return t.mugger || t.gang || (S && S.armed && S.armed !== 'none') ? P.tough : P.civil;

@@ -84,9 +84,9 @@ module.exports = {
         // ------------------------------------------------------------------ arremessado: de bruços e de costas
         // (o arremesso calculado: com o corpo físico — tests/102_ragdoll_fisico — quem decide o lado é a queda)
         await page.evaluate(() => { Config.ragdoll.phys.on = false; });
-        const seq = async (rnd) => page.evaluate(async (rnd) => {
-            const P = game.player, h = P.actor.heading || 0, r = Math.random;
-            Math.random = () => rnd; P.ragdoll({ dx: Math.sin(h), dz: Math.cos(h), power: 6 }); Math.random = r;
+        const seq = async (sg) => page.evaluate(async (sg) => {
+            const P = game.player, h = P.actor.heading || 0;
+            P.ragdoll({ dx: Math.sin(h) * sg, dz: Math.cos(h) * sg, power: 6 });
             const R = P.rag, log = [], seen = new Set();
             const obs = game.scene.onBeforeRenderObservable.add(() => {
                 const k = R.done ? 'fim' : P.actor.clip && P.actor.clip.name;
@@ -97,8 +97,8 @@ module.exports = {
             game.scene.onBeforeRenderObservable.remove(obs);
             const K = P.char3d && P.char3d.model && P.char3d.model.clips;
             return { prone: R.prone, log: log.join('>'), done: R.done, fadeFall: seen.has('fadeFall'), got3d: !!(K && K.get && ['lie_f:none', 'getup_f:none'].every((k) => K.has(k))) };
-        }, rnd);
-        const fr = await seq(0.1), bk = await seq(0.9);
+        }, sg);
+        const fr = await seq(1), bk = await seq(-1);
         c.ok(fr.prone && /lie_f>getup_f/.test(fr.log) && fr.done, `de frente para onde voa: de bruços e levanta empurrando o chão (${fr.log})`);
         c.ok(fr.got3d, 'o boneco 3D recebeu do gerador os clipes de bruços (lie_f, getup_f)');
         c.ok(fr.fadeFall, 'deitar e levantar usam a mistura mais longa (Config.art.char3d.fadeFall)');

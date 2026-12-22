@@ -34,7 +34,7 @@ const AnimCatalog = {
         ]],
         ['Corpo a corpo', [
             ['punch', 'Direto de direita'], ['punchL', 'Jab de esquerda'], ['hook', 'Gancho'], ['uppercut', 'Uppercut'], ['elbow', 'Cotovelada'],
-            ['knee', 'Joelhada'], ['kick', 'Chute'], ['roundhouse', 'Chute giratório'], ['swing', 'Golpe de taco/cassetete'], ['stab', 'Facada'],
+            ['knee', 'Joelhada'], ['kick', 'Chute'], ['roundhouse', 'Chute giratório'], ['power', 'Soco forte (segurar o ataque)'], ['flykick', 'Voadora (correndo)'], ['swing', 'Golpe de taco/cassetete'], ['stab', 'Facada'],
             ['baton_idle', 'Parado de cassetete'], ['baton_walk', 'Andar de cassetete'], ['takedown', 'Mata-leão (derrubar por trás)'],
         ]],
         ['Arremesso', [
@@ -42,8 +42,8 @@ const AnimCatalog = {
             ['molotov_light', 'Molotov: acender'], ['molotov_hold', 'Molotov: armado'], ['molotov_throw', 'Molotov: lançar'],
         ]],
         ['Dano, queda e morte', [
-            ['hurt', 'Tomou golpe (de frente)'], ['hurt_b', 'Tomou golpe (por trás)'], ['hurt_l', 'Tomou golpe (esquerda)'], ['hurt_r', 'Tomou golpe (direita)'],
-            ['leap', 'Pulo para fora do carro'], ['flail', 'Voando (arremessado)'], ['tumble', 'Cambalhota no chão'], ['dead', 'Morrendo'],
+            ['leap', 'Pulo para fora do carro'], ['flail', 'Queda livre (salto do avião)'],
+            ['hurt', 'Tomou golpe (fora de uso: hoje é o corpo físico)'], ['tumble', 'Cambalhota (fora de uso: hoje é o corpo físico)'], ['dead', 'Morrendo'],
             ['lie', 'Deitado de costas'], ['lie_f', 'Deitado de bruços'], ['getup', 'Levantar (de costas)'], ['getup_f', 'Levantar (de bruços)'],
         ]],
         ['Medo e rendição', [

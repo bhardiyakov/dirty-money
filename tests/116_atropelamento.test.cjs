@@ -61,13 +61,14 @@ module.exports = {
             bump.moved = P.position.x - x0; bump.ragAfter = !!P.rag;
             P.hp = P.maxHp; P._runCd = 0; P._balV = 0;
             __touch(P, 7, 'front');
-            const fall = { rag: !!P.rag, vy: P.rag ? P.rag.vy : 0 };
+            const fall = { rag: !!P.rag };
             let t1 = performance.now(); while (P.rag && performance.now() - t1 < 60000) await wait(100);
             fall.up = !P.rag && P.hp > 0;
             P.hp = P.maxHp; P._runCd = 0; P._balV = 0; P.invulnerable = true;
             __touch(P, 14, 'front');
-            const thr = { rag: !!P.rag, vy: P.rag ? P.rag.vy : 0 };
+            const thr = { rag: !!P.rag, x: P.position.x, z: P.position.z };
             t1 = performance.now(); while (P.rag && performance.now() - t1 < 60000) await wait(100);
+            thr.d = Math.hypot(P.position.x - thr.x, P.position.z - thr.z);
             // carro PARADO: correr contra ele não atropela
             P._runCd = 0; P._balV = 0; P.velocity.set(-6, 0, 0);
             const car = game.carDamage.allCars().find((k) => !k.controlled && !k.isBike), p = P.position, hl = car.halfLen - 0.15;
@@ -79,8 +80,8 @@ module.exports = {
         c.note(`jogador: ${JSON.stringify(pl)}`);
         c.ok(!pl.bump.rag && pl.bump.stg && !pl.bump.ragAfter && pl.bump.dmg < 5, `esbarrão a 11 km/h: cambaleia sem cair (dano ${pl.bump.dmg.toFixed(1)})`);
         c.ok(pl.bump.moved > 0.2 && pl.bump.moved < 1.6, `…e é levado para a frente do carro (${pl.bump.moved.toFixed(2)} m)`);
-        c.ok(pl.fall.rag && pl.fall.vy < 3 && pl.fall.up, `a 25 km/h: cai quase sem subir (sobe ${pl.fall.vy.toFixed(1)} m/s) e levanta`);
-        c.ok(pl.thr.rag && pl.thr.vy > 6, `a 50 km/h: arremessado (sobe ${pl.thr.vy.toFixed(1)} m/s)`);
+        c.ok(pl.fall.rag && pl.fall.up, 'a 25 km/h: cai (corpo físico) e levanta');
+        c.ok(pl.thr.rag, `a 50 km/h: arremessado (${pl.thr.d.toFixed(1)} m; as distâncias pela física: 130_impactos)`);
         c.ok(pl.thr.parked, 'correndo contra um carro parado: nada (só o casco)');
 
         // ------------------------------------------------------------------ um pedestre

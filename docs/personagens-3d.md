@@ -571,13 +571,12 @@ Teste: `tests/101_reacoes.test.cjs`.
 ## Ragdoll físico no atropelamento (dezembro/2026, protótipo)
 
 `src/combat/PhysRagdoll.js`. Quando alguém é arremessado (`Ragdoll` do tipo `'hit'`: atropelamento, golpe forte), o corpo vira
-**10 peças Havok**: bacia, tronco, cabeça, braços, antebraços, coxas e canelas. As peças são cápsulas e uma esfera, com ~70 kg no total,
+**11 peças Havok**: bacia, tronco, cabeça, braços, antebraços, coxas e canelas. As peças são cápsulas e uma esfera, com ~70 kg no total,
 presas por `Physics6DoFConstraint` com limites de articulação.
 
 - **Juntas.** Os joelhos e os cotovelos são dobradiças: dobram só para o lado natural, até ~130°.
   O ombro, o quadril, a cintura e o pescoço têm cones de giro limitados.
-- **Arremesso.** A velocidade inicial vem do impacto, e as pernas saem mais rápido, como quem é varrido pelo para-choque.
-  O corpo só passa a colidir com carros depois de `carDelay`, para não ficar preso no carro que bateu.
+- **Arremesso.** O momento vem do impacto (bala, golpe, veículo, explosão): `docs/impactos.md`.
 - **Chão.** O mundo não tem colisão de relevo. Por isso cada corpo leva um retalho de chão de 12 × 12 m, uma malha estática na
   altura de `Relief.floor`, que é refeito quando o corpo sai do lugar. Ele rola em ladeira e para na calçada.
   Prédios (`ColliderStreamer`) e carros também colidem. Os muros, grades e sólidos do `MapGeo` em volta (nem todos têm colisor
@@ -592,9 +591,9 @@ presas por `Physics6DoFConstraint` com limites de articulação.
   - A mistura de `fadeFall` leva da pose física até a animação de levantar.
   - Se morreu, fica no chão na pose em que caiu.
 - **Orçamento.**
-  - No máximo `max` corpos (6), ou `maxLow` (2) no celular e em gráfico baixo.
-  - Só a até `radius` m (45) da câmera, só com o boneco 3D à mostra e só em terra.
-  - Fora disso, ele volta ao arremesso antigo (a trajetória calculada em `Ragdoll`).
+  - No máximo `max` corpos (8), ou `maxLow` (5) no celular e em gráfico baixo.
+  - Só a até `radius` m (60) da câmera, só com o boneco 3D à mostra e só em terra.
+  - Fora disso, o mesmo momento move um ponto de massa (`Ragdoll._point`).
 
 `Config.ragdoll.phys`; `?ragfisica=0` desliga. Teste: `tests/102_ragdoll_fisico.test.cjs`, que cobre:
 - as fases;
@@ -610,18 +609,17 @@ presas por `Physics6DoFConstraint` com limites de articulação.
 ### Mortes com o corpo físico (fase 3)
 
 - **Tiro, facada, fogo (sem arremesso).** Quem morre ali mesmo **desaba** pela física: `Ragdoll` do tipo `'collapse'`.
-  - Não há voo encenado. O corpo começa na pose em que estava e leva o empurrão de `PhysRagdoll.collapseImpact`, para longe de quem acertou.
-  - Os valores ficam em `Config.ragdoll.phys.collapse`: bala 2,2 m/s, golpe 1,4, borda da explosão 3, sem direção 0,6.
+  - Não há voo encenado. O corpo começa na pose em que estava e leva o momento do que o matou (`Impact.collapse` — `docs/impactos.md`).
   - A bacia afunda e as canelas recuam (`buckle`), então o joelho dobra e a gravidade faz o resto.
   - Assentado, ele fica de bruços ou de costas, com a poça e a pose da queda.
   - Vale para pedestres (`NPC.die`), policiais (`PoliceOfficer.die`) e o jogador (`Game._startDeath`).
   - No jogador, a tela "FIM DA LINHA" espera o corpo assentar, como no atropelamento.
 - **Antes de desabar.** Quem morre pergunta antes (`PhysRagdoll.can`). Fora da câmera, longe, sem vaga, na água ou de carro, cai com o
   clipe `dead` de sempre: o arremesso encenado não sabe só desabar.
-- **Explosão.** O impacto leva `blast`: o corpo inteiro sobe junto (`blastLift` × a subida), em vez de as pernas saírem na frente.
+- **Explosão.** O impulso por área no corpo todo (`Impact.burst`).
   Na borda da explosão, quem morre sem ser arremessado desaba na direção da onda.
 - **Queda.** A queda livre sem paraquedas já usava o arremesso letal, e agora ele é físico.
-  A cambalhota de quem pula do veículo continua encenada, porque é um rolamento controlado, não um corpo largado.
+  Quem pula do veículo também: cai com a velocidade que ele tinha.
 
 ## Fluidez das transições (dezembro/2026)
 
@@ -661,7 +659,7 @@ de parado deslizando pelo chão, e o NPC parava no estado `HURT`.
   - Na perna, a bacia e o tronco afundam (`sink`) e o corpo tomba para o lado da perna atingida.
   - Soma com o tranco local do ponto atingido (`Flinch.hit`), que continua igual.
 - **Jogador** (`player._staggerHit` / `_staggerTick`). O passo falha um instante (até `dip` 35% da velocidade, `legDip` 60% na perna)
-  e ele é levado `drift` m (0,35) para onde a bala empurrou, em `dur` s (0,55). Parado ou andando, o `hurt` de sempre.
+  e ele é levado `drift` m (0,35) para onde a bala empurrou, em `dur` s (0,55). Parado ou andando também: o `hurt` saiu do jogo (`docs/impactos.md`).
 - **NPC** (`NPC._shotReact`, com o ponto atingido que o `Combat` deixa em `alvo._shot`):
   - **na perna** (abaixo de ~0,8 m): cai pelo corpo físico, Ragdoll `'trip'` (não letal). Correndo, o embalo segue no tronco e nos
     braços (`Config.ragdoll.phys.trip.run`), a perna atingida fica (`legRun`) e é varrida para onde a bala empurrou (`sweep`): o corpo

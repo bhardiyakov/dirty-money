@@ -30,7 +30,7 @@ const Flinch = {
 	ARM: { R: [4, 5, 6], L: [10, 11, 12] },
 	LEG: { R: [7, 8, 9], L: [13, 14, 15] },
 	ALL: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-	MELEE: { punch: 'head', punchL: 'head', hook: 'head', uppercut: 'head', elbow: 'head', kick: 'belly', knee: 'belly', roundhouse: 'head', stab: 'belly', swing: 'chest', bat: 'chest', baton: 'chest', takedown: 'chest' },
+	MELEE: { punch: 'head', punchL: 'head', hook: 'head', uppercut: 'head', elbow: 'head', kick: 'belly', knee: 'belly', roundhouse: 'head', power: 'head', flykick: 'chest', stab: 'belly', swing: 'chest', bat: 'chest', baton: 'chest', takedown: 'chest' },
 
 	// Um impacto em `ent` (NPC, policial, jogador — quem tem .actor): dx, dz = para onde o impacto empurra (no mundo); y = altura do
 	// ponto atingido acima do chão (m; sem ela: pelo tipo de golpe, ou o peito); ox, oz = do centro do corpo até o ponto atingido
@@ -61,6 +61,7 @@ const Flinch = {
 	// ~1 s). O corpo inteiro inclina sobre os pés, o tronco mais (dobra na cintura), a cabeça fica para trás um instante (chicote) e o
 	// braço do outro lado abre para equilibrar. Na perna (`leg`), o corpo afunda para o lado da perna atingida (o passo falha).
 	//   Config.art.flinch.stagger = { w (rad/s), zeta, kick (rad/s por 1 de power), max (rad), body, torso, head, arm }
+	// o.omega (rad/s): a velocidade angular que o golpe dá, já calculada (Impact.omega) — no lugar de power.
 	// o.amp (≥ 1): o tranco e o limite da inclinação maiores — o ESBARRÃO de carro (vehicle/Collisions) tira mais do prumo que uma bala.
 	stagger(ent, o) {
 		const a = ent && ent.actor;
@@ -72,7 +73,7 @@ const Flinch = {
 		const st = a._stg || (a._stg = { x: 0, y: 0, vx: 0, vy: 0, t: Flinch.now(), sink: 0, side: 1, amp: 1 });
 		const amp = Math.max(1, Math.min(2.5, o.amp || 1));
 		st.amp = Math.max(st.amp || 1, amp);
-		const k = (S.kick || 2.4) * Math.max(0.3, Math.min(1.5, o.power || 0.8)) * amp;
+		const k = o.omega > 0 ? Math.min(6, o.omega) : (S.kick || 2.4) * Math.max(0.3, Math.min(1.5, o.power || 0.8)) * amp;
 		st.vx += bx * k; st.vy += by * k;
 		if (o.leg) {                                                     // (a perna falha: afunda e tomba para o lado dela)
 			const sideX = (o.ox || 0) * rx + (o.oz || 0) * rz, sg = sideX >= 0 ? 1 : -1;

@@ -35,12 +35,12 @@ const RoadRage = {
 
     // O piloto voou da moto/bicicleta numa batida (Game._onThrow, kind 'crash'). Se a batida virou briga, quem caiu é um pedestre do
     // pool que levanta brigando — true: quem chamou não cria a Casualty de sempre.
-    onThrow(game, bike, variant, dx, dz, power, look) {
+    onThrow(game, bike, variant, dx, dz, power, look, ride) {
         const inc = this._crash(game, bike, -dx, -dz, true);
         const P = inc && inc.parties.find((q) => q.veh === bike && q.who === 'npc' && !q.npc);
         if (!P) return false;
         P.variant = variant; P.look = look;
-        return this._spawn(game, inc, P, { dx, dz, power });
+        return this._spawn(game, inc, P, { dx, dz, power, ride });
     },
 
     // A batida: o outro veículo encostado (do lado de onde veio o tranco: −dv) — ou o jogador a pé que a moto pegou —, o sorteio (uma vez
@@ -152,7 +152,7 @@ const RoadRage = {
         if (v.isBike && !thrown && v.riderVariant != null) v.setRider(null);       // desceu da moto (não voou)
         if (!v.isBike) { v.driver = false; game.doors.set(v, side, true); S.side = side; }
         v.mode = 'abandoned'; v.route = null;
-        if (thrown) npc.ragdoll(v.position, { dx: thrown.dx, dz: thrown.dz, power: thrown.power }, false);
+        if (thrown) npc.ragdoll(v.position, { dx: thrown.dx, dz: thrown.dz, power: thrown.power, ...thrown.ride }, false);
         return true;
     },
 

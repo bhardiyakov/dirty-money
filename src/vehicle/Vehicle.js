@@ -371,12 +371,14 @@ class Vehicle {
     // O piloto é arremessado (batida, tiro, roubo). dx/dz = direção; (0,0) = para a frente do veículo.
     // Quem trata (Game) cria o ragdoll de quem caiu; aqui o veículo fica sem piloto.
     // kind: 'hit' (batida/tiro) | 'eject' (arrancado pelo ladrão).
-    throwRider(dx, dz, power, kind = 'hit') {
+    // vel (opcional): a velocidade com que ele sai; sem ela, a do veículo (inércia) — e o puxão de quem o arranca.
+    throwRider(dx, dz, power, kind = 'hit', vel = null) {
         if (!this.isBike || this.riderVariant == null) return false;
         if (dx === 0 && dz === 0) { const f = this.body.getDirection(BABYLON.Axis.Z); dx = f.x; dz = f.z; }
         const v = this.riderVariant;
         this.riderVariant = null;
-        if (Vehicle.onThrow) Vehicle.onThrow(this, v, dx, dz, power, kind);
+        if (!vel) { const u = this.velocity, k = kind === 'eject' ? 2.4 : 0; vel = { x: u.x + dx * k, y: 0, z: u.z + dz * k }; }
+        if (Vehicle.onThrow) Vehicle.onThrow(this, v, dx, dz, power, kind, vel);
         return true;
     }
 

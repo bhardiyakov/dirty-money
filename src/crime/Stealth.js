@@ -91,7 +91,8 @@ const Stealth = {
 		t.heading = h;
 		if (t.transform) t.transform.rotation.y = h;
 		t.actor.setHeading(h);
-		if (!t.actor.play('hurt_b', 'none', { restart: true })) t.actor.play('hurt', 'none', { restart: true });
+		t.actor.play('idle', 'none', { restart: true });
+		if (typeof Flinch !== 'undefined') Flinch.stagger(t, { dx: -Math.sin(h), dz: -Math.cos(h), omega: 2 });      // (puxado para trás)
 		const lethal = p.weapon === 'knife';                                                      // (faca na mão: morte silenciosa)
 		t.ko.lethal = lethal;
 		this.bodies.add(t);

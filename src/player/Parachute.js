@@ -117,13 +117,13 @@ const Parachute = {
         } else if (!opened) {
             this.stats.splat++;
             pl.hp = 0; pl.armor = 0;
-            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 12, kind: 'hit', lethal: true });
+            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 12, kind: 'hit', lethal: true, vel: { x: s.vx || 0, y: 0, z: s.vz || 0 } });
             AudioFX.thud(s.x, s.z); game.camera.shake(0.9);
             game._flash('O paraquedas não abriu…');
         } else if (sink > 7.5) {
             this.stats.hard++;
             pl.takeDamage(Math.min(pl.hp - 5, (sink - 7.5) * 14 + 10), true);
-            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 6, kind: 'bail' });
+            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 6, kind: 'bail', vel: { x: s.vx || 0, y: 0, z: s.vz || 0 } });
             AudioFX.thud(s.x, s.z);
             game._flash('🪂 Pouso duro! Freie (S) antes de tocar o chão');
         } else {
