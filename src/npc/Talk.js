@@ -164,6 +164,7 @@ const Talk = {
         { k: 'ask', t: 'Sabe onde dá pra tirar uma foto boa da cidade?', tags: ['figurante'] },
     ],
     // os papéis (npc/Speakers.js): falas com uma destas tags só saem de quem é aquilo
+    CHAINED: ['grudge', 'bond'],      // assuntos que só saem pela memória (Bonds), nunca ao acaso
     ROLES: ['evento', 'figurante', 'policial', 'traficante', 'atendente', 'cliente', 'motorista', 'personagem'],
     ARMS: { knife: ['Tô com a faca aqui, ó.', 'Quer conhecer a minha faca?'], bat: ['Tá vendo esse taco?', 'O taco tá aqui na mão, hein.'], pistol: ['Tá vendo o ferro na cintura?', 'Tô armado, hein.'] },
 
@@ -260,7 +261,11 @@ const Talk = {
     start(g, who, kind = null) {
         const S = this._spk(who, g); if (!S) return null;
         const ctx = this._ctx(g, S);
-        let pool = this.REMARKS.filter((r) => (!kind || r.k === kind) && (r.tags || []).every((t) => ctx[t]));
+        // (a pessoa LEMBRA de você — npc/Bonds.js: destratada, cobra; bem tratada, fofoca, propõe negócio, fala do proceder)
+        const M = !kind && typeof Bonds !== 'undefined' ? Bonds.mem(S) : null;
+        if (M && M.aff <= -15) kind = 'grudge';
+        else if (M && M.aff >= 12 && Math.random() < 0.5) kind = this._pick(['gossip', 'deal', 'proceder']);
+        let pool = this.REMARKS.filter((r) => (kind ? r.k === kind : !this.CHAINED.includes(r.k)) && (r.tags || []).every((t) => ctx[t]));
         if (!pool.length && kind) pool = this.REMARKS.filter((r) => r.k === kind && !(r.tags || []).some((t) => this.ROLES.includes(t)));      // (pedido explícito: o assunto vale mesmo fora da hora/lugar)
         if (!pool.length) return null;
         // (quem tem papel — o policial, o atendente, o motorista — fala do que é dele quase sempre)
@@ -361,6 +366,8 @@ const Talk = {
         if (S.kind === 'cop' && (out === 'fight' || out === 'armed' || out === 'flee')) out = r === 'mock' ? 'desacato' : 'argue';
         else if (S.kind === 'gang' && (out === 'fight' || out === 'armed' || out === 'flee')) out = r === 'mock' ? 'provoked' : 'argue';
         else if (S.kind !== 'ped' && (out === 'fight' || out === 'armed' || out === 'backoff')) out = 'offended';
+        if (k === 'bond' && out === 'bond' && typeof Bonds !== 'undefined' && Bonds.full()) out = 'nobond';
+        if (typeof Bonds !== 'undefined') { Bonds.onTalk(S, out); if (k === 'grudge' && out === 'calm') { Bonds.mem(S).aff = 0; out = 'sorry'; } }      // (a rua lembra; desculpa zera)
         C.done = true; C.out = out;
         this.close(g, false);
         setTimeout(() => this._react(g, S, out, C), 650);
@@ -385,6 +392,11 @@ const Talk = {
             return;
         }
         if (out === 'offended') { say(this.REACT.offended, 'angry', 2400); release(1800); return; }
+        if (out === 'sorry' || out === 'nobond') { say(this.REACT[out]); release(2200); return; }
+        if (out === 'bond') {                                            // (anotou o número: a pessoa entra na sua rede — npc/Bonds.js)
+            say(this.REACT.bond); if (typeof Bonds !== 'undefined') Bonds.befriend(g, S);
+            this.stats.bonds = (this.stats.bonds || 0) + 1; release(2200); return;
+        }
         if (out === 'backoff') { say(this.REACT.backoff, 'talk', 2400); release(1800); return; }
         if (ped && (out === 'fight' || out === 'armed')) {
             say(out === 'armed' ? this.REACT.armed : this.REACT.fight, 'angry', 2200);
@@ -402,11 +414,25 @@ const Talk = {
             return;
         }
         say(this.REACT[out] || this.REACT.meh, out === 'argue' ? 'angry' : 'talk');
-        if (out === 'great') {
+        if (out === 'deal') {                                            // (topou o papo de negócio: a pista de um esquema — crime/Esquemas.js)
+            const tip = typeof Esquemas !== 'undefined' && Esquemas.dealTip();
+            setTimeout(() => say([tip || this._pick(this.TIPS)], 'whisper', 3800), 2600);
+            if (tip) g._flash && g._flash('🔑 Pista de esquema — veja na Organização → Esquemas');
+            this.stats.deals = (this.stats.deals || 0) + 1;
+        }
+        if (out === 'great' && C.R.k === 'proceder' && typeof Faccao !== 'undefined' && Faccao.member()) Faccao.addC(0.5);      // (proceder reconhecido)
+        const rat = out === 'great' && C.R.k === 'gossip' && typeof Bonds !== 'undefined' ? Bonds.gossip() : null;              // (a fofoca entrega o X9)
+        if (rat) setTimeout(() => say([rat], 'whisper', 4200), 2600);
+        if (out === 'great' && !rat) {
             const r = Math.random();
             if (r < 0.22) { setTimeout(() => { say([this._pick(this.TIPS)], 'whisper', 3600); }, 2600); }
             else if (r < 0.34 && g.inventory) { const v = 5 + Math.floor(Math.random() * 4) * 5; g.inventory.addCash ? g.inventory.addCash(v) : (g.inventory.cash += v); this.stats.gifts++; g._flash && g._flash(`🤝 Bom papo — ganhou ${typeof brl === 'function' ? brl(v) : 'R$ ' + v}`); }
             if (typeof WorldMemory !== 'undefined' && !n._talkGood) { n._talkGood = true; WorldMemory.good(q.x, q.z, 1); }
+        }
+        // (passou do ponto de consideração: a pessoa oferece o contato — o assunto 'bond' encadeado)
+        if (typeof Bonds !== 'undefined' && Bonds.ready(S) && !rat && out !== 'deal') {
+            setTimeout(() => { if (!this.cur && S.alive() && g.mode === 'player' && g.player.alive && this.start(g, S, 'bond')) return; S.release(); }, 2600);
+            return;
         }
         release(2200);
     },

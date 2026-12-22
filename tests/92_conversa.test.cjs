@@ -12,6 +12,7 @@ module.exports = {
         page.setDefaultTimeout(0);
         await page.evaluate(() => {
             Tutorial.skip(); Weather.cur.set('clear', true, true); game.dayNight.hour = 14; game.player.invulnerable = true; Talk._cool = 1e9;
+            if (typeof Bonds !== 'undefined') Bonds.FRIEND_AT = 1e9;      // (os mesmos pedestres conversam várias vezes: sem a oferta de amizade encadeada — teste 121)
             window.__mv = (n, x, z) => { const v = new BABYLON.Vector3(x, 0, z); n.transform.position.copyFrom(v); if (n.index >= 0) n.nav.crowd.agentTeleport(n.index, v); };      // (o pedestre anda pelo crowd)
         });
         await page.waitForTimeout(1500);

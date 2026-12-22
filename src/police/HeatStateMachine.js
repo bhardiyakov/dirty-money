@@ -204,6 +204,7 @@ class HeatStateMachine {
 
     // The police chief of the crime's district is on the payroll: crimes there that the police did not see live are shelved.
     isCorruptZone(at = null) {
+        if (typeof Esquemas !== 'undefined' && Esquemas.arrego()) return true;      // the ARREGO is paid (crime/Esquemas.js)
         const empire = this.game.empire;
         if (!empire || !empire.influence) return false;
         const spot = at || this._crimeSpot();
