@@ -83,7 +83,7 @@ class Panel {
             .dm-card.on { border-color: var(--gold); background: rgba(251,191,36,0.07); } .dm-card.bad { border-color: rgba(244,63,94,0.5); }
             .dm-card h4 { margin: 0; font: 700 14px var(--font-d); display: flex; justify-content: space-between; gap: 8px; } .dm-card h4 small { color: var(--tx-3); font: 600 11px var(--font); }
             .dm-card p { margin: 0; color: var(--tx-2); font-size: 12px; line-height: 1.45; }
-            .dm-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+            .dm-btns { display: flex; gap: 6px; flex-wrap: wrap; } .dm-btns > .dm-tag { align-self: center; }
             .dm-kv { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--tx-2); } .dm-kv b { color: var(--tx); text-align: right; }
             .dm-bar { display: block; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; } .dm-bar s { display: block; height: 100%; border-radius: 99px; }
             .dm-sec { font: 700 11px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--tx-3); margin-top: 4px; }

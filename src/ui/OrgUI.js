@@ -126,7 +126,7 @@ const OrgUI = {
         const val = F.mod === 'grupo' ? D.label(F.val) : String(F.val).padStart(M.digits, '0');
         let h = '<div class="dm-grid">';
         h += `<div class="dm-card"><h4>✍️ Fazer a pule<small>${open ? `extração às ${D.HOUR}h` : 'extração de hoje já correu'}</small></h4>`
-            + `<div class="dm-btns">${Object.entries(D.MODS).map(([k, X]) => F.mod === k ? `<span class="dm-tag g">${X.name} ${X.pay}×</span>` : B('mod', `${X.name} ${X.pay}×`, { arg: k })).join('')}</div>`
+            + `<div class="dm-btns">${Object.entries(D.MODS).map(([k, X]) => B('mod', `${X.name} ${X.pay}×`, { arg: k, pri: F.mod === k })).join('')}</div>`
             + `<div class="dm-btns" style="align-items:center">${B('val', '◀', { arg: -1 })}<b style="min-width:150px;text-align:center;font-size:16px">${val}</b>${B('val', '▶', { arg: 1 })}${F.mod !== 'grupo' ? B('val', '+10', { arg: 10 }) + B('val', '+100', { arg: 100 }) : ''}${B('rand', '🎲')}</div>`
             + (F.mod === 'grupo' ? `<p>Dezenas do ${D.ANIMALS[F.val - 1]}: ${D.dezenas(F.val)}</p>` : '')
             + `<div class="dm-btns" style="align-items:center">${B('amt', '−50', { arg: -50 })}${B('amt', '−5', { arg: -5 })}<b style="min-width:80px;text-align:center">${brl(F.amt)}</b>${B('amt', '+5', { arg: 5 })}${B('amt', '+50', { arg: 50 })}${B('cerc', F.cerc ? '✔ Do 1º ao 5º (paga 1/5)' : 'Na cabeça (só o 1º)')}</div>`
