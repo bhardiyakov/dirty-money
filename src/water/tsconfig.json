@@ -18,9 +18,14 @@
         "../../tools/water_build/node_modules/babylonjs/babylon.d.ts",
         "globals.d.ts",
         "seaState.ts",
+        "waterMath.ts",
         "waves.ts",
         "waterMaterial.ts",
+        "waterShader.ts",
+        "WaterSystem.ts",
+        "AquaticLocomotionController.ts",
         "buoyancy.ts",
+        "waterDebug.ts",
         "sea.ts"
     ]
 }

@@ -1029,7 +1029,7 @@ volta; no toque, ◀ ▶ em cada linha.
 | Sombras do sol | Desligadas, Baixas, Altas | desligar na hora; ligar/trocar o tamanho ao reabrir |
 | Antisserrilhado | Desligado, 2×, 4×, 8× | na hora |
 | Brilho das luzes | Ligado/Desligado | na hora |
-| Reflexo na água | Ligado/Desligado | desligar na hora; ligar ao reabrir se o nível não tinha |
+| Refração da água | Ligado/Desligado | na hora (com `?mar=0` a linha é "Reflexo na água", o espelho antigo) |
 | Relevo das fachadas | Ligado/Desligado | ao reabrir |
 | Vegetação rasteira | Ligado/Desligado | na hora |
 | Densidade da mata | 40–100% | na hora para o terreno que carregar; todo ele ao reabrir |

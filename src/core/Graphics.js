@@ -307,10 +307,14 @@ const Graphics = {
 			A.groundBump = false;
 			if (A.trails) A.trails.on = false;
 		}
+		// A REFRAÇÃO da água (src/water: o fundo e quem está na água desenhados à parte, em meia resolução): fora em celular modesto e em placa
+		// fraca. (com o antisserrilhado ditando o nível, o Mínimo é o padrão até em placa boa: aí quem decide é a máquina)
+		const weak = (l) => l === 'low' || l === 'min';
+		P.waterRefract = !P.phone && !(weak(this.level) || P.minimal ? this.aaTier === null || weak(this.detect()) : false);
 		if (P.lite && typeof document !== 'undefined') document.documentElement.classList.add('no-blur');      // (no frosted-glass panels: ver Theme)
 		// O NÍVEL como ficou (antes dos ajustes avançados): é o "Automático" de cada linha de Ajustes › Gráficos avançados
 		this.base = { renderScale: P.renderScale, chaseFar: Config.camera.chase ? Config.camera.chase.far : 80, horizon: P.horizon[0], shadows: !!P.shadows, shadowSize: P.shadowSize,
-			msaa: A.smooth ? A.msaa || 0 : 0, smooth: A.smooth !== false, bloom: !!P.bloom, waterMirror: P.waterMirror !== false, pom: !P.noPom, cover: P.cover !== false,
+			msaa: A.smooth ? A.msaa || 0 : 0, smooth: A.smooth !== false, bloom: !!P.bloom, waterMirror: P.waterMirror !== false, waterRefract: P.waterRefract, pom: !P.noPom, cover: P.cover !== false,
 			vegDensity: P.vegDensity, detailK: 1, lodBias: P.lodBias || 1, clouds: true };
 		this._custom(P, A);
 	},
@@ -327,7 +331,7 @@ const Graphics = {
 		if (has('aa')) { const n = +c.aa || 0; A.aaOff = n === 0; if (n > 0) { A.msaa = Math.min(8, n); A.smooth = true; } }      // (0 = sem antisserrilhado, o resto do visual suave fica; acima de 8×: o resto vem do supersampling)
 		A.aaTarget = A.aaOff ? 0 : (has('aa') ? +c.aa : this.aaTier !== null ? this.aaTier : (A.smooth ? A.msaa || 0 : 0));      // (as amostras por pixel que valem no total: Smooth.superK)
 		if (has('bloom')) P.bloom = !!c.bloom;
-		if (has('water')) P.waterMirror = !!c.water;
+		if (has('water')) P.waterMirror = P.waterRefract = !!c.water;
 		if (has('pom')) P.noPom = !c.pom;
 		if (has('cover')) P.cover = !!c.cover;
 		if (has('veg')) P.vegDensity = +c.veg;

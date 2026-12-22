@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 
 const DIR = path.join(__dirname, '..', '..', 'src', 'water');
-const SOURCES = ['seaState', 'waves', 'waterMaterial', 'buoyancy', 'sea'];
+const SOURCES = ['seaState', 'waterMath', 'waves', 'waterMaterial', 'waterShader', 'WaterSystem', 'AquaticLocomotionController', 'buoyancy', 'waterDebug', 'sea'];
 const sha1 = (s) => crypto.createHash('sha1').update(s.replace(/\r\n/g, '\n')).digest('hex');
 const header = (name, hash) => `// GERADO de src/water/${name}.ts (sha1 ${hash}) por \`npm run build:water\`. Não edite: mude o .ts e recompile.\n`;
 

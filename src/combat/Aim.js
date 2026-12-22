@@ -162,7 +162,7 @@ class Aim {
 	// Onde a pessoa/o helicóptero `c` aparece na tela (o peito; o helicóptero, o corpo).
 	_aimAt(c, kind, y) {
 		const S = typeof SpriteActor !== 'undefined' && SpriteActor.standing() ? SpriteActor.STAND_SCALE : 1;
-		return kind === 'person' ? this._screen(c.position.x, y + 1.0 * S, c.position.z) : this._screen(c.position.x, y, c.position.z);
+		return kind === 'person' ? this._screen(c.position.x, y - Combat.sunkOf(c) + 1.0 * S, c.position.z) : this._screen(c.position.x, y, c.position.z);
 	}
 
 	// `screen`: v já é um vetor da tela (_facing). Senão, com o movimento absoluto (Config.camera.worldMove), o analógico aponta nos
@@ -185,7 +185,7 @@ class Aim {
 	// Right stick (x right +, y down +) → world direction (rad, 0 = north): the map's axes with Config.camera.worldMove, else turned
 	// by the compass camera. (Throwables, _fromStick)
 	static stickAngle(rs) { return Math.atan2(rs.x, -rs.y) + (typeof CompassCamera !== 'undefined' ? CompassCamera.moveYaw() : 0); }
-	_chestY() { return this.g.player.baseY - 0.5 + Aim.AIM_HEIGHT; }
+	_chestY() { return this.g.player.baseY - 0.5 + Aim.AIM_HEIGHT - Combat.sunkOf(this.g.player); }
 	_chest() { const p = this.g.player.position; return this._screen(p.x, this._chestY(), p.z); }
 
 	// Esconde a seta do mouse sobre o jogo enquanto o círculo da mira está no cursor (ele é a mira).
@@ -266,7 +266,7 @@ class Aim {
 			const ppm = this._pxPerM(P);
 			let d, r;
 			if (kind === 'person') {
-				const a = this._screen(P.x, y + 0.2, P.z), b = this._screen(P.x, y + 1.7 * S, P.z);
+				const f0 = y - Combat.sunkOf(t), a = this._screen(P.x, f0 + 0.2, P.z), b = this._screen(P.x, f0 + 1.7 * S, P.z);
 				d = this._segDist(sx, sy, a, b); r = Math.max(14, 0.5 * ppm);
 			} else if (kind === 'air') {
 				const c = this._screen(P.x, y, P.z); d = Math.hypot(sx - c.x, sy - c.y); r = Math.max(24, 2.6 * ppm);

@@ -505,7 +505,7 @@ const NpcArt = {
 				vPx2 = vec3(xy2.x - o2.x + position.x * ppu, xy2.y - o2.y - h * ppu, fr2.w);
 				vFr2 = vec4(xy2, xy2 + wh2);
 				vC = color.rg;
-				vW = vec3(position.x, h, color.a);                          // x e "altura" na imagem (m), linha d'água (m, 0 = seco)
+				vW = vec3(position.x, h, 0.0);                              // x e "altura" na imagem (m)
 				vec4 wp = world * vec4(position, 1.0);
 				wp.y -= stand.x;
 				vG = wp.xz;
@@ -556,7 +556,6 @@ const NpcArt = {
 			uniform float aa;
 			uniform float la;
 			uniform float fmt;
-			uniform float wt;
 			uniform float ppu;
 			varying vec3 vW;
 			varying vec3 vPx2;
@@ -650,21 +649,6 @@ const NpcArt = {
 					// mistura com o PRÓXIMO quadro da animação (gráfico suave): a pose muda em degradê, sem o salto seco entre quadros
 					if (vPx2.z > 0.004) c = mix(c, sampleFrame(vPx2.xy, vFr2), vPx2.z);
 				}
-				// Vadeando (vW.z = profundidade da água no corpo, m): abaixo da linha d'água o desenho fica tingido de mar e some aos
-				// poucos com a profundidade, e a linha balança com uma franja de espuma. Na imagem, 1 m de altura sobe 0,56 m (câmera 56°).
-				if (vW.z > 0.01 && c.a > 0.02) {
-					float wl = vW.z * 0.56 + 0.018 * sin(vW.x * 26.0 + wt * 6.0) + 0.012 * sin(vW.x * 61.0 - wt * 9.0);
-					float below = wl - vW.y;
-					if (below > -0.03) {
-						vec3 rgb = c.rgb / c.a;
-						float sub = smoothstep(-0.006, 0.006, below), deep = smoothstep(0.0, 0.32, below);
-						rgb = mix(rgb, mix(vec3(0.27, 0.55, 0.62), vec3(0.15, 0.36, 0.48), deep), sub * (0.5 + 0.3 * deep));
-						float foam = 1.0 - smoothstep(0.004, 0.026, abs(below - 0.004));
-						rgb = mix(rgb, vec3(0.86, 0.95, 0.97) * tint, foam * 0.85);
-						float a = c.a * (1.0 - sub * (0.25 + 0.6 * deep)) + foam * 0.3 * (1.0 - c.a);
-						c = vec4(rgb * a, a);
-					}
-				}
 				// Entrando/saindo do carro (Player.setCarClip): o que está abaixo da altura que já entrou some debaixo da carroceria —
 				// os pés primeiro, a cabeça por último. Com os pés ainda fora, só o que cai SOBRE o carro; com os pés já dentro (modo 2),
 				// todo o corpo abaixo dessa altura (o desenho cresce para o norte: senão a cabeça "atravessava" a borda do teto).
@@ -699,7 +683,7 @@ const NpcArt = {
 	_newMaterial(P, prefix) {
 		const A = P.A, m = new BABYLON.ShaderMaterial(prefix + A.id + '_' + P.i, this._scene, { vertex: 'npcArt', fragment: 'npcArt' }, {
 			attributes: ['position', 'color', 'fr', 'fr2'],
-			uniforms: ['world', 'viewProjection', 'ppu', 'lift', 'stand', 'atlasSize', 'hs', 'palRows', 'tint', 'shadeC', 'sharp', 'mini', 'aa', 'la', 'fmt', 'wt', 'clipA', 'clipB', 'silhouette', 'lfP', 'eye', 'fogP', 'fogC'],
+			uniforms: ['world', 'viewProjection', 'ppu', 'lift', 'stand', 'atlasSize', 'hs', 'palRows', 'tint', 'shadeC', 'sharp', 'mini', 'aa', 'la', 'fmt', 'clipA', 'clipB', 'silhouette', 'lfP', 'eye', 'fogP', 'fogC'],
 			samplers: ['atlas', 'palette', 'lfTex'],
 			defines: this.aa > 1 ? ['#define AA', '#define AAN ' + this.aa] : [],
 			needAlphaBlending: true,
@@ -728,7 +712,6 @@ const NpcArt = {
 		m.setFloat('hs', P.hs || 1);
 		m.setFloat('sharp', this._sharpOf(P.A));
 		m.setFloat('mini', this._miniOf(P.A));
-		m.setFloat('wt', this._wt || 0);
 		m.setVector2('stand', this._stand);
 	},
 	// X-ray material of a page (XRaySilhouette): the same drawing, painted as a flat silhouette only where something closer to the camera
@@ -800,14 +783,12 @@ const NpcArt = {
 		this._stand.set(on ? this.LAYER_Y : 0, bias);
 		for (const A of Object.values(this.atlases)) for (const P of A.pages) if (P.mat) P.mat.setVector2('stand', this._stand);
 	},
-	// Relógio da linha d'água (ondulação de quem vadeia): um uniform por página na GPU. Também o relógio do LRU (~2 s).
+	// O relógio do LRU (~2 s), o tamanho de quem está em pé e a neblina das páginas.
 	_lruT: 0,
 	tick(t) {
 		this.now = t;
 		this._standSync();
 		this._fogSync();
-		this._wt = t % 1000;
-		for (const P of this._live) P.mat.setFloat('wt', this._wt);
 		if (this._zombies.length) this._reap();
 		if (t - this._lruT >= 2) { this._lruT = t; this._lru(); }
 	},

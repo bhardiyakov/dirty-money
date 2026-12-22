@@ -334,7 +334,7 @@ class SpriteActor {
 			// (b, a guardavam a sombra do vetorial; no 2,5D b = toldo, a = água) — nos 4 vértices: sobrando um valor velho em
 			// algum deles, o shader interpola "água no corpo" e o desenho aparece afundado mesmo em terra
 			this._cover = -1;
-			for (let i = 0; i < 16; i += 4) { this._colors[i + 2] = 0; this._colors[i + 3] = this._wl || 0; }
+			for (let i = 0; i < 16; i += 4) { this._colors[i + 2] = 0; this._colors[i + 3] = 0; }
 			this.mesh.updateVerticesData(BABYLON.VertexBuffer.ColorKind, this._colors);
 			if (this._ov) this._ov.setEnabled(false);
 			this._pg = null; this._drawClip = null;                        // (o que estava na tela era de outro shader: nada 2,5D desenhado ainda)
@@ -414,22 +414,6 @@ class SpriteActor {
 		this._pushColors();
 	}
 
-	// 2,5D, vadeando: altura da água no corpo (m; 0 = seco). Vai na cor do vértice (a) e o shader do NpcArt afunda o que está abaixo
-	// dela (tinge, some aos poucos, linha de espuma ondulando). Nadando não precisa: a água já está desenhada no clipe de natação.
-	// Vale só no quadro em que é informada (como setSlope): quem não informa (NPC que renasceu, foi arremessado, saiu da água por outro
-	// caminho, policial, corpo caído…) volta a seco sozinho em update — nunca fica "dentro d'água" em terra.
-	setWaterline(h) {
-		this._wl = h > 0.02 ? Math.round(h * 50) / 50 : 0;
-		this._wlFresh = true;
-		this._applyWaterline();
-	}
-	_applyWaterline() {
-		const h = this._wl || 0;
-		if (!(this.clip && this.clip.npc) || this._colors[3] === h) return;
-		for (let i = 3; i < 16; i += 4) this._colors[i] = h;
-		this._pushColors();
-	}
-
 	update(dt, rate = 1) {
 		let c = this.clip;
 		if (!c) return;
@@ -459,10 +443,7 @@ class SpriteActor {
 				if (this.heading != null) this.setHeading(this.heading);  // (com a histerese: o balanço da câmera não faz o desenho piscar)
 			}
 		}
-		// água no corpo e inclinação valem só no quadro em que foram informadas (antes deste update): sem aviso, zeram
-		if (!this._wlFresh) this._wl = 0;
-		this._wlFresh = false;
-		if (c.npc) this._applyWaterline();                     // (também acerta a cor na troca de modo — o alfa do vértice nasce em 1)
+		// a inclinação vale só no quadro em que foi informada (antes deste update): sem aviso, zera
 		if (!this._slopeFresh) this._slope = 0;
 		this._slopeFresh = false;
 		if (c.vector) this._rotate();

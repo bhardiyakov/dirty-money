@@ -332,6 +332,11 @@ class PhysRagdollInst {
 		this.actor._ragInst = this;
 	}
 
+	// Altura do chão para um corpo; na água, onde ele boia.
+	static floorAt(x, z) {
+		if (typeof WaterMath !== 'undefined' && WaterMath.isWet(x, z)) return AquaticLocomotionController.floatY(x, z);
+		return typeof Relief !== 'undefined' ? (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : 0;
+	}
 	// O pedaço de chão do relevo debaixo do corpo (Relief.floor: calçada, meio-fio, encosta), refeito quando a bacia sai de perto do meio.
 	_ground(cx, cz) {
 		if (this.gBody) { this.gBody.dispose(); this.gShape.dispose(); this.gMesh.dispose(); }
@@ -339,8 +344,7 @@ class PhysRagdollInst {
 		const m = BABYLON.MeshBuilder.CreateGround('ragGround', { width: S, height: S, subdivisions: N, updatable: true }, scene);
 		m.position.set(Math.round(cx), 0, Math.round(cz));
 		const pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-		const at = typeof Relief !== 'undefined' ? (x, z) => (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : () => 0;
-		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = at(m.position.x + pos[i], m.position.z + pos[i + 2]);
+		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = PhysRagdoll.floorAt(m.position.x + pos[i], m.position.z + pos[i + 2]);
 		m.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos);
 		m.isVisible = false; m.isPickable = false; m.layerMask = 0;
 		m.computeWorldMatrix(true);
@@ -386,7 +390,7 @@ class PhysRagdollInst {
 		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) this._ground(pel.x, pel.z);
 		// tocou o chão (o som da queda): a bacia ou o tronco perto do relevo
 		if (!this.grounded) {
-			const g = typeof Relief !== 'undefined' ? (Relief.floor ? Relief.floor(pel.x, pel.z) : Relief.at(pel.x, pel.z)) : 0;
+			const g = PhysRagdoll.floorAt(pel.x, pel.z);
 			if (this.t > 0.12 && pel.y - g < 0.3) this.grounded = true;
 		}
 		// PRENSADO (Config.posture.splat): a bacia vinha rápida na horizontal e perdeu mais da metade da velocidade de um quadro para o

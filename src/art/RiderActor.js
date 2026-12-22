@@ -59,7 +59,7 @@ class RiderActor {
             return;
         }
         if (!this.rider) {
-            this.rider = new SpriteActor(this.scene, sheet, variant, 'piloto');
+            this.rider = new SpriteActor(this.scene, sheet, variant, 'piloto'); this.rider.aboard = true;      // (em cima do barco: Char3D._place)
             const m = this.rider.mesh;
             m.renderingGroupId = 1;                  // depois do lote dos carros (grupo 1, alphaIndex -3): o piloto fica POR CIMA do veículo
             m.alphaIndex = -2.5;
@@ -82,7 +82,7 @@ class RiderActor {
     setPassenger(variant, sheet = null) {
         if (variant == null || !sheet) { if (this.pass) { this.pass.dispose(); this.pass = null; } return; }
         if (!this.pass) {
-            const a = (this.pass = new SpriteActor(this.scene, sheet, variant, 'garupa'));
+            const a = (this.pass = new SpriteActor(this.scene, sheet, variant, 'garupa')); a.aboard = true;
             a.mesh.renderingGroupId = 1; a.mesh.alphaIndex = -2.4;
             a.play('ride_moto', 'none', { restart: true });
             a.clip3d = 'ride_pillion:none';

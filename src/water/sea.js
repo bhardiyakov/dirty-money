@@ -1,14 +1,14 @@
-// GERADO de src/water/sea.ts (sha1 98482fb94f9f0c9c59a02023d4c2c0a9f5d65975) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/sea.ts (sha1 601a28d13b35910a0878782c9a2e2cac56ad7d07) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // Sea: liga o mar 3D ao jogo.
 //
 //   Sea.on            Config.sea3d.on (padrão: ligado); `?mar=0` na URL desliga (volta o mar antigo, com o espelho), `?mar=1` liga
 //   Sea.textures      (Water.init) a máscara de mar aberto e o relógio SeaClock: o plano antigo compila com eles
 //   Sea.planeGlsl     (WaterPlugin) o GLSL 'baked' para o plano antigo
-//   Sea.init          (Game, com a câmera pronta) a malha perto da câmera
+//   Sea.init          (Game, com a câmera pronta) a água perto da câmera (WaterSystem)
 //   Sea.attachPhysics (Game._initPhysics) o chão da física ganha o bit FLOOR; a cada passo da física (onBeforePhysicsObservable) o
 //                     empuxo e o relógio do mar andam juntos — o MESMO `time` vai para o shader
-//   Sea.update        (a cada quadro) a malha segue a câmera e liga só com mar aberto no quadrado dela; logo antes de desenhar
+//   Sea.update        (a cada quadro) a água segue a câmera e some nos interiores; logo antes de desenhar
 //                     (onBeforeRenderObservable, depois do passo da física do quadro) o relógio, a luz e o lugar da malha vão para o
 //                     shader e para o SeaClock — a água desenhada é a do mesmo instante dos corpos
 //   Sea.setDaylight   (DayNight.apply) a luz da hora: tint (a mesma dos sprites), sol (direção, força, cor)
@@ -19,14 +19,17 @@
 const Sea = {
     get on() {
         const m = typeof location !== 'undefined' && location.search ? location.search.match(/[?&]mar=([^&]*)/) : null;
+        if (this.off)
+            return false;
         if (m)
             return m[1] !== '0';
         return !(typeof Config !== 'undefined' && Config.sea3d && Config.sea3d.on === false);
     },
+    off: false,
     scene: null,
     game: null,
     maskTex: null,
-    active: false, // a malha está desenhando (tem mar aberto no quadrado dela)
+    active: false, // a malha está desenhando (fora dos interiores, com água por perto)
     tint: [1, 1, 1],
     sunDir: [0, 1, 0],
     sunStrength: 1,
@@ -34,12 +37,14 @@ const Sea = {
     crateList: [],
     _observer: null,
     _drawObserver: null,
-    _cx: NaN,
-    _cz: NaN,
     // Texturas que o plano antigo usa (chamado pelo Water.init, com o mapa pronto). A luz começa com o sol do laboratório.
     textures(scene) {
         if (!this.on || this.scene)
             return;
+        if (scene.getEngine().webGLVersion < 2) {
+            this.off = true;
+            return;
+        } // (o fundo e a profundidade pedem WebGL2: fica o mar antigo)
         this.scene = scene;
         const M = SeaWaves.ensureMask();
         if (M) {
@@ -59,8 +64,9 @@ const Sea = {
             return;
         this.game = game;
         this.textures(game.scene);
-        SeaSurface.build(game.scene, this.maskTex);
-        this._cx = NaN;
+        WaterSystem.build(game.scene, this.maskTex);
+        if (WaterDebug.wanted)
+            WaterDebug.toggle(true);
         if (!this._drawObserver)
             this._drawObserver = game.scene.onBeforeRenderObservable.add(() => this._frame());
         this.update(0);
@@ -82,42 +88,34 @@ const Sea = {
         if (typeof location !== 'undefined' && /[?&]caixas=1/.test(location.search))
             this.crates();
     },
-    // A cada quadro: a malha segue o centro da tela, liga só com mar aberto no quadrado dela (e fora dos interiores). Sem a física
-    // (o Havok não carregou) o relógio anda aqui.
+    // A cada quadro: a água segue o centro da tela, fora dos interiores. Sem a física (o Havok não carregou) o relógio anda aqui.
     update(dt) {
         const g = this.game;
-        if (!g || !SeaSurface.mesh)
+        if (!g || !WaterSystem.mesh)
             return;
         if (!this._observer)
             SeaWaves.advance(dt);
-        const f = g.camera.focus;
-        SeaSurface.follow(f.x, f.z);
-        const inside = typeof Interiors !== 'undefined' && !!Interiors && !!Interiors.active;
-        if (SeaSurface.cx !== this._cx || SeaSurface.cz !== this._cz || this._inside !== inside) {
-            this._cx = SeaSurface.cx;
-            this._cz = SeaSurface.cz;
-            this._inside = inside;
-            const h = SeaSurface.half;
-            this.active = !inside && SeaWaves.openIn(this._cx - h, this._cz - h, this._cx + h, this._cz + h);
-            SeaSurface.setVisible(this.active);
-        }
+        const f = g.camera.focus, inside = typeof Interiors !== 'undefined' && !!Interiors && !!Interiors.active;
+        WaterSystem.follow(f.x, f.z, dt, inside);
+        this.active = WaterSystem.visible;
+        WaterDebug.update(dt, g.player || null);
     },
-    _inside: false,
     // Logo antes de desenhar: o relógio e a luz para o shader da malha e para o plano antigo.
     _frame() {
         if (!this.game)
             return;
         this._writeClock();
-        SeaSurface.frame(this.game.scene);
+        WaterSystem.frame(this.game.scene);
     },
     _writeClock() {
-        SeaClock.write(this.tint, this.sunStrength, this.sunDir, this.sunColor, this.active, SeaSurface.cx, SeaSurface.cz, SeaSurface.half);
+        SeaClock.write(this.tint, this.sunStrength, this.sunDir, this.sunColor, this.active, WaterSystem.cx, WaterSystem.cz, WaterSystem.half, typeof Water !== 'undefined' ? Water.sky : SeaWaves.sky);
     },
     // Luz da hora (DayNight.apply): tint = a cor da luz (1, 1, 1 ao meio-dia = as cores do laboratório), sol = direção PARA ele,
     // força do brilho (0 à noite) e cor.
     setDaylight(tint, sunTo, strength, sunColor) {
+        const lum = 0.3 * tint[0] + 0.59 * tint[1] + 0.11 * tint[2]; // (a cor dos sprites clareia a noite: a água escurece junto com o chão)
         for (let i = 0; i < 3; i++) {
-            this.tint[i] = tint[i];
+            this.tint[i] = tint[i] * lum;
             this.sunDir[i] = sunTo[i];
             this.sunColor[i] = sunColor[i];
         }
@@ -125,13 +123,8 @@ const Sea = {
     },
     // Troca o estado na hora (o JSON do laboratório). Devolve os avisos da validação (vazio = tudo certo).
     setState(s) {
-        const size0 = SeaWaves.state.mesh.size, sub0 = SeaWaves.state.mesh.subdivisions;
         SeaWaves.setState(s);
-        if (SeaSurface.mesh && this.scene && (s.mesh.size !== size0 || s.mesh.subdivisions !== sub0)) {
-            SeaSurface.build(this.scene, this.maskTex);
-            this._cx = NaN;
-        }
-        SeaSurface.applyState();
+        WaterSystem.applyState();
         Buoyancy.retune();
         return SeaWaves.warnings;
     },
