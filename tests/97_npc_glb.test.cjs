@@ -91,7 +91,7 @@ module.exports = {
             for (const [, C] of Char3D.npcs) {
                 const R = C.glb;
                 if (!R || !R._on || !R.D._full) continue;
-                const F = new HeroGLBRig(C.scene, C, R.D._full, { name: 'cmp', xray: false, material: R.material });
+                const F = new HeroGLBRig(C.scene, C, R.D._full, { name: 'cmp', material: R.material });
                 F.style = R.style; F.headK = R.headK; F._rest(C.model);      // (headK: a cabeça em escala do modelo — NpcGLB.MODELS[].head)
                 for (const cv of [0, 0, 0.6, 0.6, 0, 0]) for (const X of [R, F]) { X.curl = { R: cv, L: 0.3 - cv / 2 }; X._apply(C._B); X.skel.prepare(true); }      // (true: o Babylon só prepara uma vez por quadro — sem isso valem as matrizes do último quadro desenhado)
                 const a = (R.mesh0 ? R.mesh0() : R.mesh).getPositionData(true), b = F.mesh.getPositionData(true);      // (a malha inteira: de longe o NPC mostra a reduzida)

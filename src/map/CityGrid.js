@@ -2208,13 +2208,6 @@ const CityGrid = {
         return s ? new BABYLON.Vector3(s.x, 0, s.z) : this.center();
     },
 
-    // Ponto aleatório sobre uma via urbana (para carros/patrulha).
-    randomRoadPoint() {
-        const e = RoadPlan.randomEdge();
-        const t = Math.random();
-        return new BABYLON.Vector3(e.a.x + (e.b.x - e.a.x) * t, 0, e.a.z + (e.b.z - e.a.z) * t);
-    },
-
     // Ponto aleatório numa área ANDÁVEL (calçada de um quarteirão, ou o miolo de parque/praia/mata) da cidade.
     // `near` = { x, z, r }: só quarteirões a até r u dali (o mundo é grande).
     randomWalkablePoint(near = null) {

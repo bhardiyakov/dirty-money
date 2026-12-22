@@ -843,7 +843,6 @@ const Favelas = {
         if (m > 0) for (const f of this.list) { const R = f.R; if (x > R.x0 - m && x < R.x1 + m && z > R.z0 - m && z < R.z1 + m) return f; }
         return null;
     },
-    inAny(x, z) { return !!this.at(x, z); },
     cellAt(x, z) { for (const f of this.list) { const c = f.built ? f.cellAt(x, z) : -1; if (c >= 0) return c; } return -1; },
     onRoad(x, z) { return this.cellAt(x, z) === FavelaPlan.ROAD; },
     walkable(x, z) { for (const f of this.list) if (f.built && f.cellAt(x, z) >= 0) return f.walkable(x, z); return true; },

@@ -962,12 +962,6 @@ const CharacterRig = {
         fallen_moto: { frames: 1, fps: 1, loop: true, pose: () => CharacterRig.emptyBike('moto', true) },
     },
 
-    // Qual pose do clipe `name` no instante normalizado t, com a arma `weapon`.
-    clipPose(name, t, weapon) {
-        const c = this.CLIPS[name];
-        return c.pose(t, weapon);
-    },
-
     // ------------------------------------------------------------------ paleta
     // Variantes de cor. Slots não listados herdam do padrão do `base`.
     SKINS: ['#f1c9a0', '#e0ac80', '#c68c5e', '#a06a42', '#6f4528', '#f6d9c0'],

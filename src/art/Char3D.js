@@ -205,10 +205,6 @@ const Char3D = {
 				return;
 				#endif
 				if (dot(nw, V) < -0.2) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vLev = 0.0; vMt = vec2(0.0); return; }    // (de costas: atrás do resto)
-				#ifdef SIL
-				if (p.z < 12.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vLev = 0.0; vMt = vec2(0.0); return; }     // (os pés rente ao chão: o chão não esconde ninguém)
-				wp.xyz += V * 0.06;          // (raio-X: folga contra o empate de profundidade com o próprio corpo)
-				#endif
 				gl_Position = corner(viewProjection * wp);
 				// luz em faixas, como o desenho (NpcGenRender, sombreado de 5 tons): 1 + degraus da luz + o tom do ponto (textura)
 				float d = dot(nw, sunL);
@@ -234,9 +230,6 @@ const Char3D = {
 			void main(void) {
 				if (dot(vC, vC) > 1.0) discard;
 				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
-				#ifdef SIL
-				gl_FragColor = vec4(silhouette.rgb * silhouette.a, silhouette.a); return;
-				#endif
 				#ifdef SHADOW
 				gl_FragColor = vec4(0.0, 0.0, 0.0, silhouette.a); return;      // (silhouette.a = força da sombra)
 				#endif
@@ -249,7 +242,7 @@ const Char3D = {
 				gl_FragColor = vec4(c * tint * shade, 1.0);
 			}`;
 		// LOW POLY: os mesmos ossos (B) e a mesma luz em faixas e cores da paleta, em TRIÂNGULOS: a normal da FACE vem das derivadas da
-		// posição no mundo (face chapada, sem normal por vértice). SIL (raio-X) e SHADOW (sombra projetada) como nos pontos.
+		// posição no mundo (face chapada, sem normal por vértice). SHADOW (sombra projetada) como nos pontos.
 		BABYLON.Effect.ShadersStore.char3dPolyVertexShader = `
 			precision highp float;
 			// (atributos COMPACTOS — 56 bytes por canto em vez de 116: Char3DModel._tris)
@@ -275,7 +268,6 @@ const Char3D = {
 			varying vec3 vN;
 			varying vec4 vX;
 			varying float vAo;
-			varying float vZ;            // a altura no corpo (raio-X: os pés rente ao chão não viram silhueta)
 			vec3 xn(int b, vec3 n) { return vec3(dot(B[b * 3].xyz, n), dot(B[b * 3 + 1].xyz, n), dot(B[b * 3 + 2].xyz, n)); }
 			vec3 xp(int b, vec3 p) { vec4 r0 = B[b * 3], r1 = B[b * 3 + 1], r2 = B[b * 3 + 2]; return vec3(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w); }
 			void main(void) {
@@ -287,10 +279,7 @@ const Char3D = {
 				#ifdef SHADOW
 				wp.xyz -= sunL * ((wp.y - groundY) / max(sunL.y, 0.2));
 				#endif
-				#ifdef SIL
-				wp.xyz += normalize(eye - wp.xyz) * 0.06;                        // (os pés rente ao chão: o fragmento corta — vZ)
-				#endif
-				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 8.0 + 0.5), ux.w); vAo = sk.w / 255.0; vZ = p.z;
+				vW = wp.xyz; vMt = mt.xy; vF = fp.xyz / 64.0; vS = fp.w; vX = vec4(ux.xy, floor(ux.z * 8.0 + 0.5), ux.w); vAo = sk.w / 255.0;
 				vec3 nn = xn(b1, in1.xyz);
 				if (w2 > 0.0) nn = mix(nn, xn(b2, n2.xyz), w2);
 				vN = (world * vec4(nn.x, nn.z, nn.y, 0.0)).xyz;                  // (direção: só a rotação do mundo)
@@ -316,7 +305,6 @@ const Char3D = {
 			varying vec3 vN;
 			varying vec4 vX;
 			varying float vAo;
-			varying float vZ;
 			uniform sampler2D clothTex;  // o detalhe do tecido do pacote (dobras, desgaste e costuras do jeans), em tons de cinza
 			uniform sampler2D hairTex;   // as mechas do cabelo, com o alfa do cartão
 			uniform vec4 face;           // a ficha: cara fechada, feminino, barba (1 cheia, 2 cavanhaque, 3 bigode), óculos
@@ -508,11 +496,6 @@ const Char3D = {
 			float dith4(vec2 p) { vec2 a = floor(p), h = floor(a * 0.5); return fract(a.x * 0.5 + a.y * a.y * 0.75) + 0.25 * fract(h.x * 0.5 + h.y * h.y * 0.75); }
 			void main(void) {
 				if (fade < 0.999 && dith4(gl_FragCoord.xy) + 0.03125 > fade) discard;
-				#ifdef SIL
-				// (os pés rente ao chão: cortados POR PIXEL — jogar o vértice para fora da tela esticava o triângulo até a borda numa faixa)
-				if (vZ < 12.0) discard;
-				gl_FragColor = vec4(silhouette.rgb * silhouette.a, silhouette.a); return;
-				#endif
 				#ifdef SHADOW
 				gl_FragColor = vec4(0.0, 0.0, 0.0, silhouette.a); return;
 				#endif
@@ -639,7 +622,7 @@ const Char3D = {
 		const sd = Config.light && Config.light.sunDir;
 		this.sun = sd ? new BABYLON.Vector3(-sd[0], -sd[1], -sd[2]).normalize() : new BABYLON.Vector3(-0.6, 1.8, 0.45).normalize();
 		if (this.C.player !== false && typeof PlayerLook !== 'undefined') {
-			game.player.char3d = new Char3DActor(this._scene, game.player.actor, null, { name: 'jogador3d', xray: true });
+			game.player.char3d = new Char3DActor(this._scene, game.player.actor, null, { name: 'jogador3d' });
 			this._playerSpec(true);
 			if (typeof HeroGLB !== 'undefined') HeroGLB.attach(game.player.char3d);      // (o modelo GLB do personagem principal, se houver)
 		}
@@ -1154,15 +1137,14 @@ class Char3DBlob {
 }
 
 class Char3DActor {
-	constructor(scene, actor, model, { name = 'char3d', pal = false, xray = false } = {}) {
-		this.scene = scene; this.actor = actor; this.name = name; this.pal = pal; this.wantXray = xray;
+	constructor(scene, actor, model, { name = 'char3d', pal = false } = {}) {
+		this.scene = scene; this.actor = actor; this.name = name; this.pal = pal;
 		this.root = new BABYLON.TransformNode(name, scene);
 		this.root.setEnabled(false);
 		this.props = new Map();          // nome → { mesh, mat, B }
 		this.shown = false;
 		this._B = new Float32Array(48 * 4);
 		this._ph = (Char3D._nAct = (Char3D._nAct || 0) + 1) % 6;        // (fase da pose de longe: os bonecos não calculam todos no mesmo quadro)
-		if (xray) actor._c3 = this;      // (o raio-X do jogador usa o boneco 3D enquanto ele está à mostra)
 		this._shadow();
 		if (model) this.setModel(model);
 	}
@@ -1233,11 +1215,10 @@ class Char3DActor {
 		m.setEnabled(true);
 		return m;
 	}
-	// sil: 'xray' (silhueta dourada) | 'shadow' (sombra projetada) | false (o desenho)
+	// sil: 'shadow' (sombra projetada) | false (o desenho)
 	_mat(name, sil = false, poly = false) {
 		const pal = this.pal && !sil, defines = [];
 		if (sil === 'shadow') defines.push('#define SHADOW');
-		else if (sil) defines.push('#define SIL');
 		if (pal) defines.push('#define PAL');
 		if (poly && Char3D.safe) defines.push('#define SAFE');
 		else if (poly && Char3D.style3d !== 'real') defines.push('#define TOON');
@@ -1253,7 +1234,7 @@ class Char3DActor {
 		// varria TODAS as ~5.500 malhas da cena atrás de quem o usa. Travado até o fim da montagem: medido, ~1,9 ms por quadro no centro só
 		// de bonecos entrando na tela. Quem monta solta a trava com _ready(mat).)
 		m._blockDirtyMechanism = true;
-		m.setVector4('silhouette', sil === 'shadow' ? Char3D._shadowV : sil && typeof NpcArt !== 'undefined' ? NpcArt.SILHOUETTE : new BABYLON.Vector4(0, 0, 0, 0));
+		m.setVector4('silhouette', sil === 'shadow' ? Char3D._shadowV : new BABYLON.Vector4(0, 0, 0, 0));
 		if (sil) { m.alphaMode = BABYLON.Engine.ALPHA_PREMULTIPLIED; m.disableDepthWrite = true; }
 		m.backFaceCulling = false;
 		if (pal) { m.setTexture('palette', NpcArt._pal.tex); m.setFloat('palRows', NpcArt.ROWS); }
@@ -1642,7 +1623,6 @@ class Char3DActor {
 	release() {
 		this._hide3d();
 		if (this.actor && !this.actor.mesh.isDisposed()) this._show2d(true);
-		if (this.actor && this.actor._c3 === this) this.actor._c3 = null;
 		this.actor = null; this._last = null; this._u = 0;
 	}
 	// Reaproveitado para outro ator do mesmo modelo.
@@ -1659,7 +1639,6 @@ class Char3DActor {
 		this.shadowMesh.dispose();
 		this.root.dispose();
 		if (this.actor && !this.actor.mesh.isDisposed()) this._show2d(true);
-		if (this.actor && this.actor._c3 === this) this.actor._c3 = null;
 	}
 }
 Char3DActor._FWD = new BABYLON.Vector3(0, 0, 1);

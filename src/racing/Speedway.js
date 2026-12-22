@@ -66,7 +66,6 @@ const Speedway = {
         return (this._lay = { v, u, k, cum, N, L: cum[N] });
     },
     get L() { return this._layout().L; },
-    get outerR() { return this.W / 2 + 12; },                                   // (compat.: a folga das barreiras de fora)
 
     // ---------------------------------------------------------------- lugar
     footprint(q) { const B = this.BOUNDS; return [q.x + B.v0, q.z + B.u0, q.x + B.v1, q.z + B.u1]; },
@@ -152,7 +151,6 @@ const Speedway = {
     // trecho da reta dos boxes (s de/até) e onde fica a pit lane (à direita de quem corre)
     get PIT() { const L = this.L; return { s0: -78, s1: 70, lat0: -(this.W / 2 + 3), lat1: -(this.W / 2 + 10.5), bld0: -(this.W / 2 + 11.5), bld1: -(this.W / 2 + 24), L }; },
     _inPit(s) { const P = this.PIT, L = this.L; let d = ((s % L) + L) % L; if (d > L / 2) d -= L; return d > P.s0 - 18 && d < P.s1 + 18; },
-    _sd(s) { const L = this.L; let d = ((s % L) + L) % L; if (d > L / 2) d -= L; return d; },      // s com sinal (−L/2..L/2) em volta da largada
 
     // FOLGA de cada lado (do bordo da pista até a barreira): grama estreita nas retas; brita larga por fora das curvas; a pit lane na reta.
     _runoff() {

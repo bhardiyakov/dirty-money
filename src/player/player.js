@@ -558,20 +558,6 @@ class Player {
         this.action = null;
     }
 
-    // Roubo de carro: encara o carro, puxa a porta (no meio do puxão, `onYank` arranca o motorista) e entra.
-    // onDone = carro entrou.
-    // skipEnter: não toca a animação de entrar no carro (usada ao derrubar um motoqueiro: depois vem a subida na moto).
-    startCarjack(carPos, onDone, onYank = null, skipEnter = false) {
-        if (this.busy) return false;
-        const dx = carPos.x - this.position.x, dz = carPos.z - this.position.z;
-        this.root.rotation.y = Math.atan2(dx, dz);
-        this.velocity.setAll(0);
-        return this.playAction('carjack', {
-            lock: 0, yank: onYank,
-            onDone: () => { if (skipEnter) onDone(); else this.playAction('enter', { lock: 0, onDone }); },
-        });
-    }
-
     // Subir numa bicicleta/moto: vai para o lugar dela e passa a perna por cima (clipe `mount`, quadro maior com o
     // veículo desenhado junto). side: -1 esquerda / +1 direita (de onde o jogador chegou).
     startMount(kind, bikePos, bikeHeading, side, onDone) {

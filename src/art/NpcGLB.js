@@ -255,7 +255,6 @@ const NpcGLB = {
 		const parts = String(k).split('#'), v = +parts[parts.length - 1] || 0;
 		return { type: parts[0], v, spec: NpcArt._rowSpec.get(k) || null };
 	},
-	specOf(a) { const I = this.identOf(a); return I && I.spec; },
 
 	// A cada quadro, para cada NPC 3D (Char3DActor com paleta), antes do lugar dela: liga, troca ou solta o GLB.
 	// PRÉ-CARGA (na 1ª vez que um NPC pede GLB): todos os modelos, um a cada 0,15 s — o arquivo, as regiões da textura (a pintura fica
@@ -330,7 +329,7 @@ const NpcGLB = {
 		try {
 			// 2. the rig: a parked one of the same model (no new skeleton, no clone) or a new one
 			const parked = this._unpark(P.model, C3);
-			const R = (C3.glb = parked || new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', xray: false, lods: this.LOD_TRIS, material: this.material(C3.scene, D, look) }));
+			const R = (C3.glb = parked || new HeroGLBRig(C3.scene, C3, D, { name: 'npc_glb', lods: this.LOD_TRIS, material: this.material(C3.scene, D, look) }));
 			R.modelId = P.model;
 			R.lodLater = (n) => this._reduceLater(C3.scene, D, n);
 			R.lodWarm = (m) => this._warmLater(m);

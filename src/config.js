@@ -305,13 +305,9 @@ const Config = {
 		cols: 8,               // nº de quarteirões no eixo X.
 		rows: 10,              // nº de quarteirões no eixo Z.
 		pitch: 42,             // distância entre eixos de rua (quarteirão + rua).
-		roadW: 10,             // largura do asfalto (cabe 2 carros folgado).
-		sidewalkW: 4,          // largura da calçada de cada lado.
 		curbHeight: 0.18,      // altura da calçada (relevo).
 		floorH: 3,             // altura de um andar (prédios são múltiplos disto).
 		waterMargin: 260,      // quanto de mar é desenhado além da ilha.
-		promenadeW: 14,        // largura da ORLA entre a avenida de contorno e o mar: calçadão (4u, onde se corre) + faixa de areia (resto).
-		coastSides: ['E'],     // lados da cidade que dão para o mar (canal da ilha): só neles há areia, guarda-sóis e entrada na água.
 	},
 
 	// Mundo grande: a cidade fica no centro, o continente (área rural, serras, favela) a oeste/norte/sul e a ilha praiana a leste,
@@ -349,26 +345,6 @@ const Config = {
 		rangeUnits: 110,       // quantas unidades de mundo cabem na largura do GPS (zoom).
 	},
 
-	nav: {
-		maxAgents: 160,        // Capacidade do crowd do Recast.
-		// Parâmetros de geração do NavMesh (unidades em "voxels" = cs).
-		navMeshParams: {
-			cs: 0.5,                    // cell size fino para resolver as calçadas (~4u).
-			ch: 0.2,                    // cell height (resolução vertical).
-			walkableSlopeAngle: 35,
-			walkableHeight: 1,
-			walkableClimb: 1,
-			walkableRadius: 1,          // Folga dos agentes em relação às paredes.
-			maxEdgeLen: 12,
-			maxSimplificationError: 1.3,
-			minRegionArea: 8,
-			mergeRegionArea: 20,
-			maxVertsPerPoly: 6,
-			detailSampleDist: 6,
-			detailSampleMaxError: 1,
-		},
-	},
-
 	npc: {
 		count: 104,            // Nº de pedestres (caminhando, correndo na orla, tomando sol e nadando). O Médio leva 70%, o Baixo 50% (Graphics).
 		radius: 0.4,
@@ -389,7 +365,6 @@ const Config = {
 		wanderTime: 7,         // Tempo máx. perambulando até re-sortear destino.
 
 		panicRadius: 13,       // Raio de contágio do pânico numa tentativa de roubo.
-		robRange: 2.5,         // Alcance para roubar de fato o NPC mais próximo.
 		fleeTime: 4,           // Tempo mínimo fugindo antes de voltar a perambular.
 
 		// Inteligência de pedestre.
@@ -570,8 +545,6 @@ const Config = {
 		bicycles: 4,           // Bicicletas circulando (pedalando devagar pelas faixas) e estacionadas.
 		bicyclesParked: 3,
 		couriers: 6,           // Entregadores de aplicativo (moto, baú vermelho): correm de restaurante em restaurante pela cidade.
-		laneOffset: 2.5,       // Distância do eixo da rua ao centro da faixa (rua tem 5u de meio a meio-fio).
-		parkOffset: 4.9,       // ...e do eixo ao centro de um carro estacionado (as rodas sobem um pouco no meio-fio).
 		cruiseMin: 9,          // Velocidade de cruzeiro (m/s), mín–máx por motorista.
 		cruiseMax: 14.5,
 		turnSpeed: 5.5,        // Velocidade nas curvas dos cruzamentos.
@@ -605,7 +578,6 @@ const Config = {
 	vehicle: {
 		count: 3,              // Carros estacionados pelo mapa.
 		mass: 900,
-		enginePower: 10000,    // "Empuxo" do motor; aceleração = enginePower/mass (~11 m/s²).
 		maxSpeed: 26,          // Velocidade máx. à frente (m/s).
 		maxReverse: 9,         // Velocidade máx. de ré (m/s).
 		pushSpeed: 1.25,       // EMPURRANDO um carro com o freio de estacionamento solto (Vehicle.shove): velocidade de quem empurra (m/s, popular)…
@@ -620,7 +592,6 @@ const Config = {
 		// e, na descida, até downTop × a máxima.
 		carGrade: { g: 0.45, upK: 0.7, downTop: 1.15 },
 		hpMul: 2.2,            // Resistência de TODOS os veículos × a do catálogo (spec.hp): lataria mais dura (batidas e tiros).
-		turnRate: 2.0,         // Guinada máx. (rad/s) em velocidade plena.
 		turnSpeedRef: 6,       // Velocidade (m/s) para direção com autoridade total.
 		bikeLat: 13,           // MOTO/bicicleta do jogador: aceleração lateral máxima na curva (m/s²; ~1,3 g: o pneu e a inclinação de uma
 		                       // esportiva). A 50 km/h faz uma esquina de 15 m: é preciso frear antes de virar. Vehicle._applyMotion

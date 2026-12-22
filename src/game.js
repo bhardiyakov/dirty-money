@@ -1604,10 +1604,6 @@ class Game {
 		p.root.rotation.y = Math.atan2(dx, dz);
 	}
 
-	_weaponName(kind) {
-		return { none: 'punhos', pistol: 'pistola', smg: 'submetralhadora', shotgun: 'escopeta', bat: 'taco' }[kind];
-	}
-
 	_updateMinimap() {                                             // (20 Hz, pelo UiLoop: é um canvas 2D caro e a olho nu não faz diferença)
 		let center, heading;
 		if (this.mode === 'car' && this.activeCar) {

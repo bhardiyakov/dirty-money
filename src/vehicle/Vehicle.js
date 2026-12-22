@@ -179,16 +179,6 @@ class Vehicle {
         this.visual = nv;
     }
 
-    // Shared 3D body material per paint (render/MaterialStore.js: one per scene and paint row).
-    static _paintMaterial(scene, row) {
-        return MaterialStore.get(scene, `carPaint${row}`, (sc) => {
-            const m = new BABYLON.StandardMaterial(`carPaint${row}`, sc);
-            m.diffuseColor = BABYLON.Color3.FromHexString(CarSheet.PAINTS[row].paint);
-            m.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
-            return m;
-        });
-    }
-
     // Camada fora da máscara da câmera (0x0FFFFFFF): malhas só de sombra/física não viram chamada de desenho na tela.
     static get GHOST_LAYER() { return 0x10000000; }
 
@@ -198,14 +188,6 @@ class Vehicle {
             const m = new BABYLON.StandardMaterial('carGhost', sc);
             m.disableColorWrite = true;
             m.disableDepthWrite = true;
-            return m;
-        });
-    }
-
-    static _cabinMaterial(scene) {
-        return MaterialStore.get(scene, 'carCabinMat', (sc) => {
-            const m = new BABYLON.StandardMaterial('carCabinMat', sc);
-            m.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.15);
             return m;
         });
     }
