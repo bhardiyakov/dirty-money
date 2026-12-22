@@ -9,7 +9,7 @@ class ColliderStreamer {
 	constructor(physics, colliders, radius = 220, gap = 50) {
 		this.physics = physics;
 		this.radius = radius; this.gap = gap;
-		this.items = colliders.map((c) => ({ c, x: c.node.position.x, z: c.node.position.z, agg: null }));
+		this.items = colliders.map((c) => ({ c, x: c.x, z: c.z, agg: null, node: null }));
 		this.cell = 128;
 		this.grid = new Map();
 		for (const it of this.items) {
@@ -23,12 +23,15 @@ class ColliderStreamer {
 	_key(i, j) { return (i + 4096) * 8192 + (j + 4096); }
 
 	_make(it) {
-		const agg = this.physics.addStaticBox(it.c.node, it.c.size);
+		const c = it.c, node = it.node = new BABYLON.TransformNode(c.name, this.physics.scene);
+		node.position.set(c.x, c.sy / 2, c.z); node.rotation.y = c.rotY;
+		const agg = this.physics.addStaticBox(node, new BABYLON.Vector3(c.sx, c.sy, c.sz));
 		this.physics.staticBodies.pop();                                  // (quem manda na vida do corpo é o streamer)
-		if (it.c.mask && agg.shape) agg.shape.filterMembershipMask = it.c.mask;      // (2 = guarda-corpo do viaduto: só a camada de cima colide)
+		if (c.mask && agg.shape) agg.shape.filterMembershipMask = c.mask;      // (2 = guarda-corpo do viaduto: só a camada de cima colide)
 		it.agg = agg;
 		this.active.push(it);
 	}
+	_drop(it) { it.agg.dispose(); it.node.dispose(); it.agg = it.node = null; }
 
 	// Cria até `budget` corpos no raio `R` e descarta até `dropBudget` dos que ficaram longe. Devolve true se não sobrou nada pendente.
 	// ms: para antes de `budget` se já gastou isso criando (um corpo do Havok custa de 0,2 a 1 ms).
@@ -53,7 +56,7 @@ class ColliderStreamer {
 			const it = this.active[k], dx = it.x - fx, dz = it.z - fz;
 			if (dx * dx + dz * dz <= far2) continue;
 			if (dropped >= dropBudget || (dropped > 0 && performance.now() - t0 > ms * 1.5)) { pending = true; break; }
-			it.agg.dispose(); it.agg = null; dropped++;
+			this._drop(it); dropped++;
 			this.active[k] = this.active[this.active.length - 1]; this.active.pop();
 		}
 		return !pending;
@@ -62,7 +65,7 @@ class ColliderStreamer {
 	// Releases every body (the player went into an interior: the city is unloaded). The next update rebuilds around the focus as
 	// after a jump.
 	releaseAll() {
-		for (const it of this.active) { it.agg.dispose(); it.agg = null; }
+		for (const it of this.active) this._drop(it);
 		this.active.length = 0;
 		this._last = null;
 	}
@@ -79,7 +82,7 @@ class ColliderStreamer {
 			this._t -= dt;
 			if (this._t > 0) return;
 			this._t = 0.25;
-			for (let k = this.active.length - 1, n = 0; k >= 0 && n < 80; k--, n++) { const it = this.active[k]; it.agg.dispose(); it.agg = null; this.active.pop(); }
+			for (let k = this.active.length - 1, n = 0; k >= 0 && n < 80; k--, n++) { this._drop(this.active[k]); this.active.pop(); }
 			return;
 		}
 		if (this._wasHold) { this._wasHold = false; this._last = null; }

@@ -1221,3 +1221,13 @@ A araucária sozinha caiu de ~126 mil para ~50 mil triângulos na mata.
 O filtro dos postes por distância (`Trees3D.cullAdd`, nível Mínimo) podia ler além da lista ao tirar uma malha descartada e
 derrubar a pré-carga: corrigido. Pendente: `tests/73_celular` acusa 231 MB de geometria para um teto de 230 — já no main de
 antes desta rodada.
+
+## Faxina de dezembro de 2026
+
+Medido no Chromium dos testes, detalhe Mínimo + 8×, Centro:
+
+- **Lógica do jogo:** `_update` inteiro custa 1,5 ms por quadro (p95 2,8 ms); o sistema mais caro, os pedestres, 0,2 ms. O tempo do
+  quadro está no desenho.
+- **Memória JS viva depois da carga:** de 401 para 321 MB. Saíram as cópias de depuração do código dos shaders (`core/engine.js`) e os
+  nós 3D dos colisores longe do jogador (`core/ColliderStreamer.js`: nascem e morrem com o corpo físico).
+- **Próximo alvo:** ~4.000 objetos de `defines` do Babylon, um por submalha, com ~220 chaves cada.

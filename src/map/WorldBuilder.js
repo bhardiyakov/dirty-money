@@ -630,9 +630,7 @@ class WorldBuilder {
 
     // Colisor estático girado (rotY em torno de y; sx = largura no x local, sz = comprimento no z local).
     _colliderRot(name, cx, cz, sx, sz, h, rotY, mask = 0) {
-        const node = new BABYLON.TransformNode(name, this.scene);
-        node.position.set(cx, h / 2, cz); node.rotation.y = rotY;
-        this.colliders.push({ node, size: new BABYLON.Vector3(sx, h, sz), mask });
+        this.colliders.push({ name, x: cx, z: cz, rotY, sx, sy: h, sz, mask });
     }
 
     // VIADUTOS: tabuleiro elevado (rampas nas pontas), pista com faixas, guarda-corpos e pilares. O tabuleiro cobre as ruas que
@@ -1978,12 +1976,9 @@ class WorldBuilder {
         }
     }
 
-    // Colisor só para a física: TransformNode (sem malha) não pesa na avaliação de
-    // malhas ativas a cada frame, ao contrário de ~300 caixas invisíveis.
+    // Colisor só para a física: aqui é só a medida da caixa; o nó e o corpo nascem quando ele chega perto (core/ColliderStreamer.js).
     _collider(name, x0, z0, x1, z1, h, mask = 0) {
-        const node = new BABYLON.TransformNode(name, this.scene);
-        node.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
-        this.colliders.push({ node, size: new BABYLON.Vector3(x1 - x0, h, z1 - z0), mask });
+        this.colliders.push({ name, x: (x0 + x1) / 2, z: (z0 + z1) / 2, rotY: 0, sx: x1 - x0, sy: h, sz: z1 - z0, mask });
     }
 
     // ---------------------------------------------------------- malhas finais
