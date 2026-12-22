@@ -1031,7 +1031,10 @@ class Char3DModel {
 		vd.applyToMesh(mesh, false);
 		const E = this.scene.getEngine(), vb = (data, kind, size) => mesh.setVerticesBuffer(new BABYLON.VertexBuffer(E, data, kind, false, false, size, true, 0, size));
 		vb(P1, 'ip', 3); vb(N1, 'in1', 3); vb(P2 || P1, 'p2', 3); vb(N2 || N1, 'n2', 3); vb(SK, 'sk', 4); vb(MT, 'mt', 2);
-		vb(FA || new Float32Array(n * 4), 'fa', 4); vb(FB || new Float32Array(n), 'fb', 1);
+		const F = new Float32Array(n * 5);                    // ('fa' e 'fb' num buffer só: seriam 9, e o WebGPU aceita 8)
+		for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) F[i * 5 + k] = FA ? FA[i * 4 + k] : 0; F[i * 5 + 4] = FB ? FB[i] : 0; }
+		const fb = new BABYLON.Buffer(E, F, false, 5, false, true);
+		mesh.setVerticesBuffer(fb.createVertexBuffer('fa', 0, 4)); mesh.setVerticesBuffer(fb.createVertexBuffer('fb', 4, 1));
 		mesh.forcedInstanceCount = n;
 		mesh.isPickable = false; mesh._char3d = true;
 		mesh.alwaysSelectAsActiveMesh = true;                 // (os pontos estão no espaço dos ossos: a caixa não vale)
@@ -1047,7 +1050,7 @@ class Char3DModel {
 		vd.positions = P.p1; vd.indices = idx;
 		vd.applyToMesh(mesh, false);
 		const E = this.scene.getEngine(), VB = BABYLON.VertexBuffer;
-		const vb = (data, kind, size, type, norm) => mesh.setVerticesBuffer(new VB(E, data, kind, false, false, size, false, 0, size, type, !!norm));
+		const vb = (data, kind, size, type, norm) => { const D = GfxBackend.vertexData(data, norm); mesh.setVerticesBuffer(new VB(E, D, kind, false, false, size, false, 0, size, D === data ? type : VB.FLOAT, !!norm)); };
 		vb(P.p2, 'p2', 3, VB.FLOAT); vb(sk, 'sk', 4, VB.UNSIGNED_BYTE); vb(mt, 'mt', 4, VB.BYTE); vb(fp, 'fp', 4, VB.SHORT);
 		vb(n1, 'in1', 4, VB.BYTE, true); vb(n2, 'n2', 4, VB.BYTE, true); vb(ux, 'ux', 4, VB.UNSIGNED_SHORT, true);
 		mesh.isPickable = false; mesh._char3d = true;

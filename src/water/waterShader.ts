@@ -126,7 +126,8 @@ const WaterShader = {
                 bool straight = z0 < far && (film ? abs(d0) < 0.08 : z0 > zw && d0 > 0.0);
                 if (bent || straight) {
                     vec3 P = bent ? P1 : P0;
-                    vec4 seen = texture2D(sceneTex, bent ? uv1 : uv);
+                    vec2 seenUv = bent ? uv1 : uv;                             // (fora da leitura: exigência do conversor do WebGPU)
+                    vec4 seen = texture2D(sceneTex, seenUv);
                     if (seen.a > 0.05) bg = seen.rgb / seen.a;                    // (na borda do desenho o filtro mistura o vazio, de alfa 0)
                     dv = max(0.0, vPos.y - P.y);
                     path = min(length(P - vPos), dv * 5.0);

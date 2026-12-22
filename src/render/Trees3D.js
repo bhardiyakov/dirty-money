@@ -618,7 +618,7 @@ const Trees3D = {
                                 baseColor.rgb = mix(vec3(0.22, 0.3, 0.16) * trTn, baseColor.rgb, trM);
                             }
                             baseColor.rgb *= trSh * (0.74 + 0.48 * trN);
-                            #ifdef WEBGL2
+                            #if defined(WEBGL2) || defined(WEBGPU)
                             {
                                 vec3 trDx = dFdx(vPositionW), trDy = dFdy(vPositionW), trR1 = cross(trDy, normalW), trR2 = cross(normalW, trDx);
                                 float trDet = dot(trDx, trR1);

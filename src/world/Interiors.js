@@ -334,7 +334,7 @@ const Interiors = {
 		g.fillStyle = '#fff'; g.fillRect(0, 72, TW, 8);
 		const img = g.getImageData(0, 0, TW, TH).data, D = new Uint8Array(TW * TH * 2);
 		for (let i = 0, j = 0; i < img.length; i += 4, j += 2) { D[j] = img[i]; D[j + 1] = img[i + 3]; }
-		const tex = new BABYLON.RawTexture(D, TW, TH, BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+		const tex = new BABYLON.RawTexture(D, TW, TH, GfxBackend.format(BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA), scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		tex.name = 'exitArrowWord'; tex.hasAlpha = true; tex.wrapU = tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
 		const P = [], C = [], U = [], I = [], N = [], WU = [0.5, 76 / TH];
 		// px do desenho antigo (512 × 640) → o plano: x = (px − 256)/512 × 1,9, y = (320 − py)/640 × 2,375; z < 0 = mais para cima

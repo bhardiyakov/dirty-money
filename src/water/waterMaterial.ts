@@ -133,7 +133,7 @@ const SeaShading = {
         return `
             // pegada do pixel no chão (u): a onda que cabe em poucos pixels sai da normal (senão o brilho pisca)
             float seaFootprint(vec2 p) {
-            #ifdef WEBGL2
+            #if defined(WEBGL2) || defined(WEBGPU)
                 return length(fwidth(p));
             #else
                 return 0.0;

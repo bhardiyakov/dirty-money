@@ -64,7 +64,7 @@ const Shops3D = {
         const img = g.getImageData(0, 0, W, H).data, D = new Uint8Array(W * H * 2);
         for (let i = 0, j = 0; i < img.length; i += 4, j += 2) { D[j] = img[i]; D[j + 1] = img[i + 3]; }
         cv.width = cv.height = 0;
-        const t = new BABYLON.RawTexture(D, W, H, BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+        const t = new BABYLON.RawTexture(D, W, H, GfxBackend.format(BABYLON.Constants.TEXTUREFORMAT_LUMINANCE_ALPHA), scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
         t.name = 'shopText'; t.wrapU = t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; t.hasAlpha = true; t.anisotropicFilteringLevel = 8;
         return (this._tex = t);
     },

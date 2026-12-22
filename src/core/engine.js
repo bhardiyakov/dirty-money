@@ -12,7 +12,7 @@ class GameEngine {
 		// Sem MSAA no contexto e sem adaptToDeviceRatio: o controle da escala é nosso (_applyScale). No modo pixel art os pixels são
 		// duros; na alta definição o antisserrilhado e a densidade do monitor vêm do gráfico suave (render/Smooth.js), que liga/desliga
 		// na hora (o MSAA do contexto não poderia mudar sem recriá-lo).
-		this.engine = new BABYLON.Engine(this.canvas, false, {
+		this.engine = GfxBackend.engine() || new BABYLON.Engine(this.canvas, false, {
 			antialias: false,
 			adaptToDeviceRatio: false,
 			// Não guarda na RAM uma cópia de cada textura/buffer só para recriar tudo se o contexto WebGL cair: o jogo gera centenas

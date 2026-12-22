@@ -796,7 +796,8 @@ const CarArt3D = {
 				float dhx = 0.0, dhy = 0.0;
 				if (lod < 0.5) {
 					vec3 Lm = vLP.xyz;
-					dd = texture2D(detailTex, (abs(N.y) > 0.7 ? Lm.xz : vec2(Lm.x + Lm.z, Lm.y)) * 0.5);
+					vec2 duv = abs(N.y) > 0.7 ? Lm.xz : vec2(Lm.x + Lm.z, Lm.y);              // (fora da leitura: o conversor do WebGPU não aceita desvio na coordenada)
+					dd = texture2D(detailTex, duv * 0.5);
 					float hb = dd.r * lookAmp;
 					dpx = dFdx(vWS.xyz); dpy = dFdy(vWS.xyz); dhx = dFdx(hb); dhy = dFdy(hb);
 				}

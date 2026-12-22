@@ -55,7 +55,7 @@ Cruzei a página oficial de mudanças incompatíveis (7.0 a 9.15) com o código 
 1. **Atualizar, mas como uma etapa própria e isolada**, antes da etapa de iluminação. O ganho que importa ao plano é o
    clustered lighting (9.0), que é o que permite a noite com luzes de verdade sem estourar o desempenho. O Frame Graph é um bônus
    de memória.
-2. **Ficar no WebGL 2.** O WebGPU é melhor em teoria, mas exigiria converter os 58 shaders e os 5 plugins, e não é o gargalo
+2. (Atualização de dezembro de 2026: o WebGPU existe como opção, ver `render-ps3.md`.) **Ficar no WebGL 2.** O WebGPU é melhor em teoria, mas exigiria converter os 58 shaders e os 5 plugins, e não é o gargalo
    hoje. Fica para depois, se a medição pedir.
 3. **Procedimento proposto** (numa branch, sem mudar nada visual):
    - trocar `vendor/babylon.min.js` e o Havok pela mesma versão do npm;

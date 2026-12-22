@@ -64,7 +64,7 @@ const Sea = {
         this.scene = scene;
         const M = SeaWaves.ensureMask();
         if (M) {
-            const t = new BABYLON.RawTexture(M.data, M.nx, M.nz, BABYLON.Constants.TEXTUREFORMAT_LUMINANCE, scene, false, false, BABYLON.Texture.NEAREST_SAMPLINGMODE);
+            const t = new BABYLON.RawTexture(M.data, M.nx, M.nz, GfxBackend.format(BABYLON.Constants.TEXTUREFORMAT_LUMINANCE), scene, false, false, BABYLON.Texture.NEAREST_SAMPLINGMODE);
             t.wrapU = t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
             t.name = 'seaMask';
             this.maskTex = t;

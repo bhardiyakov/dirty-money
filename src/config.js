@@ -201,6 +201,10 @@ const Config = {
 	// Luz do sol (direção em que a luz VIAJA). Luz vem do noroeste, sombras caem p/ sudeste,
 	// coerente com o sombreamento baked dos sprites (luz no canto superior esquerdo).
 	light: {
+		// RESPOSTA DAS SUPERFÍCIES (src/gfx/SurfaceLook.ts; `?superficie=0` desliga): brilho do sol e reflexo do céu em tudo que é do mundo.
+		surface: { on: true, sun: 1.5, key: 0.32, sky: 0.9, wetDark: 0.42 },
+		// CURVA DE FILME da passada final (src/gfx/FilmPost.ts): exposição de dia e de noite, onde o alto começa a dobrar e o que vira branco.
+		film: { exposureDay: 1.12, exposureNight: 1.0, shoulder: 0.78, white: 2.6 },
 		sunDir: [0.6, -1.8, -0.45],
 		// LUZ FÍSICA (render/Lighting.js; `?luz=ceu` ou `?luz=cor` para comparar, `?luz=0` desliga as duas). Em todos os presets.
 		sky: true,             // luz do céu: sombra fria, sol quente, personagens na sombra com a cor dela
