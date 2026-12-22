@@ -1,4 +1,4 @@
-// GERADO de src/gfx/SurfaceLook.ts (sha1 f13a7e9cd3cf92052f5ad2896784f13a5349939f) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/gfx/SurfaceLook.ts (sha1 0efc1c4384b8aaf966980363718187fc2a8278e0) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // SurfaceLook: a resposta das superfícies ao sol e ao céu, em todo StandardMaterial do mundo (padrão dos consoles de 2008–2013).
 //
@@ -28,7 +28,11 @@ const SurfaceLook = {
     OTHER: { match: /./, spec: 0.16, gloss: 22, f0: 0.03, wet: 0.2 },
     // Água, impostores e o que é pintura ou luz pura já têm o próprio shader, ou não têm normal que preste.
     SKIP: /^water|lodImpostor|contactAO|Shadow|Blur|Glow|sala3d|celular|gpuCheck/,
+    // A hora do jogo muda a luz um fio por quadro, e qualquer mudança aqui faz cada material reenviar o bloco inteiro de uniforms (~1,3 KB):
+    // os valores só trocam quando algum andou mais que isto (metade de um tom de 8 bits).
+    STEP: 0.002,
     frame: null,
+    _next: null,
     _registered: false,
     // (lido uma vez: `on` é perguntado por material, em todo quadro)
     forced: (() => {
@@ -46,7 +50,9 @@ const SurfaceLook = {
             return;
         this._registered = true;
         const zero = () => new BABYLON.Vector4(0, 0, 0, 0);
-        this.frame = { sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero() };
+        const blank = () => ({ sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero() });
+        this.frame = blank();
+        this._next = blank();
         // Em TODO StandardMaterial, mesmo nos que ficam de fora (SKIP, com o #define desligado): o shader compilado é dividido entre
         // materiais de mesmos defines, e o bloco de uniforms tem de ter o mesmo tamanho em todos.
         BABYLON.RegisterMaterialPlugin('SurfaceLook', (m) => {
@@ -56,8 +62,8 @@ const SurfaceLook = {
     },
     // Todo quadro, depois da hora e do tempo. Dentro dos interiores o sol e o céu não entram.
     update(game) {
-        const f = this.frame, ge = game.gameEngine;
-        if (!f)
+        const now = this.frame, f = this._next, ge = game.gameEngine;
+        if (!now || !f)
             return;
         const S = Config.light.surface, sun = ge.sun, d = ge.sunDir, inside = typeof Interiors !== 'undefined' && !!Interiors.active;
         const force = inside ? 0 : Math.max(0, sun.intensity - 0.2) * S.sun, c = sun.diffuse;
@@ -68,6 +74,10 @@ const SurfaceLook = {
         const wet = !inside && typeof Weather !== 'undefined' && Weather.cur ? Math.min(1, Weather.cur.k * 1.2) : 0;
         f.zenith.set(zen[0], zen[1], zen[2], wet);
         f.horizon.set(fog.r, fog.g, fog.b, S.wetDark);
+        const keys = Object.keys(now);
+        if (keys.some((k) => !now[k].equalsWithEpsilon(f[k], this.STEP)))
+            for (const k of keys)
+                now[k].copyFrom(f[k]);
     },
     DEFINITIONS: `
         #ifdef SURFLOOK

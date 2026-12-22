@@ -173,7 +173,7 @@ class RenderCuller {
 		this.stats.static = this.staticSet.size;
 		if (this.enabled && !this._hooked) {
 			this._hooked = true;
-			this.scene.getActiveMeshCandidates = () => this._candidates();
+			this.scene.getActiveMeshCandidates = () => ThinMerge.collect(this.scene, this._candidates());      // (plantas do mesmo modelo num desenho só)
 		}
 		if (this.sortOpaque !== false && !this._sorted) { this._sorted = true; RenderCuller.sortOpaque(this.scene); }
 	}

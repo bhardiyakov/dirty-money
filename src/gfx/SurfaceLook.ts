@@ -46,7 +46,12 @@ const SurfaceLook = {
     // Água, impostores e o que é pintura ou luz pura já têm o próprio shader, ou não têm normal que preste.
     SKIP: /^water|lodImpostor|contactAO|Shadow|Blur|Glow|sala3d|celular|gpuCheck/,
 
+    // A hora do jogo muda a luz um fio por quadro, e qualquer mudança aqui faz cada material reenviar o bloco inteiro de uniforms (~1,3 KB):
+    // os valores só trocam quando algum andou mais que isto (metade de um tom de 8 bits).
+    STEP: 0.002,
+
     frame: null as SurfaceFrame | null,
+    _next: null as SurfaceFrame | null,
     _registered: false,
 
     // (lido uma vez: `on` é perguntado por material, em todo quadro)
@@ -67,7 +72,9 @@ const SurfaceLook = {
         if (this._registered || typeof BABYLON === 'undefined') return;
         this._registered = true;
         const zero = (): BABYLON.Vector4 => new BABYLON.Vector4(0, 0, 0, 0);
-        this.frame = { sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero() };
+        const blank = (): SurfaceFrame => ({ sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero() });
+        this.frame = blank();
+        this._next = blank();
         // Em TODO StandardMaterial, mesmo nos que ficam de fora (SKIP, com o #define desligado): o shader compilado é dividido entre
         // materiais de mesmos defines, e o bloco de uniforms tem de ter o mesmo tamanho em todos.
         BABYLON.RegisterMaterialPlugin('SurfaceLook', (m) => {
@@ -78,8 +85,8 @@ const SurfaceLook = {
 
     // Todo quadro, depois da hora e do tempo. Dentro dos interiores o sol e o céu não entram.
     update(game: GfxGame): void {
-        const f = this.frame, ge = game.gameEngine;
-        if (!f) return;
+        const now = this.frame, f = this._next, ge = game.gameEngine;
+        if (!now || !f) return;
         const S = Config.light.surface, sun = ge.sun, d = ge.sunDir, inside = typeof Interiors !== 'undefined' && !!Interiors.active;
         const force = inside ? 0 : Math.max(0, sun.intensity - 0.2) * S.sun, c = sun.diffuse;
         f.sunDir.set(-d.x, -d.y, -d.z, ge.shadowGenerator.getDarkness());
@@ -89,6 +96,8 @@ const SurfaceLook = {
         const wet = !inside && typeof Weather !== 'undefined' && Weather.cur ? Math.min(1, Weather.cur.k * 1.2) : 0;
         f.zenith.set(zen[0], zen[1], zen[2], wet);
         f.horizon.set(fog.r, fog.g, fog.b, S.wetDark);
+        const keys = Object.keys(now) as (keyof SurfaceFrame)[];
+        if (keys.some((k) => !now[k].equalsWithEpsilon(f[k], this.STEP))) for (const k of keys) now[k].copyFrom(f[k]);
     },
 
     DEFINITIONS: `

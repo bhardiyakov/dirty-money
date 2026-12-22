@@ -1222,6 +1222,28 @@ O filtro dos postes por distância (`Trees3D.cullAdd`, nível Mínimo) podia ler
 derrubar a pré-carga: corrigido. Pendente: `tests/73_celular` acusa 231 MB de geometria para um teto de 230 — já no main de
 antes desta rodada.
 
+## Desenho da cena (dezembro de 2026)
+
+O gargalo do desenho é a CPU falando com a placa: chamadas e blocos de uniforms reenviados, mais que triângulos.
+
+- **Plantas do mesmo modelo num desenho só** (`src/render/ThinMerge.js`): a planta é uma malha por espécie, célula e nível de detalhe. Na
+  lista de candidatas do quadro, as que estão à vista e dividem os buffers viram um lote. As malhas das células não mudam (LOD, sombra e
+  streaming seguem com elas). O lote só sobe para a placa quando muda quem está nele. `?juntar=0` desliga.
+- **Blocos de uniforms que não mudam não sobem**: a hora do jogo mudava o sol e o céu um fio por quadro, e cada material reenviava ~1,4 KB.
+  A luz das superfícies anda em passos de 0,002 (`SurfaceLook.STEP`), a das janelas em 1/256, e as fachadas pararam de receber um relógio
+  que nenhum shader lia.
+
+| Centro, 640×360 (renderizador por software) | antes | depois |
+|---|---|---|
+| Médio: chamadas à placa por quadro | 1.870 | 1.624 |
+| Médio: envios de buffer (`bufferSubData`) | 106 | ≤ 65 |
+| Mínimo + 8×: chamadas por quadro | 871 | 809 |
+| Médio: desenhos de planta (teste `desenho_junto`) | 51 | 28 |
+| Médio: quadro completo, câmera parada | ~178 ms | ~181 ms (igual, dentro do ruído) |
+
+O tempo não mudou de forma mensurável no renderizador por software, que gasta quase tudo em pixels. O que caiu foram as chamadas; quanto
+isso vale em FPS só uma placa real diz (`?bench`, com e sem `juntar=0`).
+
 ## Faxina de dezembro de 2026
 
 Medido no Chromium dos testes, detalhe Mínimo + 8×, Centro:
