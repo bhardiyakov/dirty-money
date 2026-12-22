@@ -267,7 +267,7 @@ const CarArt3D = {
 
 	// ONDE ESTÃO AS LÂMPADAS do modelo (m sem a escala, do lado direito — o esquerdo é o espelho), tiradas dos PRÓPRIOS vértices de
 	// cada lente: farol (tipo 6, na frente), lanterna (7, atrás), setas (8) e ré (9). x/y = o miolo da lente, z = a ponta dela (a
-	// superfície de fora), xo = a borda de fora, h = a altura da lente. null = o modelo não tem aquela lâmpada. Uma vez por modelo.
+	// superfície de fora), zm = o meio dela no comprimento, xo = a borda de fora, h = a altura da lente. null = o modelo não tem aquela lâmpada. Uma vez por modelo.
 	lampsOf(id) {
 		const D = this._defs[id];
 		if (!D) return null;
@@ -278,10 +278,10 @@ const CarArt3D = {
 			if (k === 4 && /^farol/.test(D.mats[b.M[i]].n)) k = 10;                  // (o refletor do farol: o farol de quem não tem lente acesa — o superesportivo)
 			if (k < 6 || k > 10) continue;
 			const x = Math.abs(b.P[i * 3] * b.q), y = b.P[i * 3 + 1] * b.q, z = b.P[i * 3 + 2] * b.q, f = z >= 0;
-			const key = 'htsrb'[k - 6] + (f ? 'F' : 'R'), a = acc[key] || (acc[key] = { n: 0, x: 0, y: 0, ze: f ? -9 : 9, xo: 0, y0: 9, y1: -9 });
-			a.n++; a.x += x; a.y += y; a.ze = f ? Math.max(a.ze, z) : Math.min(a.ze, z); a.xo = Math.max(a.xo, x); a.y0 = Math.min(a.y0, y); a.y1 = Math.max(a.y1, y);
+			const key = 'htsrb'[k - 6] + (f ? 'F' : 'R'), a = acc[key] || (acc[key] = { n: 0, x: 0, y: 0, z: 0, ze: f ? -9 : 9, xo: 0, y0: 9, y1: -9 });
+			a.n++; a.x += x; a.y += y; a.z += z; a.ze = f ? Math.max(a.ze, z) : Math.min(a.ze, z); a.xo = Math.max(a.xo, x); a.y0 = Math.min(a.y0, y); a.y1 = Math.max(a.y1, y);
 		}
-		const out = (a) => (a && a.n >= 8 ? { x: a.x / a.n, y: a.y / a.n, z: a.ze, xo: a.xo, h: a.y1 - a.y0 } : null);
+		const out = (a) => (a && a.n >= 8 ? { x: a.x / a.n, y: a.y / a.n, z: a.ze, zm: a.z / a.n, xo: a.xo, h: a.y1 - a.y0 } : null);
 		const tail = out(acc.tR);
 		// (sem farol nenhum na malha — o superesportivo de faróis escamoteáveis: na ponta da frente, na altura e no afastamento da lanterna)
 		const head = out(acc.hF) || out(acc.bF) || (tail && D.max ? { x: tail.x, y: tail.y * 0.92, z: D.max[2] * 0.97, xo: tail.xo, h: Math.min(tail.h, 0.08) } : null);
@@ -688,6 +688,8 @@ const CarArt3D = {
 			uniform vec4 lmT;         // o miolo da LANTERNA
 			uniform vec4 cabU;        // a CABEÇA de quem vai no banco da frente (x do lado direito, y, z, raio) — 0 = sem cabine
 			uniform sampler2D paints;
+			uniform sampler2D lfTex;       // o campo de luz da noite (render/NightLights.js): postes, vitrines, faróis e giroflex na lataria
+			uniform vec4 lfP;              // centro x, z, 1 / tamanho, força
 			uniform float paintRows;
 			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
@@ -1007,6 +1009,21 @@ const CarArt3D = {
 					facet = 0.9 + 0.2 * smoothstep(0.35, 0.0, length(fc));
 				}
 				col *= tint * vWS.w;
+				// ---- A RUA ACESA NA LATARIA: a luz que cai ali (a mesma do chão) e, no verniz e no vidro, o REFLEXO dela — o campo lido
+				// adiante, para onde o raio refletido aponta: a lâmpada desliza pelo capô com o carro andando. Uma ou duas leituras.
+				if (lfP.w > 0.0) {
+					vec2 lu = (vWS.xz - lfP.xy) * lfP.z + 0.5;
+					if (lu.x > 0.0 && lu.x < 1.0 && lu.y > 0.0 && lu.y < 1.0) {
+						vec4 lf = texture2D(lfTex, lu);
+						float hb = clamp(lf.a / max(max(lf.r, lf.g), 0.001), 0.0, 1.0);
+						vec3 li = lf.rgb * lfP.w * mix(1.0, 1.0 - 0.8 * smoothstep(dims.y * 0.5, dims.y * 0.8, L.y), hb);
+						col += c * (glass > 0.5 ? 0.1 : 0.5) * (vec3(1.0) - exp(-li)) * (0.55 + 0.45 * abs(N.y)) * ao;
+						if (lod < 1.5 && kind < 12.5) {
+							vec3 lr = texture2D(lfTex, clamp(lu + R.xz * (3.0 + 5.0 * abs(R.y)) * lfP.z, 0.0, 1.0)).rgb * lfP.w;
+							col += (vec3(1.0) - exp(-lr)) * (0.05 + 0.45 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0)) * (1.0 - rough) * ao;
+						}
+					}
+				}
 				// ---- A LUZ DAS LÂMPADAS NA PRÓPRIA LATARIA (LOD 0/1): o farol aceso clareia o para-choque e o capô em volta da lente, a
 				// lanterna tinge de vermelho a traseira — forte à noite, quase nada de dia (o sol apaga). Pela distância ao miolo da lente
 				// do modelo (lmH/lmT, CarArt3D.lampsOf); o farol/lanterna quebrado (bits 32768..) não acende nada daquele lado.
@@ -1049,13 +1066,15 @@ const CarArt3D = {
 	_material() {
 		const m = new BABYLON.ShaderMaterial('car3d', this._scene, { vertex: 'car3d', fragment: 'car3d' }, {
 			attributes: ['position', 'normal', 'color', 'pbr', 'wc', 'ia', 'ib', 'ic', 'pa', 'pb', 'pc'],
-			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'lookAmp', 'lmH', 'lmT', 'cabU'],
-			samplers: ['paints', 'envMap', 'envBlur', 'detailTex'],
+			uniforms: ['world', 'viewProjection', 'squash', 'paintRows', 'eye', 'sunL', 'sunC', 'tint', 'fogP', 'fogC', 'skyZ', 'skyH', 'dmU', 'axU', 'partP', 'partA', 'lookAmp', 'lmH', 'lmT', 'cabU', 'lfP'],
+			samplers: ['paints', 'envMap', 'envBlur', 'detailTex', 'lfTex'],
 		});
 		m.setTexture('paints', this._paints);
 		m.setTexture('envMap', CarLook.env);              // (as texturas do acabamento: UMA de cada para todos os carros)
 		m.setTexture('envBlur', CarLook.envBlur);
 		m.setTexture('detailTex', CarLook.detail);
+		m.setTexture('lfTex', NightLights.tex || NightLights._emptyTex());
+		m.setVector4('lfP', BABYLON.Vector4.Zero());
 		m.setFloat('lookAmp', CarLook.AMP);
 		m.setFloat('paintRows', this._paints._rows);
 		m.setFloat('squash', this.squash);
@@ -1138,6 +1157,7 @@ const CarArt3D = {
 			mt.setColor3('skyZ', u.z); mt.setVector4('skyH', u.h);
 			mt.setVector3('eye', u.e); mt.setVector3('sunL', u.l); mt.setColor3('sunC', u.c); mt.setFloat('squash', mt === this.material && !S && !chase ? this.squash : 0);
 			mt.setVector4('fogP', fp); mt.setColor3('fogC', sc.fogColor);
+			if (NightLights.tex) { mt.setTexture('lfTex', NightLights.tex); mt.setVector4('lfP', S ? (this._lf0 || (this._lf0 = BABYLON.Vector4.Zero())) : NightLights.P); }
 			if (S) mt.setColor3('tint', S.tint); else if (tint) mt.setColor3('tint', tint);
 		}
 		for (const id in M) {
@@ -1294,9 +1314,9 @@ class Car3DActor {
 		// ... e, no carro e na moto, a lente DE VERDADE de cada modelo (CarArt3D.lampsOf): o farol e a lanterna têm cada um a sua altura,
 		// o seu afastamento e a sua ponta (yR/xR = as da lanterna; xo = a borda de fora do farol, onde fica a seta)
 		const LM = (this.kind === 'car' || this.kind === 'moto') && CarArt3D.lampsOf(modelId), Gk = this.lampGeom, k = this.k;
-		Gk.yR = Gk.y; Gk.xR = Gk.x; Gk.xo = Gk.x + 0.3 * k; Gk.hH = 0.14 * k; Gk.hT = 0.14 * k;
-		if (LM && LM.head) { Gk.x = LM.head.x * k; Gk.y = LM.head.y * k; Gk.zF = LM.head.z * k; Gk.xo = LM.head.xo * k; Gk.hH = Math.max(0.06, LM.head.h) * k; }
-		if (LM && LM.tail) { Gk.xR = LM.tail.x * k; Gk.yR = LM.tail.y * k; Gk.zR = LM.tail.z * k; Gk.hT = Math.max(0.06, LM.tail.h) * k; }
+		Gk.yR = Gk.y; Gk.xR = Gk.x; Gk.xo = Gk.x + 0.3 * k; Gk.hH = 0.14 * k; Gk.hT = 0.14 * k; Gk.zFm = Gk.zF; Gk.zRm = Gk.zR;
+		if (LM && LM.head) { Gk.x = LM.head.x * k; Gk.y = LM.head.y * k; Gk.zF = LM.head.z * k; Gk.zFm = (LM.head.zm !== undefined ? LM.head.zm : LM.head.z) * k; Gk.xo = LM.head.xo * k; Gk.hH = Math.max(0.06, LM.head.h) * k; }
+		if (LM && LM.tail) { Gk.xR = LM.tail.x * k; Gk.yR = LM.tail.y * k; Gk.zR = LM.tail.z * k; Gk.zRm = LM.tail.zm * k; Gk.hT = Math.max(0.06, LM.tail.h) * k; }
 		else if (LM && LM.head) { Gk.xR = Gk.x; Gk.yR = Gk.y; }
 		Gk.real = !!(LM && LM.head);
 		// the tailpipe's mouth (CarLights puts the exhaust smoke there; m from the centre: x = right, y = above the road, z = forward):

@@ -1,6 +1,6 @@
 // LÂMPADAS, VIDROS, INTERIOR E PASSAGEIRO dos carros 3D (art/CarArt3D.js, vehicle/CarLights.js, Game._passengerTick):
 //   • cada modelo sabe onde ficam as PRÓPRIAS lentes (farol na frente, lanterna atrás, nas alturas e afastamentos do modelo) e o
-//     brilho aceso fica em cima da lente — de frente para a câmera, na linha entre a lente e o olho;
+//     clarão aceso sai da lente (render/LampFlares.js: a placa o vira para a câmera);
 //   • a cabine (pelos vidros) dá o lugar da cabeça de quem vai sentado e a caixa escura que aparece com a porta aberta; o forro e
 //     os bancos viram o tipo "interior" (escuro e borrado);
 //   • as silhuetas: motorista e passageiro vão nos bits da instância (estacionado = ninguém);
@@ -65,19 +65,20 @@ module.exports = {
         });
         await gameWait(page, 1.5, 200000);
         const C = await page.evaluate(() => {
-            const { car, park } = window._t, CL = game.carLights, s = CL.slots.get(car), v = car.visual, G = v.lampGeom, g = CL.glow;
-            const q = CL._lamp(v, -G.x, G.y, G.zF + 0.03, car.position, Math.sin(v.heading), Math.cos(v.heading), car.elev || 0);
-            const lamp = { x: q.wx, y: q.wy + (typeof Relief !== 'undefined' && Relief.on ? Relief.at(q.wx, q.wz) : 0), z: q.wz };
-            const o = s.hl[0] * 12, P = g.pos, cen = { x: (P[o] + P[o + 3] + P[o + 6] + P[o + 9]) / 4, y: (P[o + 1] + P[o + 4] + P[o + 7] + P[o + 10]) / 4, z: (P[o + 2] + P[o + 5] + P[o + 8] + P[o + 11]) / 4 };
-            const e = game.scene.activeCamera.globalPosition, ex = e.x - lamp.x, ey = e.y - lamp.y, ez = e.z - lamp.z, el = Math.hypot(ex, ey, ez);
-            const ax = cen.x - lamp.x, ay = cen.y - lamp.y, az = cen.z - lamp.z, along = (ax * ex + ay * ey + az * ez) / el;
-            const off = Math.sqrt(Math.max(0, ax * ax + ay * ay + az * az - along * along));
-            const tall = Math.abs(P[o + 1] - P[o + 7]) + Math.abs(P[o + 4] - P[o + 10]);        // (de frente para a câmera: o quad não é deitado)
+            const { car, park } = window._t, CL = game.carLights, v = car.visual, G = v.lampGeom, F = CL.flares, D = F.data;
+            // o clarão do farol esquerdo: a instância mais perto da lente do modelo
+            const h = v.heading, fx = Math.sin(h), fz = Math.cos(h), gw = v._gw || [0, 0, 0, 0], base = (gw[0] + gw[1]) / 2;
+            const lamp = { x: car.position.x - fz * G.x + fx * G.zFm, y: base + G.y, z: car.position.z + fx * G.x + fz * G.zFm };
+            let off = 9, tall = 0, along = 0;
+            for (let i = 0; i < F.n; i++) {
+                const o = i * 16, d = Math.hypot(D[o] - lamp.x, D[o + 1] - lamp.y, D[o + 2] - lamp.z);
+                if (d < off) { off = d; tall = D[o + 3]; along = D[o + 4] * fx + D[o + 6] * fz; }
+            }
             const lit = car.visual.lamps.head;
             return { real: G.real, off, along, tall, lit, occ: car.visual.occ, occP: park.visual.occ, shader: CarArt3D.material.getEffect().isReady() };
         });
-        c.ok(C.real && C.lit > 0.3 && C.off < 0.05 && C.along > 0 && C.along < 0.7, `o brilho do farol aceso fica na lente do modelo, puxado para a câmera (desvio ${C.off.toFixed(3)} m, ${C.along.toFixed(2)} m à frente)`);
-        c.ok(C.tall > 0.1, `o halo fica de frente para a câmera, não deitado no chão (altura ${C.tall.toFixed(2)} m)`);
+        c.ok(C.real && C.lit > 0.3 && C.off < 0.08 && C.along > 0.98, `o clarão do farol aceso sai da lente do modelo e aponta para a frente do carro (desvio ${C.off.toFixed(3)} m)`);
+        c.ok(C.tall > 0.1, `o clarão tem tamanho (${C.tall.toFixed(2)} m)`);
         c.ok(C.occ === 524288 + 1048576 && C.occP === 0, `silhuetas: motorista + passageiro no carro circulando (${C.occ}), ninguém no estacionado (${C.occP})`);
         c.ok(C.shader, 'o shader dos carros compila com o interior, as silhuetas e a luz das lâmpadas');
 
