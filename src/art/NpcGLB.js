@@ -87,6 +87,8 @@ const NpcGLB = {
 		}
 		if (a._op) { if (a._glbSeed == null) a._glbSeed = Math.random(); if ((this._hash('op:' + I.type + '#' + I.v + ':' + a._glbSeed) % 1000) / 1000 < this.OP_BALACLAVA) id = 'pm_balaclava'; }
 		if (a._mototaxi) id = 'mototaxi';
+		// (UNIFORME sem modelo próprio — o frentista, world/GasStation.js: ator._uniforme = { model, cloth, bottom, hatC, shoe }, cores [r, g, b])
+		if (a._uniforme) { const U = a._uniforme; return { model: U.model, top: 'tee', legs: 'pants', hat: 'cap', w: 1, cores: { cloth: U.cloth, bottom: U.bottom, hatC: U.hatC, shoe: U.shoe } }; }
 		const M = id && this.MODELS[id];
 		return M ? { model: id, top: M.dressed.top, legs: M.dressed.legs, hat: null, w: 1, uniform: true, band: M.band ? band : null } : null;
 	},
@@ -453,6 +455,7 @@ const NpcGLB = {
 		L.print = !!P.print;
 		L.uniform = !!P.uniform;                                                    // (farda: só a pele pintada)
 		L.band = P.band || null;                                                    // (bandido: o pano da cabeça na cor da facção)                                                        // (a estampa original do pano: só pele e cabelo pintados)
+		if (P.cores) Object.assign(L, P.cores);
 		L.skirt = P.legs === 'dress' && !dressed;                                   // (a saia de malha: só no vestido pintado)
 		L.key = [P.model, P.top, P.legs, L.print ? 'estampa' : '', L.uniform ? 'farda' : '', L.band ? 'pano' + L.band.join('.') : '', ...[L.skin, L.hair, L.cloth, L.bottom, L.shoe].map((c) => c.join('.'))].join('|');
 		L.parts = [P.model, L.skirt ? 'saia:' + L.cloth.join('.') : '', P.hat ? P.hat + ':' + L.hatC.join('.') : ''].join('|');

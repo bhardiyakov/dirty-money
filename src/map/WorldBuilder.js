@@ -1129,10 +1129,12 @@ class WorldBuilder {
             for (const c of blk.canopies || []) {
                 const t = this._batch('xtrim', c.x0, c.z0);
                 RoofCut.add([c.x0 - 0.05, c.z0 - 0.05, c.x1 + 0.05, c.z1 + 0.05], [c.x0, c.z0, c.x1, c.z1], c.h - 0.05, c.h);      // a laje some; os pilares ficam
+                if (c.piers) { this._stationCanopy(c, t); continue; }
                 for (const [px, pz] of [[c.x0 + 0.6, c.z0 + 0.6], [c.x1 - 0.6, c.z0 + 0.6], [c.x0 + 0.6, c.z1 - 0.6], [c.x1 - 0.6, c.z1 - 0.6]]) t.solid(px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, 0, c.h, white);
                 t.solid(c.x0, c.z0, c.x1, c.z1, c.h, c.h + 0.5, c.color);
                 t.solid(c.x0, c.z0, c.x1, c.z0 + 0.7, c.h + 0.5, c.h + 0.56, white); t.solid(c.x0, c.z1 - 0.7, c.x1, c.z1, c.h + 0.5, c.h + 0.56, white);        // frisos brancos (a cor do posto aparece no resto)
             }
+            for (const s of blk.stationPlans || []) this._stationGround(s);
             for (const d of blk.docks || []) {
                 const t = this._batch('trim', d.x0, d.z0);
                 t.solid(d.x0, d.z0, d.x1, d.z1, 0.18, 0.3, wood);
@@ -1141,8 +1143,10 @@ class WorldBuilder {
             }
             for (const w of blk.towers || []) {
                 const t = this._batch('trim', w.x, w.z), x = w.x, z = w.z;
-                if (w.kind === 'pump') { t.solid(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0, 1.6, white); t.solid(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 1.1, 1.6, red); }
-                else if (w.kind === 'sign') { t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 8, steel); t.solid(x - 1.8, z - 0.3, x + 1.8, z + 0.3, 6.4, 8.2, red); t.solid(x - 1.5, z - 0.35, x + 1.5, z + 0.35, 7.0, 7.6, white); }
+                if (w.station) {                                                                     // totem do posto: dois pés, a cor da marca no alto e o quadro de preços (as letras: GasStation)
+                    for (const s of [-0.85, 0.85]) t.solid(x + s - 0.12, z - 0.12, x + s + 0.12, z + 0.12, 0, 6.9, steel);
+                    t.solid(x - 1.1, z - 0.2, x + 1.1, z + 0.2, 2.6, 5.4, dark); t.solid(x - 1.25, z - 0.26, x + 1.25, z + 0.26, 5.4, 6.9, w.color); t.solid(x - 1.25, z - 0.27, x + 1.25, z + 0.27, 5.34, 5.46, white);
+                } else if (w.kind === 'sign') { t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 8, steel); t.solid(x - 1.8, z - 0.3, x + 1.8, z + 0.3, 6.4, 8.2, red); t.solid(x - 1.5, z - 0.35, x + 1.5, z + 0.35, 7.0, 7.6, white); }
                 else if (w.kind === 'water') {                                                       // caixa-d'água elevada: 4 pernas, tanque e tampa
                     for (const [a, b] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) t.solid(x + a - 0.35, z + b - 0.35, x + a + 0.35, z + b + 0.35, 0, 13, steel);
                     t.solid(x - 3, z - 3, x + 3, z + 3, 13, 14, dark); t.solid(x - 3.6, z - 3.6, x + 3.6, z + 3.6, 14, 19, [0.7, 0.75, 0.8]); t.solid(x - 2.4, z - 2.4, x + 2.4, z + 2.4, 19, 20.2, [0.55, 0.6, 0.66]);
@@ -1157,6 +1161,37 @@ class WorldBuilder {
                 }
             }
         }
+    }
+
+    // POSTO (CityGrid.stationPlan): a cobertura — testeira na cor da marca com friso branco, forro branco com painéis de luz (acesos à noite:
+    // _stationGlow e GasStation), pilares revestidos na linha das ilhas —, e as ilhas de concreto com balizador amarelo nas pontas. As bombas
+    // são o modelo em GLB (assets/props/bomba.glb), desenhadas pelo GasStation.
+    _stationCanopy(c, t) {
+        const white = [0.92, 0.93, 0.95], conc = [0.62, 0.61, 0.58], yel = [0.92, 0.74, 0.1], blk = [0.12, 0.12, 0.13], y = Config.city.curbHeight, k = c.color.map((v) => v * 0.62);
+        for (const p of c.piers) { t.solid(p.x - 0.2, p.z - 0.2, p.x + 0.2, p.z + 0.2, 0, c.h, white); t.solid(p.x - 0.24, p.z - 0.24, p.x + 0.24, p.z + 0.24, y, 1.1, c.color); }
+        t.solid(c.x0 + 0.1, c.z0 + 0.1, c.x1 - 0.1, c.z1 - 0.1, c.h, c.h + 0.12, white);                                   // forro
+        t.quad([c.x0, c.h, c.z0], [c.x1, c.h, c.z0], [c.x0, c.h, c.z1], [c.x1, c.h, c.z1], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], white);      // (visto de baixo)
+        t.solid(c.x0, c.z0, c.x1, c.z1, c.h + 0.12, c.h + 0.85, c.color);                                                  // testeira
+        t.solid(c.x0 - 0.03, c.z0 - 0.03, c.x1 + 0.03, c.z1 + 0.03, c.h + 0.3, c.h + 0.42, white);                          // friso
+        t.solid(c.x0 + 0.35, c.z0 + 0.35, c.x1 - 0.35, c.z1 - 0.35, c.h + 0.85, c.h + 0.88, k);                             // laje de cima, rebaixada na cor
+        for (const i of c.islands) { t.solid(i.x - i.hx, i.z - i.hz, i.x + i.hx, i.z + i.hz, 0, y + 0.13, conc); t.solid(i.x - i.hx - 0.03, i.z - i.hz - 0.03, i.x + i.hx + 0.03, i.z + i.hz + 0.03, y, y + 0.07, yel); }
+        for (const b of c.bol) for (let n = 0; n < 4; n++) t.solid(b.x - 0.07, b.z - 0.07, b.x + 0.07, b.z + 0.07, y + 0.12 + n * 0.19, y + 0.31 + n * 0.19, n % 2 ? blk : yel);
+    }
+    // O chão do posto: o pátio de asfalto sob a cobertura, as setas das pistas (o sentido da rua da frente) e as faixas das vagas.
+    _stationGround(s) {
+        const y = Config.city.curbHeight, w = [0.86, 0.86, 0.82], yel = [0.88, 0.7, 0.12], L = CityGrid.PUMP_LANE, [ax0, az0, ax1, az1] = s.apron;
+        this._batch('asphalt', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
+        const t = this._batch('trim', s.x, s.z), line = (x0, z0, x1, z1, c) => t.solid(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y, y + 0.03, c);
+        const dir = s.front;                                                             // (mão direita: a pista encostada no posto corre para −X com a rua ao sul, +X ao norte)
+        for (const p of s.pumps) for (const sd of [-1, 1]) {
+            const z = p.z + sd * L;
+            line(p.x - 2.5, z + sd * 1.05, p.x + 2.5, z + sd * 1.05 + 0.1, yel);        // o limite da vaga da bomba
+            const x = p.x + dir * 4.1;
+            line(x - 0.7, z - 0.07, x + 0.7, z + 0.07, w);                               // seta
+            for (let k = 0; k < 4; k++) line(x + dir * (0.7 - k * 0.12), z - 0.08 - k * 0.09, x + dir * (0.58 - k * 0.12), z + 0.08 + k * 0.09, w);
+        }
+        const zs = (d) => (s.front < 0 ? s.rect[1] + d : s.rect[3] - d);
+        for (const b of s.bays) for (const e of [-1.35, 1.35]) line(b.x + e - 0.05, zs(s.sd), b.x + e + 0.05, zs(s.sd + 4.9), w);
     }
 
     // Peças soltas dos bairros (map/Bairros.js: `pieces` dos quarteirões): piscina, deck, varanda, horta/milharal, poço, cruz, traves

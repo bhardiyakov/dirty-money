@@ -177,18 +177,17 @@ const RuralPlan = {
         for (const nd of RoadPlan.nodes) {
             if (n >= 5 || nd.legs < 3 || nd.kinds.has('urban') || nd.kinds.has('favela') || !nd.kinds.has('rural')) continue;
             for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-                const gx = nd.x + sx * (nd.hwNS + 8), gz = nd.z + sz * (nd.hwEW + 8);
-                const x0 = sx > 0 ? gx : gx - 30, z0 = sz > 0 ? gz : gz - 22, x1 = x0 + 30, z1 = z0 + 22;
-                if (!this.free(x0, z0, x1, z1, [B.GRASS, B.FARM, B.SCRUB, B.FOREST], 3)) continue;
-                // loja nos fundos (longe da rua), cobertura com bombas na frente
-                const far = { x: sx > 0 ? x1 - 12 : x0, z: sz > 0 ? z1 - 7 : z0 };
-                this.lot(far.x, far.z, far.x + 12, far.z + 7, 1, 'concrete1', 'conc1');
-                const cx0 = sx > 0 ? x0 + 1 : x1 - 15, cz0 = sz > 0 ? z0 + 1 : z1 - 10;
-                this.blk.canopies.push({ x0: cx0, z0: cz0, x1: cx0 + 14, z1: cz0 + 9, h: 4.4, color: [0.85, 0.2, 0.18] });
-                for (let k = 0; k < 3; k++) { const px = cx0 + 3 + k * 4, pz = cz0 + 4; this.solid(px - 0.5, pz - 0.5, px + 0.5, pz + 0.5, 1.6); this.blk.towers.push({ kind: 'pump', x: px, z: pz }); }
-                this.blk.towers.push({ kind: 'sign', x: sx > 0 ? x0 + 28 : x0 + 2, z: sz > 0 ? z0 + 1 : z1 - 1 });
-                const pumps = [0, 1, 2].map((k) => ({ x: cx0 + 3 + k * 4, z: cz0 + 4 })), st = { x: cx0 + 7, z: cz0 + 4.5, pumps, zone: [cx0 - 5, cz0 - 5, cx0 + 19, cz0 + 14], name: 'Posto da Estrada ' + (CityGrid.stations.length + 1) };
-                CityGrid.stations.push(st); CityGrid.addPoi({ type: 'gas', name: st.name, x: st.x, z: st.z });
+                const gx = nd.x + sx * (nd.hwNS + 8), gz = nd.z + sz * (nd.hwEW + 6);
+                const x0 = sx > 0 ? gx : gx - 32, z0 = sz > 0 ? gz : gz - 24, x1 = x0 + 32, z1 = z0 + 24;
+                if (!this.free(x0, z0, x1, z1, [B.GRASS, B.FARM, B.SCRUB, B.FOREST], 3) || !CityGrid.stationStreet([x0, z0, x1, z1], -sz)) continue;
+                // um quarteirão de verdade (chão, lojas com interior, gente), a frente para a rodovia (CityGrid.stationPlan)
+                const blk = { id: 'posto:' + n, district: 'rural', i: 9200 + n, j: 9200, biome: 'commercial', open: true, ground: 'plaza', slab: [x0, z0, x1, z1], foot: [x0, z0, x1, z1], sw: 0, r: 0, lots: [], props: [], fences: [], pieces: [], station: true };
+                CityGrid.blocks.push(blk);
+                const n0 = CityGrid.obstacles.length, p = CityGrid.stationPlan(blk, [x0, z0, x1, z1], sz > 0 ? -1 : 1, [0.85, 0.2, 0.18], 'Posto da Estrada ' + (CityGrid.stations.length + 1)), st = p.station;
+                CityGrid._carveDoors(p.lot);
+                for (const o of CityGrid.obstacles.slice(n0)) CityGrid._gridInsert(o);      // (a grade de sólidos já está montada: a loja entra nela com o vão da porta)
+                CityGrid.addObstacles(p.solids);
+                CityGrid.addPoi({ type: 'gas', name: st.name, x: st.x, z: st.z });
                 n++;
                 break;
             }

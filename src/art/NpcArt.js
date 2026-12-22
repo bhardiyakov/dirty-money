@@ -1161,6 +1161,8 @@ class NpcSheet {
 			dance: { as: 'idle', n: 16, fps: 10, loop: true }, cheer: { as: 'handsup', n: 8, fps: 8, loop: true }, walk_drunk: { as: 'walk', n: 16, fps: 8, loop: true },
 			phone: { as: 'idle', n: 10, fps: 3, loop: true }, beg: { as: 'idle', n: 16, fps: 5, loop: true },
 			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 7, fps: 14, loop: false }, uppercut: { as: 'punchL', n: 7, fps: 14, loop: false }, elbow: { as: 'punch', n: 6, fps: 14, loop: false }, knee: { as: 'kick', n: 7, fps: 14, loop: false }, roundhouse: { as: 'kick', n: 8, fps: 12, loop: false }, rummage: { as: 'pick', n: 9, fps: 8, loop: true },
+			fr_idle: { as: 'idle', n: 16, fps: 5, loop: true }, fr_wave: { as: 'idle', n: 12, fps: 9, loop: true }, fr_take: { as: 'idle', n: 10, fps: 10, loop: false }, fr_pump: { as: 'idle', n: 14, fps: 6, loop: true },      // (frentista: world/GasStation.js)
+			fr_wipe: { as: 'idle', n: 14, fps: 9, loop: true }, fr_card: { as: 'idle', n: 12, fps: 6, loop: true }, fr_joia: { as: 'idle', n: 10, fps: 9, loop: false }, fr_brabo: { as: 'idle', n: 12, fps: 10, loop: true },
 			idle_look: { as: 'idle', n: 16, fps: 6, loop: false }, idle_stretch: { as: 'idle', n: 16, fps: 6, loop: false }, idle_watch: { as: 'idle', n: 14, fps: 6, loop: false },
 		});
 	}

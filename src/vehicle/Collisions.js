@@ -210,6 +210,7 @@ class Collisions {
     _victim(ctx, e, r, kind) {
         const now = this.g.policeManager ? this.g.policeManager.time : performance.now() / 1000;
         if (e._runUntil && now < e._runUntil) return false;
+        if (e.actor && e.actor._posto && ctx.car.visit && !ctx.car.visit.panic) return false;      // (cliente do posto manobrando: os dois se esperam)
         if (e.rag) return false;                             // já voando/caído: não toma outro atropelamento
         const L = this._local(ctx, e, r);
         if (!L) return false;
