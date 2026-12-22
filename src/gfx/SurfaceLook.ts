@@ -7,7 +7,8 @@
 //   chuva  o que é chão escurece e fica liso
 //
 // Uma família (FAMILIES) por tipo de superfície, escolhida pelo nome do material. Nenhuma textura a mais e um só #define: não multiplica
-// as variantes de shader. `?superficie=0` desliga. Fora do Baixo e do Mínimo (Config.perf.surfaceLook).
+// as variantes de shader. `?superficie=0` desliga, `=1` força. No Baixo e no Mínimo só entra
+// quando o detalhe barato veio do Automático e a placa aguenta (Config.perf.surfaceLook, core/Graphics.js).
 // ============================================================================
 
 interface SurfaceFamily {
@@ -48,9 +49,14 @@ const SurfaceLook = {
     frame: null as SurfaceFrame | null,
     _registered: false,
 
+    // (lido uma vez: `on` é perguntado por material, em todo quadro)
+    forced: ((): boolean | null => {
+        const m = typeof location !== 'undefined' ? /[?&]superficie=([01])\b/.exec(location.search) : null;
+        return m ? m[1] === '1' : null;
+    })(),
+
     get on(): boolean {
-        if (typeof location !== 'undefined' && /[?&]superficie=0\b/.test(location.search)) return false;
-        return Config.light.surface.on && Config.perf.surfaceLook !== false;
+        return this.forced ?? (Config.light.surface.on && Config.perf.surfaceLook !== false);
     },
 
     family(name: string): SurfaceFamily {

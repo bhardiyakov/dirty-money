@@ -49,7 +49,7 @@ const Bench = {
                 if (tb) tb.prebuild(p);
                 frames = []; await this._phase(frames, o.warmS, o.warmFrames);
                 frames = []; const samples = [];
-                const iv = setInterval(() => { const s = RenderStats.snapshot(); if (s) samples.push(s); }, 250);
+                const iv = setInterval(() => { const s = RenderStats.snapshot(); if (s) { s.parts = Object.fromEntries(Perf.top(99)); samples.push(s); } }, 250);
                 await this._phase(frames, o.measureS, o.measureFrames);
                 clearInterval(iv);
                 scenes.push(this._summary(S, frames, samples));
@@ -64,7 +64,7 @@ const Bench = {
         }
         const r0 = RenderStats.sample(), sg = game.gameEngine.shadowGenerator;
         this.result = {
-            date: new Date().toISOString(), preset: r0.preset, gpu: RenderStats.gpuName(), res: r0.res, dpr: r0.dpr, msaa: r0.msaa,
+            date: new Date().toISOString(), api: GfxBackend.api, preset: r0.preset, gpu: RenderStats.gpuName(), res: r0.res, dpr: r0.dpr, msaa: r0.msaa,
             shadowSize: sg && Config.perf.shadows !== false ? sg.mapSize : 0, gpuTimer: RenderStats.gpuOk, uncapped: !!o.uncapped, browser: navigator.userAgent, scenes,
         };
         console.log('[BENCH]\n' + this.table(this.result));
@@ -85,8 +85,15 @@ const Bench = {
             drawCalls: Math.round(avg('drawCalls') || 0), shadowDraws: Math.round(avg('shadowDraws') || 0), shadowMs: r(avg('shadowMs')),
             tris: Math.round(avg('tris') || 0), activeMeshes: Math.round(avg('activeMeshes') || 0),
             texMB: r(avg('texMB'), 0), npcMB: r(avg('npcMB'), 0), geoMB: r(avg('geoMB'), 0), heapMB: r(avg('heapMB'), 0),
-            heapCoarse: samples.some((s) => s.heapCoarse),
+            heapCoarse: samples.some((s) => s.heapCoarse), parts: this._parts(samples),
         };
+    },
+
+    // CPU por sistema (as seções de Perf.lap): a média em ms, da mais cara para a mais barata.
+    _parts(samples) {
+        const sum = {};
+        for (const s of samples) for (const k in s.parts) sum[k] = (sum[k] || 0) + s.parts[k] / samples.length;
+        return Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, +v.toFixed(2)]);
     },
 
     // A tabela em texto (console, painel, script de teste).
@@ -98,9 +105,10 @@ const Bench = {
         const line = (r) => r.map((c, i) => (i ? c.padStart(w[i]) : c.padEnd(w[i]))).join('  ');
         const last = R.scenes[R.scenes.length - 1] || {};
         return [
-            `preset ${R.preset} · ${R.res} (×${R.dpr}) · MSAA ${R.msaa || 'não'} · sombra ${R.shadowSize || 'não'} · ${R.uncapped ? 'sem teto de FPS' : 'com teto'}`,
+            `${R.api} · preset ${R.preset} · ${R.res} (×${R.dpr}) · MSAA ${R.msaa || 'não'} · sombra ${R.shadowSize || 'não'} · ${R.uncapped ? 'sem teto de FPS' : 'com teto'}`,
             `placa: ${R.gpu}${R.gpuTimer ? '' : ' (sem tempo de GPU neste navegador)'}`,
             line(head), ...rows.map(line),
+            'CPU por sistema (ms por quadro):', ...R.scenes.map((s) => `  ${s.name}: ${s.parts.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ')}`),
             `memória de vídeo (estimada): texturas ${f(last.texMB, 0)} MB (atlas dos personagens ${f(last.npcMB, 0)} MB) · geometria ${f(last.geoMB, 0)} MB · heap JS ${last.heapCoarse ? `≈${f(last.heapMB, 0)} MB (arredondado pelo Chrome: não use)` : `${f(last.heapMB, 0)} MB`}`,
         ].join('\n');
     },
