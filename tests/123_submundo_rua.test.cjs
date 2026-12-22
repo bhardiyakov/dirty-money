@@ -10,7 +10,12 @@ module.exports = {
         await page.evaluate(() => {
             Tutorial.skip(); Weather.cur.set('clear', true, true); game.dayNight.hour = 12; game.player.invulnerable = true; Talk._cool = 1e9; Economy.day = 5;
             window.__wait = (ms) => new Promise((r) => setTimeout(r, ms));
-            window.__until = async (f, ms = 20000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await __wait(100); return !!f(); };
+            // (anda a lógica do jogo enquanto espera: no CI um quadro leva vários segundos, e 20 s de parede eram menos de 1 s de jogo)
+            window.__until = async (f, ms = 20000) => {
+                const t = Date.now();
+                for (let gt = 0; !f() && (gt < ms || Date.now() - t < ms); gt += 50) { game._update(0.05); await __wait(20); }
+                return !!f();
+            };
             window.__rnd = (v, f) => { const r = Math.random; Math.random = () => v; try { return f(); } finally { Math.random = r; } };
             game.inventory.cash = 5e6; game.inventory.clean = 5e6; Bonds.load(null); Standing.homeId = 'cv';
         });
