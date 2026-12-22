@@ -84,7 +84,7 @@ const PhysRagdoll = {
 		if (C3.model && C3.model.clip) for (const k of ['lie', 'lie_f', 'getup', 'getup_f', 'dead']) { try { C3.model.clip(k + ':none'); } catch (e) { /* (o gerador não tem) */ } }
 		let inst = null;
 		try { inst = new PhysRagdollInst(scene, C3, rag); }
-		catch (e) { console.warn('[RAGDOLL] física falhou, segue o encenado:', e && e.message); if (inst) inst.dispose(); return null; }
+		catch (e) { console.error('[RAGDOLL] física falhou, segue o encenado:', e && e.message); if (inst) inst.dispose(); return null; }
 		this.live.add(inst);
 		this.stats.started++; this.stats.maxLive = Math.max(this.stats.maxLive, this.live.size);
 		return inst;
@@ -344,7 +344,7 @@ class PhysRagdollInst {
 		const m = BABYLON.MeshBuilder.CreateGround('ragGround', { width: S, height: S, subdivisions: N, updatable: true }, scene);
 		m.position.set(Math.round(cx), 0, Math.round(cz));
 		const pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = PhysRagdoll.floorAt(m.position.x + pos[i], m.position.z + pos[i + 2]);
+		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = PhysRagdollInst.floorAt(m.position.x + pos[i], m.position.z + pos[i + 2]);
 		m.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos);
 		m.isVisible = false; m.isPickable = false; m.layerMask = 0;
 		m.computeWorldMatrix(true);
@@ -390,7 +390,7 @@ class PhysRagdollInst {
 		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) this._ground(pel.x, pel.z);
 		// tocou o chão (o som da queda): a bacia ou o tronco perto do relevo
 		if (!this.grounded) {
-			const g = PhysRagdoll.floorAt(pel.x, pel.z);
+			const g = PhysRagdollInst.floorAt(pel.x, pel.z);
 			if (this.t > 0.12 && pel.y - g < 0.3) this.grounded = true;
 		}
 		// PRENSADO (Config.posture.splat): a bacia vinha rápida na horizontal e perdeu mais da metade da velocidade de um quadro para o
