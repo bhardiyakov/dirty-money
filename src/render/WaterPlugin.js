@@ -516,7 +516,7 @@ const Water = {
                                 float wob = shoreWobble(q, s);
                                 vec3 gr = vec3(0.80, 0.70, 0.49);
                                 #ifdef SHORE_GROUND
-                                if (sb + wob <= 0.0) gr = terrainColor(q);                         // (o chão de verdade, como no terreno ao lado)
+                                if (sb + wob <= 0.0) { tNone = 0.0; gr = terrainColor(q); }        // (o chão de verdade, como no terreno ao lado, ou areia sem terra em volta)
                                 #endif
                                 float s1 = s + wob, s2 = sb + wob;
                                 #ifdef SEA3D

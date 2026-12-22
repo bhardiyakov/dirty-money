@@ -68,7 +68,7 @@ const WaterShader = {
             uniform vec3 sunDir;                        // PARA o sol
             uniform vec3 sunColor;
             uniform vec4 surf;                          // fase da onda na orla (0..1), qual onda é, força do mar
-            uniform vec4 rtInfo;                        // 1 / tela (x, y), perto e longe da câmera
+            uniform vec4 rtInfo;                        // 1 / tela (x, y), perto e longe da câmera (longe 0 = cena submersa parada)
             uniform vec4 nightP;                        // o campo de luz da noite (NightLights.P e .W)
             uniform vec4 nightW;
             uniform sampler2D bedTex;                   // R = distância até a linha d'água, G = água doce
@@ -126,10 +126,11 @@ const WaterShader = {
                 bool straight = z0 < far && (film ? abs(d0) < 0.08 : z0 > zw && d0 > 0.0);
                 if (bent || straight) {
                     vec3 P = bent ? P1 : P0;
-                    bg = texture2D(sceneTex, bent ? uv1 : uv).rgb;
+                    vec4 seen = texture2D(sceneTex, bent ? uv1 : uv);
+                    if (seen.a > 0.05) bg = seen.rgb / seen.a;                    // (na borda do desenho o filtro mistura o vazio, de alfa 0)
                     dv = max(0.0, vPos.y - P.y);
                     path = min(length(P - vPos), dv * 5.0);
-                }
+                } else if (film && far > 0.0) discard;                            // (a emenda com a areia: aparece a do plano, embaixo)
                 // um corpo cortando a superfície: bem mais raso que o fundo dali
                 if (straight) contact = (1.0 - smoothstep(0.02, 0.16, d0)) * smoothstep(0.15, 0.35, column - d0);
                 #endif

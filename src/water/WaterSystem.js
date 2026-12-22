@@ -1,4 +1,4 @@
-// GERADO de src/water/WaterSystem.ts (sha1 3d16bdc570d945df9f491642fe097cedb5380623) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/WaterSystem.ts (sha1 167c3d63454f66e33e7df943fa89796539c05686) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterSystem: a água que se vê perto da câmera e o que ela precisa.
 //
@@ -297,7 +297,7 @@ const WaterSystem = {
             this.rt.activeCamera = cam; // (sem câmera própria o alvo herdaria a do alvo desenhado antes dele: o da luz da noite é visto de cima)
         if (cam) {
             const e = scene.getEngine();
-            U.rt.set(1 / e.getRenderWidth(), 1 / e.getRenderHeight(), cam.minZ, cam.maxZ);
+            U.rt.set(1 / e.getRenderWidth(), 1 / e.getRenderHeight(), cam.minZ, this.rtOn ? cam.maxZ : 0);
         }
         if (typeof NightLights !== 'undefined' && NightLights.P) {
             m.setVector4('nightP', NightLights.off ? U.night : NightLights.P);
