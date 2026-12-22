@@ -1411,7 +1411,7 @@ class Char3DActor {
 		// (cair, deitar e levantar — o arremesso, a morte —: a mistura mais longa, Config.art.char3d.fadeFall — o corpo assenta no chão e
 		//  sai dele sem o tranco de uma pose de pé para uma deitada)
 		if (K !== this._curK) {
-			if (this._curK && this.shown && this.C.fade !== 0 && !Char3D.safe) this._fadeStart(Char3D.FALLS.test(K.key) || Char3D.FALLS.test(this._curK.key) ? this.C.fadeFall : undefined);
+			if (this._curK && this.shown && this.C.fade !== 0 && !Char3D.safe) this._fadeStart(Char3D.FALLS.test(K.key) || Char3D.FALLS.test(this._curK.key) ? this.C.fadeFall : this.wet ? this.C.fadeWater : undefined);
 			this._curK = K;
 		}
 		// (de longe — L2/L3 — a pose a cada 2 ou 3 quadros, cada boneco numa fase: o custo de CPU cai e ninguém nota o passo a passo)
@@ -1489,7 +1489,7 @@ class Char3DActor {
 	// poses) e perde o embalo em `fadeTau` s. Congelada, o pé que vinha a 7 m/s parava de uma vez no quadro da troca (o estalo de
 	// 10–13 cm medido ao parar de correr, ao arrancar, entre a corrida e o sprint).
 	_fadeStart(dur) {
-		this._fadeDur = dur;
+		this._fadeDur = dur; this._k0 = this._k || 0;
 		const NB = Char3D.BONES, out = this._B, F = this._fq || (this._fq = new Float32Array(NB * 4)), T = this._ftr || (this._ftr = new Float32Array(NB * 3));
 		for (let i = 0; i < NB; i++) { C3Q.fromRows(out, i * 12, F, i * 4); for (let r = 0; r < 3; r++) T[i * 3 + r] = out[i * 12 + r * 4 + 3]; }
 		this._fsc = this._sc || 1; this._fadeT = 0;
@@ -1555,6 +1555,19 @@ class Char3DActor {
 		}
 		if (this._flash && this._flash.isEnabled() !== on) this._flash.setEnabled(on);
 	}
+	// NA ÁGUA: a altura do corpo (y no mundo) é a do fundo ou a da superfície, conforme a régua do clipe (AquaticLocomotionController.ruler);
+	// na troca de clipe a régua mistura com o MESMO peso da pose (_fadeApply). O corpo fica inteiro: quem o esconde é a água.
+	_waterY(a, x, z) {
+		const K = this._curK, L = AquaticLocomotionController;
+		if (K && Char3D.FALLS.test(K.key)) { this._k = 0; return L.floatY(x, z); }      // (caído: boia de leve, sem ir ao fundo)
+		let k = K ? L.ruler(K.key.slice(0, K.key.indexOf(':')), K.n > 1 ? this._u / (K.n - 1) : 0) : 0;
+		if (this._fadeT >= 0) {
+			const t = this._fadeT / (this._fadeDur > 0 ? this._fadeDur : this.C.fade === undefined ? 0.2 : this.C.fade);
+			k = this._k0 + (k - this._k0) * t * t * (3 - 2 * t);
+		}
+		this._k = k;
+		return L.bodyY(a.aqua, x, z, k);
+	}
 	// Onde o SpriteActor está: posição (com o relevo e o pulo: o quad mora a 0,5 acima do chão) e rumo.
 	_place(a) {
 		const m = a.mesh, r = this.root, ly = a.lift ? a.lift.position.y : 0, up = m.position.y - (typeof NpcArt !== 'undefined' ? NpcArt.LAYER_Y : 0.5);
@@ -1563,12 +1576,14 @@ class Char3DActor {
 		if (m.position.x !== this._sx || m.position.z !== this._sz) {
 			this._sx = m.position.x; this._sz = m.position.z;
 			// (o PÉ não afunda: a altura é a do ponto mais alto debaixo da pegada — o centro e 8 pontos a FOOT do centro —, então na beira
-			// do meio-fio, do degrau ou na encosta o pé de cima fica na superfície. Na água, nadando ou embaixo de ponte, só o centro.)
-			const wet = a._wl > 0.05 || a.under || /^(swim|dive|board)/.test(a.clip && a.clip.name || '');
-			this._surfT = up < 0.1 ? (wet ? Char3D.surfaceAt(m.position.x, m.position.z) : Char3D.footAt(m.position.x, m.position.z)) : 0;
+			// do meio-fio, do degrau ou na encosta o pé de cima fica na superfície. Embaixo de ponte, só o centro.)
+			this._surfT = up < 0.1 ? (a.under ? Char3D.surfaceAt(m.position.x, m.position.z) : Char3D.footAt(m.position.x, m.position.z)) : 0;
+			this.wet = up < 0.1 && !a.aboard && typeof WaterMath !== 'undefined' && WaterMath.isWet(m.position.x, m.position.z, a.under);
 		}
 		const dt = Math.min(0.1, Char3D.dt());
-		this._surf = this._surf === undefined ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14);
+		if (this.wet) this._surf = this._waterY(a, m.position.x, m.position.z) - ly;
+		else { this._k = 0; this._surf = this._surf === undefined || this._surf < this._surfT - 1 ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14); }
+		r.rotation.x = this.wet && a.aqua ? a.aqua.pitch : 0;                         // (nadando: o corpo inteiro inclina na linha d'água)
 		r.position.set(m.position.x, ly + up + this._surf + (this.model.lift || 0), m.position.z);
 		this.shadowMesh.position.y = 0.04 - (this.model.lift || 0);                  // (a mancha no chão, não na altura da subida)
 		// GIRO SUAVE (só o desenho): o rumo do jogo muda em degraus (o jogador gira a até 18 rad/s, o NPC vira na esquina de uma vez) — o
@@ -1589,7 +1604,7 @@ class Char3DActor {
 			}
 		}
 		r.rotation.y = this._hd;
-		const sh = !(a._wl > 0.3) && !/^(ride_|sit|swim|dive|board)/.test(a.clip.name);      // (montado, sentado, nadando: os pés não estão no chão)
+		const sh = !(this.wet && this._surf + ly < -0.15) && !/^(ride_|sit|swim|dive|board)/.test(a.clip.name);      // (montado, sentado, nadando: os pés não estão no chão)
 		// sombra projetada ao SOL (na sombra de um prédio, em interiores e de noite ela some aos poucos); a mancha macia fica por baixo
 		const sun = this._sh3 && sh ? Char3D.sunK() * Math.max(0, Math.min(1, ((a.shade || 1) - 0.7) / 0.3)) : 0;
 		if (this._sh3) { const on = sun > 0.02; if (this._sh3.isEnabled() !== on) this._sh3.setEnabled(on); this._sun = sun; }

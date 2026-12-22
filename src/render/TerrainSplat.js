@@ -91,6 +91,7 @@ const TerrainSplat = {
             uniform sampler2D splatAtlas;
             uniform sampler2D splatAtlas2;
             float tLod = 0.0;
+            float tNone = 1.0;                                      // o chão onde não há terra em volta (no fundo do mar: areia)
             float tHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031 + vec3(0.371, 0.613, 0.371)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
             float tNoise(vec2 p) {
                 vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -148,7 +149,7 @@ const TerrainSplat = {
                 else {
                     float wa = tW((1.0 - t.x) * (1.0 - t.y), a), wb = tW(t.x * (1.0 - t.y), b), wc = tW((1.0 - t.x) * t.y, c), wd = tW(t.x * t.y, d);
                     float wo = own > 250.0 ? 0.0 : 1e-4, sum = wa + wb + wc + wd + wo;
-                    col = sum > 0.0 ? (tTex(a, p) * wa + tTex(b, p) * wb + tTex(c, p) * wc + tTex(d, p) * wd + (wo > 0.0 ? tTex(own, p) * wo : vec3(0.0))) / sum : tTex(1.0, p);
+                    col = sum > 0.0 ? (tTex(a, p) * wa + tTex(b, p) * wb + tTex(c, p) * wc + tTex(d, p) * wd + (wo > 0.0 ? tTex(own, p) * wo : vec3(0.0))) / sum : tTex(tNone, p);
                 }
                 // curvas de nível: isolinhas da altura interpolada (sem o entortado), onde o terreno é alto, pedra ou favela
                 vec2 g = (p - org) / ${f(P.cell)} - 0.5, j0 = floor(g), s = g - j0;

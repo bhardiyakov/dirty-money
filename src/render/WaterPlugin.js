@@ -24,10 +24,9 @@
 // para o sol e escurecem os cavados, andando; com mar agitado, carneirinhos (espuma no alto das cristas).
 //
 // MAR 3D (src/water, Sea.on — o padrão; `?mar=0` volta ao de antes): o mar aberto passa a ser o de Gerstner. Perto da câmera quem
-// desenha é a malha do SeaSurface (deslocada no vértice); este plano continua sendo a orla, o lago, a Lagoa, os rios e o mar DISTANTE,
-// pintado com o mesmo GLSL (SeaShading 'baked': ondas em constantes, a fase e a luz pela textura SeaClock). Sob a malha ele se
-// descarta (o cavado da onda fica abaixo de y = 0); na faixa da beira a cor nova entra por baixo da espuma. Sem o espelho
-// (MirrorTexture) e sem as ondulações antigas.
+// desenha é o WaterSystem: a água (mar, orla, lago, Lagoa, rios) e o fundo; o terreno daqui para na linha d'água e guarda a lâmina que
+// sobe na areia. Este plano continua sendo a água DISTANTE, pintada com o mesmo GLSL (SeaShading 'baked': ondas em constantes, a fase e a luz pela textura SeaClock). Dentro da malha ele se
+// descarta. Sem o espelho (MirrorTexture) e sem as ondulações antigas.
 // ============================================================================
 
 const Water = {
@@ -182,6 +181,7 @@ const Water = {
             data[k * 4] = Math.round((Math.max(-R, Math.min(R, F[k])) / R * 0.5 + 0.5) * 255);
             data[k * 4 + 1] = Math.round(Math.max(0, Math.min(1, LK[k])) * 255); data[k * 4 + 2] = Math.round(Math.max(0, Math.min(1, AT[k])) * 255); data[k * 4 + 3] = 255;
         }
+        if (typeof WaterMath !== 'undefined') WaterMath.setShore(F, LK, nx, nz, c);           // (a mesma distância vira o fundo: src/water)
         const tex = BABYLON.RawTexture.CreateRGBATexture(data, nx, nz, scene, false, false, BABYLON.Texture.BILINEAR_SAMPLINGMODE);
         tex.wrapU = tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
         this._fieldK = [W.minX, W.minZ, 1 / (nx * c), 1 / (nz * c)];
@@ -208,10 +208,120 @@ const Water = {
         }
     },
 
+    // A espuma da orla, a MESMA dos dois lados da linha d'água: aqui (areia e plano distante) e na água perto da câmera (WaterShader).
+    //   surfWave  a onda de agora: até onde sobe na areia, onde está a ponta, a força da subida
+    //   surfRho   quanto há de espuma a s u da beira, mar adentro: as três vagas chegando, o rabo da subida, a que boia entre elas
+    _foamGlsl() {
+        return `
+            float wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+            float wNoise(vec2 p) {
+                vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            // RENDA da espuma: a rede de bordas entre bolhas (células de Voronoi, F2 − F1) que ferve devagar com a onda; 1 no fio, 0 no
+            // miolo da bolha.
+            vec2 wHash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+            float wLace(vec2 p, float ph) {
+                vec2 i = floor(p), f = fract(p);
+                float d1 = 8.0, d2 = 8.0;
+                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                    vec2 g = vec2(float(x), float(y)), h = wHash2(i + g);
+                    vec2 r = g + 0.5 + 0.38 * sin(6.2832 * (ph + h)) - f;
+                    float d = dot(r, r);
+                    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+                }
+                return 1.0 - smoothstep(0.0, 0.42, sqrt(d2) - sqrt(d1));
+            }
+            float foamTex(vec2 q, float ph) { return 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0); }
+            vec3 surfWave(float ph, float which, float M) {
+                float Rm = (1.5 + 0.8 * min(M, 2.0)) * (0.78 + 0.42 * wHash(vec2(which, 3.1))), up = 0.3;
+                return vec3(Rm, ph < up ? Rm * (1.0 - (1.0 - ph / up) * (1.0 - ph / up)) : Rm * (1.0 - smoothstep(0.0, 1.0, (ph - up) / (1.0 - up))), 1.0 - smoothstep(up, up + 0.28, ph));
+            }
+            float surfRho(vec2 q, float s, float ph, vec3 w, float M) {
+                float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0), rho = 0.0;
+                for (int n = 0; n < 3; n++) {                                                     // as vagas da arrebentação
+                    float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos;
+                    float b = smoothstep(-0.07, 0.03, xk) * exp(-max(xk, 0.0) / (0.45 + 0.3 * fn));
+                    float edge = smoothstep(-0.08, 0.0, xk) * (1.0 - smoothstep(0.1, 0.24, xk)) * smoothstep(0.7, 0.84, brk);      // frente da vaga: branca e cheia
+                    rho = max(rho, (b * (1.15 - 0.2 * fn) + 1.6 * edge) * (1.0 - smoothstep(4.4, 7.3, pos)));
+                }
+                rho = max(rho, exp(-(s + w.y) / 0.55) * (0.3 + 0.95 * w.z));                   // o rabo da subida (a ponta já está na areia)
+                rho = max(rho, 0.2 * (1.0 - smoothstep(0.8, 6.5, s)));                            // espuma boiando entre as vagas
+                rho *= brk * min(1.0, 0.75 + M * 0.3);
+                return rho;
+            }`;
+    },
+    // Para o shader da água: a espuma (0..1) a s u da beira.
+    surfGlsl() {
+        return `${this._foamGlsl()}
+            float surfFoam(vec2 q, float s, float ph, float which, float M) {
+                if (s > 14.0) return 0.0;                                       // (além da última vaga)
+                float rho = surfRho(q, s, ph, surfWave(ph, which, M), M);
+                return rho > 0.004 ? smoothstep(0.93 - rho, 1.07 - rho, foamTex(q, ph)) * (0.8 + 0.2 * min(1.0, rho * 1.5)) : 0.0;
+            }`;
+    },
+
+    // O FUNDO (a malha waterBed do WaterSystem): o vértice desce até o perfil do WaterMath e a cor é a do terreno na beira, areia mais
+    // para dentro (lodo na água doce), molhada, com a luz que as ondas juntam (cáusticas) no raso.
+    bed(material, bedTex) {
+        const n = (v) => v.toFixed(9), W = WaterMath, T = typeof TerrainSplat !== 'undefined' && TerrainSplat.glsl ? TerrainSplat : null;
+        const HEAD = `
+            uniform sampler2D bedTex;
+            vec2 bedAt(vec2 p) { return texture2D(bedTex, (p - vec2(${n(W.x0)}, ${n(W.z0)})) * vec2(${n(1 / (W.nx * W.cell))}, ${n(1 / (W.nz * W.cell))})).rg; }`;
+        if (!this._bedCls) this._bedCls = class WaterBedPlugin extends BABYLON.MaterialPluginBase {
+            constructor(m) { super(m, 'WaterBed', 310, { WATER_BED: false }); this._enable(true); }
+            getClassName() { return 'WaterBedPlugin'; }
+            prepareDefines(defines) { defines.WATER_BED = true; }
+            getSamplers(samplers) {
+                samplers.push('bedTex', 'shoreClock');
+                if (T) { samplers.push('splatMap', 'splatAtlas', 'splatAtlas2'); if (T.tex.arr) samplers.push('splatArr'); }
+            }
+            bindForSubMesh(ub) {
+                ub.setTexture('bedTex', this.tex); ub.setTexture('shoreClock', Water.clock);
+                if (!T) return;
+                ub.setTexture('splatMap', T.tex.map); ub.setTexture('splatAtlas', T.tex.atlas); ub.setTexture('splatAtlas2', T.tex.atlas2 || T.tex.atlas);
+                if (T.tex.arr) ub.setTexture('splatArr', T.tex.arr);
+            }
+            getCustomCode(shaderType) {
+                if (shaderType === 'vertex') return {
+                    CUSTOM_VERTEX_DEFINITIONS: `${HEAD}${W.profileGlsl()}`,
+                    CUSTOM_VERTEX_UPDATE_WORLDPOS: 'worldPos.y = -bedProfile(bedAt(worldPos.xz).x);',
+                };
+                return {
+                    CUSTOM_FRAGMENT_DEFINITIONS: `${HEAD}
+                        uniform sampler2D shoreClock;
+                        ${Water._foamGlsl()}
+                        #define tSmooth 1.0
+                        ${T ? T.glsl : 'vec3 tTex(float id, vec2 p) { return vec3(0.76, 0.68, 0.49); } vec3 terrainColor(vec2 p) { return tTex(0.0, p); }'}`,
+                    CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+                        {
+                            vec2 p = vPositionW.xz, b = bedAt(p);
+                            if (b.x <= 0.0) discard;
+                            float deep = smoothstep(5.0, 6.5, -vPositionW.y);                   // (tão fundo a água esconde o grão: cor lisa)
+                            vec3 sand = vec3(0.76, 0.68, 0.49);
+                            if (deep < 1.0) sand = mix(tTex(0.0, p), sand, deep);
+                            sand = mix(sand, vec3(0.30, 0.29, 0.19), b.y * 0.75);
+                            tNone = 0.0;
+                            if (b.x < 3.0) sand = mix(terrainColor(p), sand, smoothstep(0.0, 3.0, b.x));
+                            float depth = -vPositionW.y, light = (1.0 - b.y) * smoothstep(0.1, 0.6, depth) * (1.0 - smoothstep(2.0, 5.0, depth));
+                            if (light > 0.0) {
+                                vec4 k = texture2D(shoreClock, vec2(0.1, 0.5));
+                                float t = k.r + k.b * 255.0, l = wLace(p * 1.15 + vec2(sin(p.y * 1.3 + t * 5.0), cos(p.x * 1.1 - t * 4.0)) * 0.3, t * 2.0);
+                                light *= l * l * 0.24 - 0.05;
+                            }
+                            baseColor.rgb = sand * (0.82 + light);                              // (0,82: a areia molhada da orla)
+                        }`,
+                };
+            }
+        };
+        new this._bedCls(material).tex = bedTex;
+        return material;
+    },
+
     // ------------------------------------------------------------------ shader
     _makeClass() {
         const K = this._fieldK.map((v) => v.toFixed(9)), R = this.RANGE.toFixed(1);
-        const S3 = typeof Sea !== 'undefined' && Sea.on && !!Sea.scene, SEA = S3 ? Sea.planeGlsl() : '', E1 = S3 ? SeaWaves.ENV_START.toFixed(6) : '0.0';
+        const S3 = typeof Sea !== 'undefined' && Sea.on && !!Sea.scene, SEA = S3 ? Sea.planeGlsl() : '';
         // ondulações de Waves (constantes no shader; a fase de cada uma vem do relógio): h normalizado (soma das amplitudes = 1) e a
         // inclinação normalizada (soma de A·k = 1)
         const WC = Waves._init(), f = (v) => v.toFixed(6);
@@ -225,11 +335,7 @@ const Water = {
             uniform sampler2D shoreField;
             uniform sampler2D shoreClock;
             float wFoam = 0.0;                                      // (espuma da orla neste pixel: o mar 3D entra por baixo dela)
-            float wHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-            float wNoise(vec2 p) {
-                vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-                return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y);
-            }
+            ${this._foamGlsl()}
             // limiar: degrau duro (pixel art) ou, no gráfico suave (wSmooth), uma transição de largura w (~1–2 px da tela)
             float wStep(float e, float x, float w) { return wSmooth > 0.5 ? smoothstep(e - w, e + w, x) : step(e, x); }
             // mar aberto: (altura, inclinação x, inclinação z), normalizados, no ponto p — a mesma soma de Waves.sample
@@ -286,20 +392,6 @@ const Water = {
                 vec2 p = q - g / l * s;
                 return 0.3 * sin(dot(p, vec2(0.43, 0.31)) + 1.3) + 0.16 * sin(dot(p, vec2(-0.52, 0.61)) + 4.1);
             }
-            // RENDA da espuma: a rede de bordas entre bolhas (células de Voronoi, F2 − F1) que ferve devagar com a onda; 1 no fio, 0 no
-            // miolo da bolha.
-            vec2 wHash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
-            float wLace(vec2 p, float ph) {
-                vec2 i = floor(p), f = fract(p);
-                float d1 = 8.0, d2 = 8.0;
-                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-                    vec2 g = vec2(float(x), float(y)), h = wHash2(i + g);
-                    vec2 r = g + 0.5 + 0.38 * sin(6.2832 * (ph + h)) - f;
-                    float d = dot(r, r);
-                    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-                }
-                return 1.0 - smoothstep(0.0, 0.42, sqrt(d2) - sqrt(d1));
-            }
             // s = distância na grade de pixels (espuma, pixel art) | sb = distância sem grade (degradê suave, "borrado")
             // A onda (7,4 s): três vagas de água branca chegam pela arrebentação (frente nítida para a praia, rabo esgarçado para o mar),
             // a da frente sobe na areia (rápido) e desce (devagar) — a espuma da ponta vai se desfazendo e o ponto mais alto fica marcado
@@ -309,10 +401,8 @@ const Water = {
                 vec4 clk = texture2D(shoreClock, vec2(0.1, 0.5)), c1 = texture2D(shoreClock, vec2(0.3, 0.5));
                 vec3 shallow = vec3(0.373, 0.769, 0.753), mid = vec3(0.243, 0.624, 0.706), foamC = vec3(0.98, 0.995, 1.0);
                 float M = c1.b * 2.5, ph = clk.r;
-                float big = 0.78 + 0.42 * wHash(vec2(floor(clk.b * 255.0 + 0.5), 3.1));
-                float Rm = (1.5 + 0.8 * min(M, 2.0)) * big;                                          // até onde esta onda sobe (u)
-                float up = 0.3, upk = 1.0 - smoothstep(up, up + 0.28, ph);
-                float reach = ph < up ? Rm * (1.0 - (1.0 - ph / up) * (1.0 - ph / up)) : Rm * (1.0 - smoothstep(0.0, 1.0, (ph - up) / (1.0 - up)));
+                vec3 w = surfWave(ph, floor(clk.b * 255.0 + 0.5), M);
+                float Rm = w.x, reach = w.y, upk = w.z, up = 0.3;
                 float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0);
                 float pw = 0.07;
                 float rho = 0.0;
@@ -320,9 +410,9 @@ const Water = {
                 if (sb <= 0.0) {
                     float L = -s, Lb = -sb;
                     float wet = 1.0 - smoothstep(0.0, Rm + 1.0, Lb);                                  // areia molhada até onde a onda vai
-                    vec3 g = ground * (1.0 - 0.25 * wet * wet);
+                    vec3 g = ground * (1.0 - ${S3 ? '0.18' : '0.25'} * wet * wet);
                     float a = 1.0 - smoothstep(reach - 0.6, reach + 0.04, Lb);                        // lâmina d'água: some (transparente) na ponta
-                    col = mix(g, shallow, min(1.0, a * (1.0 - 0.38 * smoothstep(0.0, Rm, Lb)) + 0.15 * (1.0 - smoothstep(0.0, 0.8, Lb))));    // (= o lado do mar em s = 0)
+                    col = mix(g, ${S3 ? 'g * vec3(0.90, 0.97, 0.95) + 0.01' : 'shallow'}, min(1.0, a * (1.0 - 0.38 * smoothstep(0.0, Rm, Lb)) + 0.15 * (1.0 - smoothstep(0.0, 0.8, Lb))));    // (= o lado do mar em s = 0)
                     float x = reach - L;                                                              // > 0: atrás da ponta, dentro d'água
                     rho = smoothstep(-0.06, 0.04, x) * exp(-max(x, 0.0) / 0.55) * (0.3 + 0.95 * upk);
                     rho += 1.6 * upk * smoothstep(-0.06, 0.0, x) * (1.0 - smoothstep(0.08, 0.2, x)) * smoothstep(0.7, 0.84, brk);      // a borda da ponta, cheia (com falhas)
@@ -334,24 +424,16 @@ const Water = {
                     float k = 1.0 - smoothstep(-0.5, 8.0, sb); k = k * k * (3.0 - 2.0 * k);           // raso: some mar adentro em degradê suave
                     vec3 sh = mix(shallow, mid, smoothstep(0.5, 4.5, sb));
                     col = mix(sea, sh, min(1.0, k * 0.85 + 0.15 * (1.0 - smoothstep(0.0, 0.8, sb))));
-                    for (int n = 0; n < 3; n++) {                                                     // as vagas da arrebentação
-                        float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos;
-                        float b = smoothstep(-0.07, 0.03, xk) * exp(-max(xk, 0.0) / (0.45 + 0.3 * fn));
-                        float edge = smoothstep(-0.08, 0.0, xk) * (1.0 - smoothstep(0.1, 0.24, xk)) * smoothstep(0.7, 0.84, brk);      // frente da vaga: branca e cheia
-                        rho = max(rho, (b * (1.15 - 0.2 * fn) + 1.6 * edge) * (1.0 - smoothstep(4.4, 7.3, pos)));
-                    }
-                    rho = max(rho, exp(-(s + reach) / 0.55) * (0.3 + 0.95 * upk));                   // o rabo da subida (a ponta já está na areia)
-                    rho = max(rho, 0.2 * (1.0 - smoothstep(0.8, 6.5, s)));                            // espuma boiando entre as vagas
-                    rho *= brk * min(1.0, 0.75 + M * 0.3);
+                    rho = surfRho(q, s, ph, w, M);
                 }
-                float tex = rho > 0.004 ? 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0) : 0.0;
+                float tex = rho > 0.004 ? foamTex(q, ph) : 0.0;
                 float foam = wStep(1.0 - rho, tex, pw) * (0.8 + 0.2 * min(1.0, rho * 1.5));         // rala = só os fios mais fortes da renda
                 wFoam = clamp(foam, 0.0, 1.0) * 0.97;
                 return mix(col, foamC, wFoam);
             }`;
         return class WaterPlugin extends BABYLON.MaterialPluginBase {
             constructor(material, mode) {
-                super(material, 'Water', 310, { SHORE_SEA: false, SHORE_LAND: false, SHORE_GROUND: false, SEA3D: false });
+                super(material, 'Water', 310, { SHORE_SEA: false, SHORE_LAND: false, SHORE_GROUND: false, SEA3D: false, SEA3D_LAND: false });
                 this._mode = mode;
                 this._enable(true);
             }
@@ -359,11 +441,11 @@ const Water = {
             // SHORE_GROUND (só o mar): onde a beira suavizada entra numa célula de mar, o chão é o mesmo do terreno (TerrainSplat), não
             // uma cor lisa de areia
             _ground() { return this._mode === 'sea' && typeof TerrainSplat !== 'undefined' && !!TerrainSplat.glsl; }
-            prepareDefines(defines) { defines.SHORE_SEA = this._mode === 'sea'; defines.SHORE_LAND = this._mode === 'land'; defines.SHORE_GROUND = this._ground(); defines.SEA3D = this._mode === 'sea' && S3; }
+            prepareDefines(defines) { defines.SHORE_SEA = this._mode === 'sea'; defines.SHORE_LAND = this._mode === 'land'; defines.SHORE_GROUND = this._ground(); defines.SEA3D = this._mode === 'sea' && S3; defines.SEA3D_LAND = this._mode === 'land' && S3; }
             getSamplers(samplers) {
                 samplers.push('shoreField', 'shoreClock', 'wMirror');
                 if (this._ground()) { samplers.push('splatMap', 'splatAtlas', 'splatAtlas2'); if (TerrainSplat.tex.arr) samplers.push('splatArr'); }
-                if (this._mode === 'sea' && S3) { samplers.push('seaClock'); if (Sea.maskTex) samplers.push('seaMaskTex'); }
+                if (S3) { samplers.push('seaClock'); if (this._mode === 'sea' && Sea.maskTex) samplers.push('seaMaskTex'); }
             }
             getUniforms() { return { ubo: [{ name: 'wSmooth', size: 1, type: 'float' }, { name: 'wSun', size: 4, type: 'vec4' }, { name: 'wSky', size: 4, type: 'vec4' }, { name: 'wScr', size: 4, type: 'vec4' }], fragment: 'uniform float wSmooth;\nuniform vec4 wSun;\nuniform vec4 wSky;\nuniform vec4 wScr;' }; }
             bindForSubMesh(ub) {
@@ -374,7 +456,7 @@ const Water = {
                 ub.updateFloat4('wScr', 1 / eng.getRenderWidth(), 1 / eng.getRenderHeight(), mt && Water._seen ? 1 : 0, 0);
                 ub.setTexture('wMirror', mt || Water._noMirror(this._material.getScene()));
                 if (this._ground()) { ub.setTexture('splatMap', TerrainSplat.tex.map); ub.setTexture('splatAtlas', TerrainSplat.tex.atlas); ub.setTexture('splatAtlas2', TerrainSplat.tex.atlas2 || TerrainSplat.tex.atlas); if (TerrainSplat.tex.arr) ub.setTexture('splatArr', TerrainSplat.tex.arr); }
-                if (this._mode === 'sea' && S3) { ub.setTexture('seaClock', SeaClock.tex); if (Sea.maskTex) ub.setTexture('seaMaskTex', Sea.maskTex); }
+                if (S3) { ub.setTexture('seaClock', SeaClock.tex); if (this._mode === 'sea' && Sea.maskTex) ub.setTexture('seaMaskTex', Sea.maskTex); }
             }
             getCustomCode(shaderType) {
                 if (shaderType !== 'fragment') return null;
@@ -393,12 +475,30 @@ const Water = {
                         #endif
                         #ifdef SEA3D
                         ${SEA}
+                        #endif
+                        #ifdef SEA3D_LAND
+                        ${S3 ? SeaShading.clock() : ''}
+                        #endif
+                        #if defined(SEA3D) || defined(SEA3D_LAND)
+                        ${S3 ? SeaShading.covered() : ''}
                         #endif`,
-                    // MAR 3D: sob a malha perto da câmera este plano não desenha (o cavado da onda fica abaixo dele)
+                    // MAR 3D: dentro da malha perto da câmera quem desenha a água e o fundo é o WaterSystem. O terreno para na linha d'água
+                    // (menos no aterro, que é a mureta) e este plano fica só com um palmo de areia molhada embaixo da emenda
                     CUSTOM_FRAGMENT_MAIN_BEGIN: `
+                        #if defined(SEA3D) || defined(SEA3D_LAND)
+                        bool near3d = seaCovered(vPositionW.xz);
+                        if (near3d && vPositionW.y < 0.4) {
+                            float s3 = shoreDist(vPositionW.xz);
+                            s3 += shoreWobble(vPositionW.xz, s3);
+                            #ifdef SEA3D
+                            if (s3 > 0.35) discard;
+                            #else
+                            if (s3 > 0.0 && shoreLake(vPositionW.xz).y < 0.5) discard;
+                            #endif
+                        }
+                        #endif
                         #ifdef SEA3D
                         float seaM = seaMask(vPositionW.xz);
-                        if (seaCovered(vPositionW.xz, seaM)) discard;
                         #endif`,
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
                         #if defined(SHORE_SEA) || defined(SHORE_LAND)
@@ -418,7 +518,11 @@ const Water = {
                                 #ifdef SHORE_GROUND
                                 if (sb + wob <= 0.0) gr = terrainColor(q);                         // (o chão de verdade, como no terreno ao lado)
                                 #endif
-                                baseColor.rgb = shoreColor(baseColor.rgb, gr, q, s + wob, sb + wob);
+                                float s1 = s + wob, s2 = sb + wob;
+                                #ifdef SEA3D
+                                if (near3d) { s1 = min(s1, 0.0); s2 = min(s2, 0.0); }
+                                #endif
+                                baseColor.rgb = shoreColor(baseColor.rgb, gr, q, s1, s2);
                             }
                             if (lk.x > 0.001) baseColor.rgb = mix(baseColor.rgb, lakeColor(water0, q, sb, lk.y), lk.x);
                             wWater = smoothstep(0.2, 2.5, sb);                                     // (água aberta: o reflexo — na espuma e na areia, não)
@@ -441,10 +545,10 @@ const Water = {
                     CUSTOM_FRAGMENT_BEFORE_FOG: `
                         #ifdef SEA3D
                         {   // o mar 3D (o mesmo GLSL da malha): entra da beira para fora, por baixo da espuma. O reflexo antigo fica só no lago
-                            float wN = smoothstep(0.05, ${E1}, seaM) * (1.0 - wFoam);
+                            float wN = smoothstep(0.05, 0.45, seaM) * (1.0 - wFoam);
                             if (wN > 0.0) {
                                 vec2 sp = vPositionW.xz;
-                                vec4 nh = seaNormalH(sp, seaEnv(seaM), seaFootprint(sp));
+                                vec4 nh = seaNormalH(sp, seaM, seaFootprint(sp));
                                 color.rgb = mix(color.rgb, seaColorAt(nh.xyz, normalize(vEyePosition.xyz - vPositionW), nh.w), wN);
                             }
                             wWater *= 1.0 - smoothstep(0.0, 0.05, seaM);

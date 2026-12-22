@@ -37,7 +37,10 @@ const GraphicsMenu = {
 			{ k: 'bloom', icon: '✨', label: 'Brilho das luzes', hint: 'o halo de faróis, postes e do sol (3 passadas a mais na tela)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().bloom, live: true,
 				apply: (v) => { Config.perf.bloom = v; if (typeof Lighting !== 'undefined' && Lighting.setBloom) Lighting.setBloom(v); } },
-			{ k: 'water', icon: '🌊', label: 'Reflexo na água', hint: 'prédios e árvores espelhados no mar e na lagoa (redesenha o que está perto da água)',
+			typeof Sea !== 'undefined' && Sea.on ? { k: 'water', icon: '🌊', label: 'Refração da água', hint: 'o fundo e o corpo entortados pelas ondas (redesenha só o que está na água, em meia resolução)',
+				C: () => ['auto', true, false], name: onoff, base: () => B().waterRefract, live: true,
+				apply: (v) => { Config.perf.waterRefract = v; WaterSystem.build(game.scene, Sea.maskTex); } }
+			: { k: 'water', icon: '🌊', label: 'Reflexo na água', hint: 'prédios e árvores espelhados no mar e na lagoa (redesenha o que está perto da água)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().waterMirror,
 				live: (v) => !v || (typeof Water !== 'undefined' && !!Water.mirror),
 				apply: (v) => { if (typeof Water !== 'undefined') { Water.off = !v; if (v) Water._chk = 0; } } },
@@ -70,7 +73,7 @@ const GraphicsMenu = {
 				C: () => [false, true], name: (v) => (v ? 'Escondidos' : 'Normal'), live: true, apply: (v, g) => TestHide.set('lamps', v, g) },
 			{ k: 'autoQ', icon: '⚙️', label: 'Qualidade automática', hint: 'baixa sombras, resolução e efeitos sozinha quando a máquina não dá conta', C: () => [true, false], name: onoff, live: true,
 				apply: (v, g) => { if (g.autoQuality) g.autoQuality.off = !v; } },
-		].filter((o) => o.k !== 'water' || !(typeof Sea !== 'undefined' && Sea.on));      // (mar 3D: sem o espelho — o reflexo é o céu e o sol do shader dele)
+		];
 	},
 
 	// O valor guardado (ou 'auto'/padrão) de uma linha.

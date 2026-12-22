@@ -68,6 +68,7 @@ class NPC {
 		const sheet = this.id % 2 === 0 ? sprites.sheets.civA : sprites.sheets.civB;
 		const variant = 2 + (this.id * 7) % sprites.civilianVariants;
 		this.actor = new SpriteActor(this.scene, sheet, variant, `npcSprite${this.id}`);
+		this.aqua = this.actor.aqua = new AquaticLocomotionController();
 		this.actor._npc = this;                                // (NpcGLB.ctxOf: o papel e o lugar de quem veste o modelo)
 		this.actor.play('idle');
 		this.heading = Math.random() * Math.PI * 2;
@@ -120,7 +121,7 @@ class NPC {
 		this._dropTowel();
 		this.free = null; this._dive = null;
 		this.freeAnim = null; this._freeV = 0; this._freeDepth = 0;
-		this.actor.setWaterline(0);                          // (saiu da água)
+		this.aqua.reset();                                   // (saiu da água)
 		this.actor.mesh.position.y = 0.5;
 		if (this.index >= 0 || !this.alive || this.rag) return;
 		const pos = this.nav.closestPoint(this.transform.position);
@@ -165,14 +166,16 @@ class NPC {
 	distanceToTargetXZ(x, z) { return hypot(this.position.x - x, this.position.z - z); }
 
 	// Anda em linha reta (sem NavMesh) rumo a (gx, gz) a `speed` u/s e escolhe o clipe pela profundidade:
-	// além de wadeDepth m da margem, nada — NADO PEITO no ritmo normal, CRAWL com pressa (voltando, assustado); antes, vadeia (com a
-	// água acima da metade do corpo, andando com os braços puxando a água). Na água embala e vira devagar. Retorna a distância que falta.
+	// com a água no peito, nada — NADO PEITO no ritmo normal, CRAWL com pressa (voltando, assustado); antes, vadeia (com a
+	// água acima da metade do corpo, andando com os braços puxando a água). O estado é do AquaticLocomotionController: longe da câmera,
+	// conta reduzida. Na água embala e vira devagar. Retorna a distância que falta.
 	freeMove(gx, gz, dt, speed) {
 		const p = this.position, dx = gx - p.x, dz = gz - p.z, d = hypot(dx, dz) || 1;
-		const WC = Config.water, depth = MapGeo.waterDepth(p.x, p.z), W = WC.wadeDepth, deep = depth > W;
-		const crawl = deep && speed > Config.npc.swimSpeed * 1.25, wadeDeep = !deep && depth >= W * WC.deepWade;
+		const A = this.aqua, was = A.swimming, crawl = was && speed > Config.npc.swimSpeed * 1.25;
+		A.update(dt, p.x, p.z, { speed: this._freeV || 0, heading: this.heading, diving: this.diving, crawl, far: !Zones.near(p.x, p.z, 6) });
+		const deep = A.swimming, depth = A.contact.inWater ? Math.max(0.01, MapGeo.waterDepth(p.x, p.z)) : 0, wadeDeep = A.wading && A.ratio >= Config.water.submersion.deep;
 		const g = depth > 0 || d <= 0.05 ? 0 : MapGeo.slopeAlong(p.x, p.z, dx / d, dz / d);          // relevo (em terra): mais devagar subindo
-		const vt = deep ? speed * (crawl ? 1.35 : 1) : speed * (depth > 0 ? (wadeDeep ? 0.9 : 1.15) : 1.6) * MapGeo.slopeSpeed(g);
+		const vt = deep ? speed * (crawl ? 1.35 : 1) : speed * 1.6 * A.speedMul * MapGeo.slopeSpeed(g);
 		const v = this._freeVs = depth > 0 && this._freeVs != null ? this._freeVs + (vt - this._freeVs) * (1 - Math.exp(-2.5 * dt)) : vt;     // (na água: embala devagar)
 		this.actor.setSlope(g);
 		if (d > 0.05) {
@@ -908,10 +911,10 @@ class NPC {
 			const S = this.fsm.current, A = (S && S.anim ? S.anim(this._freeV || 0) : this.freeAnim) || { clip: 'idle', rate: 1 };
 			this.transform.rotation.y = this.heading;
 			if (!this.actor.play(A.clip, A.w || 'none') && !this.actor.play(A.clip, 'none') && A.fb) this.actor.play(A.fb, 'none');      // (sem o clipe neste desenho: o de reserva)
-			const b = this._waveTick(dt), yaw = b ? CompassCamera.yaw || 0 : 0;
-			this.actor.setPosition(this.transform.position.x + Math.sin(yaw) * b, this.transform.position.z + Math.cos(yaw) * b);
+			this._waveTick(dt);
+			this.actor.setPosition(this.transform.position.x, this.transform.position.z);
 			this.actor.setHeading(this.heading);
-			this._waterTick(dt);                                // (antes do update: a água no corpo vale só no quadro em que é informada)
+			this._waterTick(dt);
 			this.actor.update(dt, A.rate);
 			return;
 		}
@@ -988,25 +991,22 @@ class NPC {
 	}
 
 	// Ondas (Waves) em quem está na água no modo livre: a água leva junto (vai e volta; na beira empurra para a areia) — só se o
-	// destino ainda for água, para não "subir" na areia — e, nadando na superfície, devolve quanto o desenho sobe na tela (u).
+	// destino ainda for água, para não "subir" na areia.
 	_waveTick(dt) {
 		const depth = this._freeDepth || 0, p = this.transform.position;
-		if (!(depth > 0) || typeof Waves === 'undefined' || !Zones.near(p.x, p.z, 30)) return 0;
+		if (!(depth > 0) || typeof Waves === 'undefined' || !Zones.near(p.x, p.z, 30)) return;
 		const c = Waves.current(p.x, p.z, depth, this._wc || (this._wc = {})), k = this._dive ? 0.3 : 1, nx = p.x + c.x * k * dt, nz = p.z + c.z * k * dt;
 		if (MapGeo.waterDepth(nx, nz) > 0.3) { p.x = nx; p.z = nz; }
-		return depth > Config.water.wadeDepth && !this._dive ? Waves.lift(p.x, p.z, depth) : 0;
 	}
 
-	// Na água (só no modo livre: nadando ou vadeando, ver freeMove): o desenho afunda até a linha d'água e, perto da tela, as marolas,
-	// a esteira, os respingos e os sons (WaterFx.track). Fora da tela não gasta nada.
+	// Na água (só no modo livre: nadando ou vadeando, ver freeMove): perto da tela, as marolas, a esteira, os respingos e os sons
+	// (WaterFx.track). Fora da tela não gasta nada.
 	_waterTick(dt) {
 		const A = this.freeAnim, depth = A && /^(swim|walk|dive|wade)/.test(A.clip) ? (this._freeDepth || 0) : 0;
-		const W = Config.water.wadeDepth, swim = depth > W;
-		this.actor.setWaterline(depth > 0 && !swim ? 0.25 + 0.75 * Math.min(1, depth / W) : 0);
 		const p = this.transform.position, g = this.ctx && this.ctx.game;
 		if (!depth || !g || !g.waterFx || !Zones.near(p.x, p.z, 6)) return;
-		g.waterFx.track(this, dt, { x: p.x, z: p.z, depth, speed: this._freeV || 0, swimming: swim, diving: this.diving, heading: this.heading, actor: this.actor,
-			wl: 0.25 + 0.75 * Math.min(1, depth / W), who: 'npc' });
+		g.waterFx.track(this, dt, { x: p.x, z: p.z, depth, speed: this._freeV || 0, swimming: this.aqua.swimming, diving: this.diving, heading: this.heading, actor: this.actor,
+			who: 'npc' });
 	}
 
 	_lerpAngle(a, b, t) {

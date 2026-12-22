@@ -902,7 +902,7 @@ class Game {
 			const pl = this.player;
 			if (this._camVeh) { this._camVeh = false; this.camera.resetFoot(); }        // ficou a pé (carro, moto, barco, helicóptero): a câmera do começo do jogo
 			this.camera.under = !!(pl.underBridge || (this.mode === 'car' && this.activeCar && this.activeCar.isBoat && RoadPlan.onBridge(this.activeCar.position.x, this.activeCar.position.z)));
-			this.camera.footLift = typeof Parachute !== 'undefined' && Parachute.active ? Parachute.lift() : pl.onDeck && !pl.underBridge ? pl.deckH || 0 : 0;      // (saltando: a câmera desce junto)
+			this.camera.footLift = typeof Parachute !== 'undefined' && Parachute.active ? Parachute.lift() : pl.onDeck && !pl.underBridge ? pl.deckH || 0 : -pl.sunk;      // (na água, desce com o corpo; saltando: a câmera desce junto)
 			// (a câmera vai para as costas de quem anda — não mirando: aí o corpo segue a mira, não o caminho)
 			this.camera.follow(pl.position, dt, null, this.aim && this.aim.active ? null : pl, true);
 		}
@@ -1003,9 +1003,9 @@ class Game {
 				pl._surfaced = null;
 			}
 			this.waterFx.track(pl, dt, { x: pl.position.x, z: pl.position.z, depth: inW ? (pl.depth || 0) : 0, speed: pl.speed, swimming: !!pl.swimming, diving: !!pl.diving,
-				heading: pl.actor.heading, actor: pl.actor, wl: pl.waterline, who: 'player', wadeSound: false });      // (passos no raso: Footsteps)
+				heading: pl.actor.heading, actor: pl.actor, who: 'player', wadeSound: false });      // (passos no raso: Footsteps)
 			this.waterFx.update(dt);
-			if (typeof NpcArt !== 'undefined') NpcArt.tick(performance.now() / 1000);                                // linha d'água ondulando em quem vadeia
+			if (typeof NpcArt !== 'undefined') NpcArt.tick(performance.now() / 1000);                                // relógio das páginas de NPC
 		}
 		this.pickups.update(dt, this.mode === 'player' ? this.player.position : this.camera.target,this.mode === 'player' && !this.player.busy);
 		if (this.inventoryOpen) {

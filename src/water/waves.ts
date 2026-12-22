@@ -10,10 +10,9 @@
 // o deslocamento horizontal com 3 iterações de ponto fixo e só então lê y. A física usa só as `cpuWaveCount` ondas maiores
 // (as curtas ficam só no desenho: mexem quase nada num casco).
 //
-// MÁSCARA DE MAR ABERTO (m, 0..1, grade de 4 u feita uma vez a partir do WorldMap): 0 em terra, no lago e nos rios; no mar sobe da
-// beira (2 u) até 1 (14 u), a mesma regra do Waves.open de antes. A onda inteira é multiplicada pelo envelope
-// env(m) = m · smoothstep(ENV_START, ENV_FULL, m): na faixa da beira (m < ENV_START, até ~7,5 u da areia, onde a arrebentação acaba) a
-// água é parada e quem desenha é o plano antigo (a orla: espuma, raso, a água subindo na areia). A GPU lê a mesma grade (textura
+// MÁSCARA DE MAR (m, 0..1, grade de 4 u feita uma vez a partir do WorldMap): 0 em terra, no lago e nos rios; no mar, o quanto da onda
+// passa pelo BANCO DE AREIA: sobe de 0 na linha d'água a 1 onde a coluna d'água chega a Config.water.shoal (0,8 m), pelo perfil do fundo
+// (WaterMath). A onda inteira é multiplicada por m, então ela morre na praia sem atravessar a areia. A GPU lê a mesma grade (textura
 // NEAREST) e interpola do mesmo jeito.
 // ============================================================================
 
@@ -70,17 +69,15 @@ const SeaWaves = {
     warnings: [] as string[],
 
     MASK_CELL: 4,
-    ENV_START: 0.44,                        // m na linha onde a arrebentação da orla termina (~7,5 u da areia): ali a onda começa
-    ENV_FULL: 0.7,                          // (~9,6 u) daqui em diante a onda acompanha m até o mar aberto
     mask: null as SeaMask | null,
 
     _d: { x: 0, y: 0, z: 0 } as SeaVec3,
     // O caminho quente (o laço do empuxo) passa os números por Float64Arrays fixas, nunca por argumento ou retorno: o V8 põe numa caixa
     // nova (lixo) cada número que atravessa uma chamada que ele não embutiu, e qual ele embute muda com o tamanho do código em volta.
-    // Só o `count` (inteiro, que não vai para caixa) atravessa. As funções públicas (maskAt, envelope, displacement, heightAt) são
+    // Só o `count` (inteiro, que não vai para caixa) atravessa. As funções públicas (maskAt, displacement, heightAt) são
     // invólucros das internas.
     probe: new Float64Array(5),             // entrada/saída do probeHeight: [0, 1] x, z do mundo → [2] altura, [3, 4] ponto da grade
-    _g: new Float64Array(7),                // [0, 1] ponto da grade · [2] máscara m · [3] envelope · [4, 5, 6] deslocamento
+    _g: new Float64Array(7),                // [0, 1] ponto da grade · [2] máscara m · [4, 5, 6] deslocamento
 
     // Problemas do estado (vazio = válido). A soma de steepness tem de ficar abaixo de 1 (senão as cristas se dobram em laço).
     validate(s: SeaState): string[] {
@@ -150,14 +147,12 @@ const SeaWaves = {
     },
 
     // ----------------------------------------------------------------- máscara
-    // Valor da máscara num ponto do mundo (a regra do Waves.open): fora do mapa é mar aberto.
+    // Valor da máscara num ponto do mundo: fora do mapa é mar aberto.
     _openAt(x: number, z: number): number {
         const W = WorldMap, i = W.index(x, z);
         if (i < 0) return 1;
-        const depth = W.waterDepth(x, z);
-        if (!(depth > 0)) return 0;
         if (W.isSea && W.isSea[i] !== 1) return 0;
-        const s = Math.min(1, Math.max(0, (depth - 2) / 12));
+        const s = Math.min(1, WaterMath.profile(WaterMath.shoreDistance(x, z)) / Config.water.shoal);
         return s * s * (3 - 2 * s);
     },
 
@@ -198,34 +193,8 @@ const SeaWaves = {
         G[2] = (a + (b - a) * tz) / 255;
     },
 
-    // Algum ponto com onda (m ≥ ENV_START) no retângulo [x0, x1] × [z0, z1]? (a malha perto da câmera só se desenha se houver)
-    openIn(x0: number, z0: number, x1: number, z1: number): boolean {
-        const M = this.mask || this.ensureMask();
-        if (!M) return true;
-        const lim = Math.floor(this.ENV_START * 255), c = M.cell;
-        const i0 = Math.max(0, Math.floor((x0 - M.x0) / c)), i1 = Math.min(M.nx - 1, Math.floor((x1 - M.x0) / c));
-        const j0 = Math.max(0, Math.floor((z0 - M.z0) / c)), j1 = Math.min(M.nz - 1, Math.floor((z1 - M.z0) / c));
-        if (i0 > i1 || j0 > j1) return x1 < M.x0 || z1 < M.z0 || x0 > M.x0 + M.nx * c || z0 > M.z0 + M.nz * c;     // (fora da grade: mar aberto)
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (M.data[j * M.nx + i] >= lim) return true;
-        return false;
-    },
-
-    // Envelope da onda para um valor de máscara: 0 na faixa da beira, sobe entre ENV_START e ENV_FULL e acompanha m no mar aberto.
-    envelope(m: number): number {
-        const G = this._g;
-        G[2] = m;
-        this._envG();
-        return G[3];
-    },
-
-    // (a conta: _g[2] → _g[3])
-    _envG(): void {
-        const G = this._g, m = G[2], t = Math.min(1, Math.max(0, (m - this.ENV_START) / (this.ENV_FULL - this.ENV_START)));
-        G[3] = m * t * t * (3 - 2 * t);
-    },
-
     // ------------------------------------------------------------------- ondas
-    // Deslocamento do ponto da GRADE (px, pz) com as `count` primeiras ondas (as maiores), já com o envelope.
+    // Deslocamento do ponto da GRADE (px, pz) com as `count` primeiras ondas (as maiores), já com a máscara.
     displacement(px: number, pz: number, count: number, out: SeaVec3): SeaVec3 {
         const G = this._g;
         G[0] = px; G[1] = pz;
@@ -234,11 +203,10 @@ const SeaWaves = {
         return out;
     },
 
-    // (a conta: o ponto da grade em _g[0], _g[1] → máscara, envelope e o deslocamento em _g[4..6])
+    // (a conta: o ponto da grade em _g[0], _g[1] → máscara e o deslocamento em _g[4..6])
     _dispG(count: number): void {
         this._maskG();
-        this._envG();
-        const G = this._g, px = G[0], pz = G[1], e = G[3];
+        const G = this._g, px = G[0], pz = G[1], e = G[2];
         let dx = 0, dy = 0, dz = 0;
         if (e > 0) {
             const W = this.waves, t = this.time, n = count < W.length ? count : W.length;
@@ -288,7 +256,7 @@ const SeaWaves = {
     sample(x: number, z: number, out: SeaSample, count?: number): SeaSample {
         if (count === undefined) count = this.cpuCount;
         const P = this.gridPoint(x, z, count, this._d), px = P.x, pz = P.z;
-        const e = this.envelope(this.maskAt(px, pz));
+        const e = this.maskAt(px, pz);
         let h = 0, vx = 0, vz = 0, tx = 1, ty = 0, tz = 0, bx = 0, by = 0, bz = 1;
         if (e > 0) {
             const W = this.waves, t = this.time, n = count < W.length ? count : W.length;

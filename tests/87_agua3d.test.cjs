@@ -52,7 +52,7 @@ module.exports = {
         try { execFileSync(process.execPath, [path.join(ROOT, 'tools/water_build/build.cjs'), '--check'], { encoding: 'utf8', stdio: 'pipe' }); }
         catch (e) { stale = String(e.stderr || e.message).trim(); }
         c.ok(!stale, `os .js de src/water em dia com os .ts (npm run build:water) ${stale}`);
-        const tsIndent = ['seaState', 'waves', 'waterMaterial', 'buoyancy', 'sea'].every((n) => !/^\t/m.test(fs.readFileSync(path.join(ROOT, 'src/water', n + '.ts'), 'utf8')));
+        const tsIndent = fs.readdirSync(path.join(ROOT, 'src/water')).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')).map((f) => f.slice(0, -3)).every((n) => !/^\t/m.test(fs.readFileSync(path.join(ROOT, 'src/water', n + '.ts'), 'utf8')));
         c.ok(tsIndent, 'os .ts com indentação de 4 espaços');
         const al = allocationCheck();
         // (um número só posto em caixa por probe já são 64 MB = várias coletas; a versão que alocava dava ~560. 1 ou 2 coletas é o ruído
@@ -68,7 +68,7 @@ module.exports = {
             return {
                 on: Sea.on, version: st.version, n: S.waves.length, cpu: S.cpuCount, sum: S.sumSteepness, warn: S.warnings.length, bad,
                 gpu: Array.from(S.gpuWaves), dirs: st.waves.map((w) => [Math.cos(w.directionDeg * Math.PI / 180), Math.sin(w.directionDeg * Math.PI / 180), w.steepness, w.wavelength]),
-                mesh: !!SeaSurface.mesh, always: SeaSurface.mesh && SeaSurface.mesh.alwaysSelectAsActiveMesh, size: SeaSurface.size, cell: SeaSurface.cell,
+                mesh: !!WaterSystem.mesh, always: WaterSystem.mesh && WaterSystem.mesh.alwaysSelectAsActiveMesh, half: WaterSystem.half, verts: WaterSystem.mesh && WaterSystem.mesh.getTotalVertices(),
                 mirror: !!Water.mirror, mirrors: game.scene.textures.filter((t) => t instanceof BABYLON.MirrorTexture).length + game.scene.customRenderTargets.filter((t) => t instanceof BABYLON.MirrorTexture).length,
                 menuWater: GraphicsMenu.OPTS.some((o) => o.k === 'water'), floor: game.physics.staticBodies[0].shape.filterMembershipMask, FLOOR: Physics.FLOOR, BF: Buoyancy.FLOOR,
                 obs: game.scene.onBeforePhysicsObservable.observers.length,
@@ -79,8 +79,8 @@ module.exports = {
         c.ok(s0.bad.some((w) => /soma de steepness/.test(w)), `a validação recusa soma de steepness ≥ 1 (${s0.bad.join('; ')})`);
         const gpuOk = s0.dirs.every((d) => { for (let i = 0; i < 4; i++) { const g = s0.gpu.slice(i * 4, i * 4 + 4); if (d.every((v, k) => Math.abs(v - g[k]) < 1e-6)) return true; } return false; });
         c.ok(gpuOk, 'uniform vec4 waves[4] = (cos θ, sin θ, steepness, wavelength) de cada onda do estado');
-        c.ok(s0.always === true && s0.size === 128 && s0.cell === 4, `a malha: ${s0.size} u, célula de ${s0.cell} u, sempre ativa (alwaysSelectAsActiveMesh — o deslocamento sai da caixa)`);
-        c.ok(!s0.mirror && s0.mirrors === 0 && !s0.menuWater, 'sem MirrorTexture nem render target (e sem a opção do espelho no menu)');
+        c.ok(s0.always === true && s0.half === 1024 && s0.verts < 25000, `a malha em anéis: até ${s0.half} u, ${s0.verts} vértices, sempre ativa (alwaysSelectAsActiveMesh — o deslocamento sai da caixa)`);
+        c.ok(!s0.mirror && s0.mirrors === 0 && s0.menuWater, 'sem MirrorTexture (no menu, a opção da água é a refração)');
         c.ok(s0.floor === s0.FLOOR && s0.BF === s0.FLOOR && s0.obs >= 1, `o chão da física no grupo FLOOR (${s0.floor}) e o empuxo no onBeforePhysicsObservable`);
 
         // ---- a inversão do deslocamento (CPU): o ponto da grade deslocado cai no ponto pedido, e a altura é a dele
@@ -117,7 +117,7 @@ module.exports = {
                 const vs = `precision highp float;
                     attribute vec2 pt; attribute float idx; varying float vOut;
                     ${SeaShading.mask(M)}${SeaShading.waves(mode, true)}
-                    void main(void) { vec3 D = seaDisp(pt, seaEnv(seaMask(pt))); vOut = D[${comp}]; gl_PointSize = 1.0; gl_Position = vec4((idx + 0.5) / ${N}.0 * 2.0 - 1.0, 0.0, 0.0, 1.0); }`;
+                    void main(void) { vec3 D = seaDisp(pt, seaMask(pt)); vOut = D[${comp}]; gl_PointSize = 1.0; gl_Position = vec4((idx + 0.5) / ${N}.0 * 2.0 - 1.0, 0.0, 0.0, 1.0); }`;
                 const fs = `precision highp float; varying float vOut;
                     void main(void) { float u = clamp(vOut * 0.5 + 0.5, 0.0, 1.0) * 65535.0; float hi = floor(u / 256.0); gl_FragColor = vec4(hi / 255.0, (u - hi * 256.0) / 255.0, 0.0, 1.0); }`;
                 const sh = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -159,7 +159,7 @@ module.exports = {
         const k1 = await page.evaluate(() => {
             Sea._frame();
             const ph = [0, 1, 2, 3].map((i) => { const D = SeaClock.data, v = (D[i * 4] * 256 + D[i * 4 + 1]) / 65536, p = SeaWaves.phase(i); return Math.min(Math.abs(v - p), 1 - Math.abs(v - p)); });
-            return { t: SeaWaves.time, s: Buoyancy.steps, shader: SeaSurface.mat._floats.time, ph: Math.max(...ph), dt: game.physics.plugin.getTimeStep() };
+            return { t: SeaWaves.time, s: Buoyancy.steps, shader: WaterSystem.mat._floats.time, ph: Math.max(...ph), dt: game.physics.plugin.getTimeStep() };
         });
         const steps = k1.s - k0.s;
         okn(steps > 20 && Math.abs((k1.t - k0.t) - steps * k1.dt) < 1e-6, `o relógio do mar anda no passo da física: ${steps} passos = ${(k1.t - k0.t).toFixed(3)} s`);
@@ -250,27 +250,27 @@ module.exports = {
             for (let i = 0; i < n; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; } return ab / Math.sqrt(aa * bb); };
         const rho = corr(ys, hs), dev = Math.max(...ys.map((y, i) => Math.abs(y - hs[i])));
         okn(span(hs) > 0.1 && span(ys) > 0.1 && rho > 0.95 && dev < 0.04, `com ondas a lancha sobe e desce com a água sob as probes (água ${(span(hs) * 100).toFixed(0)} cm, casco ${(span(ys) * 100).toFixed(0)} cm, correlação ${rho.toFixed(3)}, desvio ≤ ${(dev * 100).toFixed(1)} cm)`);
-        const near = await page.evaluate(() => ({ cx: SeaSurface.cx, cz: SeaSurface.cz, fx: game.camera.focus.x, fz: game.camera.focus.z, cell: SeaSurface.cell, vis: SeaSurface.visible }));
-        c.ok(near.vis && near.cx === Math.round(near.fx / near.cell) * near.cell && near.cz === Math.round(near.fz / near.cell) * near.cell, 'a malha segue o centro da tela com passo de uma célula');
+        const near = await page.evaluate(() => ({ cx: WaterSystem.cx, cz: WaterSystem.cz, fx: game.camera.focus.x, fz: game.camera.focus.z, cell: WaterSystem.STEP, vis: WaterSystem.visible }));
+        c.ok(near.vis && near.cx === Math.round(near.fx / near.cell) * near.cell && near.cz === Math.round(near.fz / near.cell) * near.cell, 'a malha segue o centro da tela com passo de 4 u');
         // longe do mar (no meio da cidade) a malha não desenha
         const city = await page.evaluate(() => {
-            const W = Config.world, h = SeaSurface.half + 16;
+            const W = Config.world;
             for (let x = W.minX + 200; x < W.maxX - 200; x += 40) for (let z = W.minZ + 200; z < W.maxZ - 200; z += 40) {
-                if (!WorldMap.isLand(x, z) || SeaWaves.openIn(x - h, z - h, x + h, z + h)) continue;
+                if (!WorldMap.isLand(x, z) || WaterSystem.waterNear(x, z, WaterSystem.SIGHT + 16, 12)) continue;
                 game.player.teleport(new BABYLON.Vector3(x, 0, z)); game.camera.snapTo(game.player.position);
                 return true;
             }
             return false;
         });
         await gameWait(page, 1);
-        const off = await page.evaluate(() => ({ vis: SeaSurface.visible, active: Sea.active }));
-        c.ok(city && !off.vis && !off.active, 'sem mar aberto perto, a malha não desenha');
+        const off = await page.evaluate(() => ({ vis: WaterSystem.visible, active: Sea.active, rt: WaterSystem.rtOn }));
+        c.ok(city && !off.vis && !off.active && !off.rt, 'sem água por perto, nem a malha nem a cena submersa desenham');
         c.noErrors(a.errors, 'mar 3D');
         await a.close();
 
         // ---------------------------------------------------------------- ?mar=0
         const b = await boot(ctx, { query: 'mar=0' });
-        const o = await b.page.evaluate(() => ({ on: Sea.on, mesh: !!SeaSurface.mesh, floaters: Buoyancy.floaters.length, mirror: !!Water.mirror }));
+        const o = await b.page.evaluate(() => ({ on: Sea.on, mesh: !!WaterSystem.mesh, floaters: Buoyancy.floaters.length, mirror: !!Water.mirror }));
         c.ok(!o.on && !o.mesh && o.floaters === 0 && o.mirror, '?mar=0: o mar antigo (sem malha, sem empuxo, com o espelho)');
         c.noErrors(b.errors, 'mar antigo');
         await b.close();

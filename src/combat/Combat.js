@@ -146,10 +146,17 @@ class Combat {
     // ------------------------------------------------------------------ alturas (balas 3D)
     static get GUN_Y() { return 1.3; }                                      // a arma na mão, acima do piso de quem atira
     static ground(x, z) { return typeof Relief !== 'undefined' ? Relief.at(x, z) : 0; }
-    // O chão de `ref` em (x, z): embaixo de uma ponte (nadando, de barco) é a água, não o tabuleiro.
+    // O chão de `ref` em (x, z): embaixo de uma ponte (nadando, de barco) é a água, não o tabuleiro; dentro d'água, onde estão os pés.
     static groundOf(ref, x, z) {
+        const sunk = Combat.sunkOf(ref);
+        if (sunk) return -sunk;
         const under = ref && (ref.underBridge || (ref.isBoat && RoadPlan.onBridge(x, z)));
         return typeof Relief === 'undefined' ? 0 : under ? Relief.ground(x, z) : Relief.at(x, z);
+    }
+    // Quanto do corpo (m) está abaixo da superfície: vadeando, até o fundo; nadando, só a cabeça e os ombros ficam de fora.
+    static sunkOf(ref) {
+        const A = ref && ref.aqua;
+        return !A || !A.contact.inWater ? 0 : A.swimming ? Config.water.swim.stand - A.surfaceY : -A.contact.groundY;
     }
     static airborne(ref) { return !!(ref && ((typeof Helicopter !== 'undefined' && ref instanceof Helicopter) || (typeof Chopper !== 'undefined' && ref instanceof Chopper) || (typeof Plane !== 'undefined' && ref instanceof Plane))); }
     // Piso (m acima do chão dali) de quem/que `ref` é: helicóptero/avião = a altitude; carro = o viaduto/a ponte; pessoa = os pés no

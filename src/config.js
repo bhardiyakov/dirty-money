@@ -54,7 +54,8 @@ const Config = {
 		char3d: { on: true, player: true, poly: true, faceTex: true, spacing: 1.0, splat: 2.1, blend: true, npc: { on: true, max: 999, radius: 400, spacing: 1.3, farSpacing: 2.2, farThin: 0.75, veryFarThin: 0.22, nearDist: 17, midDist: 32 }, npcShadow: false, fadeFall: 0.35,
 			// fluidez (tests/103_fluidez): cubic = Catmull-Rom entre os quadros do clipe (false: linear); inertia = a pose de partida de uma
 			// transição segue com a velocidade que tinha e perde o embalo em fadeTau s (false: congelada, como antes)
-			cubic: true, inertia: true, fadeTau: 0.05 },
+			cubic: true, inertia: true, fadeTau: 0.05,
+			fadeWater: 0.32 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
 		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para no clipe 'hurt' — o corpo
@@ -898,18 +899,45 @@ const Config = {
 		boltEvery: [3.5, 9],
 	},
 
-	// Água: raso (0..wadeDepth m da margem) = o personagem anda devagar; além disso, nada (animação de natação). maxDepth = até onde dá para ir.
+	// ÁGUA (docs/agua-3d.md). wadeDepth e maxDepth são METROS ATÉ A MARGEM (MapGeo.waterDepth): mais ou menos onde se começa a nadar e até
+	// onde dá para ir. A profundidade de verdade é a do perfil `bed`; quem decide vadear ou nadar é `submersion`.
 	water: { wadeDepth: 10, maxDepth: 230, diveTime: 14,          // diveTime: segundos de mergulho com o fôlego cheio (Player._updateSwim)
+		// O FUNDO (WaterMath.profile), pela distância s até a linha d'água: rampa de `slope` m/m, que afunda mais depressa (`curve`) depois do
+		// banco de areia (`shelf` u) e tende a `max` m.
+		bed: { slope: 0.13, curve: 0.0012, shelf: 10, max: 14 },
+		shoal: 0.8,                // m de água abaixo dos quais a onda perde altura (0 na linha d'água)
+		height: 1.75,              // m: a altura de uma pessoa, para a fração do corpo na água
+		waveWeight: 0.2,           // quanto a onda pesa nessa fração (0,2: nem a maior delas passa da folga entre swimIn e swimOut)
+		// Fração do corpo na água: vadeia a partir de `wade`, com os braços puxando a água a partir de `deep`; nada em `swimIn` e só fica de pé
+		// de novo abaixo de `swimOut`.
+		submersion: { wade: 0.15, deep: 0.5, swimIn: 0.7, swimOut: 0.62 },
+		wadeSpeed: 0.45,           // fração da velocidade com a água no peito (cai em linha reta desde `wade`)
+		cameraDrop: 0.85,          // m: até quanto a câmera desce acompanhando o jogador dentro d'água
+		bodyFloat: 0.3,            // m abaixo da superfície: onde boia um corpo caído
+		farEvery: 0.25,            // s entre as contas de quem está longe da câmera (NPC), com uma onda só
+		// Nadando: a mola que prende o corpo à superfície (rad/s e amortecimento, 1 = crítico), o embalo para a frente (rad), quanto da ladeira
+		// da onda o corpo acompanha, a rapidez da inclinação, e o mergulho (m abaixo da superfície, nunca a menos de `clearance` do fundo).
+		swim: { stiffness: 12, damping: 1, pitch: 0.12, slope: 0.7, pitchRate: 4, diveDepth: 0.7, clearance: 0.45,
+			stand: 1.35 },          // m da superfície aos pés de quem boia de pé (a cabeça e os ombros de fora)
 		// Velocidades na água (× a caminhada, Config.player.maxSpeed): nado peito (o normal), crawl com Shift (× a corrida — Bags.runSpeed —
 		// e no mínimo crawlMin × caminhada; gasta fôlego como correr), mergulho (peito debaixo d'água) e mergulho com Shift.
 		breast: 0.66, crawl: 0.3, crawlMin: 1.1, dive: 0.55, diveFast: 0.95,
-		deepWade: 0.8,             // fração de wadeDepth a partir da qual a água passa da metade do corpo (vadear "fundo": braços puxando a água)
 		accel: 3.2, turn: 0.45 },  // nadando: acelera/freia devagar (desliza) e vira mais devagar (× Config.player.turnLerp)
 
-	// MAR 3D (src/water: ondas de Gerstner no vértice, empuxo por probes no Havok). Os parâmetros das ondas, do empuxo, das cores e da
-	// malha ficam em src/water/seaState.ts (o JSON do laboratório). on: false (ou `?mar=0`) volta ao mar antigo, com o espelho.
+	// MAR 3D (src/water: ondas de Gerstner no vértice, empuxo por probes no Havok). As ondas e o empuxo ficam em src/water/seaState.ts (o JSON
+	// do laboratório). on: false (ou `?mar=0`) volta ao mar antigo, com o espelho.
 	// hullBlock: quanto da caixa física do barco é casco (o volume deslocado = largura × altura × comprimento da caixa × hullBlock).
-	sea3d: { on: true, hullBlock: 0.5 },
+	sea3d: { on: true, hullBlock: 0.5,
+		// A malha em anéis (célula e meia largura, u): `rings` = a superfície, `bed` = o fundo. A onda achata entre flat[0] e flat[1] do centro
+		// (até ali a célula divide 4 u, o passo da malha).
+		mesh: { flat: [90, 124], rings: [{ cell: 1, half: 32 }, { cell: 2, half: 64 }, { cell: 4, half: 128 }, { cell: 8, half: 256 }, { cell: 16, half: 512 }, { cell: 64, half: 1024 }],
+			bed: [{ cell: 2, half: 64 }, { cell: 4, half: 128 }, { cell: 8, half: 256 }] },
+		// A cena submersa (cor + profundidade) para a refração: `scale` da resolução da tela, `strength` do deslocamento. Ver Graphics.apply.
+		refraction: { on: true, scale: 0.5, strength: 0.09 },
+		// ÓTICA. absorb: absorção por metro (R, G, B) no mar e na água doce (Beer-Lambert). shallow → deep: a cor que a água devolve, funda aos
+		// `deepAt` m; fresh = lago. sand: o fundo quando não há cena submersa. foam e ripples: força da espuma e das marolas curtas.
+		optics: { absorb: [0.62, 0.2, 0.17], absorbFresh: [0.75, 0.32, 0.42], shallow: [0.2, 0.5, 0.46], deep: [0.03, 0.2, 0.29], fresh: [0.1, 0.27, 0.22],
+			deepAt: 6, sand: [0.56, 0.49, 0.35], foam: 1, ripples: 1 } },
 
 	// Roubo de carro estacionado (trancado): rápido (quebra o vidro, dispara o alarme) ou furtivo (mini-game).
 	theft: {

@@ -3,15 +3,14 @@
 // onda de verdade, c = √(gλ/2π)) serve ao desenho e à física: o que se vê passar é o que empurra.
 //   • desenho   o plano do mar (WaterPlugin) clareia a face das cristas virada para o sol e escurece os cavados, tudo andando; com
 //               mar agitado, carneirinhos (espuma no alto das cristas). Na beira vale a orla do WaterPlugin.
-//   • balanço   barcos (Boat.syncVisual) e quem nada (Player, NPC) sobem e descem com a onda — o desenho 2,5D sobe na tela, como a
-//               altura de tudo no jogo — e o barco gira de leve.
+//   • balanço   barcos (Boat.syncVisual) sobem e descem com a onda e giram de leve; quem nada, pelo AquaticLocomotionController.
 //   • força     a água da superfície vai e volta com cada onda (velocidade orbital): quem nada é levado junto (vai e volta), os
 //               barcos são empurrados de leve; perto da praia a ressaca e a onda puxam e empurram, um pouco mais para a areia.
 // Intensidade M: mar calmo com tempo bom, agitado com chuva, bravo na tempestade (Weather.k). Lago não tem onda. O tempo é o do
 // relógio da orla (Water.tick, o mesmo que o shader lê), então desenho e física andam juntos e param com o jogo pausado.
 //
 // MAR 3D (Sea.on, src/water): `open` e `sample` passam a ler as ondas de Gerstner (SeaWaves — as mesmas da malha e do empuxo): quem
-// nada sobe e desce e é levado pela água delas, e o empurrão nos barcos também. `open` vira 0/1 (o envelope da beira já vem dentro do
+// nada sobe e desce e é levado pela água delas, e o empurrão nos barcos também. `open` vira 0/1 (a máscara da beira já vem dentro do
 // sample). O tempo fechado não muda essas ondas (M continua valendo para a orla e a ressaca).
 // ============================================================================
 
@@ -49,7 +48,7 @@ const Waves = {
 	// Fator de mar em (x, z): 0 em terra; lago (água doce, fechada: a Lagoa) PARADO — sem ondulação, sem ressaca; no mar a ondulação
 	// cresce da beira (onde vira a orla) ao fundo.
 	open(x, z, depth) {
-		if (Waves._sea()) return depth > 0 && SeaWaves.envelope(SeaWaves.maskAt(x, z)) > 0 ? 1 : 0;
+		if (Waves._sea()) return depth > 0 && SeaWaves.maskAt(x, z) > 0 ? 1 : 0;
 		const W = WorldMap, i = W.index(x, z);
 		if (i < 0) return 1;
 		if (!(depth > 0)) return 0;
@@ -98,11 +97,5 @@ const Waves = {
 			out.x += T.x * k; out.z += T.z * k;
 		}
 		return out;
-	},
-
-	// Quanto o desenho de quem boia em (x, z) sobe na tela agora (u): a altura da onda vira deslocamento para o norte da TELA.
-	lift(x, z, depth) {
-		const f = this.open(x, z, depth);
-		return f > 0 ? this.sample(x, z, this._l || (this._l = {})).h * f * this.UP : 0;
 	},
 };

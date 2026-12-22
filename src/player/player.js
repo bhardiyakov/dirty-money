@@ -26,7 +26,7 @@ class Player {
         this.root = new BABYLON.TransformNode('player', scene);
         this.root.position = startPos.clone();
 
-        this.actor = new SpriteActor(scene, library.sheets.hero || library.sheets.player, 0, 'playerSprite');      // hero = o protagonista 2,5D (NpcArt / PlayerLook)
+        this.actor = new SpriteActor(scene, library.sheets.hero || library.sheets.player, 0, 'playerSprite'); this.aqua = this.actor.aqua = new AquaticLocomotionController();      // hero = o protagonista 2,5D (NpcArt / PlayerLook)
         this.actor.cadence = Config.player.cadence;                                          // (teto de passos por segundo — SpriteActor.update)
         this.maxHp = 100;
         this.hp = this.maxHp;
@@ -404,8 +404,8 @@ class Player {
     // ---------------------------------------------------------------- natação: começar/parar de nadar e MERGULHO
     // Nado normal = NADO PEITO na superfície (o corpo do "parado na água" puxando a água: entra e sai do vadear fundo sem tranco).
     // Com o sprint = CRAWL (a velocidade pelo impulso: tocar mais rápido, nada mais rápido): joga o corpo para a frente (swim_in) e,
-    // soltando, volta ao peito (swim_out) — transições animadas. Voltou ao raso nadando crawl: volta ao peito e fica de pé
-    // (swim_out → swim_stand → wade_idle). Mergulhado, o fôlego (o mesmo da
+    // soltando, volta ao peito (swim_out) — transições animadas. Voltou ao raso: fica de pé (swim_stand → wade_idle), passando antes pelo
+    // peito se vinha no crawl (swim_out). Mergulhado, o fôlego (o mesmo da
     // corrida — Bags.stamina) vai acabando em Config.water.diveTime s; zerou: sobe sozinho, sem fôlego. (Sprint mergulhado: a braçada
     // de peito acelera.)
     _updateSwim(dt, depth, sprint = 0) {
@@ -421,8 +421,8 @@ class Player {
         if (!this.swimming) {
             // chegou ao raso nadando crawl: volta ao peito (swim_out) e fica de pé (swim_stand: os pés acham o fundo; anda só um pouco
             // — lock 0,2, como os outros golpes de uma vez). Sem o clipe (visual antigo, guardado no aparelho): direto ao wade_idle.
-            const stand = () => { if (!this.swimming && this.depth > 0 && !this.rag && !this.action) this.playAction('swim_stand', { lock: 0.2, onDone: () => { this._wlEase = 1; } }); };
-            if (was && this._crawl && depth > 0 && !this.action && !this.rag) this.playAction('swim_out', { lock: 0.9, onDone: stand });
+            const stand = () => { if (!this.swimming && this.depth > 0 && !this.rag && !this.action) this.playAction('swim_stand', { lock: 0.2 }); };
+            if (was && depth > 0 && !this.action && !this.rag) { if (this._crawl) this.playAction('swim_out', { lock: 0.9, onDone: stand }); else stand(); }
             this._crawl = false; return;
         }
         if (this.action && this.action.name === 'swim_stand' && !this.rag) this.action = null;      // levado ao fundo no meio (andando não dá — ver canWade): nada de novo
@@ -687,29 +687,25 @@ class Player {
         sprinting = Bags.stamina(this, sprinting, lock > 0 && moveDir.lengthSquared() > 1e-4, dt, drive);
         if (!sprinting) drive = 0;
 
-        // Na água: raso (0 a wadeDepth m da margem) = anda devagar, cada vez mais; fundo = nada (ainda mais devagar).
-        // (sob a ponte o tabuleiro não é chão: vale a água de baixo — ver _updateLevel)
-        const W = Config.water, depth = this.underBridge ? MapGeo.waterDepthBelow(this.root.position.x, this.root.position.z) : MapGeo.waterDepth(this.root.position.x, this.root.position.z);
+        // Na água (AquaticLocomotionController): até a canela, anda como em terra; vadeando, cada vez mais devagar; com a água no peito, nada.
+        // `depth` segue sendo metros até a margem. (sob a ponte o tabuleiro não é chão: vale a água de baixo — ver _updateLevel)
+        const W = Config.water, at = this.root.position, A = this.aqua;
+        A.update(dt, at.x, at.z, { speed: this.speed, heading: this.root.rotation.y, diving: this.diving, crawl: this._crawl, below: this.underBridge });
+        const depth = !A.contact.inWater ? 0 : Math.max(0.01, this.underBridge ? MapGeo.waterDepthBelow(at.x, at.z) : MapGeo.waterDepth(at.x, at.z));
+        const wading = A.wading, wet = wading || A.swimming;
         this.depth = depth;
-        this.swimming = depth > W.wadeDepth;
-        if (this.crouched && depth > 0) this.setCrouch(false);                     // (na água não dá para agachar)
+        this.swimming = A.swimming;
+        this.sunk = Math.min(W.cameraDrop, A.contact.level);                       // (m: quanto a câmera desce com o corpo na água)
+        if (this.crouched && wet) this.setCrouch(false);                           // (na água não dá para agachar)
         this._updateSwim(dt, depth, drive);
-        // vadeando: a água sobe da canela (na beira) à cintura (perto de nadar) — o desenho afunda até ali (SpriteActor.setWaterline)
-        // (nos clipes de começar/parar de nadar e de mergulhar a água já vem desenhada)
-        const wetClip = this.action && /^(swim_|dive)/.test(this.action.name);
-        this.waterline = depth > 0 && !this.swimming && !wetClip ? 0.25 + 0.75 * Math.min(1, depth / W.wadeDepth) : 0;
-        // acabou o swim_stand: a água desenhada nele está a 1 m do corpo; a do jogo desce até a daqui em 0,4 s (sem degrau na linha)
-        if (this._wlEase > 0) { if (this.waterline > 0) this.waterline += (1 - this.waterline) * this._wlEase; this._wlEase = Math.max(0, this._wlEase - dt / 0.4); }
-        this.actor.setWaterline(this.waterline);
-        const wf = depth <= 0 || this.swimming ? 1 : 0.85 - 0.4 * (depth / W.wadeDepth);
         // Em terra: TROTE (o padrão, sem fôlego) · ANDAR (walk: interiores, analógico pouco inclinado; e mirando, agachado) · SPRINT do
         // trote ao pique pelo impulso. Nadando: peito (normal) → crawl pelo impulso (puxa da corrida e cansa como ela); mergulhado, a
-        // braçada fica mais forte com ele. Vadeando, no máximo um trote curto.
+        // braçada fica mais forte com ele.
         const walkV = Config.player.maxSpeed * (1 + Outfit.m.walk) * Physique.speedMul();      // (físico: gordo anda mais devagar)
         this._walkV = walkV;                                                            // (_aimGait: passo ou trote com a arma)
         const jogV = Config.player.jogSpeed * (1 + Outfit.m.walk) * Physique.speedMul();
-        const baseV = walk || slow || this.crouched || this.dragging ? walkV : depth > 0 ? Math.min(jogV, walkV * 1.5) : jogV;
-        const sprintV = jogV + Math.max(0, Bags.runSpeed(this) - jogV) * drive;
+        const baseV = walk || slow || this.crouched || this.dragging ? walkV : jogV;
+        const sprintV = jogV + Math.max(0, Bags.runSpeed(this) - jogV) * drive * (1 - A.wade);      // (vadeando, a corrida some junto)
         const crawlV = Math.max(walkV * W.crawlMin, Bags.runSpeed(this) * W.crawl);
         const swimV = !this.swimming ? 0 : this.diving ? walkV * (W.dive + (W.diveFast - W.dive) * drive)
             : walkV * W.breast + Math.max(0, crawlV - walkV * W.breast) * drive;
@@ -720,13 +716,13 @@ class Player {
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
         this.actor.setSlope(this.speed > 0.3 ? this.slope : 0);
         const stgK = this._staggerTick(dt);                                          // (cambaleando: o passo falha um instante)
-        const maxSpeed0 = stgK * (this.swimming ? swimV : (sprinting && depth <= 0) ? sprintV : baseV) * lock * wf * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (slow ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
+        const maxSpeed0 = stgK * (this.swimming ? swimV : sprinting ? sprintV : baseV) * lock * A.speedMul * (depth > 0 ? 1 + (SkillTree.m.swim || 0) : 1) * (this.loadMul || 1) * (this.winded ? 0.88 : 1) * (slow ? (this.aimFree ? 0.85 : 0.6) : 1) * (this.crouched ? Config.tactics.sneakSpeed : 1) * (this.dragging ? (this.carrying ? Config.stealth.carrySpeed : Config.stealth.dragSpeed) : 1) * MapGeo.slopeSpeed(this.slope) * (this.swimming ? 1 : this.heavyMul);      // Outfit: tênis/roupa (ver Outfit) | loadMul: peso carregado (Bags) | sem fôlego: arrasta o passo | mirando: devagar | relevo
         // EMPURRANDO um carro (Collisions → Vehicle.shove): o passo é o do carro que vai embalando — curvado, fazendo força
         if (this._pushT > 0) this._pushT -= dt;
         const maxSpeed = this._pushT > 0 ? Math.min(maxSpeed0, Config.vehicle.pushSpeed * 1.2) : maxSpeed0;
 
         // Acelera/desacelera rumo à velocidade alvo (frame-independent): na água embala e desliza; em terra, inércia e derrapagem.
-        if (depth > 0) {
+        if (wet) {
             const t = 1 - Math.exp(-(this.swimming ? W.accel : Config.player.accel * 0.5) * dt);
             this.velocity = BABYLON.Vector3.Lerp(this.velocity, moveDir.scale(maxSpeed), t);
             this.skidding = false;
@@ -747,7 +743,7 @@ class Player {
         const nz = prev.z + (this.velocity.z + wz) * dt;
         // ficando de pé no raso (swim_stand): os pés já acharam o fundo — não volta a nadar no meio do clipe (ele não tem volta)
         const standing = this.action && this.action.name === 'swim_stand' && !this.underBridge;
-        const canWade = (x, z) => MapGeo.canWade(x, z) && !(standing && MapGeo.waterDepth(x, z) > W.wadeDepth);
+        const canWade = (x, z) => MapGeo.canWade(x, z) && !(standing && AquaticLocomotionController.deepAt(x, z));
         if (canWade(nx, nz)) {
             prev.x = nx; prev.z = nz;
         } else if (canWade(nx, prev.z)) {
@@ -812,10 +808,11 @@ class Player {
                 this.actor.update(dt, rate);
                 return;
             }
-            if (depth > 0) {                                      // vadeando: passos lentos e pesados; acima da metade do corpo, braços puxando a água
-                const deep = depth >= W.wadeDepth * W.deepWade, moving = this.speed >= 0.3;
+            if (wading) {                                         // vadeando: passos lentos e pesados; acima da metade do corpo, braços puxando a água
+                const deep = A.ratio >= W.submersion.deep, moving = this.speed >= 0.3;
                 this.state = moving ? 'wade' : 'idle';
                 if (deep && this.actor.play(moving ? 'wade' : 'wade_idle', 'none')) rate = wRate(moving ? Math.max(0.45, this.speed / (Config.anim.walk * Config.player.stride * 0.54)) : 1);   // (passada do `wade`: 0,54 da do andar, medida)
+                else if (moving && this._running(walkV)) { this.actor.play('run', w); rate = wRate(Math.max(0.5, this.speed / (Config.anim.run * Config.player.stride))); }      // (ainda dá para trotar)
                 else { this.actor.play(moving ? 'walk' : 'idle', w); rate = wRate(moving ? Math.max(0.4, this.speed / (Config.anim.walk * Config.player.stride)) * 0.9 : 1); }
                 this._syncSprite();
                 this.actor.update(dt, rate);
@@ -955,9 +952,7 @@ class Player {
 
     _syncSprite() {
         const p = this.root.position;
-        // nadando (na superfície): o desenho sobe e desce com a onda (Waves.lift: a altura vira deslocamento para cima da TELA)
-        const b = this.swimming && !this.diving && typeof Waves !== 'undefined' ? Waves.lift(p.x, p.z, this.depth || 0) : 0, yaw = b ? CompassCamera.yaw || 0 : 0;
-        this.actor.setPosition(p.x + Math.sin(yaw) * b, p.z + Math.cos(yaw) * b);
+        this.actor.setPosition(p.x, p.z);
         this.actor.setHeading(this.root.rotation.y);
         if (Interiors.active) { this.actor.mesh.computeWorldMatrix(true); this.actor.mesh.refreshBoundingInfo(); }      // (no palco das lojas o volume antigo ficava longe: o sprite sumia)
     }

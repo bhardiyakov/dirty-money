@@ -127,14 +127,17 @@ class WaterFx {
 		}
 	}
 
-	// Segue alguém (ent guarda o estado em ent._wfx). o = { x, z, depth, speed, swimming, heading, actor, wl (água no corpo, m),
+	// Um palmo acima da superfície de agora: onde as marolas são desenhadas.
+	static top(x, z) { return 0.06 + (typeof WaterMath !== 'undefined' ? WaterMath.sampleWaveHeight(x, z, 2) : 0); }
+
+	// Segue alguém (ent guarda o estado em ent._wfx). o = { x, z, depth, speed, swimming, heading, actor,
 	// who: 'player' | 'npc', wadeSound (false: os passos já soam pelo Footsteps) }.
 	track(ent, dt, o) {
 		const s = ent._wfx || (ent._wfx = { cd: Math.random() * 0.5, wake: 0, kick: 0, kn: 0, ph: null });
 		if (!(o.depth > 0)) { s.ph = null; return; }
 		const fx = Math.sin(o.heading || 0), fz = Math.cos(o.heading || 0), rx = fz, rz = -fx;
 		const sw = !!o.swimming, moving = o.speed > 0.35, U = WaterFx.UP;
-		const lift = sw ? 0.1 : U * (o.wl || 0.4);                           // centro das marolas: na linha d'água do corpo
+		const lift = sw ? 0.1 : 0;                                           // centro das marolas: na linha d'água do corpo
 		const npc = o.who !== 'player', vol = npc ? 0.6 : 1;
 		const x = o.x, z = o.z;
 
@@ -231,15 +234,16 @@ class WaterFx {
 			this._later.splice(i, 1);
 			L[1]();
 		}
-		const b = this.batch;
+		const b = this.batch, lit = typeof Sea !== 'undefined' && Sea.on ? 0.15 + 0.85 * Sea.tint[1] : 1;      // (à noite as marolas escurecem com a água)
 		for (let i = 0; i < this.n; i++) {
 			const q = this.r[i];
 			if (!q.on) continue;
 			q.age += dt;
 			if (q.age >= q.life) { q.on = false; b.off(i); continue; }
 			const t = q.age / q.life, s = (q.s0 + (q.s1 - q.s0) * Math.sqrt(t)) / 2, sz = s * q.sq;
-			b.quad(i, q.x - s, 0.2, q.z + sz, q.x + s, 0.2, q.z + sz, q.x - s, 0.2, q.z - sz, q.x + s, 0.2, q.z - sz);
-			b.color(i, 0.75, 0.92, 1.0, q.a * (1 - t) * (1 - t * 0.3));
+			const y = WaterFx.top(q.x, q.z);
+			b.quad(i, q.x - s, y, q.z + sz, q.x + s, y, q.z + sz, q.x - s, y, q.z - sz, q.x + s, y, q.z - sz);
+			b.color(i, 0.75 * lit, 0.92 * lit, lit, q.a * (1 - t) * (1 - t * 0.3));
 		}
 		b.flush();
 		// ondas em arco: o quad girado para a direção da onda (a borda v = 0 vai na frente) e achatado norte-sul como as marolas
@@ -252,8 +256,9 @@ class WaterFx {
 			if (q.age >= q.life) { q.on = false; A.off(i); continue; }
 			anyA = true;
 			const t = q.age / q.life, s = (q.s0 + (q.s1 - q.s0) * Math.sqrt(t)) / 2, ax = q.fx * s, az = q.fz * s * q.sq, bx = q.fz * s, bz = -q.fx * s * q.sq;
-			A.quad(i, q.x + ax - bx, 0.2, q.z + az - bz, q.x + ax + bx, 0.2, q.z + az + bz, q.x - ax - bx, 0.2, q.z - az - bz, q.x - ax + bx, 0.2, q.z - az + bz);
-			A.color(i, 0.75, 0.92, 1.0, q.a * (1 - t) * (1 - t * 0.3));
+			const y = WaterFx.top(q.x, q.z);
+			A.quad(i, q.x + ax - bx, y, q.z + az - bz, q.x + ax + bx, y, q.z + az + bz, q.x - ax - bx, y, q.z - az - bz, q.x - ax + bx, y, q.z - az + bz);
+			A.color(i, 0.75 * lit, 0.92 * lit, lit, q.a * (1 - t) * (1 - t * 0.3));
 		}
 		if (anyA || this._arcsOn) A.flush();
 		this._arcsOn = anyA;
