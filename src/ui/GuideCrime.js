@@ -92,4 +92,48 @@ Object.assign(GuideUI.PAGES, {
         <li><b>Prêmios</b>: racha de rua paga <b>dinheiro sujo</b> (à noite, 25% a mais); o autódromo paga <b>limpo</b>. 2º e 3º levam uma parte (no 1×1, o vencedor leva tudo). As provas mais caras cobram inscrição.</li>
         <li><b>Reputação no meio</b>: de <b>Desconhecido</b> a <b>Rei das ruas</b>. Sobe com a colocação, os takedowns e a largada perfeita, e libera as corridas maiores. Lenda do asfalto libera o <b>racha valendo o documento</b>: só com carro seu — quem ganha leva o carro do outro.</li>
         <li>Racha na rua com viatura por perto vira <b>procurado</b>. Sair do carro, ser preso ou se afastar do percurso desclassifica.</li></ul>`,
+
+    // ------------------------------------------------------------------ o submundo (crime/Submundo.js) — tudo no painel Organização (U)
+    cadeia: () => `<h2>Julgamento, cadeia e fuga</h2>
+        <p>Preso com <b>3★ ou mais</b> (e fora da proteção de iniciante), você vai a <b>audiência</b>. O que pesa são os <b>autos</b>: flagrante, rosto, roupa, placa, arma e testemunhas que você deixou para trás.</p>
+        <h3>A defesa (3 jogadas)</h3><ul>
+        <li><b>Contestar</b> uma prova: depende de quem te defende — um <b>advogado amigo</b> vale mais que o defensor público.</li>
+        <li><b>Procurar a testemunha</b>, o <b>álibi</b> do comerciante, o <b>escrivão</b> que some com folhas. <b>Confessar</b> corta 35% da pena.</li>
+        <li><b>Delação</b>: −60% da pena entregando a facção ou um amigo. Em poucos dias a rua descobre: você vira <b>X9</b> por 20 dias.</li></ul>
+        <h3>O presídio</h3><ul>
+        <li>Cada dia tem três turnos, uma coisa por turno. <b>Respeito</b> vale mais que dinheiro: faxina, caixinha, repartir, mediar.</li>
+        <li><b>Visita</b>: família e amigos (35+) trazem o jumbo. Trabalho e estudo tiram dias da pena. Quem é X9 fica no <b>seguro</b>.</li>
+        <li><b>Fuga</b>: túnel (de noite, respeito 45), resgate (celular, dois amigos 50+ e R$ 30 mil), transferência ou rebelião. Você sai <b>foragido</b> por 15 dias: a pena que faltava espera por você. A revisão judicial (aba Justiça) encerra.</li></ul>`,
+
+    bandapodre: () => `<h2>Banda podre, escuta e operação grande</h2><ul>
+        <li><b>A barca</b>: de madrugada, a pé, em bairro pobre. Não é prisão. Correr é o pior; o arrego, um PM amigo ou gente olhando te tiram dali.</li>
+        <li><b>Gravador</b> (aba Justiça): bote, arrego, cafezinho e barca viram <b>provas</b>. Com duas, <b>denuncie</b>: 20 dias sem bote nem barca — e os colegas deles atrás de você.</li>
+        <li><b>Escuta</b>: com a polícia investigando, ligar pede <b>código</b>. O combinado da semana está na aba Rede. Errou o código, o contato não entende.</li>
+        <li><b>Operação grande</b> no morro: dia marcado, 6h, com blindado e helicóptero. Quem tem PM, olheiro ou vizinha amiga sabe dois dias antes e se prepara (aba Morro): fogueteiros, esconder com os moradores, tirar o pessoal ou resistir.</li></ul>`,
+
+    morro: () => `<h2>Comandar o morro</h2>
+        <p>Aba <b>🏘 Morro</b>. <b>Olheiro</b> → <b>vapor</b> (3 serviços na boca) → <b>gerente</b> (8 serviços e tráfico 65+) → <b>dono</b>.</p><ul>
+        <li>O gerente leva comissão e decide <b>turnos</b>, <b>preço</b> e <b>fiado</b> — isso também muda o varejo do atacado. O dono fica com o movimento e paga a <b>folha dos soldados</b>: três dias sem pagar e te derrubam.</li>
+        <li>Na guerra o rival <b>invade</b>: com você no morro é tiro; longe, decidem os soldados.</li>
+        <li><b>O que o morro recebe</b>: gás, remédio, creche, obra. Comunidade 60+ esconde você e a mercadoria.</li>
+        <li><b>Bancar um baile</b>: paga de tarde, acontece das 21h às 5h na quadra, o apurado vem de manhã. Quanto maior, mais pressão.</li></ul>`,
+
+    nome: () => `<h2>Fama, disfarces e arte</h2><ul>
+        <li><b>Fama</b>: o que vira notícia aumenta o seu nome e te dá um <b>vulgo</b>. Com 40, os amigos apresentam mais fácil; com 60, você é alvo prioritário.</li>
+        <li><b>Lígia Moreira</b>, repórter: entrevista, dinheiro, provas contra a polícia… ou silêncio, e ela publica.</li>
+        <li><b>Identidades</b>: documento e roupa social completa (terno, calça e sapato). Crime com o disfarce pode <b>queimar</b> o nome.</li>
+        <li><b>Festas da elite</b>: duas noites por semana. Escute segredos, faça contatos, cuide da desconfiança.</li>
+        <li><b>Cartão de visita</b>: +50% e fama em cada golpe, e PM na porta de todo o ramo por 4 dias.</li>
+        <li><b>Troca pelo falso</b>: ache a obra, encomende a cópia, troque de madrugada (ou como marchand) e venda. O inquérito só chega com a <b>perícia</b>.</li></ul>`,
+
+    equipe: () => `<h2>Equipe, ostentação e cúpula</h2><ul>
+        <li><b>Especialistas</b> (aba Esquemas): engenheiro, motorista, comprador e tesoureiro. Pague para levantar a <b>ficha</b>: gente desleal some com dinheiro ou fala. <b>Compartimentar</b> reduz risco e delação.</li>
+        <li><b>Ostentação</b>: gastar alto nos 5 dias depois de um golpe atrai o bote, a polícia e sequestradores. Deixe com o tesoureiro.</li>
+        <li><b>A cúpula do bicho</b> (aba Bicho): cinco zonas, três famílias. Maquininhas rendem todo dia; zona dos outros, só por acordo ou na marra.</li>
+        <li><b>Escola de samba</b>: o barracão lava dinheiro (70%), e o que você investe vira nota no desfile. Campeã: dez dias de imunidade.</li></ul>`,
+
+    familia: () => `<h2>Família e rixas</h2><ul>
+        <li><b>Dona Lourdes, Juninho e Bia</b> moram na cidade (🏠 no mapa). Visite: mata a fome, descansa e aproxima. Eles ligam quando precisam — e são eles que vão te ver na cadeia.</li>
+        <li>Seus inimigos sabem disso. <b>Sequestro</b>: pague em dois dias ou vá ao cativeiro. Mandar para o interior protege, mas afasta.</li>
+        <li><b>Rixas</b>: humilhar, matar ou delatar cria um inimigo com nome. Ele junta gente e volta; derrubar o bonde pode criar um herdeiro. Faça as pazes, leve para a ideia (irmão da facção) ou vá ao esconderijo.</li></ul>`,
 });

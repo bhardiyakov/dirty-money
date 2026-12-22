@@ -187,6 +187,7 @@ const RealEstate = {
         if (rt && Economy.day < rt) return { ok: false, msg: `O Dentinho comprou esse imóvel antes de você 😁 — volta ao mercado em ${rt - Economy.day} dia(s)` };
         const price = this.purchasePrice(p, furnished), refused = this._pay(game, p, price);
         if (refused) return refused;
+        Golpes.onSpend(price);
         this.owned[p.id] = { paid: price, day: Economy.day, reform: 0, furnished, x: p.x, z: p.z, type: p.type };      // (âncora: ver _migrate)
         if (furnished) this._stockFurnished(game);
         this._poi(p);

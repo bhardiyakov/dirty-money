@@ -33,6 +33,8 @@ class PauseMenu {
 			home: { label: 'Sua casa', icon: 'home' },
 			imovel: { label: 'Imóvel à venda', icon: 'home' },
 			baile: { label: 'Baile funk', icon: 'music' },
+			familia: { label: 'Casa da sua mãe', icon: 'home' },
+			festa: { label: 'Festa da elite', icon: 'music' },
 			mototaxi: { label: 'Ponto de mototáxi', icon: 'moto' },
 			gunshop: { label: 'Loja de Armas', icon: 'gun' },
 			academia: { label: 'Academia', icon: 'gym' },
@@ -68,7 +70,7 @@ class PauseMenu {
 	static get POI_PRIO() {
 		return {
 			home: 6, negocio: 6, fachada: 6, persona: 5, hospital: 5, station: 5, speedway: 5, estadio: 5, aeroporto: 5, cristo: 5, bondinho: 5, lagoa: 5, marina: 5, village: 4,
-			gunshop: 4, chop: 4, paynspray: 4, dealer: 4, motodealer: 3, boatshop: 3, tuning: 3, racemeet: 4, helipad: 3, baile: 4, boca_rival: 4, mototaxi: 3,
+			gunshop: 4, chop: 4, paynspray: 4, dealer: 4, motodealer: 3, boatshop: 3, tuning: 3, racemeet: 4, helipad: 3, baile: 4, familia: 5, festa: 5, boca_rival: 4, mototaxi: 3,
 			joalheria: 3, academia: 3, boutique: 3, gas: 3, charge: 2, quadra: 2, clube: 2,
 			imovel: 0, conveniencia: 0, lanchonete: 0, busstop: 0,
 		};

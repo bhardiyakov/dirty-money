@@ -19,6 +19,8 @@ const Phone = {
         baiano: { name: 'Baiano do Ferro-Velho', emo: '🧑‍🔧', role: 'Ferro-velho', about: 'Sempre tem um serviço. Nunca pergunta nada.' },
         brito: { name: 'Sargento Brito', emo: '👮', role: 'PM', about: 'Por um cafezinho, olha para o outro lado. Mas não confie.' },
         dentinho: { name: 'Dentinho', emo: '😁', role: 'Rival', about: 'O campeão do truco do bairro. Quer ser maior que você em tudo.' },
+        mae: { name: 'Dona Lourdes', emo: '👩‍🦳', role: 'Sua mãe', about: 'Liga só quando precisa. Ou quando sente que você precisa.', late: true },
+        reporter: { name: 'Lígia Moreira', emo: '🎤', role: 'Repórter', about: 'Investigativa. Se ela te achou, já sabe a metade.', late: true },
         resgate: { name: 'Resgate 192', emo: '🚑', role: 'Emergência', about: 'Alguém caído, sangrando? Ligue: a ambulância vai até lá.' },
     },
     trust: {}, threads: {}, unread: 0, appts: [], jobs: [], rival: { w: 0, l: 0, friend: false }, interest: [], loans: [], seq: 0, nextT: 40,
@@ -185,7 +187,7 @@ const Phone = {
             case 'bribeNo': this._me(who, 'Não vou pagar.'); this._t('brito', -8); this._msg('brito', 'Depois não reclama.', null, true); break;
             case 'rivalYes': this._me(who, 'Aceito. Leva o dinheiro.'); this.appts.push(Object.assign({ kind: 'rival', who }, d)); g.setGps(d.x, d.z, `Desafio do Dentinho — ${d.name} (amanhã, 20h)`); break;
             case 'rivalNo': this._me(who, 'Não tô a fim.'); this.rival.l++; this._msg('dentinho', 'Sabia que ia amarelar 🐔', null, true); break;
-            default: { const r = (typeof RivalArc !== 'undefined' && RivalArc.onPhoneAct(act)) || (typeof Witnesses !== 'undefined' && Witnesses.onPhoneAct(act)) || (typeof Esquemas !== 'undefined' && Esquemas.onPhoneAct(act)); if (r) this._me(who, r); else if (r === null && (act.startsWith('raid') || act === 'boteYes')) { m.done = false; return; } }
+            default: { const r = (typeof RivalArc !== 'undefined' && RivalArc.onPhoneAct(act)) || (typeof Witnesses !== 'undefined' && Witnesses.onPhoneAct(act)) || (typeof Esquemas !== 'undefined' && Esquemas.onPhoneAct(act)) || Submundo.onPhoneAct(act); if (r) this._me(who, r); else if (r === null && (act.startsWith('raid') || act.startsWith('s:') || act === 'boteYes')) { m.done = false; return; } }
         }
         this._render();
     },
@@ -236,15 +238,16 @@ const Phone = {
     onTourney() { if (!this.rival.friend) this._msg('dentinho', 'Campeão do torneio, é? Semana que vem eu te pego. 😠'); },
 
     // Ações nos contatos (fora das conversas).
-    _contactAct(id) {
+    _contactAct(id, safe = false) {
         const g = window.game;
-        if (id !== 'resgate' && typeof Bonds !== 'undefined') Bonds.onCall(g);              // (grampo: polícia investigando ouve a ligação)
+        if (id !== 'resgate' && !safe && Escuta.tap(g, id, () => this._contactAct(id, true))) return;      // (grampo: fala em código, claro ou desliga — police/Escuta.js)
         if (id === 'brito') {
             const lvl = g.wanted ? g.wanted.level : 0;
             if (!lvl) { this._msg('brito', 'Tá limpo, meu chapa. Não me liga à toa.', null, true); this._render(); return; }
             if ((this.trust.brito || 0) < -20) { this._msg('brito', 'Comigo não, depois do que você fez.', null, true); this._render(); return; }
             const cost = 2500 * lvl;
             if (g.inventory.cash < cost) { g._flash(`O Brito quer ${brl(cost)} em dinheiro vivo`); return; }
+            Corregedoria.record(g, 'o cafezinho do Sargento Brito');
             g.inventory.cash -= cost; g.wanted._set(lvl - 1, 'bribe'); this._t('brito', 3);
             this._me('brito', 'Me dá uma aliviada.'); this._msg('brito', `Cafezinho recebido (${brl(cost)}). Vou mandar a viatura pro outro lado.`, null, true);
         } else if (id === 'neguinho') { this._gen_invite(g); }
@@ -337,7 +340,7 @@ const Phone = {
         if (this.tab === 'contacts') {
             const lvl = g && g.wanted ? g.wanted.level : 0;
             const actOf = { brito: lvl ? `Pedir um cafezinho (−1 ★, ${brl(2500 * lvl)})` : 'Ligar', neguinho: 'Chamar pro truco', baiano: 'Pedir um serviço', cida: 'Perguntar as novidades', resgate: '📞 Ligar 192 (ferido perto de você)' };
-            B.innerHTML = Object.keys(C).filter((id) => this.threads[id] || id !== 'dentinho' || this.rival.l || this.rival.w).map((id) => {
+            B.innerHTML = Object.keys(C).filter((id) => this.threads[id] || (id !== 'dentinho' && !C[id].late) || (id === 'dentinho' && (this.rival.l || this.rival.w))).map((id) => {
                 const t = this.trust[id] || 0, col = t >= 30 ? '#22c55e' : t >= 0 ? '#eab308' : '#ef4444';
                 return `<div class="ct" data-thread="${id}" style="flex-wrap:wrap"><span class="av">${C[id].emo}</span><span style="flex:1;min-width:0"><b>${C[id].name}</b><small>${C[id].role} · ${C[id].about}</small>
                     ${id === 'resgate' ? '' : `<div class="tr"><i style="width:${Math.round((t + 100) / 2)}%;background:${col}"></i></div>`}${id === 'dentinho' ? `<small>contra ele: ${this.rival.w} vitória(s) · ${this.rival.l} derrota(s)${this.rival.friend ? ' · agora te respeita' : ''}</small>` : ''}</span>

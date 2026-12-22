@@ -103,6 +103,7 @@ const Bonds = {
     // Talk chama a cada desfecho. Devolve a consideração que a pessoa tem por você agora.
     GAIN: { great: 12, good: 7, calm: 3, deal: 9, bond: 0, meh: -1, argue: -6, offended: -12, insult: -20, fight: -30, armed: -30, flee: -15, desacato: -25, provoked: -25, backoff: -10 },
     onTalk(S, out) {
+        if (S && S.key) Rixa.onTalk(S, out);                                    // (humilhado: às vezes não esquece — crime/Rixa.js)
         if (!S || !S.key) return 0;
         const m = this._met.get(S.key) || { aff: 0, n: 0 };
         m.aff = Math.max(-60, Math.min(60, m.aff + (this.GAIN[out] || 0))); m.n++;
@@ -114,7 +115,7 @@ const Bonds = {
     // A pessoa oferece o contato (Talk encadeia o assunto 'bond').
     ready(S) {
         const m = this.mem(S);
-        return !!m && m.aff >= this.FRIEND_AT && !m.offered && !this.full() && S.kind !== 'persona';
+        return !!m && m.aff >= this.FRIEND_AT && !m.offered && !this.full() && !Processo.isX9() && S.kind !== 'persona';
     },
     // Fechou a amizade com quem estava falando.
     befriend(g, S) {
@@ -164,10 +165,11 @@ const Bonds = {
     },
     // Apresentação: o amigo (consideração ≥ 50) te leva a alguém do círculo dele.
     introNeed: 50,
-    introCan(f) { return f.aff >= this.introNeed && !this.full() && this.ARCH[f.arch].intro.some((a) => !this.has(a)); },
+    introCan(f) { return f.aff >= this.introNeed && !this.full() && !Processo.isX9() && this.ARCH[f.arch].intro.some((a) => !this.has(a)); },
     intro(g, id) {
         const f = this.get(id); if (!f) return null;
         if (this.full()) return 'Sua rede está cheia (10). Corte alguém antes.';
+        if (Processo.isX9()) return `${f.name}: “Com o teu nome do jeito que está? Ninguém quer te conhecer.”`;
         if (f.aff < this.introNeed) return `${f.name} ainda não te considera o bastante (precisa de ${this.introNeed}).`;
         const pool = this.ARCH[f.arch].intro.filter((a) => !this.has(a));
         if (!pool.length) return `${f.name} já te apresentou todo mundo que conhece.`;
@@ -306,8 +308,8 @@ const Bonds = {
         setTimeout(() => this.flash(g, `⚖️ ${f.name} entrou com habeas corpus: ${brl(back)} da fiança de volta`), 2500);
     },
     // Grampo (Phone): ligações com a polícia investigando podem virar prova — o chip bucha protege.
-    onCall(g) {
-        if (!g.heat || g.heat.state !== HeatState.INVESTIGATION || this.day() <= this.burnerUntil || Math.random() > 0.15) return false;
+    onCall(g, p = 0.15) {
+        if (!g.heat || g.heat.state !== HeatState.INVESTIGATION || this.day() <= this.burnerUntil || Math.random() > p) return false;
         g.heat.fileEvidence('fraud');
         this.flash(g, '📞 Grampo! A polícia ouviu a ligação (chip bucha com o despachante evita)');
         return true;

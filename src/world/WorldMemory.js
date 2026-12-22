@@ -32,6 +32,7 @@ const WorldMemory = {
         this.events.push(e);
         if (this.events.length > 60) this.events.splice(0, this.events.length - 60);
         if (typeof News !== 'undefined' && News.onEvent) News.onEvent(e);
+        if (typeof Submundo !== 'undefined') Submundo.onEvent(e);                 // (fama, rixas, família, disfarces)
         if (typeof Phone !== 'undefined' && Phone.onEvent) Phone.onEvent(e);      // os contatos do celular reagem
         return e;
     },
@@ -51,7 +52,7 @@ const WorldMemory = {
         r.name = shop.name;
         return { first, rec: r };
     },
-    onSpend(shop, v) { if (!shop || !shop.id || !(v > 0)) return; const r = this.shop(shop.id); r.spent += v; this.good(shop.x, shop.z, v / 400); },
+    onSpend(shop, v) { if (typeof Golpes !== 'undefined') Golpes.onSpend(v); if (!shop || !shop.id || !(v > 0)) return; const r = this.shop(shop.id); r.spent += v; this.good(shop.x, shop.z, v / 400); },
     onRobbed(shop, how, total) {
         const r = this.shop(shop.id); r.robbed.push(this._day()); if (r.robbed.length > 12) r.robbed.shift(); r.name = shop.name;
         this.crime('robbery', shop.x, shop.z, { place: shop.name, style: shop.style, how, value: Math.round(total || 0) });
@@ -67,7 +68,7 @@ const WorldMemory = {
 
     // ------------------------------------------------------------------ leituras
     daysSinceRobbed(shop) { const r = this.shops[shop.id]; if (!r || !r.robbed.length) return null; return this._day() - r.robbed[r.robbed.length - 1]; },
-    guarded(shop) { const d = this.daysSinceRobbed(shop); return d != null && d <= 5; },          // PM na porta
+    guarded(shop) { const d = this.daysSinceRobbed(shop); return (d != null && d <= 5) || (typeof Identidades !== 'undefined' && Identidades.guarded(shop)); },          // PM na porta (assaltada há pouco, ou o ramo reforçado pelo cartão de visita)
     refuses(shop) { const d = this.daysSinceRobbed(shop); return d != null && d <= 3 && !(typeof Business !== 'undefined' && Business.isOwned(shop)); },
     tier(shop) {                                                         // 0 nunca veio · 1 conhecido · 2 freguês · 3 VIP
         const r = this.shops[shop.id]; if (!r || !r.v) return 0;
