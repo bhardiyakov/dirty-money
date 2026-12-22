@@ -39,7 +39,7 @@ As fontes públicas não trazem o sentido oficial de cada rua; o jogo usa o **pa
 
 | Regra do Rio | No jogo |
 | --- | --- |
-| Hierarquia | Avenidas (`ave`), Beira-Mar, diagonais, via expressa, pontes e rodovias: mão dupla e mais rápidas. Ruas locais da grade (`city`, `isl`): mão única. Favela e estradas: mão dupla. |
+| Hierarquia | Avenidas (`ave`), Beira-Mar, via expressa, pontes e rodovias: mão dupla e mais rápidas. Ruas locais da grade (`city`, `isl`): mão única. Favela e estradas: mão dupla. |
 | Binários | Cada linha da grade da cidade e da ilha tem um sentido; linhas vizinhas são opostas (par = norte/leste, ímpar = sul/oeste). |
 | Sem esquerda da avenida | Saindo de `ave` não se vira à esquerda para rua local (avenida × avenida pode). Os carros contornam a quadra. |
 | Viagens | Cada carro civil tem um destino e segue a rota de **menor tempo** (Dijkstra sobre os estados trecho+sentido, com as manobras permitidas): avenida rende 1,6×, rodovia 1,8×, favela 0,55×; esquerda custa mais que direita. |

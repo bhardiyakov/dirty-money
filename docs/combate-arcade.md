@@ -230,7 +230,7 @@ Entram em todas as listas: tiro (`Combat._collectTargets`), golpe (`_meleeTarget
 `casualty`, `extra` e `lookout`; os de cenário não empurram carro, só são atingidos), explosão (`CarDamage._blast`, também os
 olheiros e fogueteiros) e fogo (`Throwables._burnArea`).
 
-Ficam de fora (atores de interior ou reaproveitados de um pool): ShopLife, academia/loja dos interiores, os jogadores do Maracanã,
+Ficam de fora (atores de interior ou reaproveitados de um pool): ShopLife, academia/loja dos interiores,
 o assaltante do roubo a banco e os turistas no alto do Cristo (o corpo cairia no chão lá embaixo). Olheiros/fogueteiros levam dano
 de carro e explosão, mas sem ragdoll (o `takeDamage` deles é próprio).
 

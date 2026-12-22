@@ -112,6 +112,12 @@ const Zones = {
 		this._cnt[t]++;
 		return t;
 	},
+	// A zona de quem pode esperar: na bolha da tela, mas fora do que a câmera vê (atrás, dos lados) e a mais de `far` m do jogador, vale a
+	// PRÓXIMA — a lógica a cada poucos quadros. (O retângulo da tela, com a câmera na rua, é um quadrado em volta: metade dele fica atrás.)
+	tierSeen(x, z, px, pz, far = 22) {
+		const t = this.tier(x, z);
+		return t === 0 && (x - px) * (x - px) + (z - pz) * (z - pz) > far * far && this.hidden(x, z, 4) ? 1 : t;
+	},
 	// Ponto dentro do retângulo da tela ampliado em `pad` u (sem contar nas estatísticas)?
 	near(x, z, pad = 0) { return Math.abs(x - this.cx) <= this.hx + pad && Math.abs(z - this.cz) <= this.hz + pad; },
 	// A entidade (com id numérico) roda neste quadro? Zona 0 sempre; 1 a cada n1 quadros; 2 a cada n2 (veículos usam 2/5: a direção
@@ -173,7 +179,7 @@ class RenderCuller {
 		this.stats.static = this.staticSet.size;
 		if (this.enabled && !this._hooked) {
 			this._hooked = true;
-			this.scene.getActiveMeshCandidates = () => ThinMerge.collect(this.scene, this._candidates());      // (plantas do mesmo modelo num desenho só)
+			this.scene.getActiveMeshCandidates = () => ThinMerge.collect(this.scene, Occlusion.filter(this.scene, this._candidates()));      // (o que os prédios tapam sai; plantas do mesmo modelo num desenho só)
 		}
 		if (this.sortOpaque !== false && !this._sorted) { this._sorted = true; RenderCuller.sortOpaque(this.scene); }
 	}

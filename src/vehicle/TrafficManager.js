@@ -245,7 +245,7 @@ class TrafficManager {
             car._budgetSleep = false;
             if (car._asleep) car.wake();
             if (calm) {
-                const tier = Zones.tier(car.position.x, car.position.z);
+                const tier = Zones.tierSeen(car.position.x, car.position.z, pp.x, pp.z, 35);
                 if (tier > 0) {
                     car._lodDt = (car._lodDt || 0) + dt;
                     if (!Zones.every(car.id, tier, car.mode === 'parked' ? 6 : 2, car.mode === 'parked' ? 15 : 5)) continue;      // estacionado: quase nada a fazer

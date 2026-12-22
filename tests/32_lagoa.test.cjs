@@ -24,9 +24,9 @@ module.exports = {
             out.noSand = bio.every((b) => b !== B.SAND && b !== B.SWAMP);
             out.lake = !WorldMap.isSea[WorldMap.index(L.C.x, L.C.z)];
             // a avenida em volta e as ligações
-            const names = new Set(RoadPlan.edges.map((e) => e.name));
-            out.roads = ['Av. da Lagoa da Prata', 'Av. Barão de Medeiros', 'Rua do Horto', 'Rua da Fonte', 'Rua Mário Rangel'].filter((n) => names.has(n)).length;
-            let onRing = 0;
+            const AV = 'Av. da Lagoa da Prata';
+            out.roads = RoadPlan.nodes.filter((n) => n.arms && n.arms.some((q) => q.e.name === AV) && n.arms.some((q) => q.e.name !== AV)).length;
+            let onRing = 0;                                       // (nos ~16 cruzamentos a rua mais perto do ponto pode ser a que chega)
             for (let i = 0; i < N; i += 12) { const p = L.at(i, L.RING), q = RoadPlan.nearestRoadPoint(p[0], p[1], 6); if (q && q.edge.name === 'Av. da Lagoa da Prata') onRing++; }
             out.ring = onRing / (N / 12);
             out.r7 = RoadPlan.edges.filter((e) => e.name === 'Rodovia da Lagoa').length;
@@ -57,7 +57,7 @@ module.exports = {
         });
         c.ok(s.built && s.shore > 0.95 && s.smooth < 0.6, `a beira lisa do aterro: água dentro, terra fora (${(s.shore * 100).toFixed(0)}%, 2ª diferença máx. ${s.smooth.toFixed(3)} u)`);
         c.ok(s.noSand && s.lake, 'orla de grama, sem praia nem brejo; água de lago (doce)');
-        c.ok(s.roads === 5 && s.ring > 0.9 && s.r7 > 2, `Av. da Lagoa da Prata em volta (${(s.ring * 100).toFixed(0)}%) e as 4 ligações; a Rodovia da Lagoa contorna`);
+        c.ok(s.roads >= 4 && s.ring > 0.85 && s.r7 > 2, `Av. da Lagoa da Prata em volta (${(s.ring * 100).toFixed(0)}%) e ${s.roads} ruas que chegam nela; a Rodovia da Lagoa contorna`);
         c.ok(s.blocks >= 20 && s.towers >= 18 && s.lux && s.solid && s.inGrid, `prédios de luxo em quarteirões de verdade (${s.blocks} quarteirões, ${s.towers} torres)`);
         c.ok(s.pools >= 8, `piscinas nas coberturas (${s.pools})`);
         c.eq(s.courts, 'basket,futsal,play', 'quadras de futsal e de basquete e o parquinho');

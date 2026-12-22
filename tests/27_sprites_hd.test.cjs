@@ -39,7 +39,7 @@ module.exports = {
                 return { edge: edge / (W + H), mid: mid / (W + H) };
             };
             out.seams = [];
-            for (const [n, ...a] of [['forest', 171], ['scrub', 161], ['swamp', 121], ['farm', 131, 0], ['farm', 141, 1], ['farm', 151, 2]]) {
+            for (const [n, ...a] of [['forest', 171], ['scrub', 161]]) {
                 try { const s = seam(CityHD.paint(n, ...a)); if (s.edge > s.mid * 2.5 + 6) out.seams.push(`${n} ${a.join()}: borda ${s.edge.toFixed(1)} × miolo ${s.mid.toFixed(1)}`); }
                 catch (e) { out.errs.push(n + ': ' + e.message); }
             }

@@ -2,7 +2,7 @@
 // ZonaSul — o traçado orgânico da cidade e da ilha, seguindo o esquema da Zona Sul e do Centro (inspirado no Rio, com nomes fictícios): ruas que cresceram sem plano.
 //   • NORTE da cidade (z > 210 — Santa Helena e arredores): ruas N-S onduladas e travessas curtas DESENCONTRADAS entre elas (cada faixa
 //     entre duas ruas tem as suas), cortadas por algumas avenidas leste-oeste que vão da Beira-Mar até a Av. do Contorno.
-//   • CENTRO (−210..210): a grade antiga com as diagonais e a praça — fica como era (CityGrid).
+//   • CENTRO (−210..210): avenidas norte-sul e transversais leste-oeste (CityGrid.CENTRO).
 //   • SUL da cidade (Enseada, Costa Azul, Praia Bonita): a costa vira uma ORLA EM DIAGONAL, da Beira-Mar (z ≈ −210) até a praia do sul; a
 //     Av. Marítima corre por ela com o calçadão e a areia larga até o mar. As ruas acompanham a curva da praia, com travessas
 //     desencontradas; a oeste de x = −168 fica a faixa reta do viaduto (Recanto).

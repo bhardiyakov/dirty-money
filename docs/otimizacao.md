@@ -922,7 +922,7 @@ Nesse modo a vigia do modo seguro fica travada: ela veria só o céu e desligari
 - **Mínimo, menos desenhos:** sem as antenas e os ar-condicionados instanciados da favela, sem a fiação e sem a faixa de sombra no pé
   dos prédios (8 a 15 desenhos a menos na favela).
 - **Mínimo, cenário e gestão em quadros alternados** (`Config.perf.halfLogic` → `Game._update`). Relógio do céu, clima, semáforos,
-  a rua viva, festas, poças, ronco dos motores, fome, Maracanã e aeroporto rodam a 15 Hz, em dois grupos alternados, com o dt somado.
+  a rua viva, festas, poças, ronco dos motores, fome e aeroporto rodam a 15 Hz, em dois grupos alternados, com o dt somado.
   O que se move na tela (pessoas, carros, bichos, partículas, marcas de pneu) e o que lê os controles continua a cada quadro.
 - **Interface: um módulo por quadro, em rodízio** no aparelho fraco (`UiLoop.flush(1)`). O minimapa e um painel nunca caem no mesmo
   quadro. No Mínimo a interface roda a 40% do ritmo (minimapa a 8 Hz).
