@@ -9,7 +9,8 @@ module.exports = {
         const { page, errors, close } = await boot(ctx, {});
         try {
             const L = await page.evaluate(() => {
-                Tutorial.skip(); game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 14;
+                Tutorial.skip(); game.player.invulnerable = true; Daily._complete = () => {};      // (o prêmio de um desafio do dia cairia no meio da conta)
+                Config.time.cycleSeconds = 1e12; game.dayNight.hour = 14;
                 const S = CityGrid.stations, hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
                 return {
                     n: S.length, min: Math.min(...S.map((s) => s.pumps.length)), noStore: S.filter((s) => !s.store).length, noBay: S.filter((s) => !s.bays.length).length,
