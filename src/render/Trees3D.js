@@ -407,7 +407,7 @@ const Trees3D = {
         e.impKey = canopy && !this.RIGID.has(source.model) ? source.model : null;
         if (e.impKey && LodLevels.on) {
             const C = Config.lodLevels.impostor;
-            if (!this._bank) this._bank = new ImpostorBank(scene, { size: C.size, alphaCutOff: C.alphaCutOff, flushMs: C.flushMs });
+            if (!this._bank) this._bank = new ImpostorBank(scene, { size: C.size, alphaCutOff: C.alphaCutOff, flushMs: C.flushMs, look: (m) => { if (!this._look) this._look = this._lookClass(); new this._look(m, true); } });
             if (!this._bank.has(e.impKey)) this._bank.define(e.impKey, this._model(scene, source.model, -1));
         }
     },
@@ -594,6 +594,8 @@ const Trees3D = {
                             return mix(mix(mix(tfH(i), tfH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(tfH(i + vec3(0.0, 1.0, 0.0)), tfH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
                                        mix(mix(tfH(i + vec3(0.0, 0.0, 1.0)), tfH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(tfH(i + vec3(0.0, 1.0, 1.0)), tfH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
                         }
+                        // o ruído de frequência f numa pegada de px metros: vira a média antes de ficar menor que o pixel (sem cintilar)
+                        float tfT(vec3 p, float f, float px) { float k = smoothstep(0.3, 0.8, px * f); if (k > 0.99) return 0.5; return mix(tfN(p), 0.5, k); }
                         #endif`,
                     // FOLHAGEM (o alfa da cor do vértice: 0 = madeira, 0,5..0,74 = folha, 0,76..1 = flor — PARTS._push): tufos claros e vãos
                     // escuros de um ruído 3D no espaço do mundo (3 escalas), o sombreado da copa decodificado do alfa, as manchas de flor
@@ -602,18 +604,23 @@ const Trees3D = {
                     CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
                         #if defined(TREELOOK) && defined(VERTEXCOLOR)
                         if (vColor.a > 0.25) {
+                            // a pegada do pixel em metros (o lado menor: na borda da copa a superfície está de lado e o outro estica)
+                            vec3 trDx = dFdx(vPositionW), trDy = dFdy(vPositionW);
+                            float trPx = min(length(trDx), length(trDy));
                             // BORDA DA COPA RECORTADA: onde a superfície da bolha fica de lado para a câmera (a silhueta), o ruído das folhas
-                            // abre buracos — a copa tem contorno de folhagem, não de bolha lisa
-                            {
+                            // abre buracos — a copa tem contorno de folhagem, não de bolha lisa. O recorte some conforme o furo
+                            // fica menor que o pixel: de longe ele fervia a cada passo da câmera e a árvore parada parecia mexer
+                            float trCut = 1.0 - smoothstep(0.03, 0.09, trPx);
+                            if (trCut > 0.0) {
                                 vec3 trV = normalize(vEyePosition.xyz - vPositionW);
                                 float trRim = 1.0 - abs(dot(normalize(normalW), trV));
                                 float trLf = tfN(vPositionW * 4.2 + 2.7) * 0.62 + tfN(vPositionW * 8.5) * 0.38;
-                                if (trRim > 0.3 && trLf < (trRim - 0.3) * 1.75) discard;
+                                if (trRim > 0.3 && trLf < (trRim - 0.3) * 1.75 * trCut) discard;
                             }
                             float trFl = vColor.a > 0.755 ? 1.0 : 0.0;
                             float trSh = 0.4 + 0.9 * clamp((vColor.a - mix(0.5, 0.76, trFl)) / 0.24, 0.0, 1.0);
                             vec3 trP = vPositionW;
-                            float trN = tfN(trP * 1.25) * 0.54 + tfN(trP * 2.9 + 7.1) * 0.26 + tfN(trP * 6.1 + 3.3) * 0.12 + tfN(trP * 9.5) * 0.08;      // (a última: o grão das folhas)
+                            float trN = tfT(trP * 1.25, 1.25, trPx) * 0.54 + tfT(trP * 2.9 + 7.1, 2.9, trPx) * 0.26 + tfT(trP * 6.1 + 3.3, 6.1, trPx) * 0.12 + tfT(trP * 9.5, 9.5, trPx) * 0.08;      // (a última: o grão das folhas)
                             if (trFl > 0.5) {
                                 float trM = smoothstep(0.3, 0.5, tfN(trP * 1.6 + 11.0) * 0.55 + trN * 0.45);      // (a copa quase toda em flor, com vãos de folha)
                                 vec3 trTn = baseColor.rgb / max(vColor.rgb, vec3(0.001));
@@ -622,7 +629,7 @@ const Trees3D = {
                             baseColor.rgb *= trSh * (0.74 + 0.48 * trN);
                             #if defined(WEBGL2) || defined(WEBGPU)
                             {
-                                vec3 trDx = dFdx(vPositionW), trDy = dFdy(vPositionW), trR1 = cross(trDy, normalW), trR2 = cross(normalW, trDx);
+                                vec3 trR1 = cross(trDy, normalW), trR2 = cross(normalW, trDx);
                                 float trDet = dot(trDx, trR1);
                                 vec3 trG = sign(trDet) * (dFdx(trN) * trR1 + dFdy(trN) * trR2);
                                 normalW = normalize(abs(trDet) * normalW - 0.8 * trG);

@@ -303,6 +303,19 @@ Pixels que mudam com meio pixel de câmera, em 960 × 540 e MSAA 4×:
 
 O resto é borda de prédio e folha de árvore.
 
+### Árvores paradas e mapa de longe
+**Árvores:** nenhuma planta tem vento. O que parecia movimento era o recorte das folhas na borda da copa: um ruído mais fino que o pixel, que
+muda com o ângulo da câmera. Agora todo ruído da folhagem vira a média antes de ficar menor que o pixel (`tfT`, `trCut` em `Trees3D.js`).
+Pixels das copas que mudam ao andar 5 cm: 8,4% → 5,7%; com a câmera parada, 0% em 3 s. O impostor (`ImpostorBank.js`) é fotografado
+com o mesmo sombreado de folha e tem o tom por planta: mesma luminância média da árvore de malha.
+
+**Mapa de longe (`FarProxy.js`):** o 4º atributo do vértice (`ffA`) diz o tipo da superfície (`KIND`) e o shader pinta tudo sem textura:
+- encosta de rocha e mata, manchas de asfalto e quadra, telhado com mureta, máquinas, águas de telha e chapas;
+- a cor do chão é a média das fotos do chão de perto (`TerrainSplat.MEAN`), e a do telhado é a de `Roofs3D.colorOf`;
+- além do terreno carregado, o chão grosso sobe até encostar no relevo (`heightGrids().fit`): as árvores não ficam mais no ar.
+
+O teste `longe` mede as quatro coisas. Tempo do quadro sem placa de vídeo: igual ao de antes, dentro da variação da medida.
+
 ### Próximos passos, por retorno
 1. Medir numa placa de verdade e decidir se o WebGPU vira o padrão.
 2. Normal map nas superfícies que ainda não têm (terreno, meio-fio).
