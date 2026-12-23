@@ -156,6 +156,16 @@ class MeshBatch {
         for (let i = 1; i < P.length - 1; i++) if (keep) this.idx.push(base, base + i, base + i + 1); else this.idx.push(base, base + i + 1, base + i);
     }
 
+    // Polygon of ground at height y: the points P ([x, z]) once each and its triangles T (PolyKit.triangulate: all the same way round).
+    ground(P, T, y, uv) {
+        if (!T.length) return;
+        if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
+        const base = this._nv(), [a, b, c] = T[0].map((i) => P[i]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) <= 0;
+        for (const p of P) { const t = uv(p[0], p[1]); this.pos.push(p[0], y, p[1]); this.nor.push(0, 1, 0); this.col.push(1, 1, 1, 1); this.uv.push(t[0], t[1]); }
+        this._anc(P.length);
+        for (const [i, j, k] of T) if (up) this.idx.push(base + i, base + j, base + k); else this.idx.push(base + i, base + k, base + j);
+    }
+
     // Tubo (tronco de cone) de `a` a `b` ([x, y, z]), raio r0 → r1, `seg` faces (sem tampas): poste, braço curvo, haste.
     tube(a, b, r0, r1, color, seg = 6) {
         const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1, d = [dx / L, dy / L, dz / L];

@@ -25,38 +25,54 @@ const RoadArt = {
 
 	// ------------------------------------------------------------------ utilidades de desenho
 	_canvas() { const c = document.createElement('canvas'); c.width = c.height = this.N; return c; },
-	_tex(scene, canvas, name) {
+	_tex(scene, canvas, name, blended = false) {
 		const ctx = canvas.getContext('2d'), img = ctx.getImageData(0, 0, this.N, this.N);
+		if (blended) this._spread(img.data);
 		const tex = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(img.data.buffer), this.N, this.N, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		tex.name = name; tex.wrapU = tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; tex.hasAlpha = true; tex.anisotropicFilteringLevel = 4;
 		return tex;
 	},
-	_mat(scene, name, tex) {
+	_mat(scene, name, tex, blended = false) {
 		const m = new BABYLON.StandardMaterial(name, scene);
 		m.diffuseTexture = tex; m.specularColor = BABYLON.Color3.Black();
-		m.useAlphaFromDiffuseTexture = true; m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.5;
+		m.useAlphaFromDiffuseTexture = true;
+		if (blended) { m.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND; return m; }
+		m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.5;
 		return Smooth.coverage(m);
+	},
+	// Gives the empty pixels of each cell the mean colour of its drawing: the smaller mips and the filtering mix neighbours in, and with black
+	// ones every line had a dark fringe.
+	_spread(D) {
+		const N = this.N, C = this.C;
+		for (let cy = 0; cy < N; cy += C) for (let cx = 0; cx < N; cx += C) {
+			let r = 0, g = 0, b = 0, n = 0;
+			for (let y = cy; y < cy + C; y++) for (let x = cx; x < cx + C; x++) { const i = (y * N + x) * 4, a = D[i + 3]; if (a) { r += D[i] * a; g += D[i + 1] * a; b += D[i + 2] * a; n += a; } }
+			if (!n) continue;
+			r /= n; g /= n; b /= n;
+			for (let y = cy; y < cy + C; y++) for (let x = cx; x < cx + C; x++) { const i = (y * N + x) * 4; if (D[i + 3] < 8) { D[i] = r; D[i + 1] = g; D[i + 2] = b; } }
+		}
 	},
 	_rect(T, name, c, r, w = 1, h = 1) { const N = this.N, C = this.C; T[name] = [c * C / N, r * C / N, (c + w) * C / N, (r + h) * C / N]; },
 	// ruído de valor (blocos suaves): 0..1
-	_noise(seed, cells) {
+	_noise(seed, cells, rows = cells) {
 		const rng = Pixel.rng(seed), G = [];
-		for (let i = 0; i < (cells + 1) * (cells + 1); i++) G.push(rng());
+		for (let i = 0; i < (cells + 1) * (rows + 1); i++) G.push(rng());
 		return (u, v) => {
-			const x = u * cells, y = v * cells, i = Math.min(cells - 1, Math.floor(x)), j = Math.min(cells - 1, Math.floor(y)), fx = x - i, fy = y - j;
+			const x = u * cells, y = v * rows, i = Math.min(cells - 1, Math.floor(x)), j = Math.min(rows - 1, Math.floor(y)), fx = x - i, fy = y - j;
 			const s = (t) => t * t * (3 - 2 * t), a = G[j * (cells + 1) + i], b = G[j * (cells + 1) + i + 1], c = G[(j + 1) * (cells + 1) + i], d = G[(j + 1) * (cells + 1) + i + 1];
 			return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy);
 		};
 	},
-	// TINTA GASTA: apaga o alfa da célula em manchas (ruído) e pontinhos — a sinalização velha do asfalto
-	_wear(ctx, x0, y0, w, h, amount, seed) {
-		const img = ctx.getImageData(x0, y0, w, h), D = img.data, nz = this._noise(seed, 7), nz2 = this._noise(seed + 9, 23), rng = Pixel.rng(seed + 3);
+	// WORN PAINT: thinner in patches (noise of `mx` × `my` m) and rubbed off here and there, down to the grain of the asphalt.
+	_wear(ctx, x0, y0, w, h, amount, seed, mx = 1.5, my = mx * h / w) {
+		const img = ctx.getImageData(x0, y0, w, h), D = img.data, rng = Pixel.rng(seed + 3);
+		const c = (m, k) => Math.max(1, Math.round(m * k)), big = this._noise(seed, c(mx, 1.6), c(my, 1.6)), fine = this._noise(seed + 9, c(mx, 9), c(my, 9));
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			const i = (y * w + x) * 4;
 			if (!D[i + 3]) continue;
-			const k = nz(x / w, y / h) * 0.6 + nz2(x / w, y / h) * 0.4;
-			if (k < amount || rng() < amount * 0.25) D[i + 3] = 0;
-			else { const g = 0.86 + rng() * 0.14; D[i] *= g; D[i + 1] *= g; D[i + 2] *= g; }
+			const k = big(x / w, y / h) * 0.55 + fine(x / w, y / h) * 0.45, t = Math.max(0, Math.min(1, (k - amount) / 0.22)), g = 0.9 + rng() * 0.1;
+			D[i + 3] *= (0.16 + 0.7 * t * t * (3 - 2 * t)) * (0.86 + rng() * 0.14);
+			D[i] *= g; D[i + 1] *= g; D[i + 2] *= g;
 		}
 		ctx.putImageData(img, x0, y0);
 	},
@@ -161,7 +177,7 @@ const RoadArt = {
 			this._rect(D, 'grate', 2, 2);
 		}
 		// --- setas de faixa (linhas 3–4: células de 1 × 2, a ponta para cima = para onde o carro vai)
-		const W = 'rgb(236,236,230)', Y = 'rgb(238,188,40)';
+		const W = 'rgb(228,228,222)', Y = 'rgb(222,170,48)';
 		const arrow = (ox, oy, kind) => {
 			ctx.fillStyle = W;
 			const shaft = (x, y0, y1) => ctx.fillRect(x - 9, y0, 18, y1 - y0);
@@ -183,9 +199,6 @@ const RoadArt = {
 		// --- tinta lisa gasta (linha 5, colunas 4–5): branca (linha de retenção) e amarela; a vala de obra (coluna 6) e terra (7)
 		ctx.fillStyle = W; ctx.fillRect(4 * C, 5 * C, C, C); this._wear(ctx, 4 * C, 5 * C, C, C, 0.22, 611); this._rect(D, 'paint', 4, 5);
 		ctx.fillStyle = Y; ctx.fillRect(5 * C, 5 * C, C, C); this._wear(ctx, 5 * C, 5 * C, C, C, 0.22, 612); this._rect(D, 'paintY', 5, 5);
-		// tracejado BRANCO quase sem desgaste (célula 5,3): pinta por cima do amarelo do meio nas ruas de MÃO ÚNICA (RioTraffic) — no
-		// Brasil a linha que separa faixas do mesmo sentido é branca; a amarela separa sentidos opostos
-		ctx.fillStyle = W; ctx.fillRect(5 * C, 3 * C, C, C); this._wear(ctx, 5 * C, 3 * C, C, C, 0.04, 613); this._rect(D, 'laneW', 5, 3);
 		{
 			const ox = 6 * C, oy = 5 * C, rng = Pixel.rng(701);
 			this._blob(ctx, ox + 64, oy + 64, 58, 0.12, 702, 24); ctx.fillStyle = 'rgb(92,68,46)'; ctx.fill();
@@ -201,9 +214,18 @@ const RoadArt = {
 			}
 			ctx.putImageData(img, ox2, oy); this._rect(D, 'dirt', 7, 5);
 		}
-		this.decalTex = this._tex(scene, cv, 'roadDecals');
-		this._dMat = this._mat(scene, 'roadDecals', this.decalTex);
-		this._dMat.zOffset = -2; this._dMat.zOffsetUnits = -4;      // (por cima do asfalto e da faixa de pedestre, sem brigar pela profundidade)
+		// --- lines (rows 6–7): white, yellow, blue; each half paint, half margin across, and 8 m long
+		[['lineW', W], ['lineY', Y], ['lineB', 'rgb(52,104,176)']].forEach(([name, ink], i) => {
+			ctx.fillStyle = ink; ctx.fillRect(i * C + C / 4, 6 * C, C / 2, 2 * C); this._wear(ctx, i * C, 6 * C, C, 2 * C, 0.2, 621 + i, 0.24, 8);
+			const m = 10; D[name] = [i * C / this.N, (6 * C + m) / this.N, (i + 1) * C / this.N, (8 * C - m) / this.N];
+		});
+		// --- crosswalk (row 6, columns 3–5): four bars of 0.40 m, one each 0.90 m, 3 m long
+		for (let k = 0; k < 4; k++) { ctx.fillStyle = W; ctx.fillRect(3 * C + 96 * k + 27, 6 * C + 3, 42, C - 6); }
+		this._wear(ctx, 3 * C, 6 * C, 3 * C, C, 0.24, 631, 3.6, 3); this._rect(D, 'zebra', 3, 6, 3, 1);
+		this.decalTex = this._tex(scene, cv, 'roadDecals', true);
+		// (blended, in the order it is laid, over the asphalt and before everything else that lies on the ground: tyre tracks, −110)
+		this._dMat = this._mat(scene, 'roadDecals', this.decalTex, true);
+		this._dMat.zOffset = -2; this._dMat.zOffsetUnits = -4;
 		return this._dMat;
 	},
 

@@ -37,6 +37,7 @@ const CityGrid = {
         resort:      { open: false, ground: 'plaza',    label: 'Resort' },
         lagoa:       { open: false, ground: 'grass',    label: 'Lagoa' },
         favela:      { open: false, ground: 'earth',    label: 'Favela' },
+        underpass:   { open: true,  ground: 'concrete', label: 'Viaduto' },      // (the paved floor under an elevated road)
     },
 
     // O CENTRO: avenidas norte-sul e transversais leste-oeste (sem rotatória nem diagonal), quadras de 48 a 60 por 60 a 84 u. xs/zs = as
@@ -79,6 +80,8 @@ const CityGrid = {
         this.urbanBoxes = [];  // retângulos [x0,z0,x1,z1] cobertos por quarteirão+ruas (o terreno por baixo some; a nav só anda no declarado)
         this.urbanPolys = [];  // o mesmo para os quarteirões em polígono: a face inteira (até o eixo das ruas em volta)
         this.roadRects = [];   // um retângulo por trecho de rua (achata o relevo)
+        this.slivers = [];     // traffic islands: kerb outlines too small for a block (between two streets that meet at a sharp angle)
+        this.gaps = [];        // faces narrower than the streets around them: all asphalt
         this.navBlocks = [];   // áreas proibidas SÓ para a navegação a pé (interior da safe house: pedestres e policiais não entram; o jogador sim)
     },
     _buildRest(t0) {
@@ -624,7 +627,7 @@ const CityGrid = {
             slab: s, foot: [s[0] + sw, s[1] + sw, s[2] - sw, s[3] - sw], ins: [wl, wb, wr, wt], sw,
             lots: [], props: [],
         };
-        block.r = Math.max(0, Math.min(d.id === 'favela' ? 2.5 : (def.open ? 12 : 9), (s[2] - s[0]) / 4, (s[3] - s[1]) / 4));          // raio dos cantos (meio-fio arredondado)
+        block.r = Math.max(0, Math.min(d.id === 'favela' ? 2.5 : Config.city.cornerRadius, (s[2] - s[0]) / 4, (s[3] - s[1]) / 4));          // raio dos cantos (meio-fio arredondado)
         this.urbanBoxes.push([x0 - wl / 2, z0 - wb / 2, x1 + wr / 2, z1 + wt / 2, d.id !== 'favela']);      // [4] = achata o relevo? (a favela segue o morro)
         return block;
     },
@@ -634,8 +637,8 @@ const CityGrid = {
         const rngFor = (i, j) => Pixel.rng(Math.floor(this._rand(i + 3, j + 11) * 1e9));
         // Faces do grafo de ruas: as que são exatamente uma célula da grade viram o quarteirão retangular de sempre (sweep); as outras
         // (cortadas por diagonal, curva, borda orgânica) viram quarteirões em POLÍGONO (_faceBlocks).
-        const faces = this._faces(), rectCells = new Set();
-        for (const f of faces) if (f.rect) rectCells.add(f.rect);
+        const faces = this._faces(), rectCells = new Map();
+        for (const f of faces) if (f.rect) rectCells.set(f.rect, f);
         const sweep = (d, pick) => {
             for (let i = 0; i + 1 < d.xs.length; i++) for (let j = 0; j + 1 < d.zs.length; j++) {
                 const x0 = d.xs[i], x1 = d.xs[i + 1], z0 = d.zs[j], z1 = d.zs[j + 1];
@@ -643,7 +646,7 @@ const CityGrid = {
                 if (!rectCells.has(this._cellKey(x0, z0, x1, z1))) continue;              // não é uma face reta (cortada/curva): vai pelas faces
                 const p = pick(i, j, x0, z0, x1, z1);
                 const b = this._makeBlock(d, i, j, x0, z0, x1, z1, p.biome, p.si, p.sj);
-                if (b) cells.push(b);
+                if (b) { cells.push(b); rectCells.get(this._cellKey(x0, z0, x1, z1)).made = true; }
             }
         };
         sweep(this.districts.city, (i, j, x0, z0, x1, z1) => this._pickCity(x0, z0, x1, z1));
@@ -881,7 +884,7 @@ const CityGrid = {
     // Faixa de um braço N/S: pedestre anda em X atravessando a rua N-S ('ns').
     // Faixa de um braço L/O: pedestre anda em Z atravessando a rua L-O ('ew').
     _buildIntersections() {
-        const zl = 3, rng = Pixel.rng(4242);
+        const rng = Pixel.rng(4242);
         this.intersections = RoadPlan.nodes;
         this.crosswalks = [];
         for (const e of RoadPlan.edges) {
@@ -897,36 +900,49 @@ const CityGrid = {
             this.roadRects.push({ x0: e.v ? x0 - hw : x0, x1: e.v ? x1 + hw : x1, z0: e.v ? z0 : z0 - hw, z1: e.v ? z1 : z1 + hw, cls: e.cls, flat: e.cls !== 'fav', edge: e });
         }
         for (const inter of this.intersections) {
-            const { x, z, hwNS, hwEW } = inter;
             inter.offset = rng() * 60;
             inter.crosswalks = []; inter.poles = [];
             inter.signal = inter.legs >= 3 && !inter.round;                      // a IA cede a vez pelo ciclo (também fora da cidade); rotatória: sem semáforo
             inter.visible = inter.signal && (inter.kinds.has('urban') || inter.kinds.has('bridge'));      // postes/faixas só onde é urbano
+        }
+        Junctions.build(this.intersections, (n) => n.visible);
+        this.medians = Junctions.medians();
+        for (const inter of this.intersections) {
             if (inter.round) { this._roundCrossings(inter); continue; }
             if (!inter.visible) continue;
-            if (inter.gen) { this._genCrossings(inter); continue; }
-            const arms = [
-                { arm: 'N', leg: 0, rect: [x - hwNS, z + hwEW, x + hwNS, z + hwEW + zl], axis: 'x', crosses: 'ns' },
-                { arm: 'S', leg: 1, rect: [x - hwNS, z - hwEW - zl, x + hwNS, z - hwEW], axis: 'x', crosses: 'ns' },
-                { arm: 'E', leg: 2, rect: [x + hwNS, z - hwEW, x + hwNS + zl, z + hwEW], axis: 'z', crosses: 'ew' },
-                { arm: 'W', leg: 3, rect: [x - hwNS - zl, z - hwEW, x - hwNS, z + hwEW], axis: 'z', crosses: 'ew' },
-            ];
-            for (const d of arms) {
-                if (!inter.nbr[d.leg] || inter.edge[d.leg].cls === 'fav' || inter.edge[d.leg].layer) continue;
-                const cw = Object.assign({ id: this.crosswalks.length, inter }, d);
-                cw.x0 = d.rect[0]; cw.z0 = d.rect[1]; cw.x1 = d.rect[2]; cw.z1 = d.rect[3];
-                inter.crosswalks.push(cw);
+            for (const a of inter.arms) {
+                if (!a.cross) continue;
+                const cw = this._armCrosswalk(inter, a, a.cross[0], a.cross[1]);
+                if (inter.gen) cw.phase = a.phase;
                 this.crosswalks.push(cw);
+                inter.crosswalks.push(cw);
+                if (a.inner) a.to.crosswalks.push(cw);                            // (the crosswalk of a link belongs to both junctions)
+                a.cw = cw;
             }
-            // Postes nos 4 cantos (sobre a calçada, junto ao meio-fio). Canto que cai no asfalto de outra via (uma diagonal que passa
-            // rente ao cruzamento): o poste recua pela calçada; se nem assim, fica sem (os outros cantos mostram o sinal).
-            for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-                let px = x + sx * (hwNS + 0.55), pz = z + sz * (hwEW + 0.55), ok = !RoadPlan.onAsphalt(px, pz, 0.3);
-                for (const k of [1.2, 2.4]) { if (ok) break; px = x + sx * (hwNS + 0.55 + k); pz = z + sz * (hwEW + 0.55 + k); ok = !RoadPlan.onAsphalt(px, pz, 0.3); }
-                if (!ok) continue;
-                inter.poles.push({ x: px, z: pz, sx, sz, hwNS, hwEW });
-                this.obstacles.push({ x0: px - 0.18, z0: pz - 0.18, x1: px + 0.18, z1: pz + 0.18, h: 5.2 });
-            }
+            if (inter.gen) this._armPoles(inter); else this._cornerPoles(inter);
+        }
+    },
+
+    _addPole(inter, p) {
+        inter.poles.push(p);
+        this.obstacles.push({ x0: p.x - 0.18, z0: p.z - 0.18, x1: p.x + 0.18, z1: p.z + 0.18, h: 5.2 });
+    },
+    // Grid junction: one pole on the sidewalk of each corner, inside the rounded kerb. A corner cut by another street (a diagonal that
+    // passes close) has the pole farther back; if that is asphalt too, none (the other corners show the signal).
+    _cornerPoles(inter) {
+        const { x, z, hwNS, hwEW } = inter, back = Config.city.cornerRadius * 0.293 + Junctions.POLE;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const k of [0, 1.2, 2.4]) {
+            const px = x + sx * (hwNS + back + k), pz = z + sz * (hwEW + back + k);
+            if (RoadPlan.onAsphalt(px, pz, 0.3)) continue;
+            this._addPole(inter, { x: px, z: pz, sx, sz, hwNS, hwEW });
+            break;
+        }
+    },
+    // Junction with free arms: one pole per arm where cars stop, with the lens of its phase.
+    _armPoles(inter) {
+        for (const a of inter.arms) {
+            const p = Junctions.pole(inter, a);
+            if (p) this._addPole(inter, { x: p.x, z: p.z, fx: p.dx, fz: p.dz, hw: a.hw, phase: a.phase, cw: a.cw, sx: Math.sign(p.x - inter.x) || 1, sz: Math.sign(p.z - inter.z) || 1 });
         }
     },
 
@@ -952,34 +968,10 @@ const CityGrid = {
             const rect = v ? [inter.x - a.hw, Math.min(p0[1], p1[1]), inter.x + a.hw, Math.max(p0[1], p1[1])] : [Math.min(p0[0], p1[0]), inter.z - a.hw, Math.max(p0[0], p1[0]), inter.z + a.hw];
             cw = { arm: ['N', 'S', 'E', 'W'][a.q], leg: a.q, rect, axis: v ? 'x' : 'z', crosses: v ? 'ns' : 'ew', x0: rect[0], z0: rect[1], x1: rect[2], z1: rect[3] };
         } else {
-            const lx = -a.dz, lz = a.dx, cx = inter.x + a.dx * (c0 + c1) / 2, cz = inter.z + a.dz * (c0 + c1) / 2, hl = a.hw, hd = (c1 - c0) / 2;
-            const ex = Math.abs(lx) * hl + Math.abs(a.dx) * hd, ez = Math.abs(lz) * hl + Math.abs(a.dz) * hd;
-            cw = { arm: 'D', leg: -1, axis: 'o', cx, cz, ux: lx, uz: lz, dx: a.dx, dz: a.dz, hl, hd, x0: cx - ex, z0: cz - ez, x1: cx + ex, z1: cz + ez };
+            const p = Junctions.at(inter, a, (c0 + c1) / 2), hl = a.hw, hd = (c1 - c0) / 2, ex = Math.abs(p.dz) * hl + Math.abs(p.dx) * hd, ez = Math.abs(p.dx) * hl + Math.abs(p.dz) * hd;
+            cw = { arm: 'D', leg: -1, axis: 'o', cx: p.x, cz: p.z, ux: -p.dz, uz: p.dx, dx: p.dx, dz: p.dz, hl, hd, x0: p.x - ex, z0: p.z - ez, x1: p.x + ex, z1: p.z + ez };
         }
         return Object.assign(cw, { id: this.crosswalks.length, inter, armIdx: a.idx });
-    },
-
-    // Nó com perna livre (diagonal): uma faixa de pedestres logo depois do corte de cada perna (perna de grade: retângulo comum;
-    // diagonal: faixa girada, axis 'o') e um poste de semáforo por perna, no meio-fio à direita de quem chega (lente da fase dela).
-    _genCrossings(inter) {
-        const zl = 3;
-        for (const a of inter.arms) {
-            const e = a.e;
-            if (e.cls === 'fav' || e.layer || e.len < a.cut + zl + 6) continue;
-            const lx = -a.dz, lz = a.dx, cw = Object.assign(this._armCrosswalk(inter, a, a.cut, a.cut + zl), { phase: a.phase });
-            inter.crosswalks.push(cw);
-            this.crosswalks.push(cw);
-            // poste na calçada ao lado do começo da faixa (antes ficava 0,4 u dentro do cruzamento — no asfalto da via de lado); se ali
-            // ainda é asfalto (canto agudo entre pernas), depois da faixa; se nem assim, sem poste nesta perna
-            let px = 0, pz = 0, ok = false;
-            for (const s of [a.cut + 0.6, a.cut + zl + 0.8]) {
-                px = inter.x + a.dx * s + lx * (a.hw + 0.55); pz = inter.z + a.dz * s + lz * (a.hw + 0.55);
-                if ((ok = !RoadPlan.onAsphalt(px, pz, 0.3))) break;
-            }
-            if (!ok) continue;
-            inter.poles.push({ x: px, z: pz, fx: a.dx, fz: a.dz, hw: a.hw, phase: a.phase, cw, sx: Math.sign(px - inter.x) || 1, sz: Math.sign(pz - inter.z) || 1 });
-            this.obstacles.push({ x0: px - 0.18, z0: pz - 0.18, x1: px + 0.18, z1: pz + 0.18, h: 5.2 });
-        }
     },
 
     // (x, z) dentro da faixa `cw` (com folga m)? (faixa girada: no referencial dela)
@@ -1040,8 +1032,11 @@ const CityGrid = {
     // campo (grandes) ficam de fora. Cada face: { half: [{ e, fwd, n }], pts (eixo das ruas, anti-horário), area, urban, rect }.
     // urban = só ruas de cidade/ilha em volta; rect = é exatamente uma célula retangular da grade (chave _cellKey).
     URBAN_CLS: new Set(['city', 'ave', 'isl']),
+    // The loops that hold no block (the outside of the city, the countryside, the sea front) go to `openFaces`: the sidewalk of the
+    // streets on their border comes from them (_edgeWalks).
     _faces(maxA = 40000) {
         const P = RoadPlan, seen = new Set(), out = [];
+        this.openFaces = [];
         const armsOf = (n) => n._farms || (n._farms = n.arms.filter((a) => !a.e.layer));
         for (const n0 of P.nodes) for (const a0 of armsOf(n0)) {
             if (seen.has(a0.e.id * 2 + (a0.e.a === n0 ? 0 : 1))) continue;
@@ -1060,7 +1055,7 @@ const CityGrid = {
             }
             if (!closed || half.length < 2) continue;
             const area = this._polyArea(pts);
-            if (area <= 1 || area > maxA) continue;
+            if (area <= 1 || area > maxA) { this.openFaces.push({ half, pts, area }); continue; }
             const urban = half.every((h) => this.URBAN_CLS.has(h.e.cls)) || (half.every((h) => this.URBAN_CLS.has(h.e.cls) || h.e.cls === 'hwy') && !!Suburbios.zoneAt(...this._areaCentroid(pts)));      // (nos subúrbios a rodovia também é borda de quarteirão)
             let rect = null;
             if (urban && half.every((h) => !h.e.free)) {                                   // célula da grade? (tira os vértices colineares)
@@ -1091,39 +1086,41 @@ const CityGrid = {
         let made = 0, bad = 0;
         const box = (Q) => [Math.min(...Q.map((p) => p[0])), Math.min(...Q.map((p) => p[1])), Math.max(...Q.map((p) => p[0])), Math.max(...Q.map((p) => p[1]))];
         for (const f of faces) {
+            if (f.rect && f.made) continue;
+            this.openFaces.push(f);
             if (f.rect || !f.urban) continue;
             const c = this._areaCentroid(f.pts), d = this._districtAt(c[0], c[1]), bb = box(f.pts);
             const sub = d.id === 'city' && Suburbios.zoneAt(c[0], c[1]);
-            if (!sub && d.skip && d.skip(bb[0], bb[1], bb[2], bb[3])) continue;
-            if (Suburbios.isLake(c[0], c[1]) || Lagoa.reserva(f.pts)) continue;                                   // (o lago dentro do anel: parque natural)
-            const slab = this._faceSlab(f) || this._fieldPoly(f.pts, f.half.map((h) => [h.e.pts, h.e.w / 2]));
-            if (!slab) { bad++; continue; }
+            if (Suburbios.isLake(c[0], c[1])) continue;                                                            // (o lago dentro do anel: parque natural)
+            const slabs = this._faceSlabs(f);
+            this.openFaces.pop();                                                                                  // (from here on the face has its own ground)
+            this.slivers.push(...slabs.filter((Q) => PolyKit.area(Q) < 60));                                       // (too small for a block: a paved traffic island)
+            const slab = slabs[0];
+            if (!slab || PolyKit.area(slab) < 60) { bad++; if (!slab) this.gaps.push(f.pts); continue; }
             const ci = this._cellAt(d, c[0], c[1]), r = ci ? ci.r : bb;
+            if (Lagoa.reserve(f.pts, slab)) { this.urbanPolys.push(f.pts); made++; continue; }                      // (the club and the courts: Lagoa builds them)
             const gi = Math.round(c[0]) + 3000, gj = Math.round(c[1]) + 3000;
-            const p = sub ? Object.assign({ si: gi, sj: gj }, Suburbios.pick(c[0], c[1], this._rand(gi, gj))) : d.id === 'island' ? this._pickIsland(ci ? ci.i : Math.round(c[0]), ci ? ci.j : Math.round(c[1]), r[0], r[1], r[2], r[3]) : this._pickCity(r[0], r[1], r[2], r[3]);
+            const p = !sub && d.skip && d.skip(bb[0], bb[1], bb[2], bb[3]) ? { si: gi, sj: gj, biome: 'underpass' } : sub ? Object.assign({ si: gi, sj: gj }, Suburbios.pick(c[0], c[1], this._rand(gi, gj))) : d.id === 'island' ? this._pickIsland(ci ? ci.i : Math.round(c[0]), ci ? ci.j : Math.round(c[1]), r[0], r[1], r[2], r[3]) : this._pickCity(r[0], r[1], r[2], r[3]);
             const def = this.BIOMES[p.biome];
             const base = { id: d.id + ':f' + Math.round(c[0]) + ',' + Math.round(c[1]), district: d.id, i: p.si, j: p.sj, biome: p.biome, sub: p.sub, open: def.open, ground: def.ground,
                 slab: box(slab), foot: null, ins: [0, 0, 0, 0], sw: d.sw, lots: [], props: [], r: 0 };
-            cells.push(this._polyBlock(base, slab, 0));
+            slabs.forEach((Q, k) => { if (PolyKit.area(Q) >= 60) cells.push(this._polyBlock(k ? Object.assign({}, base) : base, Q, k)); });
             this.urbanPolys.push(f.pts);
             made++;
         }
         console.log(`[CIDADE] ${made} quarteirões em polígono (faces)` + (bad ? `, ${bad} faces sem laje válida` : ''));
     },
 
-    // Laje (meio-fio) de uma face: cada trecho recuado da sua meia-largura para dentro (à esquerda); nas esquinas os meios-fios se
-    // cortam (o trecho de cada um que passa do encontro sai); esquina côncava: quina viva no encontro das retas; trecho reto (mesma
-    // direção): liga as pontas. Rotatória: chanfro a R+folga do centro, na bissetriz das duas pernas. Devolve o polígono ou null.
-    _faceSlab(f) {
-        const H = f.half, N = H.length;
-        const L = H.map((h) => this._offsetLine(h.fwd ? h.e.pts : h.e.pts.slice().reverse(), h.e.w / 2));
-        const sl = (Q, i) => hypot(Q[i + 1][0] - Q[i][0], Q[i + 1][1] - Q[i][1]);
-        const cut = [];
-        for (let i = 0; i < N; i++) {
+    // The kerb along consecutive street sides (each street moved half its width to the left): two kerbs are trimmed where they cross at
+    // the corner; at a fold, prolonged until they meet; in a straight run, joined end to end. closed: the sides go all the way round.
+    _kerbLine(H, closed) {
+        const N = H.length, L = H.map((h) => this._offsetLine(h.fwd ? h.e.pts : h.e.pts.slice().reverse(), h.e.w / 2));
+        const len = (Q, i) => hypot(Q[i + 1][0] - Q[i][0], Q[i + 1][1] - Q[i][1]), joints = [];
+        for (let i = 0; i < (closed ? N : N - 1); i++) {
             const A = L[i], B = L[(i + 1) % N], node = H[(i + 1) % N].n, hwM = Math.max(H[i].e.w, H[(i + 1) % N].e.w) / 2;
             let best = null;
-            for (let a = A.length - 2, la = 0; a >= 0 && la < 70; la += sl(A, a), a--) {
-                for (let b = 0, lb = 0; b + 1 < B.length && lb < 70; lb += sl(B, b), b++) {
+            for (let a = A.length - 2, la = 0; a >= 0 && la < 70; la += len(A, a), a--) {
+                for (let b = 0, lb = 0; b + 1 < B.length && lb < 70; lb += len(B, b), b++) {
                     if (best && la + lb >= best.score) break;
                     const X = this._segX(A[a], A[a + 1], B[b], B[b + 1]);
                     if (X) best = { s: a, t: b, X, score: la + lb };
@@ -1133,16 +1130,24 @@ const CityGrid = {
                 const a = A.length - 2, X = this._lineX(A[a], A[a + 1], B[0], B[1]);
                 if (X && hypot(X[0] - node.x, X[1] - node.z) < hwM * 3 + 2) best = { s: a, t: 0, X };
             }
-            cut.push(best || { s: A.length - 2, t: 0, X: null, A1: A[A.length - 1], B0: B[0] });
+            joints.push(best || { s: A.length - 2, t: 0, X: null, A1: A[A.length - 1], B0: B[0] });
         }
-        let out = [];
+        const out = [];
         for (let i = 0; i < N; i++) {
-            const A = L[i], cin = cut[(i - 1 + N) % N], cout = cut[i];
-            out.push(cin.X || cin.B0);
-            for (let k = cin.t + 1; k <= cout.s; k++) out.push(A[k]);
-            if (!cout.X) out.push(cout.A1);
+            const A = L[i], from = closed || i ? joints[(i - 1 + N) % N] : null, to = closed || i < N - 1 ? joints[i] : null;
+            out.push(from ? from.X || from.B0 : A[0]);
+            for (let k = from ? from.t + 1 : 1; k <= (to ? to.s : A.length - 1); k++) out.push(A[k]);
+            if (to && !to.X) out.push(to.A1);
         }
-        // rotatória num canto: chanfro na bissetriz das duas pernas da face (R + 1,5)
+        return out;
+    },
+
+    // Kerb outlines (counter-clockwise, the largest first) of what the streets around a face leave free. A face with a narrow waist gives
+    // two; one narrower than its streets, none.
+    _faceSlabs(f) {
+        const H = f.half, N = H.length;
+        let out = this._kerbLine(H, true);
+        // roundabout at a corner: cut along the bisector of the two arms (R + 1.5)
         for (let i = 0; i < N; i++) {
             const n = H[i].n, R = n.round;
             if (!R) continue;
@@ -1153,40 +1158,12 @@ const CityGrid = {
             let bx = a.dx + b.dx, bz = a.dz + b.dz; const bl = hypot(bx, bz) || 1; bx /= bl; bz /= bl;
             const D = R.R + 1.5;
             out = this._clipHalf(out, bx, bz, bx * R.cx + bz * R.cz + D);
-            if (!out) return null;
+            if (!out) return [];
         }
-        // limpa (pontos colados, vértices colineares) e verifica (área, sem se cruzar)
-        out = this._cleanPoly(out);
-        if (!out || this._polyArea(out) < 60 || this._selfX(out)) return null;
-        return out;
+        // (a face narrower than its streets: their kerbs, crossed over, still close a loop — on the asphalt)
+        const onStreet = (x, z) => H.some((h) => { const p = h.e.pts; for (let i = 0; i + 1 < p.length; i++) if (PolyKit.segDist(p[i], p[i + 1], x, z) < h.e.w / 2 - 0.3) return true; return false; });
+        return PolyKit.untangle(out).filter((Q) => { const m = PolyKit.area(Q) >= 6 && PolyKit.innerPoint(Q); return m && !onStreet(m[0], m[1]); });
     },
-    // Recuo de um polígono difícil (dentes, quinas agudas, gargalos: o recuo por retas se cruza): a curva de nível da distância às
-    // linhas `lines` ([[polilinha, recuo]...]) dentro dele, numa grade de 2 u — a maior mancha. Polígono anti-horário ou null.
-    _fieldPoly(P, lines) {
-        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-        for (const p of P) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
-        if ((x1 - x0) * (z1 - z0) < 200) return null;
-        const S = [];
-        for (const [L, d] of lines) for (let i = 0; i + 1 < L.length; i++) S.push([L[i][0], L[i][1], L[i + 1][0], L[i + 1][1], d]);
-        const f = (x, z) => { if (!RoadPlan.inPoly(P, x, z)) return -1; let m = 50; for (const s of S) { const d = WorldMap._segDist(x, z, s[0], s[1], s[2], s[3]) - s[4]; if (d < m) m = d; if (m < -1) return -1; } return m; };
-        const L = WorldMap.contour(f, x0, z0, Math.ceil((x1 - x0) / 2), Math.ceil((z1 - z0) / 2), 2, 0)[0], Q = L && this._cleanPoly(WorldMap.simplifyLoop(L, 0.5));
-        return Q && this._polyArea(Q) > 60 && !this._selfX(Q) ? Q : null;
-    },
-    // Polígono sem arestas minúsculas (< minL: o recuo da calçada "vazaria" na quina) nem vértices quase retos. null se degenerar.
-    _cleanPoly(P, minL = 1.5, eps = 0.12) {
-        let Q = [];
-        for (const p of P) { const q = Q[Q.length - 1]; if (!q || hypot(p[0] - q[0], p[1] - q[1]) >= minL) Q.push(p); }
-        while (Q.length > 3 && hypot(Q[0][0] - Q[Q.length - 1][0], Q[0][1] - Q[Q.length - 1][1]) < minL) Q.pop();
-        for (let ch = true; ch && Q.length > 3;) {
-            ch = false;
-            for (let i = 0; i < Q.length && Q.length > 3; i++) {
-                const a = Q[(i + Q.length - 1) % Q.length], b = Q[i], c = Q[(i + 1) % Q.length], l = hypot(c[0] - a[0], c[1] - a[1]) || 1;
-                if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / l < eps) { Q.splice(i, 1); ch = true; i--; }
-            }
-        }
-        return Q.length >= 3 ? Q : null;
-    },
-
     // Polilinha deslocada d u para a ESQUERDA (no sentido dela): esquadro nos vértices (bissetriz), limitado nas quinas fechadas.
     _offsetLine(E, d) {
         const n = E.length, out = [];
@@ -1235,39 +1212,6 @@ const CityGrid = {
         for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], c = p[0] * q[1] - q[0] * p[1]; A += c; x += (p[0] + q[0]) * c; z += (p[1] + q[1]) * c; }
         return Math.abs(A) < 1e-9 ? this._centroid(P) : [x / (3 * A), z / (3 * A)];
     },
-    // Triângulos (índices) de um polígono simples qualquer (orelhas; anti-horário ou não).
-    // Anel entre a laje `P` e a pegada `F` (contornos quaisquer, F dentro de P) como UM polígono: um corte de P até F e de volta.
-    ringPoly(P, F) {
-        const H = this._polyArea(P) * this._polyArea(F) > 0 ? F.slice().reverse() : F;
-        let bi = 0, bj = 0, bd = Infinity;
-        P.forEach((p, i) => H.forEach((q, j) => { const d = hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; bi = i; bj = j; } }));
-        return [...P.slice(0, bi + 1), ...H.slice(bj), ...H.slice(0, bj + 1), ...P.slice(bi)];
-    },
-    triangulate(P) {
-        const n = P.length, idx = [], tris = [];
-        if (n < 3) return tris;
-        const ccw = this._polyArea(P) > 0;
-        for (let i = 0; i < n; i++) idx.push(ccw ? i : n - 1 - i);
-        const cross = (a, b, c) => (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]);
-        const inTri = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
-        const same = (p, q) => P[p][0] === P[q][0] && P[p][1] === P[q][1];                  // (o corte de ringPoly passa duas vezes pelo mesmo ponto)
-        let guard = 0;
-        while (idx.length > 3 && guard++ < n * n) {
-            let cut = false;
-            for (let k = 0; k < idx.length; k++) {
-                const a = idx[(k + idx.length - 1) % idx.length], b = idx[k], c = idx[(k + 1) % idx.length];
-                if (cross(a, b, c) <= 1e-9) continue;
-                let ear = true;
-                for (const q of idx) if (q !== a && q !== b && q !== c && inTri(q, a, b, c) && !same(q, a) && !same(q, b) && !same(q, c)) { ear = false; break; }
-                if (!ear) continue;
-                tris.push([a, b, c]); idx.splice(k, 1); cut = true; break;
-            }
-            if (!cut) break;
-        }
-        for (let k = 1; k + 1 < idx.length; k++) tris.push([idx[0], idx[k], idx[k + 1]]);       // (o que sobrou: leque)
-        return tris;
-    },
-
     // Lotes (prédios alinhados aos eixos) empacotados na pegada de um quarteirão em polígono: o maior retângulo livre (grade de 1 u)
     // de cada vez, encostado na calçada, no tamanho e altura do bioma, com uma folga entre eles. Nenhum coube: pracinha.
     LOTS: {
@@ -1359,22 +1303,24 @@ const CityGrid = {
         return best;
     },
 
-    // Bloco de um pedaço: polígono da laje (`poly`) e da pegada (`footPoly`, recuada a calçada); slab/foot viram as caixas deles.
-    // Pedaço pequeno (ou sem pegada) vira pracinha (parque).
+    // Block of one piece: `poly` = the kerb, with rounded corners; `rooms` = what is left inside the sidewalk (more than one when the
+    // block has a narrow waist) and `footPoly` = the largest of them, where the buildings go; slab/foot become their boxes. Too small for
+    // a building: a little square.
     _polyBlock(block, poly, k) {
-        if (this._polyArea(poly) < 0) poly.reverse();
-        let foot = this._inset(poly, block.sw), solta = false;                      // (solta: a pegada não tem os mesmos vértices da laje)
-        if (!foot) {                                                                // (quina difícil: tenta com o contorno mais simples)
-            const Q = this._cleanPoly(WorldMap.simplifyLoop(poly, 0.6), 2.5, 0.3);
-            const F = Q && this._inset(Q, block.sw);
-            if (F) { poly = Q; foot = F; }
-            else { foot = this._fieldPoly(poly, [[poly.concat([poly[0]]), block.sw]]); solta = true; }
-        }
-        const box = (Q) => [Math.min(...Q.map((p) => p[0])), Math.min(...Q.map((p) => p[1])), Math.max(...Q.map((p) => p[0])), Math.max(...Q.map((p) => p[1]))];
-        const b = Object.assign({}, block, { id: block.id + '/' + k, poly, footPoly: foot, solta, lots: [], props: [], r: 0, slab: box(poly) });
-        b.foot = foot ? box(foot) : b.slab.slice();
-        if (!foot || this._polyArea(foot) < 140) this._greenPiece(b, k);
+        const P = PolyKit.tidy(PolyKit.fillet(poly, Config.city.cornerRadius)), rooms = PolyKit.inset(P, block.sw, 12), foot = rooms[0] || null;
+        const b = Object.assign({}, block, { id: block.id + '/' + k, poly: P, footPoly: foot, rooms, lots: [], props: [], r: 0, slab: PolyKit.box(P) });
+        b.foot = foot ? PolyKit.box(foot) : b.slab.slice();
+        if (!foot || PolyKit.area(foot) < 140) this._greenPiece(b, k);
         return b;
+    },
+    // The ground of a block: `kerb` = its outline, counter-clockwise, with rounded corners; `rooms` = what is inside the sidewalk, filled
+    // with the batch `inside`; without rooms the whole block is `whole`. Shops and offices have no yard: the sidewalk goes up to their walls.
+    groundOf(blk) {
+        if (blk._ground) return blk._ground;
+        const rect = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], kerb = blk.poly ? PolyKit.ccw(blk.poly) : PolyKit.fillet(rect(blk.slab), blk.r || 0);
+        const paved = blk.ground === 'plaza' && !blk.open, bare = !(blk.sw > 0), key = 'open_' + blk.ground;
+        const rooms = paved || bare ? [] : blk.rooms || PolyKit.inset(kerb, blk.sw, 12);
+        return (blk._ground = { kerb, rooms, inside: key, whole: bare ? key : 'sidewalk' });
     },
     // Pedaço sem prédio: pracinha (piso, ipês e flores) ou parquinho (grama e árvores), alternando.
     _greenPiece(b, k) {
@@ -1394,21 +1340,6 @@ const CityGrid = {
     },
     _polyArea(P) { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; },
     _centroid(P) { let x = 0, z = 0; for (const p of P) { x += p[0]; z += p[1]; } return [x / P.length, z / P.length]; },
-    _inset(P, d) {
-        const N = P.length, L = [];
-        for (let i = 0; i < N; i++) {
-            const a = P[i], b = P[(i + 1) % N], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
-            L.push({ x: a[0] - tz * d, z: a[1] + tx * d, tx, tz, len: l });
-        }
-        const out = [];
-        for (let i = 0; i < N; i++) {
-            const A = L[(i + N - 1) % N], B = L[i], det = A.tx * B.tz - A.tz * B.tx;
-            if (Math.abs(det) < 1e-6) { out.push([B.x, B.z]); continue; }
-            const t = ((B.x - A.x) * B.tz - (B.z - A.z) * B.tx) / det;
-            out.push([A.x + A.tx * t, A.z + A.tz * t]);
-        }
-        return this._polyArea(out) > 1 && out.every((p) => RoadPlan.inPoly(P, p[0], p[1])) ? out : null;
-    },
     _fillLots(block, rng) {
         const [fx0, fz0, fx1, fz1] = block.foot;
         const w = fx1 - fx0, d = fz1 - fz0;
@@ -2006,65 +1937,49 @@ const CityGrid = {
         return null;
     },
 
+    // Sidewalk of the streets that border no block (the sea front, the end of the city, the countryside): one strip per stretch of urban
+    // streets, continuous around the corners. A strip = { inner (the kerb), outer, n (away from the street), poly }, same indices.
+    WALK_W: 4,
+    _edgeWalks(SW = this.WALK_W) {
+        const out = [];
+        for (const f of this.openFaces) {
+            const H = f.half, N = H.length, urban = H.map((h) => this.URBAN_CLS.has(h.e.cls) && !h.e.layer), runs = [];
+            if (urban.every(Boolean)) runs.push([H, true]);
+            else for (let i = 0; i < N; i++) {
+                if (!urban[i] || urban[(i + N - 1) % N]) continue;
+                const R = [];
+                for (let k = i; urban[k % N]; k++) R.push(H[k % N]);
+                runs.push([R, false]);
+            }
+            for (const [R, closed] of runs) {
+                const Q = PolyKit.sample(PolyKit.round(PolyKit.tidy(this._kerbLine(R, closed), 0.05, 0), SW + 1.5, Config.city.cornerRadius, closed), 3, closed);
+                // (how wide it can be at each point: it narrows next to the water or to another street rather than stop. 0: no room)
+                const free = Q.map((q) => [1, 0.75, 0.5].map((k) => k * SW).find((w) => {
+                    const at = (d) => [q.x + q.nx * d, q.z + q.nz * d], [mx, mz] = at(w / 2), [ox, oz] = at(w - 0.5);
+                    return WorldMap.isLand(mx, mz) && WorldMap.isLand(ox, oz) && !RoadPlan.onPavement(mx, mz, -0.4) && !RoadPlan.onPavement(ox, oz, 0) && !this._blockAtPoint(mx, mz);
+                }) || 0);
+                const start = closed ? Math.max(0, free.indexOf(0)) : 0, whole = closed && free.every(Boolean);
+                let run = null;
+                const flush = () => { if (run && run.inner.length >= 3) out.push(run); run = null; };
+                for (let k = 0; k < Q.length + (whole ? 1 : 0); k++) {
+                    const i = (start + k) % Q.length, q = Q[i];
+                    if (!free[i]) { flush(); continue; }
+                    if (!run) run = { inner: [], outer: [], n: [] };
+                    const l = hypot(q.nx, q.nz) || 1;
+                    run.inner.push([q.x, q.z]); run.outer.push([q.x + q.nx * free[i], q.z + q.nz * free[i]]); run.n.push([q.nx / l, q.nz / l]);
+                }
+                flush();
+            }
+        }
+        for (const st of out) st.poly = PolyKit.ccw(st.inner.concat(st.outer.slice().reverse()));
+        return out;
+    },
+
     _fillCoast() {
-        const SW = 4;
-        this.perimeter = [];                  // calçadas de borda: { x0, z0, x1, z1, edge, nx, nz } (n = normal para FORA)
+        const SW = this.WALK_W;
         this.coastProps = []; this.beachSpots = []; this.shorePoints = []; this.jogPaths = [];
         const rng = Pixel.rng(8080);
-        for (const e of RoadPlan.edges) {
-            if ((e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'ave') || e.free) continue;
-            const hw = e.w / 2, x0 = Math.min(e.a.x, e.b.x), x1 = Math.max(e.a.x, e.b.x), z0 = Math.min(e.a.z, e.b.z), z1 = Math.max(e.a.z, e.b.z);
-            for (const side of [-1, 1]) {
-                // O lado tem quarteirão? (testa o ponto ao meio, 2u além do meio-fio)
-                const mx = e.v ? e.a.x + side * (hw + 2) : (x0 + x1) / 2, mz = e.v ? (z0 + z1) / 2 : e.a.z + side * (hw + 2);
-                if (this._blockAtPoint(mx, mz) || !WorldMap.isLand(mx, mz)) continue;
-                const nx = e.v ? side : 0, nz = e.v ? 0 : side;
-                const r = e.v ? [e.a.x + side * hw - (side < 0 ? SW : 0), z0, e.a.x + side * hw + (side > 0 ? SW : 0), z1] : [x0, e.a.z + side * hw - (side < 0 ? SW : 0), x1, e.a.z + side * hw + (side > 0 ? SW : 0)];
-                for (const nd of [e.a, e.b]) {                                   // rotatória na ponta: a calçada para na borda do disco (o anel de calçada é o roundAprons)
-                    const R = nd.round;
-                    if (!R) continue;
-                    const inner = e.v ? (side > 0 ? r[0] : r[2]) - R.cx : (side > 0 ? r[1] : r[3]) - R.cz, t = Math.abs(inner) < R.R ? Math.sqrt(R.R * R.R - inner * inner) : 0;
-                    if (e.v) { if (nd === e.a) r[1] = Math.max(r[1], R.cz + t); else r[3] = Math.min(r[3], R.cz - t); }
-                    else if (nd === e.a) r[0] = Math.max(r[0], R.cx + t); else r[2] = Math.min(r[2], R.cx - t);
-                }
-                // a calçada vai de um nó ao outro: nas pontas ela atravessava o asfalto da via que cruza (no cruzamento de avenidas, uma
-                // laje de calçada por cima das faixas) — recua cada ponta até sair do asfalto (pela linha do meio da calçada)
-                {
-                    const cm = e.v ? (r[0] + r[2]) / 2 : (r[1] + r[3]) / 2, A = e.v ? 1 : 0, B = e.v ? 3 : 2, at = (t) => (e.v ? RoadPlan.onAsphalt(cm, t, 0) : RoadPlan.onAsphalt(t, cm, 0));
-                    while (r[B] - r[A] > 1 && at(r[A] + 0.25)) r[A] += 0.5;
-                    while (r[B] - r[A] > 1 && at(r[B] - 0.25)) r[B] -= 0.5;
-                }
-                if (r[2] - r[0] < 1 || r[3] - r[1] < 1) continue;
-                this.perimeter.push({ x0: r[0], z0: r[1], x1: r[2], z1: r[3], edge: e, nx, nz });
-            }
-        }
-        // Vias LIVRES urbanas (curvas: Av. do Contorno, Av. Litorânea, ruas dos bairros curvos): no lado sem quarteirão, a calçada de borda
-        // vai em TIRAS ao longo da via — `perimeterStrips`: { inner (meio-fio), outer (borda de fora): mesmos índices, n (normal para
-        // fora), poly, edge, side }.
-        this.perimeterStrips = [];
-        {
-            const Q = {};
-            for (const e of RoadPlan.edges) {
-                if (!e.free || !this.URBAN_CLS.has(e.cls)) continue;
-                const hw = e.w / 2, s0 = (e.cutA || 0) + 0.5, s1 = e.len - (e.cutB || 0) - 0.5;
-                if (s1 - s0 < 6) continue;
-                for (const side of [-1, 1]) {
-                    let run = null;
-                    const flush = () => { if (run && run.inner.length >= 3) this.perimeterStrips.push(run); run = null; };
-                    for (let s = s0; ; s = Math.min(s1, s + 3)) {
-                        RoadPlan.at(e, s, Q);
-                        const nx = -Q.tz * side, nz = Q.tx * side, mx = Q.x + nx * (hw + 2), mz = Q.z + nz * (hw + 2), ox = Q.x + nx * (hw + SW - 0.5), oz = Q.z + nz * (hw + SW - 0.5);
-                        if (!this._blockAtPoint(mx, mz) && WorldMap.isLand(mx, mz) && !RoadPlan.onPavement(ox, oz, 0)) {
-                            if (!run) run = { inner: [], outer: [], n: [], edge: e, side };
-                            run.inner.push([Q.x + nx * hw, Q.z + nz * hw]); run.outer.push([Q.x + nx * (hw + SW), Q.z + nz * (hw + SW)]); run.n.push([nx, nz]);
-                        } else flush();
-                        if (s >= s1) break;
-                    }
-                    flush();
-                }
-            }
-            for (const st of this.perimeterStrips) { st.poly = st.inner.concat(st.outer.slice().reverse()); if (this._polyArea(st.poly) < 0) st.poly.reverse(); }
-        }
+        this.perimeterStrips = this._edgeWalks();
         // Rotatórias: anel de calçada (4 u) em volta do disco nos cantos sem quarteirão (a orla), entre os braços — liga a calçada da
         // avenida à da ponte. { inner, outer }: arcos (mesmo número de pontos) do meio-fio de dentro e da borda de fora.
         this.roundAprons = [];
@@ -2087,41 +2002,8 @@ const CityGrid = {
                 this.roundAprons.push({ node: n, inner: arc(R0), outer: arc(R1) });
             }
         }
-        // Trechos que dão para o mar: guarda-sóis + palmeiras + lugares para deitar + entradas na água + trilha de corrida.
-        const jog = new Map();
-        for (const p of this.perimeter) {
-            const v = p.nx !== 0, len = v ? p.z1 - p.z0 : p.x1 - p.x0;
-            const at = (a, t) => v ? { x: (p.nx > 0 ? p.x1 : p.x0) + p.nx * t, z: p.z0 + a } : { x: p.x0 + a, z: (p.nz > 0 ? p.z1 : p.z0) + p.nz * t };
-            const sea = (t) => { const q = at(len / 2, t); return WorldMap.seaDist(q.x, q.z) === 0 && !WorldMap.isLand(q.x, q.z); };
-            // Mar a até 130 u para fora, no meio do trecho? (senão é continente/campo: sem praia; a orla tem baías: a areia varia)
-            let toSea = -1;
-            for (let t = 6; t <= 130; t += 3) if (!WorldMap.isLand(at(len / 2, t).x, at(len / 2, t).z)) { toSea = t; break; }
-            if (toSea < 0) continue;
-            const key = (v ? 'v' : 'h') + (v ? p.x0 : p.z0).toFixed(0) + ':' + p.nx + p.nz;
-            if (!jog.has(key)) jog.set(key, []);
-            jog.get(key).push(v ? [p.z0, p.z1, (p.x0 + p.x1) / 2, v, p.nx, p.nz] : [p.x0, p.x1, (p.z0 + p.z1) / 2, v, p.nx, p.nz]);
-            for (let a = 8 + rng() * 6; a < len - 8; a += 15 + rng() * 6) {                        // guarda-sóis e 2 lugares para deitar em cada
-                let w = 9.5; while (w < 130 && WorldMap.isLand(at(a, w + 1).x, at(a, w + 1).z)) w += 2;      // (até onde vai a areia aqui)
-                const lo = Math.max(9.5, w - 36), t = lo + rng() * Math.max(0, w - 7 - lo), u = at(a, t);
-                if (WorldMap.biomeAt(u.x, u.z) !== WorldMap.B.SAND) continue;
-                this.coastProps.push({ type: 'prop', kind: 'umbrella', x: u.x, z: u.z, s: 1, seed: Math.floor(rng() * 1000) });
-                for (const side of [-1, 1]) {
-                    const q = at(a + side * 2.1, t + 1.5);
-                    this.beachSpots.push({ x: q.x, z: q.z, h: v ? (rng() < 0.5 ? 0 : Math.PI) : (rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2), taken: false });
-                }
-            }
-            for (let a = 6 + rng() * 8; a < len - 6; a += 11 + rng() * 5) {                        // palmeiras junto ao calçadão
-                const u = at(a, 1.4 + rng() * 1.6);
-                this.coastProps.push({ type: 'tree', kind: 'palm', x: u.x, z: u.z, s: 0.9 + rng() * 0.4, seed: Math.floor(rng() * 1000) });
-            }
-            for (let a = 8; a < len - 8; a += 9) {                                                 // entrada na água: último ponto de terra rumo ao mar
-                let t = 6; while (t < 130 && WorldMap.isLand(at(a, t + 1).x, at(a, t + 1).z)) t++;
-                const u = at(a, t - 1.2);
-                this.shorePoints.push({ x: u.x, z: u.z, nx: p.nx, nz: p.nz });
-            }
-        }
-        // Tiras de calçada (vias curvas) que dão para o mar: os mesmos guarda-sóis, palmeiras, lugares para deitar, entradas na água e a
-        // trilha de corrida (polilinha pelo meio da calçada).
+        // Calçadas de borda que dão para o mar: guarda-sóis, palmeiras, lugares para deitar, entradas na água e a trilha de corrida
+        // (polilinha pelo meio da calçada).
         for (const st of this.perimeterStrips) {
             const N = st.inner.length, out = (i, t) => ({ x: st.outer[i][0] + st.n[i][0] * t, z: st.outer[i][1] + st.n[i][1] * t });
             const water = (i) => { let t = 1; while (t < 130 && WorldMap.isLand(out(i, t).x, out(i, t).z)) t += 2; return t < 130 ? t : -1; };
@@ -2147,18 +2029,6 @@ const CityGrid = {
             for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
             if (cum[cum.length - 1] > 60) this._jogFree = (this._jogFree || []).concat([{ pts, cum, len: cum[cum.length - 1] }]);
         }
-        // Trilhas de corrida: une os trechos alinhados (mesma linha, mesma normal) numa polilinha.
-        for (const list of jog.values()) {
-            list.sort((a, b) => a[0] - b[0]);
-            let cur = null;
-            for (const [a0, a1, c, v, nx, nz] of list) {
-                const off = (v ? nx : nz) * (SW / 2 + 0.01) * 0;                                   // (o centro da calçada já está em c)
-                if (cur && Math.abs(cur.end - a0) < 0.5 && Math.abs(cur.c - c) < 0.5) { cur.end = a1; }
-                else { cur = { v, c, start: a0, end: a1 }; this.jogPaths.push(cur); }
-            }
-        }
-        this.jogPaths = this.jogPaths.filter((j) => j.end - j.start > 60);
-        for (const j of this.jogPaths) j.len = j.end - j.start;
         this.jogPaths.push(...(this._jogFree || [])); this._jogFree = null;
     },
 
@@ -2213,7 +2083,6 @@ const CityGrid = {
         this.cornerCarves = [];                                                           // cantos arredondados: o que sobra fora do arco não é calçada
         for (const b of this.blocks) if (b.r > 0.5) { const [x0, z0, x1, z1] = b.slab; for (const [kx, kz, sx, sz] of [[x0, z0, 1, 1], [x1, z0, -1, 1], [x1, z1, -1, -1], [x0, z1, 1, -1]]) this.cornerCarves.push({ kx, kz, sx, sz, r: b.r }); }
         for (const f of (typeof Favelas !== 'undefined' ? Favelas.built : [])) for (const r of f.walkRects) W.push(r.slice(0, 4));       // (os barracos saem como sólidos)
-        for (const p of this.perimeter) { W.push([p.x0, p.z0, p.x1, p.z1]); this.urbanRects.push([p.x0, p.z0, p.x1, p.z1]); }
         for (const st of this.perimeterStrips || []) WP.push(st.poly);
         // pista das vias livres urbanas: fora da malha a pé (o lado sem quarteirão ficava com o terreno por baixo, andável) — as faixas de
         // pedestres, que entram depois, continuam andáveis

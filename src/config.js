@@ -315,6 +315,7 @@ const Config = {
 		rows: 10,              // nº de quarteirões no eixo Z.
 		pitch: 42,             // distância entre eixos de rua (quarteirão + rua).
 		curbHeight: 0.18,      // altura da calçada (relevo).
+		cornerRadius: 4,       // raio do meio-fio nas esquinas (m): rua de cidade
 		floorH: 3,             // altura de um andar (prédios são múltiplos disto).
 		waterMargin: 260,      // quanto de mar é desenhado além da ilha.
 	},

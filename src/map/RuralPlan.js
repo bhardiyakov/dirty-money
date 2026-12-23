@@ -35,9 +35,10 @@ const RuralPlan = {
             if (Suburbios.zoneAt(x, z)) return false;                                                        // (os bairros a oeste)
             if (typeof Lagoa !== 'undefined' && Lagoa.covers(x, z, 6)) return false;                        // (a Lagoa)
             if (typeof Speedway !== 'undefined' && Speedway.covers(x, z, 6)) return false;                  // (o autódromo)
-            const n = RoadPlan.nearestRoadPoint(x, z, 70);
-            if (n && n.d < n.edge.w / 2 + roadMargin) return false;
         }
+        // (the roads: a point every 6 u or less, or one could cross a large site between two corners)
+        const nx = Math.ceil((x1 - x0) / 6), nz = Math.ceil((z1 - z0) / 6);
+        for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) if (RoadPlan.onPavement(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz, roadMargin)) return false;
         const r = hypot(x1 - x0, z1 - z0) / 2 + 2;
         for (const o of CityGrid.obstaclesAround(cx, cz, r)) if (o.x1 > x0 - 1.5 && o.x0 < x1 + 1.5 && o.z1 > z0 - 1.5 && o.z0 < z1 + 1.5) return false;
         return true;

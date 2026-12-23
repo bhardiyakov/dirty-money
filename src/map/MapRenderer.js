@@ -118,7 +118,6 @@ const MapRenderer = {
 
         yield;
         // 3) Chão da cidade: calçadas de borda, quarteirões (parques, praças, o pátio de cada quarteirão).
-        for (const p of CityGrid.perimeter) if (vis(p.x0, p.z0, p.x1, p.z1)) rect(p.x0, p.z0, p.x1, p.z1, C.sidewalk);
         for (const st of CityGrid.perimeterStrips || []) { const c = st.inner[st.inner.length >> 1]; if (vis(c[0] - 60, c[1] - 60, c[0] + 60, c[1] + 60)) poly(st.poly, C.sidewalk); }
         for (const ap of CityGrid.roundAprons || []) {                      // anel de calçada das rotatórias
             const pts = ap.inner.concat(ap.outer.slice().reverse());

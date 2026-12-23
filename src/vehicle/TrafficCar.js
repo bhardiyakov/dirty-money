@@ -172,7 +172,8 @@ class TrafficCar extends Vehicle {
         for (let k = 0; k < R.junctions.length; k++) { const j = R.junctions[k]; if (R.cum[j.exitIdx] - u > -0.5) { jn = j; break; } }
         if (jn) {
             const dEntry = R.cum[jn.entryIdx] - u;
-            const dStop = dEntry - (this.halfLen + 0.6); // centro do carro para o para-choque parar na linha
+            const line = jn.arm && jn.arm.stop ? Math.max(0, jn.arm.stop - jn.arm.cut) : 0;      // (Junctions: the stop line, before the crosswalk)
+            const dStop = dEntry - line - (this.halfLen + 0.6); // centro do carro para o para-choque parar na linha
 
             // Seta: avisa a curva a ~22u do cruzamento e apaga ao sair dele.
             signal = (jn.turn !== 'straight' && dEntry < 22) ? (jn.turn === 'right' ? 1 : -1) : 0;
@@ -189,7 +190,8 @@ class TrafficCar extends Vehicle {
                 const sig = env.signals.vehicle(jn.inter, jn.phase);
                 const brakeDist = (v * v) / (2 * T.brake * 0.7);
                 let must = false;
-                if (sig.color === 'red') must = true;
+                if (jn.arm && jn.arm.inner) must = false;                          // (between two junctions that work as one: clears it)
+                else if (sig.color === 'red') must = true;
                 else if (sig.color === 'yellow') must = dStop > brakeDist * 1.05 + 0.5;   // dá pra parar com conforto?
                 // O motivo só vale quando o limite realmente reduz a velocidade (não só "tem sinal lá na frente").
                 const s = dStop <= 0.25 ? 0 : Math.sqrt(2 * T.brake * 0.7 * (dStop - 0.25));      // velocidade que ainda para na linha

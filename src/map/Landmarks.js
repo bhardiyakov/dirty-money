@@ -150,7 +150,7 @@ const Landmarks = {
             if (e.cls !== 'bridge' || e.v) continue;
             const zm = e.a.z;
             if (Math.abs(zm - 714) > 4 && Math.abs(zm) > 4) continue;
-            const hw = e.w / 2, SW = 3, x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS;
+            const hw = e.w / 2, SW = 3, x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB;
             for (const t of [0.34, 0.66]) {
                 const x = x0 + (x1 - x0) * t, off = hw + SW + 2.4;
                 this.pylons.push({ x, zm, off, hw, SW, span: (x1 - x0) * 0.16 });

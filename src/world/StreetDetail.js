@@ -3,8 +3,8 @@
 // do RoadArt; determinístico (seed fixa):
 //   • ASFALTO GASTO: rachaduras, buracos (dão tranco), remendos, manchas de óleo e tampas de bueiro — mais na periferia (residencial,
 //     industrial, porto, rodovia) que no centro; bocas de lobo na beira da calçada;
-//   • PINTURA DO CHÃO (gasta): linha de retenção e setas de faixa antes dos cruzamentos com semáforo; "PARE" nas pernas secundárias dos
-//     entroncamentos do interior (com a placa); "ÔNIBUS" na faixa em frente ao ponto;
+//   • PINTURA DO CHÃO (gasta): faixas, travessias, retenção e setas (world/RoadMarks.js); "PARE" nas pernas secundárias dos entroncamentos
+//     do interior (com a placa); "ÔNIBUS" na faixa em frente ao ponto;
 //   • PLACAS (quebram: StreetProps, tipo 's'): velocidade (rodovia 80, serra e avenida 60, rua 40), curva perigosa antes das curvas
 //     fechadas da estrada, proibido estacionar nas avenidas, lombada antes do quebra-molas, PARE; placas de NOME DE RUA nas esquinas;
 //   • QUEBRA-MOLAS (lombadas amarelas e pretas) nas ruas residenciais e nas ruas da favela: dão tranco (carroceria, câmera), freiam e,
@@ -52,8 +52,9 @@ const StreetDetail = {
 		this._biomeCache = new Map();
 
 		this._wear(W, rng, st);
-		this._junctions(W, rng, st);
-		this._oneway(W, st);
+		RoadMarks.build(this);                                                   // (the paint, over the wear: laid after it)
+		this._giveWay();
+		this._oneway(st);
 		this._names(W, st);
 		this._speedSigns(W, rng, st);
 		this._bumpsBuild(W, rng, st);
@@ -84,9 +85,7 @@ const StreetDetail = {
 		const uv = RoadArt.DECAL[name]; if (!uv) return;
 		const [u0, v0, u1, v1] = uv, lx = tz, lz = -tx;                     // (lx, lz): a direita da imagem para quem a lê andando em (tx, tz)
 		const P = (a, b) => [x + lx * a + tx * b, y, z + lz * a + tz * b];
-		const bt = this.W._batch('decal', x, z), up = [0, 1, 0];
-		bt.tri(P(-hw, hl), P(hw, hl), P(hw, -hl), up, [[u0, v0], [u1, v0], [u1, v1]]);
-		bt.tri(P(-hw, hl), P(hw, -hl), P(-hw, -hl), up, [[u0, v0], [u1, v1], [u0, v1]]);
+		this.W._batch('decal', x, z).quad(P(-hw, hl), P(hw, hl), P(-hw, -hl), P(hw, -hl), [0, 1, 0], [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]);
 		this.stats.decals++;
 	},
 	_asphalt(e) { return RoadPlan.CLASS[e.cls].surface === 'asphalt' && e.cls !== 'bridge' && e.cls !== 'via' && !e.layer; },
@@ -125,40 +124,11 @@ const StreetDetail = {
 		}
 	},
 
-	// ------------------------------------------------------------------ cruzamentos: retenção e setas; PARE no interior
-	_junctions(W, rng, st) {
+	// ------------------------------------------------------------------ interior: as pernas da via menor param (PARE no chão e a placa)
+	_giveWay() {
 		const RANK = { hwy: 4, ave: 3, serra: 3, city: 2, isl: 2, bridge: 3, via: 3, dirt: 1, trail: 0, fav: 1 };
 		for (const n of CityGrid.intersections) {
-			if (n.round || !n.arms || n.arms.length < 2) continue;
-			if (n.visible) {                                                    // cidade: semáforo — linha de retenção e setas
-				const RT = typeof RioTraffic !== 'undefined' ? RioTraffic : null;
-				for (const a of n.arms) {
-					const e = a.e; if (!this._asphalt(e) || !this._urban(e) || e.len < a.cut + 22) continue;
-					if (RT && e.oneway && !RT.canLeave(e, a.to)) continue;          // mão única SAINDO daqui: ninguém chega por esta perna
-					const tx = -a.dx, tz = -a.dz, rx = tz, rz = -tx;               // quem chega anda em t; a direita dele é r
-					const hw = e.w / 2, med = (RoadPlan.CLASS[e.cls].median || 0) / 2, s0 = a.cut + 3.7, one = !!e.oneway;
-					// mão única: a retenção atravessa a rua inteira e há seta nas DUAS faixas; mão dupla: só a metade de quem chega
-					const lanes = one ? [-hw / 2, hw / 2] : [(med + hw) / 2], half = one ? hw - 0.4 : (hw - med - 0.4) / 2, mid0 = one ? 0 : (med + hw) / 2;
-					this.decal('paint', n.x + a.dx * s0 + rx * mid0, n.z + a.dz * s0 + rz * mid0, tx, tz, half, 0.2);
-					// seta: para onde dá para ir desta perna (só as manobras permitidas: contramão e esquerda da avenida ficam de fora)
-					let S = false, Rt = false, Lt = false;
-					for (const b of n.arms) {
-						if (b === a) continue;
-						const cr = tx * b.dz - tz * b.dx, dt = tx * b.dx + tz * b.dz, turn = dt > 0.7 ? 'straight' : cr < -0.3 ? 'right' : cr > 0.3 ? 'left' : null;
-						if (!turn || (RT && !RT.allowed(n, a, b, turn))) continue;
-						if (turn === 'straight') S = true; else if (turn === 'right') Rt = true; else Lt = true;
-					}
-					lanes.forEach((mid, li) => {
-						// mão única: a faixa da direita leva reto/direita, a da esquerda reto/esquerda
-						const k = one ? (li === 1 ? (S && Rt ? 'SR' : S ? 'S' : Rt ? 'R' : Lt ? 'L' : null) : (S && Lt ? 'SL' : S ? 'S' : Lt ? 'L' : Rt ? 'R' : null))
-							: S && Rt && rng() < 0.6 ? 'SR' : S && Lt && rng() < 0.4 ? 'SL' : S ? 'S' : Rt ? 'R' : Lt ? 'L' : null;
-						if (k && e.len > a.cut + 30) { const s1 = s0 + 8; this.decal('arrow' + k, n.x + a.dx * s1 + rx * mid, n.z + a.dz * s1 + rz * mid, tx, tz, 0.7, 2.6); }
-					});
-				}
-				continue;
-			}
-			if (!n.signal) continue;
-			// interior: as pernas da via menor param (PARE no chão e a placa)
+			if (n.round || !n.arms || n.arms.length < 2 || n.visible || !n.signal) continue;
 			let top = 0; for (const a of n.arms) top = Math.max(top, RANK[a.e.cls] || 0);
 			for (const a of n.arms) {
 				const e = a.e;
@@ -174,33 +144,10 @@ const StreetDetail = {
 		}
 	},
 
-	// ------------------------------------------------------------------ mão única (RioTraffic)
-	// O tracejado do meio vira BRANCO (faixas do mesmo sentido), uma seta em cada faixa logo no começo da quadra, e a placa de SENTIDO
-	// PROIBIDO na boca da rua por onde não se entra (de frente para quem está no cruzamento).
-	_oneway(W, st) {
+	// ------------------------------------------------------------------ mão única (RioTraffic): a placa de SENTIDO PROIBIDO na boca da rua
+	// por onde não se entra (de frente para quem está no cruzamento)
+	_oneway(st) {
 		if (typeof RioTraffic === 'undefined') return;
-		const P = {}, D = 4;                                                   // (o tracejado do asfalto: 4 u de traço a cada 8 u)
-		for (const e of RoadPlan.edges) {
-			if (!e.oneway || !this._asphalt(e)) continue;
-			const s0 = e.cutA || 0, s1 = e.len - (e.cutB || 0), base = e.free ? 0 : (e.v ? e.a.z : e.a.x);      // u da textura = (base + s)/8
-			if (s1 - s0 < 2) continue;
-			for (let k = Math.floor((base + s0) / 8); k * 8 < base + s1; k++) {
-				const a = Math.max(s0, k * 8 - base + 0.03), b = Math.min(s1, k * 8 - base + D - 0.03);
-				if (b - a < 0.25) continue;
-				RoadPlan.at(e, (a + b) / 2, P);
-				const lx = -P.tz, lz = P.tx, off = 0.025;                       // (o traço fica 0,025 u à esquerda do eixo)
-				this.decal('laneW', P.x + lx * off, P.z + lz * off, P.tx, P.tz, 0.11, (b - a) / 2 + 0.03, 0.034);
-			}
-			// setas: uma em cada faixa, ~10 u depois de entrar na quadra (no sentido da mão)
-			const fwd = e.oneway > 0, len = s1 - s0;
-			if (len > 34) {
-				const s = fwd ? s0 + 10 : s1 - 10;
-				RoadPlan.at(e, s, P);
-				const tx = fwd ? P.tx : -P.tx, tz = fwd ? P.tz : -P.tz, rx = tz, rz = -tx, hw = e.w / 2;
-				for (const l of [-hw / 2, hw / 2]) this.decal('arrowS', P.x + rx * l, P.z + rz * l, tx, tz, 0.7, 2.6);
-			}
-		}
-		// placa de sentido proibido: em cada cruzamento urbano, nas pernas de mão única que só CHEGAM
 		for (const n of CityGrid.intersections) {
 			if (!n.visible || !n.arms) continue;
 			for (const a of n.arms) {

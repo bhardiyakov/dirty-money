@@ -40,7 +40,7 @@ const RoadPlan = {
     mark(x, z, data) { const k = x + ',' + z; this.marks.set(k, Object.assign(this.marks.get(k) || {}, data)); },
     // Vias LIVRES: polilinha [[x, z], ...] (qualquer ângulo; curva = muitos pontos) com a classe. opts: { name }.
     paths: [],
-    addPath(pts, cls = 'city', opts = null) { if (pts.length >= 2) this.paths.push(Object.assign({ pts: pts.map((p) => [p[0], p[1]]), cls }, opts)); },
+    addPath(pts, cls = 'city', opts = null) { if (pts.length >= 2) this.paths.push(Object.assign({ pts: PolyKit.unfold(pts.map((p) => [p[0], p[1]])), cls }, opts)); },
 
     // opts: { layer: 1 = elevado (viaduto: cruza as outras vias SEM cruzamento), ramp: comprimento da rampa, elev: altura }
     addV(x, z0, z1, cls = 'city', opts = null) { if (z1 > z0) this.segs.push(Object.assign({ v: true, at: x, a: z0, b: z1, cls, layer: 0 }, opts)); },
@@ -160,6 +160,7 @@ const RoadPlan = {
         }
 
         this._insertPaths(nodes, edges, node);
+        this._tidyPlan(nodes, edges);
 
         this.nodes = [...nodes.values()];
         for (const n of this.nodes) {
@@ -218,7 +219,7 @@ const RoadPlan = {
                 if (cuts.some((c) => Math.abs(c.t - t) < 1.5)) continue;
                 for (const e of near) {
                     const E = e.pts || [[e.a.x, e.a.z], [e.b.x, e.b.z]], q = this._projPts(E, e.cum || [0, e.len], p[0], p[1]);
-                    if (q.d < 1.2 && hypot(q.x - e.a.x, q.z - e.a.z) > SNAP && hypot(q.x - e.b.x, q.z - e.b.z) > SNAP) { cuts.push({ t, x: q.x, z: q.z, rank: 2 }); break; }
+                    if (q.d < 3 && hypot(q.x - e.a.x, q.z - e.a.z) > SNAP && hypot(q.x - e.b.x, q.z - e.b.z) > SNAP) { cuts.push({ t, x: q.x, z: q.z, rank: 2 }); break; }
                 }
             }
             cuts.push({ t: 0, x: P[0][0], z: P[0][1], rank: 1 }, { t: L, x: P[P.length - 1][0], z: P[P.length - 1][1], rank: 1 });
@@ -230,11 +231,13 @@ const RoadPlan = {
                 if (c.rank === 2) c.n = this._splitAt(nodes, edges, node, c.x, c.z);
                 if (!c.n) c.n = node(r2(c.x), r2(c.z));
             }
+            // (points right next to a node are left out: the node may be up to SNAP u off the line, and the street would leave it backwards)
+            const clear = (n, p) => hypot(p[0] - n.x, p[1] - n.z) > 3.5;
             for (let k = 0; k + 1 < M.length; k++) {
                 const A = M[k].n, B = M[k + 1].n;
                 if (A === B) continue;
                 const pts = [[A.x, A.z]];
-                for (let i = 1; i + 1 < P.length; i++) if (pl[i] > M[k].t + 0.05 && pl[i] < M[k + 1].t - 0.05) pts.push([P[i][0], P[i][1]]);
+                for (let i = 1; i + 1 < P.length; i++) if (pl[i] > M[k].t + 0.05 && pl[i] < M[k + 1].t - 0.05 && clear(A, P[i]) && clear(B, P[i])) pts.push([P[i][0], P[i][1]]);
                 pts.push([B.x, B.z]);
                 edges.push(this._freeEdge(A, B, pts, path.cls, path));
             }
@@ -254,6 +257,81 @@ const RoadPlan = {
                     nodes.delete(k); ch = true;
                 }
             }
+        }
+    },
+
+    // The plan of a real city, out of streets that were laid one by one: streets that run side by side with no room for a sidewalk between
+    // them are one street, and nodes closer together than the streets are wide are one junction.
+    _tidyPlan(nodes, edges) {
+        const key = new Map([...nodes].map(([k, n]) => [n, k]));
+        const inGrid = (n) => n.nbr.some(Boolean), arms = (n) => n.edge.filter(Boolean).concat(n.free || []), width = (n) => Math.max(...arms(n).map((e) => e.w));
+        const drop = (e) => { edges.splice(edges.indexOf(e), 1); for (const n of new Set([e.a, e.b])) n.free = n.free.filter((f) => f !== e); };
+        const lose = (n) => { if (!arms(n).length) nodes.delete(key.get(n)); };
+        const line = (e, from) => (e.pts ? (e.a === from ? e.pts : e.pts.slice().reverse()) : e.a === from ? [[e.a.x, e.a.z], [e.b.x, e.b.z]] : [[e.b.x, e.b.z], [e.a.x, e.a.z]]);
+        const move = (e, from, to) => {                                         // the end of a street goes from one node to the other, in a long bend
+            const P = line(e, from).slice(1), r = hypot(from.x - to.x, from.z - to.z) * 2.5 + 3.5, other = e.a === from ? e.b : e.a;
+            while (P.length > 1 && hypot(P[0][0] - to.x, P[0][1] - to.z) < r) P.shift();
+            const Q = PolyKit.unfold([[to.x, to.z], ...P]);
+            drop(e);
+            edges.push(e.a === from ? this._freeEdge(to, other, Q, e.cls, e) : this._freeEdge(other, to, Q.reverse(), e.cls, e));
+        };
+        // how far the streets of `go` would be pushed sideways if its node went to `stay` (wide streets count more)
+        const push = (go, stay, but) => arms(go).reduce((sum, e) => {
+            if (e === but) return sum;
+            const P = line(e, go), l = hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) || 1;
+            return sum + e.w * e.w * Math.abs(((P[1][0] - P[0][0]) * (stay.z - go.z) - (P[1][1] - P[0][1]) * (stay.x - go.x)) / l);
+        }, 0);
+        const join = () => {
+            for (const e of edges) {
+                if (!e.free || e.layer || (inGrid(e.a) && inGrid(e.b)) || e.len > 0.62 * Math.max(width(e.a), width(e.b))) continue;
+                const [stay, go] = inGrid(e.a) || (!inGrid(e.b) && push(e.b, e.a, e) <= push(e.a, e.b, e)) ? [e.a, e.b] : [e.b, e.a];
+                drop(e);
+                for (const f of go.free.slice()) {
+                    if ((f.a === go ? f.b : f.a) === stay && f.len < 2 * f.w) drop(f);      // (two short stretches side by side)
+                    else move(f, go, stay);
+                }
+                nodes.delete(key.get(go));
+                return true;
+            }
+            return false;
+        };
+        // A street beside a wider (or older) one, all along it: every 3 u, but for its ends, it is closer than a sidewalk needs.
+        const twin = (e) => {
+            if (e.a.edge.concat(e.b.edge).some((f) => f && (f.layer || f.cls === 'bridge'))) return false;      // (the way onto a viaduct or a bridge stays)
+            const near = edges.filter((f) => f !== e && !f.layer && f.w >= e.w && !(f.w === e.w && f.free && edges.indexOf(f) > edges.indexOf(e)) && f.cls !== 'fav' && f.cls !== 'trail');
+            const box = this._ptsBox(e.pts), L = near.filter((f) => { const b = this._ptsBox(line(f, f.a)); return b[0] < box[2] + 16 && b[2] > box[0] - 16 && b[1] < box[3] + 16 && b[3] > box[1] - 16; });
+            if (!L.length) return false;
+            for (let s = Math.min(e.len / 2, 4); s <= Math.max(e.len / 2, e.len - 4); s += 3) {
+                const p = this.at(e, s);
+                if (!L.some((f) => this._ptsWithin(line(f, f.a), p.x, p.z, (e.w + f.w) / 2 + 1))) return false;
+            }
+            return true;
+        };
+        // A street that leaves a wider (or older) one at a sharp angle runs into it for tens of metres.
+        const way = (e, n) => { const P = line(e, n); return Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]); };
+        const sharp = (e) => [e.a, e.b].some((n) => arms(n).some((f) => {
+            if (f === e || f.layer || f.w < e.w || (f.w === e.w && f.free && edges.indexOf(f) > edges.indexOf(e))) return false;
+            const d = Math.abs(way(e, n) - way(f, n)) % (Math.PI * 2);
+            return Math.min(d, Math.PI * 2 - d) < 0.45;
+        }));
+        // (the way around stays short without it)
+        const spare = (e) => {
+            const best = new Map([[e.a, 0]]), open = [e.a], max = e.len * 2 + 90;
+            while (open.length) {
+                open.sort((p, q) => best.get(q) - best.get(p));
+                const n = open.pop();
+                if (n === e.b) return true;
+                for (const f of arms(n)) { if (f === e) continue; const m = f.a === n ? f.b : f.a, d = best.get(n) + f.len; if (d < max && d < (best.has(m) ? best.get(m) : Infinity)) { best.set(m, d); open.push(m); } }
+            }
+            return false;
+        };
+        const URBAN = new Set(['city', 'isl', 'ave']);
+        for (let again = true; again;) {
+            again = false;
+            while (join()) again = true;
+            for (const e of edges.filter((f) => f.free && !f.layer && URBAN.has(f.cls))) if (edges.includes(e) && (twin(e) || sharp(e)) && spare(e)) { drop(e); lose(e.a); lose(e.b); again = true; }
+            // (what is left of a street with an end in the air goes with it)
+            for (let cut = true; cut;) { cut = false; for (const n of [...nodes.values()]) if (!inGrid(n) && arms(n).length === 1 && URBAN.has(n.free[0].cls)) { const e = n.free[0]; drop(e); lose(e.a); lose(e.b); cut = again = true; } }
         }
     },
 
@@ -384,31 +462,34 @@ const RoadPlan = {
         n.phases = Math.max(2, p);
     },
 
-    // Cortes de um nó com perna livre: cada par de pernas vizinhas (ângulo < 180°) se encontra onde os meios-fios se cruzam; o trecho
-    // reto de cada perna começa no maior desses pontos. `poly` = o cruzamento (anti-horário): por perna, canto direito e esquerdo na
-    // linha de corte, e o canto entre ela e a próxima (onde encosta a esquina do quarteirão).
+    // Cuts of a node with free arms: the kerbs of two neighbouring arms meet at a corner; the straight stretch of each arm starts at the
+    // farthest of its corners. `poly` = the junction, counter-clockwise: per arm, its right and left kerb at the cut, and the corner
+    // between it and the next one (where a block touches; on the outside of a bend, where the two outer kerbs meet).
     _genCuts(n) {
-        const A = n.arms, N = A.length;
+        const A = n.arms, N = A.length, corners = [];
         for (const a of A) a.cut = 0.5;
-        const corners = [];
         for (let i = 0; i < N && N > 1; i++) {
             const a = A[i], b = A[(i + 1) % N];
             let gap = b.ang - a.ang; if (gap <= 0) gap += Math.PI * 2;
-            if (gap >= Math.PI - 0.02) continue;
             const lx = -a.dz, lz = a.dx, rx = b.dz, rz = -b.dx, cx = b.hw * rx - a.hw * lx, cz = b.hw * rz - a.hw * lz;
             const det = -a.dx * b.dz + b.dx * a.dz;
             if (Math.abs(det) < 1e-6) continue;
-            const t = (-cx * b.dz + b.dx * cz) / det, u = (a.dx * cz - a.dz * cx) / det, CM = 6 * Math.max(a.hw, b.hw) + 8;
+            const t = (-cx * b.dz + b.dx * cz) / det, u = (a.dx * cz - a.dz * cx) / det, hw = Math.max(a.hw, b.hw);
+            const at = [n.x + a.hw * lx + t * a.dx, n.z + a.hw * lz + t * a.dz];
+            if (gap >= Math.PI - 0.02) { if (Math.max(Math.abs(t), Math.abs(u)) < 2.5 * hw) corners[i] = at; continue; }      // (hairpin: the corner would be far behind the node)
+            const CM = 6 * hw + 8;
             if (t > CM || u > CM) { a.cut = Math.max(a.cut, Math.min(t, CM)); b.cut = Math.max(b.cut, Math.min(u, CM)); continue; }      // (pernas quase juntas: sem quina no infinito)
             a.cut = Math.max(a.cut, t); b.cut = Math.max(b.cut, u);
-            corners[i] = [n.x + a.hw * lx + t * a.dx, n.z + a.hw * lz + t * a.dz];
+            corners[i] = at;
         }
-        const poly = [];
+        // (the asphalt of the streets runs from node to node: the polygon adds the outside of the bends. It stays near the node, where the
+        // streets are still straight)
+        const poly = [], NEAR = 2.2 * Math.max(...A.map((a) => a.hw));
         for (let i = 0; i < N; i++) {
-            const a = A[i];
-            poly.push([n.x + a.dx * a.cut + a.dz * a.hw, n.z + a.dz * a.cut - a.dx * a.hw]);
-            poly.push([n.x + a.dx * a.cut - a.dz * a.hw, n.z + a.dz * a.cut + a.dx * a.hw]);
-            if (corners[i]) poly.push(corners[i]);
+            const a = A[i], c = Math.min(a.cut, a.e.len, NEAR), q = corners[i];
+            poly.push([n.x + a.dx * c + a.dz * a.hw, n.z + a.dz * c - a.dx * a.hw]);
+            poly.push([n.x + a.dx * c - a.dz * a.hw, n.z + a.dz * c + a.dx * a.hw]);
+            if (q && hypot(q[0] - n.x, q[1] - n.z) < 1.6 * NEAR) poly.push(q);
         }
         n.poly = poly;
         n.hwNS = n.hwEW = Math.max(...A.map((a) => a.cut));
@@ -467,7 +548,6 @@ const RoadPlan = {
             if (n.nbr[0] || n.nbr[1]) { if (!this.vlines.has(n.x)) this.vlines.set(n.x, []); this.vlines.get(n.x).push(n); }
             if (n.nbr[2] || n.nbr[3]) { if (!this.hlines.has(n.z)) this.hlines.set(n.z, []); this.hlines.get(n.z).push(n); }
         }
-        for (const n of this.nodes) for (const a of n.arms) { if (a.e.a === n) a.e.cutA = a.cut; if (a.e.b === n) a.e.cutB = a.cut; }
         for (const l of this.vlines.values()) l.sort((p, q) => p.z - q.z);
         for (const l of this.hlines.values()) l.sort((p, q) => p.x - q.x);
         this.vkeys = [...this.vlines.keys()].sort((p, q) => p - q);
@@ -490,9 +570,34 @@ const RoadPlan = {
             }
         }
         for (const n of this.nodes) { const k = key(Math.floor(n.x / S), Math.floor(n.z / S)); let c = this._ng.get(k); if (!c) this._ng.set(k, c = []); c.push(n); }
+        this._clearCuts();
+        for (const n of this.nodes) for (const a of n.arms) { if (a.e.a === n) a.e.cutA = a.cut; if (a.e.b === n) a.e.cutB = a.cut; }
         // Comprimento total (sorteio de pontos de rua ponderado).
         this.totalLen = this.edges.reduce((s, e) => s + e.len, 0);
         this.viaducts = this.edges.filter((e) => e.layer);
+    },
+
+    // The straight stretch of an arm starts where its two kerbs are clear of every other street: beyond the corner when the street leaves at
+    // a sharp angle, or next to another junction.
+    _clearCuts() {
+        const STEP = 0.5, FREE = 3, FAR = 60;
+        for (const n of this.nodes) {
+            if (n.round || n.turnR || n.arms.length < 2) continue;
+            for (const a of n.arms) {
+                const e = a.e, out = e.a === n, hw = a.hw - 0.4, end = Math.min(e.len, FAR);
+                if (e.layer) continue;
+                for (let s = a.cut, free = 0; s < end && free < FREE; s += STEP) {
+                    const p = this.at(e, out ? s : e.len - s), busy = this._covered(e, p.x - p.tz * hw, p.z + p.tx * hw) || this._covered(e, p.x + p.tz * hw, p.z - p.tx * hw);
+                    if (busy) { a.cut = Math.min(e.len, s + STEP); free = 0; } else free += STEP;
+                }
+            }
+        }
+    },
+    // Is (x, z) on the asphalt of a street other than `e`?
+    _covered(e, x, z) {
+        const S = this.CELL;
+        for (const f of this._eg.get(this._key(Math.floor(x / S), Math.floor(z / S))) || []) if (f !== e && !f.layer && this._ptsWithin(f.pts, x, z, f.w / 2 - 0.05)) return true;
+        return false;
     },
 
     _near(arr, c) {                         // chave do array ordenado mais próxima de c
@@ -587,7 +692,7 @@ const RoadPlan = {
         const out = [];
         for (const e of this.edges || []) {
             if (e.cls !== 'bridge' || e.v) continue;
-            const x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS, zm = e.a.z, half = e.w / 2 + 3 + 0.5;
+            const x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB, zm = e.a.z, half = e.w / 2 + 3 + 0.5;
             let w0 = x0, w1 = x1;
             while (w0 < x1 && WorldMap.isLand(w0, zm)) w0 += 1;
             while (w1 > w0 && WorldMap.isLand(w1, zm)) w1 -= 1;

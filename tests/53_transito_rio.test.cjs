@@ -49,7 +49,7 @@ module.exports = {
             }
             game.dayNight.hour = 8; const pkM = RioTraffic.peak(); game.dayNight.hour = 18; const pkT = RioTraffic.peak(); game.dayNight.hour = 3; const night = RioTraffic.densityMul();
             game.dayNight.hour = 13; game.dayNight.apply();
-            return { stats: RioTraffic.stats, ow: ow.length, iso, twoWayAve, pairs, opp, trips: ok / (n || 1), aveShare: aveShare / (ok || 1), bad, gpsBad, pkM, pkT, night, deco: { noEntry: StreetDetail.stats.noEntry || 0, laneW: !!RoadArt.DECAL.laneW } };
+            return { stats: RioTraffic.stats, ow: ow.length, iso, twoWayAve, pairs, opp, trips: ok / (n || 1), aveShare: aveShare / (ok || 1), bad, gpsBad, pkM, pkT, night, deco: { noEntry: StreetDetail.stats.noEntry || 0, white: ow.filter((e) => RoadMarks.lines(e).every((L) => L.ink === 'lineW')).length, lines: RoadMarks.stats.lines } };
         });
         c.ok(st.ow > 240 && st.stats.onewayLen > 10000, `${st.ow} trechos de rua local em mão única (${st.stats.onewayLen} u)`);
         c.ok(st.iso === 0, `nenhum trecho isolado pela mão única (${st.iso}; ${st.stats.reverted} voltaram a mão dupla)`);
@@ -60,7 +60,7 @@ module.exports = {
         c.ok(st.bad === 0, `nenhuma rota pela contramão (${st.bad})`);
         c.ok(st.gpsBad === 0, `o GPS respeita a mão (${st.gpsBad} trechos contra)`);
         c.ok(st.pkM === 'centro' && st.pkT === 'bairros' && st.night < 0.5, `pico pendular: 8h → ${st.pkM}, 18h → ${st.pkT}; madrugada ${st.night}× o trânsito`);
-        c.ok(st.deco.noEntry > 50 && st.deco.laneW, `sinalização: ${st.deco.noEntry} placas de sentido proibido e o tracejado branco`);
+        c.ok(st.deco.noEntry > 50 && st.deco.white === st.ow && st.deco.lines > st.ow, `sinalização: ${st.deco.noEntry} placas de sentido proibido e linha branca nos ${st.deco.white} trechos de mão única`);
 
         // o trânsito rodando: ninguém na contramão (no Centro, em grade de binários: mão única por todo lado)
         await page.evaluate(() => {

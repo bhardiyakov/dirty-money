@@ -200,7 +200,7 @@ class FarProxy {
 		const row = nx + 1, base = g.P.length / 3;
 		if (blk.poly && flat) {                                                      // (contorno de verdade: a caixa dele cobriria a rua)
 			for (const [x, z] of blk.poly) { g.P.push(x, R(x, z) - sink, z); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, kind); }
-			for (const [a, b, c] of CityGrid.triangulate(blk.poly)) g.I.push(base + a, base + c, base + b);
+			for (const [a, b, c] of PolyKit.triangulate(blk.poly)) g.I.push(base + a, base + c, base + b);
 		}
 		const G = blk.poly && flat ? null : FarProxy.heightGrids(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz);
 		if (G) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
