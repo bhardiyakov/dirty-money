@@ -218,7 +218,8 @@ menos um lado, **45%** (`chance`) viram briga — com **moto ou bicicleta** no m
 **80%** (`motoChance`). Só perto do jogador (`radius` = 45 m, dentro do raio em que o trânsito não remove carro largado) e no máximo 2 ao
 mesmo tempo. O sorteio é feito uma vez por par de veículos (os dois carros avisam a mesma batida).
 
-- **Quem desce**: um pedestre do pool vira o motorista (`NPCManager.borrow`: o mais longe da tela; sai do crowd e anda na pista —
+- **Quem desce**: um pedestre do pool vira o motorista (`NPCManager.borrow`: gente do estoque, se couber no teto de
+  `docs/pedestres.md`; senão, o passante escondido mais longe; sai do crowd e anda na pista —
   `NPC.walkFree`); o piloto que voou da moto **veste o desenho dele** (`NPC.wearLook`) e levanta da queda. Os veículos param na hora.
 - **Quem puxa a briga**: o motoboy, se tiver um; com o jogador na batida, o motorista da cidade; entre dois carros, um deles. Ele
   sempre desce. O outro só desce se for de revidar (`Temper`) — senão fica no carro levando chute na porta.
@@ -230,6 +231,31 @@ mesmo tempo. O sorteio é feito uma vez por par de veículos (os dois carros avi
   se arranca e passa de `giveUp` (18 m), desiste. A pé (a moto pegou o jogador, ou ele voou da própria moto), briga com ele.
 - Apanhou do jogador antes da briga começar: parte para cima dele (`Temper`) ou foge. Susto (tiro por perto, polícia): foge — menos
   quem está trocando tiro. O jogador se afastou: os pedestres voltam ao pool e os veículos seguem (`_dissolve`).
+
+## O flanelinha das vagas de rua (`src/npc/ParkingGuards.js`, `src/world/ParkingZones.js`, `Config.flanelinha`)
+
+**Os estacionamentos** (`ParkingZones`): trechos retos de rua comum, de preferência nas desertas (residencial, subúrbio, industrial), com
+vagas pintadas dos dois lados, a placa de "E" sem tarja e um 🅿️ no mapa. Sorteio de semente fixa: são sempre os mesmos. Quase todas as
+vagas têm um carro parado e sobram pelo menos duas. São até `cars` carros, que vão para o trecho perto do jogador; o meio-fio desses
+trechos fica fora do sorteio comum de carros parados.
+
+**O flanelinha** (`GuardState`, um por trecho, das 7h às 22h, some na chuva forte) é um pedestre emprestado do pool e anda na pista:
+- Fica no meio da rua, ao lado de uma vaga livre, de braços para o alto: "VEM PATRÃO, TEM VAGA AQUI!".
+- Você vem dirigindo: ele vai para a frente da vaga, orienta com as mãos e a vaga acende em verde no chão. Pula da frente de carro que
+  não freia.
+- **Cobrança:** você desceu do carro numa vaga dele, ou no meio-fio de uma rua a até 60 m, mesmo sem ninguém à vista (um aparece). Ele
+  vem até você. **E** paga; **C** não paga (com arma na mão, ameaça). Ignorar por `patience` s ou ir embora também é não pagar. Bike não paga.
+- Cada calote deixa a área mais cara e mais perigosa na próxima; pagar zera.
+
+| Não pagou (`odds`) | O que acontece |
+|---|---|
+| arranhão | só no carro da garagem: ele disfarça e, quando você se afasta, risca a lataria. O risco fica à vista e no jogo salvo (`Vehicle.keyed`, `rec.keyed`) até a funilaria |
+| bando | vêm mais `gang` flanelinhas, cercam você e pedem bem mais (`extort`). Pagar encerra; recusar ou demorar vira briga. Se você entra no carro, chutam a lataria |
+| nada | ele só xinga |
+
+Bater nele é comprar a briga (o bando entra junto); com arma, ele corre. Os que fogem voltam a ser pedestres.
+Os gestos são os clipes `fl_chama`, `fl_vem`, `fl_para` e `fl_cobra`. Nos testes, `ParkingGuards.force` fixa o desfecho.
+Teste: `tests/141_flanelinha.test.cjs`.
 
 ## Pelada na quadra da favela (`src/npc/Pelada.js`)
 

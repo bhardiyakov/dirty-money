@@ -347,13 +347,13 @@ const Graphics = {
 		if (k >= 1) return;
 		const T = Config.traffic, cut = (n) => Math.max(1, Math.round(n * k));
 		Config.npc.count = cut(Config.npc.count);
+		Config.npc.graphicsScale = k;      // (population/PedestrianBudget: the cap of 70 follows the preset; the radius does not)
 		// (os CARROS cortam menos — a raiz de k: rua vazia era o que mais se notava no celular; os longe da tela dormem, o desenho tem
 		// recorte e a qualidade automática ainda tira carros com o processador no limite — TrafficManager._thin)
 		const kc = Math.sqrt(k), cutC = (n) => Math.max(1, Math.round(n * kc));
 		for (const key of ['count', 'parked']) T[key] = cutC(T[key]);
 		for (const key of ['motos', 'motosParked', 'bicycles', 'bicyclesParked', 'couriers']) T[key] = cut(T[key]);
 		T.spawnMax = Math.round(T.spawnMax * (0.5 + k / 2)); T.recycleDist = Math.round(T.recycleDist * (0.85 + k * 0.15));
-		Config.npc.recycleDist = Math.round(Config.npc.recycleDist * (0.8 + 0.2 * k));      // (menos gente: um raio um pouco menor, a rua continua cheia)
 	},
 };
 

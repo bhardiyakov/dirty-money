@@ -156,9 +156,8 @@ da tela. Agora:
   `lifeB` fica dentro do recorte do render e antes do anel onde o trânsito nasce (`Zones.sr`): o carro novo entra ao longe já
   esmaecido. A mancha de sombra do pedestre encolhe junto.
 - **Nascer esmaecendo.** Quem é reposicionado (`NPC.relocate`, `NPCManager.borrow`, `Vehicle.teleport`) entra em 0,9 s (`_born`).
-- **Sumir só escondido.** O pedestre longe só é reciclado fora da tela ou além do esmaecer; o lugar novo é procurado fora da tela
-  (`_hidden`) e a entrada de cena (`_entry`) prefere o chão lá no fundo, já no esmaecer, ou fora da beirada. O carro preso, o largado e
-  a viatura que "chega" (`PoliceCar._relocate`) também só somem com `Zones.hidden` — além do esmaecer ou fora do frustum.
+- **Sumir só escondido.** O pedestre longe só volta ao estoque fora da tela ou além do esmaecer; quem chega ocupa uma vaga fora da tela
+  (`PedestrianSystem.arrive`, `docs/pedestres.md`). O carro preso, o largado e a viatura que "chega" (`PoliceCar._relocate`) também só somem com `Zones.hidden` — além do esmaecer ou fora do frustum.
 - **A fechada.** Rápido demais para o mundo acompanhar — o raio da vida passa em menos de 3,4 s (e acima de 30 m/s, ~110 km/h), por 2 s
   seguidos — um motorista à frente **fecha o jogador**, como a Rockstar faz: um carro do trânsito à frente (ou um trazido para a via,
   além do esmaecer) anda devagar até o jogador chegar a ~2,3 s dele, vem para a linha dele, pisca o alerta, buzina e freia até parar.

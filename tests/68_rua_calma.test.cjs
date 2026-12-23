@@ -25,7 +25,7 @@ module.exports = {
                 }
                 return false;
             };
-            window.__road = () => { let road = 0, n = 0; for (const q of game.npcManager.npcs) { if (!q.alive || q.rag || q.state === 'FLEE') continue; n++; const E = RoadPlan.nearestRoadPoint(q.position.x, q.position.z, 8); if (E && CityGrid.URBAN_CLS.has(E.edge.cls) && RoadPlan.onAsphalt(q.position.x, q.position.z, 0) && !CityGrid.inCrosswalk(q.position.x, q.position.z, 0.6)) { road++; (window.__rw || (window.__rw = [])).push(q.state + (q.free ? '/free' : '') + '@' + (CityGrid._blockAtPoint(q.position.x, q.position.z) || {}).biome + ':' + (game.nav.walk(q.position.x, q.position.z) ? 'nav' : 'off') + ':' + ((RoadPlan.nearestRoadPoint(q.position.x, q.position.z, 8) || {}).edge || {}).cls); } } return { road, n }; };
+            window.__road = () => { let road = 0, n = 0; for (const q of game.npcManager.npcs) { if (!q.alive || q.rag || q.state === 'FLEE' || q.actor._flanelinha) continue; n++; const E = RoadPlan.nearestRoadPoint(q.position.x, q.position.z, 8); if (E && CityGrid.URBAN_CLS.has(E.edge.cls) && RoadPlan.onAsphalt(q.position.x, q.position.z, 0) && !CityGrid.inCrosswalk(q.position.x, q.position.z, 0.6)) { road++; (window.__rw || (window.__rw = [])).push(q.state + (q.free ? '/free' : '') + '@' + (CityGrid._blockAtPoint(q.position.x, q.position.z) || {}).biome + ':' + (game.nav.walk(q.position.x, q.position.z) ? 'nav' : 'off') + ':' + ((RoadPlan.nearestRoadPoint(q.position.x, q.position.z, 8) || {}).edge || {}).cls); } } return { road, n }; };
             window.__st = () => { const o = {}; for (const q of game.npcManager.npcs) if (q.alive) o[q.state] = (o[q.state] || 0) + 1; return o; };
         });
         const step = async (secs) => { for (let t = 0; t < secs * 6; t++) { await page.evaluate(() => { for (let i = 0; i < 10; i++) { game._update(1 / 60); const ph = game.scene.getPhysicsEngine(); if (ph) ph._step(1 / 60); } }); await page.waitForTimeout(15); } };
@@ -62,7 +62,7 @@ module.exports = {
             const n = M.npcs.find((q) => StreetIdle._free(q));
             if (!st || !n) return null;
             const p = game.nav.closestPoint(new BABYLON.Vector3(st.x, 0, st.z), 4);
-            n.relocate(p, null, 'casual'); n._idleAt = 0;
+            n.relocate(p, null, 'casual');
             const S = new BusWaitState(n, st); n.fsm.setState(S);
             for (let i = 0; i < 60 && S.phase === 'go'; i++) { n.update(0.1); S.update(0.1); }
             S.phase = 'wait'; S.t = 0;
@@ -70,9 +70,9 @@ module.exports = {
             StreetIdle.onBus({ position: new BABYLON.Vector3(st.cx, 0, st.cz), destroyed: false }, st);
             const boarding = S.phase === 'board';
             for (let i = 0; i < 80 && StreetIdle.stats.boarded === b0; i++) { n.update(0.1); if (n.fsm.current === S) S.update(0.1); }
-            return { boarding, boarded: StreetIdle.stats.boarded - b0, after: n.fsm.name, far: Math.hypot(n.position.x - st.x, n.position.z - st.z) };
+            return { boarding, boarded: StreetIdle.stats.boarded - b0, gone: !M.npcs.includes(n) && M.parked.includes(n) && !n.actor.mesh.isEnabled() };
         });
-        if (bus) c.ok(bus.boarding && bus.boarded === 1 && bus.far > 15, `no ponto: o ônibus para, quem espera embarca e some dali (${bus.boarded}; reapareceu a ${bus.far.toFixed(0)} m)`);
+        if (bus) c.ok(bus.boarding && bus.boarded === 1 && bus.gone, `no ponto: o ônibus para, quem espera embarca e some dali (${bus.boarded}; voltou ao pool: ${bus.gone})`);
         else c.ok(false, 'sem ponto de ônibus para o teste');
 
         // ------------------------------------------------------------------ uma moeda para o mendigo

@@ -76,6 +76,9 @@ const AnimCatalog = {
             ['fr_idle', 'Esperando, com a estopa'], ['fr_wave', 'Chamando o carro'], ['fr_take', 'Tirar / devolver o bico'], ['fr_pump', 'Abastecendo'],
             ['fr_wipe', 'Lavando o para-brisa'], ['fr_card', 'Cobrando na maquininha'], ['fr_joia', 'Joia de despedida'], ['fr_brabo', 'Reclamando do calote'],
         ]],
+        ['Flanelinha (vaga na rua)', [
+            ['fl_chama', '"Tem vaga aqui!"'], ['fl_vem', 'Orientando a manobra'], ['fl_para', '"Aí, tá bom!"'], ['fl_cobra', 'Cobrando'],
+        ]],
         ['Academia', [
             ['gym_curl', 'Rosca direta'], ['gym_bench', 'Supino'], ['gym_squat', 'Agachamento'],
         ]],

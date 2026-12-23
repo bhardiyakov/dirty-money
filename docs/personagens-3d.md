@@ -470,7 +470,8 @@ pintada na cor da facção é o pano da cabeça ou, nos modelos com `bandOn`, os
 - Um pedestre fora da vista assume o posto, na calçada ao lado de um carro estacionado. Ele troca de carro de tempos em tempos, acena
   para quem passa dirigindo e fala com o jogador.
 - Com susto, foge ainda de colete. Só deixa de ser flanelinha quando reaparece em outro lugar (`NPC.relocate`).
-- Para a funcionalidade futura: `Flanelinhas.near(game, r)` dá o mais perto do jogador, e `npc.flanelinha.car`, o carro que ele guarda.
+- O das vagas pintadas, que orienta e cobra, é outro sistema com o mesmo modelo: `docs/npcs.md`, "O flanelinha das vagas de rua".
+- `Flanelinhas.near(game, r)` dá o mais perto do jogador, e `npc.flanelinha.car`, o carro que ele guarda.
 
 **Na areia** (`Footprints.isSand`, ou quem nada ou toma sol), `SAND_SWIM`:
 - 90% dos homens vão de sunga ou sem camisa.

@@ -1090,6 +1090,7 @@ class Game {
 			Perf.lap('pedestres');
 
 			if (this.mode === 'player' && this.input.consumePress('e')) this._interact();
+			if (ParkingGuards.asking(this) && (this.input.consumePress('c') || this.input.consumePress('padsteal'))) ParkingGuards.refuse(this);      // não pagar o flanelinha (antes do furto)
 			if (this.mode === 'player' && this.input.consumePress('c') && !this.hiding && !this.arrest && !this.death && !this.lockpick.active && !this.inventoryOpen) this._tryPickpocket();
 			// controle ↓: arromba o carro trancado encostado (G) ou, sem ele, furta quem está perto (C)
 			if (this.mode === 'player' && this.input.consumePress('padsteal') && !this.hiding && !this.arrest && !this.death && !this.lockpick.active && !this.inventoryOpen) {
@@ -1117,6 +1118,7 @@ class Game {
 			Chaos.update(this, dt);                                       // pedestres entre si: esbarrão, roda de briga, dominó, bêbado, dança, desmaio, dinheiro voando
 			if (typeof StreetIdle !== 'undefined' && dB) StreetIdle.update(this, dB);
 			if (dB) Flanelinhas.update(this, dB);                         // os guardadores de carro da rua
+			ParkingGuards.update(this, dt);                               // o flanelinha das vagas pintadas: orienta, cobra e tira satisfação
 			if (typeof Bonds !== 'undefined') Bonds.update(this, dt);                  // o olheiro amigo de vigia (npc/Bonds.js)
 			if (typeof Talk !== 'undefined') Talk.update(this, dt);                   // um pedestre puxa assunto com você, e você responde (npc/Talk.js)     // mendigos no centro e na periferia (sentar, ponto e conversa: WanderState)
 			Rescue.update(this, dt);                                      // feridos sangrando, quem liga para o 192 e as ambulâncias
@@ -2173,7 +2175,9 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			const spot = !car && !chop && this._nearHideSpot();
 			const fence = !car && !spot && CityGrid.nearestVault(this.player.position.x, this.player.position.z, 1.6);
 			const shopP = (!car && !chop) ? Submundo.prompt(this) || (this.careers && this.careers.prompt()) || (this.missions && this.missions.prompt()) || (this.propertyUI.cool <= 0 && RealEstate.prompt(this)) || (this.carUI.cool <= 0 && (Dealers.prompt(this) || Garage.prompt(this))) || (this.motoUI.cool <= 0 && MotoStands.prompt(this)) || Mechanic.prompt(this) || (typeof Corcovado !== 'undefined' && Corcovado.prompt(this)) || (typeof Landmarks !== 'undefined' && Landmarks.prompt(this)) || (typeof Airport !== 'undefined' && Airport.prompt(this)) || Stands.prompt(this) || Rescue.prompt(this) || Buses.prompt(this) || StreetLife.prompt(this) || (typeof StreetIdle !== 'undefined' && StreetIdle.prompt(this)) || Witnesses.prompt(this) || Calendar.prompt(this) || Personas.prompt(this) || RivalArc.prompt(this) || Aid.prompt(this) || Interiors.prompt(this) : '';
-			if (shopP) html = shopP;
+			const flanela = ParkingGuards.prompt(this);
+			if (flanela) html = flanela;
+			else if (shopP) html = shopP;
 			else if (spot) html = `<b>E</b> esconder-se ${spot.kind === 'dumpster' ? 'na caçamba' : (spot.kind === 'barrel' ? 'no latão' : 'no caixote')}<small>se a polícia não te viu entrar, você some do radar</small>`;
 			else if (fence && fence.bridgeRail && (this.player.underBridge || this.player.depth > 0)) html = '';      // (nadando sob a ponte: não dá para subir)
 			else if (fence) html = fence.bridgeRail ? '<b>V</b> pular da ponte na água' : `<b>V</b> pular ${fence.kind === 'wall' ? 'o muro' : fence.kind === 'gate' ? 'o portão' : 'a grade'}`;
@@ -2184,8 +2188,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 				if (rob) html = `<b>E</b> assaltar${this.player.weapon === 'none' ? ' <small>(precisa de arma na mão)</small>' : '<small>arriscado: chama muito a atenção da polícia</small>'}`;
 				if (steal) html += `${html ? '<br>' : ''}<b>C</b> furtar<small>discreto, mas pode dar errado</small>`;
 			}
-			if (chop && !car) html = '<b>F</b> pilotar o helicóptero<small>Bell 206 — decola com ESPAÇO</small>';
-			if (car) {
+			if (chop && !car && !flanela) html = '<b>F</b> pilotar o helicóptero<small>Bell 206 — decola com ESPAÇO</small>';
+			if (car && !flanela) {
 				if (car.isBoat) html = car.pilot ? `<b>F</b> tomar o leme: ${car.spec.name.toLowerCase()}<small>o piloto cai na água — é crime</small>` : `<b>F</b> pilotar: ${car.spec.name.toLowerCase()} ${car.spec.model}`;
 				else if (car.isBike) html = car.wrecked ? `<b>F</b> levantar a ${car.spec.name.toLowerCase()} e subir` : car.riderVariant != null ? `<b>F</b> derrubar o piloto e roubar a ${car.spec.name.toLowerCase()}` : `<b>F</b> subir na ${car.spec.name.toLowerCase()}`;
 				else if (car.locked) { html = '<b>F</b> roubo rápido — quebra o vidro e dispara o alarme<small><b>G</b> arrombar na manha — furtivo, sem alarme</small>'; this.doors.prewarm(car); }
@@ -2194,7 +2198,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 				const cp = !car.isBoat && CarCare.prompt(this);                         // a pé na frente/atrás do carro: capô ou porta-malas
 				if (cp) html = cp + '<br>' + html;
 			}
-			if (!car && !shopP) { const sp = Stealth.prompt(this); if (sp) html = sp; }      // derrubar por trás / arrastar ou soltar o corpo
+			if (!car && !shopP && !flanela) { const sp = Stealth.prompt(this); if (sp) html = sp; }      // derrubar por trás / arrastar ou soltar o corpo
 			if (!html && this.player.crouched) html = this.player.coverLock      // agachado: o estado e como sair dele
 				? '<b>Q</b> sair da cobertura<small>colado — mova para os lados para deslizar; segure na ponta para contornar; afaste-se para soltar</small>'
 				: this.player.inCover
@@ -2694,6 +2698,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (this.hiding) { if (this.hiding.phase === 'hidden') this._leaveHiding(); return; }
 		if (this.holdup) { this._cancelHoldup('Você baixou a arma — a vítima fugiu'); return; }
 		if (this.player.busy) return;
+		if (ParkingGuards.interact(this)) return;                        // pagar o flanelinha (ou o bando dele)
 		if (Stealth.interact(this)) return;                              // agachado atrás de alguém: derrubar em silêncio; perto de um corpo: arrastar / soltar
 		if (typeof Corcovado !== 'undefined' && Corcovado.interact(this)) return;      // elevador e trem do Morro do Vigia
 		if (typeof Landmarks !== 'undefined' && Landmarks.interact(this)) return;      // o passeio de bondinho da Pedra do Farol

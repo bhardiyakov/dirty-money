@@ -871,8 +871,8 @@ A qualidade automática resolvia os picos em segundos, mas a meta é 30 FPS **ao
 degraus de processador com placa de vídeo de verdade. Então os degraus mais discretos passam a valer desde a carga no Low e no celular
 (`Graphics.apply`): a pose de quem está de meia distância para longe a cada 2, 3 e 4 quadros (`Config.perf.lodEvery` →
 `Char3D.LOD_EVERY`) e a lógica de longe em meia taxa a partir de 15 m (`halfFarR`; eram 22 m). Daí a escada continua descendo a partir
-desse ponto (pose a cada 2, 4 e 6 quadros; longe a partir de 12 m). Exceção: o pedestre que o `_fillView` acabou de trazer para a
-entrada da cena fica com a lógica inteira por 3 s. Com a lógica pela metade, a tela demorava a encher depois de girar a câmera
+desse ponto (pose a cada 2, 4 e 6 quadros; longe a partir de 12 m). Exceção: o pedestre que acabou de
+aparecer fica com a lógica inteira por 3 s. Com a lógica pela metade, a tela demorava a encher depois de girar a câmera
 (`tests/67_populacao`).
 
 Para os celulares de entrada (2–3 GB), um nível novo, **Mínimo** (`?gfx=min`, Ajustes › Gráficos e o submenu): é o Low com os
@@ -1057,8 +1057,8 @@ placa de vídeo de verdade (no rasterizador por software dos testes nada disso d
 
 **Os dois últimos degraus (dezembro/2026): menos carros e menos gente.** No Mínimo a escada quase não tinha o que cortar (a pose de
 longe, a vida da cidade, as peças e a lógica de longe já vêm cortadas): sobrava só a distância de visão. Agora ela termina em
-`carros` (os carros circulando do trânsito ficam em 70%: `TrafficManager._thin`) e `gente` (os pedestres em 75% da população de
-partida, nunca menos de 12: `NPCManager._thin`). Quem sai, sai um por segundo, longe e fora da tela — como os extras da chuva —, e
+`carros` (os carros circulando do trânsito ficam em 70%: `TrafficManager._thin`) e `gente` (o teto de pedestres em 75%:
+`PedestrianSystem.easeQuality`). Quem sai, sai um por segundo, longe e fora da tela — como os extras da chuva —, e
 nunca: o carro que você dirige ou mexe, os seus e os de vitrine, ônibus, ambulância, motoboys, motos e bicicletas; o pedestre sentado,
 no ponto de ônibus, numa conversa, pedindo esmola, ferido, fugindo ou emprestado a um acontecimento. Teste: `tests/85_minimo.test.cjs`
 (a escada termina nos dois, a população cai e ninguém à vista some).

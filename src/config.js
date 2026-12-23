@@ -355,7 +355,8 @@ const Config = {
 	},
 
 	npc: {
-		count: 104,            // Nº de pedestres (caminhando, correndo na orla, tomando sol e nadando). O Médio leva 70%, o Baixo 50% (Graphics).
+		count: 70,             // Pedestrians in the pool = the cap within 130 m at the top preset (population/PedestrianBudget.js).
+		graphicsScale: 1,      // Share of that cap this preset allows (Graphics._crowd).
 		radius: 0.4,
 		height: 1.6,
 		accel: 40,             // maxAcceleration do agente.
@@ -363,7 +364,6 @@ const Config = {
 		wanderSpeed: 1.6,      // Velocidade andando (m/s; um pouco mais devagar que o jogador).
 		jogSpeed: 3.4,         // Velocidade de quem corre na orla (trote).
 		swimSpeed: 1.5,        // Velocidade nadando no peito (com pressa — voltando, assustado — nada crawl, mais rápido; na água rasa, anda devagar).
-		mix: { jog: 0.17, sun: 0.14, swim: 0.12 },   // fração dos pedestres que correm na orla, tomam sol e nadam (o resto perambula).
 		sunTime: [40, 110],    // Segundos deitado ao sol.
 		swimTime: [45, 110],   // Segundos na água.
 		fleeSpeed: 5.2,        // Velocidade em pânico (o jogador correndo alcança).
@@ -386,8 +386,7 @@ const Config = {
 		shotRadius: 42,        // Raio em que ouve um tiro.
 		chaseRadiusCar: 16,    // Foge de viatura em perseguição até esta distância.
 		chaseRadiusOfficer: 11, // ...e de policial correndo atrás de você.
-		recycleDist: 125,      // Pedestre mais longe que isto do jogador reaparece perto dele (o mundo é grande; eram 250, depois 160)...
-		placeMin: 20, placeMax: 110,     // ...num anel a placeMin–placeMax u, num lugar ESCONDIDO (fora da câmera ou ao fundo, na névoa): NPCManager._hidden
+		recycleDist: 130,      // Radius of pedestrian life: = PEDESTRIAN_RADIUS_M (the beggars of StreetIdle use it too).
 		wantedRadius: 9,       // Foge de VOCÊ (procurado) até esta distância.
 		herdRadius: 4.5,       // Pânico contagia vizinhos até esta distância.
 		herdChance: 0.35,      // (a rua não sai toda correndo por causa de um susto)
@@ -410,6 +409,19 @@ const Config = {
 			oldK: 0.4,             // idosos: esta fração da chance
 			closeVsGun: 4,         // faca/taco contra arma de fogo: só com o atirador a menos disto (m); mais longe, foge
 		},
+	},
+
+	// ESTACIONAMENTO DE RUA e o flanelinha que cobra (world/ParkingZones.js, npc/ParkingGuards.js).
+	flanelinha: {
+		hours: [7, 22],        // horário em que eles estão na rua
+		on: 125, off: 155,     // m do jogador: os carros e o flanelinha aparecem / ele volta ao pool
+		cars: 12,              // carros parados nas vagas, ao todo (os mesmos vão de um trecho para o outro)
+		price: 5,              // R$ (o dobro no Centro, no comércio e na orla; mais caro onde você já deu calote)
+		extort: 60,            // R$ que o bando pede, no mínimo (5× a cobrança)
+		patience: 16,          // s esperando a resposta
+		gang: 2,               // quantos ele chama
+		bat: 0.3,              // chance de cada um ter um taco
+		odds: { scratch: 0.45, gang: 0.35 },      // não pagou: o carro da garagem é riscado · vem o bando · (o resto) só xinga. Carro que não é seu: só o bando ou nada
 	},
 
 	// BRIGA DE TRÂNSITO (npc/RoadRage.js): numa batida entre dois veículos, quem dirige desce para tirar satisfação.

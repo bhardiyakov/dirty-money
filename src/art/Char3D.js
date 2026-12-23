@@ -1616,6 +1616,8 @@ class Char3DActor {
 		else { this._k = 0; this._surf = this._surf === undefined || this._surf < this._surfT - 1 ? this._surfT : this._surf + (this._surfT - this._surf) * Math.min(1, dt * 14); }
 		r.rotation.x = this.wet && a.aqua ? a.aqua.pitch : 0;                         // (nadando: o corpo inteiro inclina na linha d'água)
 		r.position.set(m.position.x, ly + up + this._surf + (this.model.lift || 0), m.position.z);
+		const tall = a.bodyScale || 1;
+		if (r.scaling.y !== tall) r.scaling.setAll(tall);                           // (height of the pedestrian: population/Archetypes)
 		this.shadowMesh.position.y = 0.04 - (this.model.lift || 0);                  // (a mancha no chão, não na altura da subida)
 		// GIRO SUAVE (só o desenho): o rumo do jogo muda em degraus (o jogador gira a até 18 rad/s, o NPC vira na esquina de uma vez) — o
 		// boneco persegue o rumo com uma mola amortecida (~45 ms), com começo e fim macios em vez do estalo. A lógica (tiro, colisão) segue

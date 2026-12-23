@@ -179,14 +179,14 @@ module.exports = {
             const day = em(); g.dayNight.hour = 22; g.dayNight.apply(); for (let i = 0; i < 3; i++) C.update(0.5);
             out.lit = [day, em()]; out.touristsNight = C._tour ? C._tour.length : 0;
             g.dayNight.hour = 12; g.dayNight.apply();
-            const gate = C.W(-8, -71); out.crowd = g.npcManager._density(gate[0], gate[1]); out.style = g.npcManager._style({ x: gate[0], z: gate[1] }, null);
+            const gate = C.W(-8, -71); out.region = RegionMap.classify(gate[0], gate[1]).regionId; out.who = [0, 0.3, 0.6, 0.9].map((r) => Archetypes.pick(out.region, 12, r));
             pl.walk = null; pl.onDeck = false; pl.deckH = 0;
             return out;
         });
         c.ok(!life.ground && life.terrace && life.bought, 'o café do terraço vende (só para quem está no terraço)');
         c.eq(life.tourists, 8, 'turistas no mirante do Cristo, de dia');
         c.ok(life.lit[1] > life.lit[0] + 0.3 && life.touristsNight === 0, `à noite o Cristo é iluminado (${life.lit.map((v) => v.toFixed(2))}) e os turistas vão embora`);
-        c.ok(life.crowd > 0.5 && /tourist|casual/.test(life.style), `movimento de turistas no portão (${life.crowd}, ${life.style})`);
+        c.ok(life.region === 18 && life.who.includes('tourist'), `movimento de turistas no portão (região ${life.region}: ${life.who})`);
         c.noErrors(errors, 'Morro do Vigia');
         await close();
     },

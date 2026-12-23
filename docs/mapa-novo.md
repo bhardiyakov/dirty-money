@@ -18,12 +18,10 @@ Saíram `Maracana.js`, `Livestock.js`, `Plantations.js` e `RuralArt.js`; os vira
 
 ## População por distrito e hora (`npc/Population.js`)
 
-`StreetLife.density` diz como a cidade inteira se mexe (rush, almoço, madrugada, chuva). `Population` multiplica pelo tipo do lugar: o Centro ferve no
-expediente e esvazia à noite; o comércio enche no almoço e no fim da tarde; a orla e a Lagoa, de manhã cedo e à noitinha; o bairro, na ida e na volta do trabalho.
+`Population` diz o MOVIMENTO de cada tipo de lugar por hora, para os veículos. Os pedestres têm o próprio modelo, de 26 regiões: `docs/pedestres.md`.
 
-- Pedestres: a meta na tela (`visTarget`), os extras do rush (`_extras`) e o anel onde quem ficou para trás reaparece.
 - Trânsito: `_quota` diz quantos carros cabem rodando agora (os outros dormem fora da bolha, sem serem destruídos); acima do normal, `_rainCars` traz carros a mais.
-- Bancos nas praças de contorno livre: `StreetIdle` senta gente neles.
+- Bancos nas praças de contorno livre: gente senta neles.
 
 ## Desempenho
 

@@ -453,7 +453,7 @@ Mirante, Alto da Serra, Serras, Canal; o Centro novo e os bairros a oeste: docs/
 - **praia do sul**: a cidade recua (o Contorno vira a avenida da praia) e ganha o **calçadão** de ondas pretas e brancas, quiosques,
   postos de salva-vidas, coqueiros e guarda-sóis; os **quiosques vendem** de verdade (`src/world/Stands.js`: água de coco, mate,
   biscoito de polvilho, milho, açaí — matam a fome e a sede e curam, como o carrinho do ambulante), com o quiosqueiro na frente, e o
-  calçadão é movimentado (`NPCManager._density` via `Landmarks.crowd`);
+  calçadão é movimentado (região 16: `docs/pedestres.md`);
 - **píeres** de madeira com barcos atracados no canal (anda-se neles como em terra: `MapGeo.onDock`) — os barcos são de **verdade**
   (`BoatManager.spawn`: lancha e barco em cada píer, roubáveis e navegáveis, como os da marina) — e **pontes estaiadas** (pilones
   e leques de estais) nas pontes norte e do meio;
@@ -480,7 +480,7 @@ No mapa: o mirante com a cruz, as escadarias, a passarela, o terraço e o café,
 Ligado ao resto do jogo: o trem cobra a passagem na subida (R$ 20; a descida é de graça; o elevador é público); o **café do terraço**
 vende de verdade (`Stands`: cafezinho, pão de queijo, sanduíche, suco — só para quem está no terraço, das 8h às 19h, com o atendente);
 de dia há **turistas** no mirante olhando o Cristo e a vista (falam com quem chega: `Bubbles`); à noite o **Cristo é iluminado**
-(branco-azulado, pelo `dayNight.night`); a praça do portão tem movimento de turistas (`NPCManager._density` / `_style`).
+(branco-azulado, pelo `dayNight.night`); a praça do portão tem movimento de turistas (região 18: `docs/pedestres.md`).
 O autódromo passou a ser montado antes do campo (as casas de beira de estrada da estrada nova tomavam o lugar dele).
 
 `tests/30_corcovado` confere o morro e as malhas, cada caminho passo a passo (sem fresta, a altura subindo até o mirante), a entrada

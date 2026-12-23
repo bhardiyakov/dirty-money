@@ -61,10 +61,10 @@ class TrafficManager {
     }
 
     // avoid: { x, z, r } — não nascer a menos de r desse ponto (carro novo no lugar de uma carcaça, fora da tela).
-    // near: { x, z, rMin, rMax } (padrão: o anel em volta do foco).
-    _spawnCar(mode, avoid = null, near = this.ring()) {
+    // near: { x, z, rMin, rMax } (padrão: o anel em volta do foco). at: { point, d } — num lugar certo (world/ParkingZones.js).
+    _spawnCar(mode, avoid = null, near = this.ring(), at = null) {
         const id = this._nextId++;
-        let place = null;
+        let place = at;
         for (let tries = 0; tries < 60 && !place; tries++) {
             const cand = mode === 'drive' ? RoadNet.randomLanePoint(14, near) : this._randomCurbSlot(near);
             if (!cand || !this._clear(cand.point.x, cand.point.z, mode === 'drive' ? 10 : 7)) continue;
@@ -175,6 +175,7 @@ class TrafficManager {
         if (P.inTunnel(e, t)) return null;                                             // (no túnel o meio-fio é a parede)
         const d = { dx: fwd ? p.tx : -p.tx, dz: fwd ? p.tz : -p.tz }, x = p.x + d.dz * off, z = p.z - d.dx * off;           // no meio-fio à direita de quem anda (rua do morro: fora da pista estreita)
         if (fav && !Favelas.roomForCar(x, z, d.dx, d.dz)) return null;
+        if (ParkingZones.near(x, z, 30)) return null;                                 // (as vagas pintadas têm os carros delas)
         if (near) { const r = hypot(x - near.x, z - near.z); if (r < near.rMin || r > near.rMax) return null; }
         if (CityGrid.intersectionNear(x, z, 17)) return null;
         return { point: { x, z }, d };

@@ -34,7 +34,8 @@ module.exports = {
         c.ok(r.hp < h0, `a 2,4 m o soco avança e acerta (vida ${h0} → ${r.hp}, distância ${r.d.toFixed(2)} m)`);
         const k = await a.page.evaluate(() => {
             const p = game.player; p.hp = p.maxHp;
-            game.combat._land({ who: { position: window._foe.position }, M: Melee.kick, kind: 'kick', dmgMul: 0.75, source: 'npc', onHit: null }, p, p.position.x, p.position.z);
+            const f = window._foe.position, who = { position: f, heading: () => Math.atan2(p.position.x - f.x, p.position.z - f.z) };      // (o golpe tem direção: o momento sai dela)
+            game.combat._land({ who, M: Melee.kick, kind: 'kick', dmgMul: 0.75, source: 'npc', onHit: null }, p, p.position.x, p.position.z);
             return { rag: !!p.rag, hp: p.hp };
         });
         c.ok(!k.rag && k.hp < 100, `o chute de um pedestre machuca (vida ${Math.round(k.hp)}) mas não derruba com a vida cheia`);

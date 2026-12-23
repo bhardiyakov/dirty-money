@@ -62,6 +62,7 @@ const StreetDetail = {
 		this._powerLines(W, rng, st);
 		this._bins(W, rng, st);
 		this._streetTrees(W, rng, st);
+		ParkingZones.build(W);                                                   // as vagas pintadas e as placas dos estacionamentos de rua
 		MeshBatch.anchor = null;
 		console.log(`[RUAS] detalhe: ${st.decals} marcas no chão, ${st.signs} placas, ${st.names} esquinas com nome, ${st.bumps} lombadas, ${st.stops} pontos de ônibus, ${st.rails} defensas, ${st.poles} postes com fiação, ${st.bins} lixeiras (${(performance.now() - t0).toFixed(0)} ms)`);
 	},

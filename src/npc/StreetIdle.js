@@ -7,7 +7,8 @@
 //   • MENDIGOS: sentados/ajoelhados no chão encostados numa parede do centro, do comércio e da periferia (favela, porto, indústria),
 //     pedindo uma moeda a quem passa. E perto: dá R$ 5 (boa ação no bairro).
 // Quem está assim não perambula: um susto (tiro, briga, polícia) acaba com tudo — levanta e foge como qualquer um (NPC.panic).
-// Chamado por WanderState._pickNewTarget (maybe) e pelo Game (update, prompt, interact).
+// Pedestrians of the budget choose these activities in population/PedestrianSystem.js; `maybe` serves the strollers of an event
+// (WanderState._pickNewTarget). O Game chama update, prompt, interact.
 // ============================================================================
 
 const StreetIdle = {
@@ -232,9 +233,8 @@ class BusWaitState {
             const b = this.bus;
             if (!b || b.destroyed || this.t > 9) { n.toWander(); return; }
             if (hypot(n.position.x - b.position.x, n.position.z - b.position.z) < 3.2 || this.t > 6) {
-                StreetIdle.stats.boarded++;                                       // entrou no ônibus: some daqui (reaparece longe, outra pessoa)
-                const M = window.game.npcManager, R = M._ring(), P = M._hidden ? M._hidden(null, R[0], R[1]) : M._place(null, R[0], R[1]);
-                n.relocate(P.pos, P.role, M._style(P.pos, P.role));
+                StreetIdle.stats.boarded++;                                       // entrou no ônibus: some daqui (volta ao pool)
+                window.game.npcManager.park(n);
             }
         }
     }

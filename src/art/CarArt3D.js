@@ -582,8 +582,9 @@ const CarArt3D = {
 				vec4 dims = dmU;
 				vec3 p = position, n = normal;
 				float part = wc.w;
-				// ib.w: fase do amassado + 4 × as peças que CAÍRAM (bit k = peça 7 + k), negativo = esta instância é o DESTROÇO da peça −ib.w−1
-				float code = ib.w, dbr = code < -0.5 ? -code - 1.0 : -1.0, gone = floor(max(code, 0.0) / 4.0), dent = max(code, 0.0) - gone * 4.0;
+				// ib.w: fase do amassado + 4 × as peças que CAÍRAM (bit k = peça 7 + k) + 0,5 se RISCADO à chave, negativo = esta instância é o
+				// DESTROÇO da peça −ib.w−1
+				float code = ib.w, dbr = code < -0.5 ? -code - 1.0 : -1.0, gone = floor(max(code, 0.0) / 4.0), dent = floor(max(code, 0.0) - gone * 4.0), keyed = fract(max(code, 0.0));
 				float pk = part > 6.5 ? part - 7.0 : -1.0;
 				if ((dbr > -0.5 && abs(pk - dbr) > 0.5) || (pk > -0.5 && dbr < -0.5 && bit(gone, exp2(pk)) > 0.5)) {
 					gl_Position = vec4(0.0, 0.0, 2.0, 1.0);                       // (a peça que não está aqui: fora do recorte)
@@ -680,7 +681,7 @@ const CarArt3D = {
 				float fq = floor(ic.x * 0.25);
 				vWS = vec4(wp.xyz, ic.x - fq * 4.0);
 				vCR = vec4(color.rgb, ib.z);
-				vPD = vec4(pbr.xyz, dent);
+				vPD = vec4(pbr.xyz, dent + keyed);
 				vLP = vec4(position, part);
 				// (os bits de quem vai dentro num varying à parte, pequeno: com tudo junto o número passa de 4 milhões e o erro da
 				// interpolação troca bits — pontinhos pretos no vidro e na lanterna)
@@ -824,7 +825,7 @@ const CarArt3D = {
 				}
 				vec3 fx = texture2D(paints, vec2(0.625, row)).rgb;         // r = carcaça queimada, g = desbotada, b = acabamento (tunagem)
 				vec3 c = vCR.rgb;
-				float rough = vPD.x, metal = vPD.y, coat = vPD.z, dent = vPD.w;
+				float rough = vPD.x, metal = vPD.y, coat = vPD.z, dent = floor(vPD.w + 0.1), pxY = fwidth(vLP.y);
 				bool painted = is(kind, 1.0) || is(kind, 2.0);
 				if (is(kind, 1.0)) c = texture2D(paints, vec2(0.125, row)).rgb;
 				else if (is(kind, 2.0)) c = texture2D(paints, vec2(0.375, row)).rgb;
@@ -861,6 +862,13 @@ const CarArt3D = {
 						if (dent > 2.5) { c = mix(vec3(0.05, 0.055, 0.06), vec3(0.55, 0.6, 0.62), edge * 0.6); glass = 0.15; }
 						else c = mix(c, vec3(0.75, 0.8, 0.82), edge * 0.7 * smoothstep(0.35, 0.65, n2(L.xz * 2.3 + 1.7)));
 					}
+				}
+				// ---- RISCADO À CHAVE (o flanelinha: npc/ParkingGuards.js): dois riscos compridos e tortos nas laterais, até o metal claro
+				if (vPD.w - dent > 0.25 && painted && (vLP.w < 0.5 || vLP.w > 6.5) && abs(L.x) > dims.z * 0.6) {
+					float w1 = dims.y * 0.5 + 0.05 * sin(L.z * 1.7) + 0.018 * sin(L.z * 9.0 + 1.0), w2 = dims.y * 0.41 + 0.04 * sin(L.z * 2.6 + 2.0) + 0.014 * sin(L.z * 13.0);
+					float hw = max(0.005, pxY * 0.6), on1 = 1.0 - smoothstep(hw, hw + pxY + 0.004, abs(L.y - w1)), on2 = (1.0 - smoothstep(hw, hw + pxY + 0.004, abs(L.y - w2))) * step(-dims.x * 0.35, L.z) * step(L.z, dims.x * 0.5);
+					float k = max(on1 * step(abs(L.z), dims.x * 0.8), on2);
+					c = mix(c, dot(c, vec3(0.33)) > 0.55 ? vec3(0.2, 0.2, 0.21) : vec3(0.78, 0.78, 0.76), k * 0.85); coat *= 1.0 - k; rough = mix(rough, 0.6, k);
 				}
 				// ---- pneu: banda de rodagem com sulcos (gira com a roda) e lateral um pouco mais clara
 				if (is(kind, 5.0) && vLP.w > 0.5) {
@@ -1315,6 +1323,7 @@ class Car3DActor {
 		this.scale = scale;
 		this.k = CarArt3D.K * scale;
 		this.dent = 0;
+		this.keyed = false;                          // riscado à chave (Vehicle.keyed)
 		this.shade = 1;
 		this._shadeTimer = Math.random() * 0.3;
 		this.x = 0; this.z = 0; this.y = 1.5; this.heading = 0;
@@ -1579,7 +1588,7 @@ class Car3DActor {
 		}
 		const A = m.inst, L = this.lamps, q = i * CarArt3D.STRIDE, PA = this.pa, PB = this.pb, PC = this.pc;
 		A[q] = this.spin; A[q + 1] = this.steer; A[q + 2] = this.pitch; A[q + 3] = this.roll;                       // ia
-		A[q + 4] = this._drop() / k; A[q + 5] = this.yaw; A[q + 6] = this.variant; A[q + 7] = this.dent + 4 * this.gone;    // ib
+		A[q + 4] = this._drop() / k; A[q + 5] = this.yaw; A[q + 6] = this.variant; A[q + 7] = this.dent + 4 * this.gone + (this.keyed ? 0.5 : 0);    // ib
 		A[q + 8] = this.shade; A[q + 9] = L.head; A[q + 10] = L.tail; A[q + 11] = L.bits + this.flatBits + this.glassBits + this.lampBits + this.occ + this.occX;      // ic
 		A[q + 12] = PA[0]; A[q + 13] = PA[1]; A[q + 14] = PA[2]; A[q + 15] = PA[3];                                 // pa
 		A[q + 16] = PB[0]; A[q + 17] = PB[1]; A[q + 18] = PB[2]; A[q + 19] = PB[3];                                 // pb
@@ -1642,7 +1651,7 @@ class Car3DActor {
 		M[o + 12] = this.x; M[o + 13] = this.y - (this.kind === 'boat' ? 0.8 : 1.5) + (this.fallen ? 0.06 : 0) + (this.kind === 'moto' && typeof Relief !== 'undefined' ? Relief.at(this.x, this.z) + Relief.liftSmooth(this, this.x, this.z) : 0); M[o + 14] = this.z; M[o + 15] = 1;
 		const A = m.inst, L = this.lamps, air = this.kind === 'heli', q = i * CarArt3D.STRIDE;
 		A[q] = air ? this.rotorA : this.spin; A[q + 1] = air ? this.rotorB : this.steer; A[q + 2] = 0; A[q + 3] = 0;    // ia
-		A[q + 4] = 0; A[q + 5] = 0; A[q + 6] = this.variant; A[q + 7] = this.dent;                                       // ib
+		A[q + 4] = 0; A[q + 5] = 0; A[q + 6] = this.variant; A[q + 7] = this.dent + (this.keyed ? 0.5 : 0);                // ib
 		A[q + 8] = this.shade; A[q + 9] = this.fallen ? 0 : L.head; A[q + 10] = this.fallen ? 0 : L.tail; A[q + 11] = L.bits + this.flatBits;      // ic
 		for (let j = 12; j < 24; j++) A[q + j] = 0;                                                                   // pa, pb, pc
 	}

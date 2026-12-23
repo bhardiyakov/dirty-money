@@ -1,4 +1,4 @@
-// Compila o mar 3D (src/water/*.ts) e a camada gráfica (src/gfx/*.ts) para os .js que o index.html carrega, cada um com um cabeçalho que guarda o sha1 do .ts de
+// Compila o mar 3D (src/water/*.ts) e a camada gráfica (src/gfx/*.ts) e os pedestres (src/population/*.ts) para os .js que o index.html carrega, cada um com um cabeçalho que guarda o sha1 do .ts de
 // origem. `node build.cjs --check` não compila: só confere se cada .js corresponde ao .ts atual (o teste 87_agua3d faz a mesma conta).
 //   npm run water:install   (uma vez: TypeScript + os tipos do Babylon 6.40)
 //   npm run build:water
@@ -9,6 +9,7 @@ const SRC = path.join(__dirname, '..', '..', 'src');
 const PROJECTS = {
     water: ['seaState', 'waterMath', 'waves', 'waterMaterial', 'waterShader', 'WaterSystem', 'AquaticLocomotionController', 'buoyancy', 'waterDebug', 'sea'],
     gfx: ['GfxBackend', 'Atmosphere', 'SunShadow', 'SurfaceLook', 'FilmPost'],
+    population: ['RegionRegistry', 'PedestrianBudget', 'RegionMap', 'SlotRegistry', 'Archetypes', 'PedestrianStates', 'PedestrianSystem'],
 };
 const sha1 = (s) => crypto.createHash('sha1').update(s.replace(/\r\n/g, '\n')).digest('hex');
 const header = (dir, name, hash) => `// GERADO de src/${dir}/${name}.ts (sha1 ${hash}) por \`npm run build:water\`. Não edite: mude o .ts e recompile.\n`;

@@ -10,10 +10,9 @@ module.exports = {
         page.setDefaultTimeout(0);
         await page.evaluate(() => { Tutorial.skip(); Config.time.cycleSeconds = 1e12; game.player.invulnerable = true; Weather.cur.set('clear', true, true); game.dayNight.hour = 15; if (game.dayNight.apply) game.dayNight.apply(); Chaos._figT = 1e9; });
 
-        // ------------------------------------------------------------------ mais gente na rua
-        const cnt = await page.evaluate(() => ({ cfg: Config.npc.count, n: game.npcManager.npcs.length, level: Graphics.level }));
-        const base = { low: 36, medium: 50, high: 72, hd: 72 }[cnt.level] || 36;
-        c.ok(cnt.cfg >= Math.round(base * 1.4) && cnt.n >= cnt.cfg, `mais pedestres: ${cnt.cfg} no gráfico ${cnt.level} (eram ${base}); ${cnt.n} na cidade`);
+        // ------------------------------------------------------------------ gente na rua: o teto do preset (src/population)
+        const cnt = await page.evaluate(() => ({ cap: PedestrianSystem.maxActive, n: PedestrianSystem.activeCount, scale: Config.npc.graphicsScale, level: Graphics.level }));
+        c.ok(cnt.cap === Math.min(70, Math.round(70 * cnt.scale)) && cnt.n > 0 && cnt.n <= cnt.cap, `pedestres: ${cnt.n} de no máximo ${cnt.cap} no gráfico ${cnt.level}`);
 
         // perto de gente (as cenas acontecem em volta do jogador)
         await page.evaluate(() => {

@@ -214,6 +214,7 @@ const RoadArt = {
 		lombada: { c: [7, 0], shape: 'diamond', s: 0.75 }, pedestre: { c: [0, 1], shape: 'diamond', s: 0.75 }, curvaD: { c: [1, 1], shape: 'diamond', s: 0.75 },
 		curvaE: { c: [2, 1], shape: 'diamond', s: 0.75 }, onibus: { c: [3, 1], shape: 'rect', s: 0.6 }, obras: { c: [4, 1], shape: 'diamond', s: 0.8 },
 		devagar: { c: [5, 1], shape: 'rect', s: 0.75 },
+		estac: { c: [3, 2], shape: 'circle', s: 0.62 },          // R-6b ESTACIONAMENTO REGULAMENTADO: as vagas de rua (ParkingZones)
 		contramao: { c: [2, 2], shape: 'circle', s: 0.62 },      // R-3 SENTIDO PROIBIDO: na saída de uma rua de mão única (RioTraffic)
 	},
 	BACK: { oct: [6, 1], circle: [7, 1], diamond: [0, 2], rect: [1, 2] },
@@ -244,6 +245,7 @@ const RoadArt = {
 		const ring = (x, y) => { ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fillStyle = R; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 50, 0, 7); ctx.fillStyle = WH; ctx.fill(); };
 		const slash = (x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = R; ctx.fillRect(-52, -6, 104, 12); ctx.restore(); };
 		draw('noPark', (x, y) => { ring(x, y); label('E', x, y + 3, 64, K); slash(x, y, Math.PI / 4); });
+		draw('estac', (x, y) => { ring(x, y); label('E', x, y + 3, 70, K); });
 		draw('noStop', (x, y) => { ring(x, y); label('E', x, y + 3, 64, K); slash(x, y, Math.PI / 4); slash(x, y, -Math.PI / 4); });
 		for (const v of [40, 50, 60, 80]) draw('v' + v, (x, y) => { ring(x, y); label(String(v), x, y - 2, 52, K); label('km/h', x, y + 30, 14, K); });
 		const warn = (x, y, col = YE) => { shapePath('diamond', x, y, 62); ctx.fillStyle = K; ctx.fill(); shapePath('diamond', x, y, 56); ctx.fillStyle = col; ctx.fill(); };

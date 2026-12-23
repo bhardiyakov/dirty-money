@@ -2172,10 +2172,10 @@ const CityGrid = {
     },
 
     // Ponto de entrada na água aleatório: { x, z, nx, nz } (n = para onde fica o mar). `near`: { x, z } prefere o mais perto dele.
-    shorePoint(near = null) {
+    shorePoint(near = null, max = 220) {
         if (!this.shorePoints.length) return null;
         if (!near) return this.shorePoints[Math.floor(Math.random() * this.shorePoints.length)];
-        const c = this.shorePoints.filter((p) => hypot(p.x - near.x, p.z - near.z) < 220);
+        const c = this.shorePoints.filter((p) => hypot(p.x - near.x, p.z - near.z) < max);
         return (c.length ? c : this.shorePoints)[Math.floor(Math.random() * (c.length || this.shorePoints.length))];
     },
 

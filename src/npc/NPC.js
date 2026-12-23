@@ -98,15 +98,17 @@ class NPC {
 	}
 
 	toWander() {
-		this.fsm.setState(new WanderState(this));
+		this.fsm.setState(this._walkState());
 	}
+	// Walking with a purpose (src/population); the crowd of an event (party) keeps strolling around it.
+	_walkState() { return this.party ? new WanderState(this) : new CommuteState(this); }
 
 	// Estado "de vocação" (corredor, banhista, nadador) ou perambular. Depois de um susto ele volta a isso.
 	_roleState() {
 		if (this.role === 'jog') return new JogState(this);
 		if (this.role === 'sun') return new SunState(this);
 		if (this.role === 'swim') return new SwimState(this);
-		return new WanderState(this);
+		return this._walkState();
 	}
 	afterPanic() { this.fsm.setState(this._roleState()); }
 
@@ -584,7 +586,7 @@ class NPC {
 		this.respawn();
 	}
 
-	// Volta à vida como "outro" pedestre em outro lugar, longe do jogador.
+	// Volta à vida como "outro" pedestre: quem é do pool volta para ele (NPCManager.park); os outros, em outro lugar, longe do jogador.
 	respawn() {
 		this._dodge = null;
 		if (this.ko || this._inTrunk || this._inBin || this.persist || Stealth.bodies.has(this)) { this.ko = null; Stealth.forget(this); }      // (voltou como outra pessoa: sai do porta-malas, do ombro)
@@ -592,6 +594,7 @@ class NPC {
 		if (this.downed) { this.downed = null; if (typeof Rescue !== 'undefined') Rescue.remove(this); }
 		this.actor._writhe = null; this._gunHits = null; this._knock = null; this._downKill = null;
 		this.restoreLook();
+		if (this.pool) { this.alive = true; this.pool.park(this); return; }
 		let pos = null;
 		for (let i = 0; i < 12; i++) {
 			const p = this.nav.randomWalkable();
@@ -613,6 +616,16 @@ class NPC {
 	setStyle(group) {
 		const G = CharacterRig.VARIANT_GROUPS[group] || CharacterRig.VARIANT_GROUPS.casual;
 		this.actor.setVariant(G[0] + Math.floor(Math.random() * (G[1] - G[0] + 1)));
+	}
+
+	// The body of an archetype (population/Archetypes.js): NpcArt type, colour variant and height (Char3D reads actor.bodyScale).
+	wearBody(type, variant, scale) {
+		this._look0 = null;
+		this.actor.clearWounds();
+		this.actor.useSheet(NpcArt.sheet(type)); this.actor.npcRow = NpcArt.row(type, variant);
+		this.actor.npcType = type; this.actor._glbOut = null;
+		this.actor.bodyScale = scale;
+		this.actor.play('idle', 'none', { restart: true });
 	}
 
 	// Veste outro desenho por um tempo (o piloto que caiu da moto numa briga de trânsito: o mesmo tipo e cores dele). O de antes volta

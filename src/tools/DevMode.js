@@ -355,13 +355,16 @@ class DevMode {
         ];
     }
 
-    // Teste de carga: mais pedestres/carros em volta do jogador (somem com a reciclagem normal se você se afastar).
+    // Teste de carga: mais pedestres/carros em volta do jogador (os pedestres ficam fora do teto; saem quando você se afasta e aperta de novo).
     _addPeds(n) {
-        const g = this.g, M = g.npcManager;
-        for (let i = 0; i < n; i++) {
-            const { pos, role } = M._place(null, 10, 70);
-            const npc = new NPC(M.scene, M.nav, pos, 10000 + (this._pid = (this._pid || 0) + 1), M.sprites, M.ctx, role);
-            npc.setStyle(M._style(pos, role)); M.npcs.push(npc);
+        const M = this.g.npcManager, f = M.nav.focus, slots = SlotRegistry.around(f.x, f.z, 70, 50).slots.filter((s) => s.kind === 'sidewalk_path');
+        for (const old of M.npcs.filter((q) => q.offBudget && hypot(q.position.x - f.x, q.position.z - f.z) > PEDESTRIAN_RADIUS_M)) M.removeNpc(old);
+        for (let i = 0; i < n && slots.length; i++) {
+            const s = slots[Math.floor(Math.random() * slots.length)];
+            const npc = new NPC(M.scene, M.nav, new BABYLON.Vector3(s.x, 0, s.z), 10000 + (this._pid = (this._pid || 0) + 1), M.sprites, M.ctx, null);
+            npc.offBudget = true;
+            M.npcs.push(npc);
+            PedestrianSystem.dress(npc, Archetypes.pick(s.regionId, PedestrianSystem.hour(), Math.random()));
         }
     }
     _addCars(n) { const T = this.g.traffic; for (let i = 0; i < n; i++) T._spawnCar('drive', null, T.ring(20, 110)); }
