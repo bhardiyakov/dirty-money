@@ -3,7 +3,9 @@
 //   • UMA foto por tipo (RenderTargetTexture de `size` px, tirada UMA vez, de lado, em projeção ortográfica, com a cor pura do modelo —
 //     sem luz, sem névoa, sem o tom da tela: a luz e a névoa do jogo entram depois, no material do impostor), copiada para a sua casa
 //     num ATLAS (GRID × GRID casas; a foto temporária é descartada). A foto tem uma margem transparente (MARGIN) em volta: nos mipmaps
-//     de longe a casa vizinha não vaza para a borda do quad;
+//     de longe a casa vizinha não vaza para a borda do quad, e a cor média da planta por baixo do vazio (sem contorno preto nos
+//     mipmaps). Com `look` (o plugin de folhagem de quem usa: Trees3D), a foto sai com os tufos, os vãos escuros e a borda recortada;
+//   • o TOM de cada planta (mais clara, mais seca) sai do lugar dela, como na árvore de perto (Trees3D, trTone);
 //   • UM material para todos (StandardMaterial, corte por ALFA — alphaCutOff, sem mistura: sem ordenar nem pintar duas vezes o mesmo
 //     pixel —, sem projetar nem receber sombra, normais para cima: o impostor acende e escurece com o sol e o céu, no ciclo dia-noite);
 //   • UMA malha de 2 quads cruzados (4 triângulos, unitária) com THIN INSTANCES — todas as plantas de todos os tipos no LOD4, no mundo
@@ -20,10 +22,11 @@ class ImpostorBank extends ThinTypeBank {
     static GRID = 8;                        // casas por lado do atlas (até 64 tipos)
     static MARGIN = 0.06;                   // margem transparente da foto, em fração da caixa (de cada lado)
 
-    constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200 } = {}) {
+    constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200, look = null } = {}) {
         super(scene, { flushMs, attr: { kind: 'impSlot', size: 1 } });
         this.size = size;
         this.alphaCutOff = alphaCutOff;
+        this.look = look;                    // (material) => liga o plugin de folhagem na foto
     }
 
     define(typeKey, vertexData) {
@@ -108,6 +111,7 @@ class ImpostorBank extends ThinTypeBank {
             model.dispose();
             camera.dispose();
             texture.readPixels().then((px) => {
+                this._bleed(px);
                 const G = ImpostorBank.GRID, x = (slot % G) * size, y = Math.floor(slot / G) * size;
                 if (this.atlas) scene.getEngine().updateTextureData(this.atlas.getInternalTexture(), new Uint8Array(px.buffer, px.byteOffset, px.byteLength), x, y, size, size, 0, 0, true);
                 texture.dispose();
@@ -117,6 +121,14 @@ class ImpostorBank extends ThinTypeBank {
             scene.customRenderTargets.push(texture);
             texture.onAfterRenderObservable.addOnce(() => scene.onAfterRenderObservable.addOnce(release));
         });
+    }
+
+    // O vazio da foto (alfa 0) leva a cor média da planta: os mipmaps misturam cor de folha na borda, e não preto.
+    _bleed(px) {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 127) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; }
+        if (!n) return;
+        for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 0) { px[i] = r / n; px[i + 1] = g / n; px[i + 2] = b / n; }
     }
 
     // Só a cor do vértice (sem luz, névoa nem o tom da tela: o tom entra uma vez só, no desenho do impostor).
@@ -132,6 +144,7 @@ class ImpostorBank extends ThinTypeBank {
         const processing = new BABYLON.ImageProcessingConfiguration();
         processing.isEnabled = false;
         material.imageProcessingConfiguration = processing;
+        if (this.look) this.look(material);
         return (this._capMat = material);
     }
 
@@ -159,11 +172,25 @@ class ImpostorBank extends ThinTypeBank {
             prepareDefines(d) { d.IMPATLAS = true; }
             getAttributes(attributes) { attributes.push('impSlot'); }
             getCustomCode(shaderType) {
-                if (shaderType !== 'vertex') return null;
+                if (shaderType !== 'vertex') return {
+                    CUSTOM_FRAGMENT_DEFINITIONS: `
+                        #ifdef IMPATLAS
+                        varying vec2 impTone;
+                        #endif`,
+                    CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+                        #ifdef IMPATLAS
+                        baseColor.rgb *= mix(0.74, 1.02, impTone.x) * vec3(1.0 + (impTone.y - 0.5) * 0.2, 1.0, 1.0 - (impTone.y - 0.5) * 0.26);
+                        #endif`,
+                };
                 return {
                     CUSTOM_VERTEX_DEFINITIONS: `
                         #ifdef IMPATLAS
                         attribute float impSlot;
+                        varying vec2 impTone;
+                        #endif`,
+                    CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+                        #ifdef IMPATLAS
+                        impTone = fract(sin(vec2(dot(finalWorld[3].xz, vec2(12.9898, 78.233)), dot(finalWorld[3].xz, vec2(39.346, 11.135)))) * 43758.5453);
                         #endif`,
                     CUSTOM_VERTEX_MAIN_END: `
                         #if defined(IMPATLAS) && defined(DIFFUSE)

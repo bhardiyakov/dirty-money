@@ -14,6 +14,9 @@
 //     linha da laje, o térreo mais escuro e a sombra de contato no pé. Sem textura e sem vértice a mais: um vec4 por vértice (ffA) e
 //     um FILTRO DE CAIXA ANALÍTICO no shader — a janela é a integral exata do trem de pulsos sobre a pegada do pixel (um pouco
 //     alargada: o leve desfoque). De perto, a janela nítida; longe, ela se funde na média (vidro × área + parede) sem cintilar.
+//   • O RESTO também é pintado no shader (o mesmo vec4 por vértice, w < 0 = o tipo da superfície — KIND): encosta de rocha e mata,
+//     manchas do asfalto e das quadras, e os telhados com mureta, manchas, máquinas, águas de telha e chapas. Todo desenho some na
+//     média quando fica menor que o pixel: nada cintila. As cores do chão são a MÉDIA das fotos do chão de perto (TerrainSplat.MEAN).
 // Ciclo de vida: start(scene) · pump(ms) até `ready` · show(eye, R) por avaliação · hideAll() · dispose().
 // ============================================================================
 
@@ -21,6 +24,9 @@ class FarProxy {
 	static STEP = 16;                 // m: lado da célula do relevo grosso
 	static SINK = 2.6;                // m: o chão de longe fica abaixo do de verdade (o de verdade cobre onde existe)
 	static INSET = 0.6;               // m: a caixa do prédio entra para dentro das paredes
+	// w do ffA nas superfícies que não são parede (x, y, z: o que cada uma guarda)
+	static KIND = { ground: -1, slab: -2, park: -3, flat: -11, tile: -12, sheet: -13, tar: -14, garden: -15 };      // chão: x = subida até o relevo, y = quão íngreme · telhado: x, y = metros desde o canto, z = largura e fundo
+	static liftR = Infinity;          // m do olho: daqui em diante o chão grosso sobe até o relevo de verdade (lod/AirLod.js: o raio do terreno carregado)
 	static BIOME = null;              // cor por bioma (WorldMap.B), preenchida em _colors()
 	static BLUR = 1.5;                // pegada do pixel × isto: o leve desfoque das janelas de longe (1 = só o antisserrilhado)
 	static get facade() { return !(typeof location !== 'undefined' && /[?&]fachadaLonge=0\b/.test(location.search)); }
@@ -84,9 +90,20 @@ class FarProxy {
 	_colors() {
 		if (FarProxy.BIOME) return;
 		const B = WorldMap.B, T = FarProxy.BIOME = [];
-		T[B.SEA] = [0.2, 0.32, 0.4]; T[B.SAND] = [0.84, 0.78, 0.6]; T[B.GRASS] = [0.4, 0.56, 0.26]; T[B.FOREST] = [0.19, 0.34, 0.16];
+		T[B.SEA] = [0.2, 0.32, 0.4]; T[B.SAND] = [0.84, 0.78, 0.6]; T[B.GRASS] = [0.4, 0.56, 0.26]; T[B.FOREST] = [0.2, 0.29, 0.13];
 		T[B.ROCK] = [0.5, 0.48, 0.45]; T[B.FAVELA] = [0.55, 0.42, 0.31];
-		T[B.SCRUB] = [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = [0.44, 0.58, 0.3];
+		// (com o chão de foto: a cor média da foto de cada tipo — de longe para perto o morro não muda de cor. A mata fica na cor das copas:
+		// de longe é delas que se vê, não do chão de folha seca)
+		const M = typeof TerrainSplat !== 'undefined' && TerrainSplat.MEAN;
+		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; }
+		FarProxy.ROCK = M ? M.rock : [0.42, 0.37, 0.29];
+		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = [0.44, 0.58, 0.3];
+	}
+	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto): [cor, KIND]
+	static roofLook(style) {
+		const st = (typeof TileFactory !== 'undefined' && TileFactory.roofStyles[style]) || {}, K = FarProxy.KIND;
+		const kind = st.kind === 'tile' ? K.tile : /^(metal|zinc|tarp)$/.test(st.kind) ? K.sheet : st.kind === 'tar' ? K.tar : st.kind === 'garden' ? K.garden : K.flat;
+		return [typeof Roofs3D !== 'undefined' && st.kind ? Roofs3D.colorOf(style) : FarProxy.roofColor(st.kind), kind];
 	}
 	static roofColor(kind) {
 		switch (kind) {
@@ -153,12 +170,12 @@ class FarProxy {
 			const ci = Math.max(0, Math.min(M.nx - 1, Math.floor((x - W.minX) / W.cell))), cj = Math.max(0, Math.min(M.nz - 1, Math.floor((z - W.minZ) / W.cell)));
 			return M.biome[cj * M.nx + ci];
 		};
-		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), low = FarProxy.lowGrid(x0, z0, x1, z1, S);
+		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), { low, fit } = FarProxy.heightGrids(x0, z0, x1, z1, S, S, 1), K = FarProxy.KIND;
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
-			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), h = low[b * (nx + 1) + a];
+			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), k = b * (nx + 1) + a, h = low[k] - sink;
 			const hx = R(x + 4, z) - R(x - 4, z), hz = R(x, z + 4) - R(x, z - 4), nl = Math.hypot(hx, 8, hz);
 			const c = Suburbios.zoneAt(x, z) && !Lagoa.zone(x, z, 0) ? T[B.CITY] : T[bio(x, z)] || T[B.GRASS];      // (nos bairros, o que sobra entre as quadras é rua)
-			g.P.push(x, h - sink, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(0, 0, 0, 0);
+			g.P.push(x, h, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(Math.max(0, fit[k] - 0.5 - h), 1 - 8 / nl, 0, K.ground);
 		}
 		const row = nx + 1;
 		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
@@ -171,7 +188,7 @@ class FarProxy {
 
 	// Uma quadra: o chão dela (calçada, parque, praia) um pouco acima do chão grosso e cada prédio como caixa.
 	_block(g, blk) {
-		const s = blk.slab, R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), sink = FarProxy.SINK - 0.35, gc = FarProxy.groundColor(blk);
+		const s = blk.slab, R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), sink = FarProxy.SINK - 0.35, gc = FarProxy.groundColor(blk), kind = blk.open ? FarProxy.KIND.park : FarProxy.KIND.slab;
 		// (a laje segue o relevo em células de até STEP/2 m, cada canto no MÍNIMO do relevo das células vizinhas: numa encosta ela nunca
 		// fica acima do chão de verdade — antes, um quadrilátero só, ligando os quatro cantos, furava o morro e engolia quem andava ali)
 		// (quadra plana — quase todas na cidade — fica num quadrilátero só: o relevo nos cantos e no meio quase igual)
@@ -179,24 +196,27 @@ class FarProxy {
 		const S = FarProxy.STEP / 2, nx = flat ? 1 : Math.max(1, Math.ceil((s[2] - s[0]) / S)), nz = flat ? 1 : Math.max(1, Math.ceil((s[3] - s[1]) / S));
 		const row = nx + 1, base = g.P.length / 3;
 		if (blk.poly && flat) {                                                      // (contorno de verdade: a caixa dele cobriria a rua)
-			for (const [x, z] of blk.poly) { g.P.push(x, R(x, z) - sink, z); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, 0); }
+			for (const [x, z] of blk.poly) { g.P.push(x, R(x, z) - sink, z); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, kind); }
 			for (const [a, b, c] of CityGrid.triangulate(blk.poly)) g.I.push(base + a, base + c, base + b);
 		}
-		const low = blk.poly && flat ? null : FarProxy.lowGrid(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz);
-		if (low) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
-			g.P.push(s[0] + (s[2] - s[0]) * a / nx, low[b * row + a] - sink, s[1] + (s[3] - s[1]) * b / nz); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(0, 0, 0, 0);
+		const G = blk.poly && flat ? null : FarProxy.heightGrids(s[0], s[1], s[2], s[3], (s[2] - s[0]) / nx, (s[3] - s[1]) / nz);
+		if (G) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
+			const h = G.low[b * row + a] - sink;
+			g.P.push(s[0] + (s[2] - s[0]) * a / nx, h, s[1] + (s[3] - s[1]) * b / nz); g.N.push(0, 1, 0); g.C.push(gc[0], gc[1], gc[2], 1); g.F.push(flat ? 0 : Math.max(0, G.fit[b * row + a] - 0.25 - h), 0, 0, kind);
 		}
-		if (low) for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { if (blk.poly && nx * nz > 1 && !RoadPlan.inPoly(blk.poly, s[0] + (s[2] - s[0]) * (a + 0.5) / nx, s[1] + (s[3] - s[1]) * (b + 0.5) / nz)) continue; const v = base + b * row + a; g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1); }
+		if (G) for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { if (blk.poly && nx * nz > 1 && !RoadPlan.inPoly(blk.poly, s[0] + (s[2] - s[0]) * (a + 0.5) / nx, s[1] + (s[3] - s[1]) * (b + 0.5) / nz)) continue; const v = base + b * row + a; g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1); }
 		if (blk.open) return;
 		for (const lot of blk.lots || []) {
 			if (lot.safehouse || !lot.height) continue;
 			const A = WorldBuilder.lotAnchor(lot), I = FarProxy.INSET, X0 = lot.x0 + I, X1 = lot.x1 - I, Z0 = lot.z0 + I, Z1 = lot.z1 - I;
 			if (X1 - X0 < 0.5 || Z1 - Z0 < 0.5) continue;
 			const base = A ? A.h : R((X0 + X1) / 2, (Z0 + Z1) / 2), top = base + lot.height - 0.5, bot = Math.min(R(X0, Z0), R(X1, Z1), R(X0, Z1), R(X1, Z0)) - FarProxy.SINK;
-			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.colorOf(lot) : [0.78, 0.76, 0.72], rc = FarProxy.roofColor(lot.roof);
+			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.colorOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof), rw = X1 - X0, rd = Z1 - Z0;
 			const sh = (k) => [wc[0] * k, wc[1] * k, wc[2] * k], fa = FarProxy._facadeOf(lot, w3, base);
 			const rv = 0.93 + 0.14 * FarProxy._h(lot.x0, lot.z1);                     // (o telhado de cada prédio num tom: a laje velha, a nova)
 			this._quad(g, [[X0, top, Z0], [X1, top, Z0], [X1, top, Z1], [X0, top, Z1]], [0, 1, 0], [rc[0] * rv, rc[1] * rv, rc[2] * rv]);     // telhado
+			const rs = Math.min(1023, Math.round(rw * 4)) * 1024 + Math.min(1023, Math.round(rd * 4));
+			g.F.splice(-16, 16, 0, 0, rs, rk, rw, 0, rs, rk, rw, rd, rs, rk, 0, rd, rs, rk);
 			this._quad(g, [[X0, bot, Z0], [X1, bot, Z0], [X1, top, Z0], [X0, top, Z0]], [0, 0, -1], sh(0.86), fa && fa.s);       // sul
 			this._quad(g, [[X1, bot, Z1], [X0, bot, Z1], [X0, top, Z1], [X1, top, Z1]], [0, 0, 1], sh(0.96), fa && fa.n);        // norte
 			this._quad(g, [[X0, bot, Z1], [X0, bot, Z0], [X0, top, Z0], [X0, top, Z1]], [-1, 0, 0], sh(0.9), fa && fa.w);        // oeste
@@ -206,25 +226,35 @@ class FarProxy {
 	}
 
 	// Quadro com 4 cantos (sentido anti-horário visto de fora), a normal e a cor.
-	// Alturas dos vértices de uma grade (passo sx × sz, de x0,z0 a x1,z1) no MÍNIMO do relevo das células que tocam o vértice (amostrado a
-	// cada ~4 m). Um plano entre vértices assim fica sempre abaixo do relevo da célula: o chão grosso nunca aparece por cima do de verdade.
-	static lowGrid(x0, z0, x1, z1, sx, sz = sx) {
+	// Alturas dos vértices de uma grade (passo sx × sz, de x0,z0 a x1,z1), amostrada a cada ~4 m, em duas versões:
+	//   low  o MÍNIMO do relevo das células que tocam o vértice: o chão grosso nunca aparece por cima do de verdade, nem colado nele;
+	//   fit  o relevo do vértice menos o quanto a célula passaria por cima do chão de verdade: colado nele por baixo. É a altura de quem
+	//        está além do terreno carregado (o vértice sobe no shader): numa encosta `low` fica dezenas de metros abaixo, e as árvores
+	//        de longe apareciam no ar.
+	// pad: células a mais em volta (o pedaço vizinho calcula a mesma altura na divisa: sem fresta).
+	static heightGrids(x0, z0, x1, z1, sx, sz = sx, pad = 0) {
 		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0);
-		const nx = Math.max(1, Math.ceil((x1 - x0) / sx - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / sz - 1e-6)), row = nx + 1;
-		const kx = Math.max(1, Math.ceil(sx / 4)), kz = Math.max(1, Math.ceil(sz / 4)), cell = new Float32Array(nx * nz);
-		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
-			const cx0 = x0 + a * sx, cz0 = z0 + b * sz, cx1 = Math.min(x1, cx0 + sx), cz1 = Math.min(z1, cz0 + sz);
-			let m = Infinity;
-			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) m = Math.min(m, R(cx0 + (cx1 - cx0) * i / kx, cz0 + (cz1 - cz0) * j / kz));
-			cell[b * nx + a] = m;
+		const nx = Math.max(1, Math.ceil((x1 - x0) / sx - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / sz - 1e-6)), row = nx + 1, cr = nx + 2 * pad;
+		const kx = Math.max(1, Math.ceil(sx / 4)), kz = Math.max(1, Math.ceil(sz / 4)), cell = new Float32Array(cr * (nz + 2 * pad)), over = new Float32Array(cell.length);
+		const smp = new Float32Array((kx + 1) * (kz + 1));
+		for (let b = -pad; b < nz + pad; b++) for (let a = -pad; a < nx + pad; a++) {
+			const cx0 = x0 + a * sx, cz0 = z0 + b * sz, cx1 = a < nx ? Math.min(x1, cx0 + sx) : cx0 + sx, cz1 = b < nz ? Math.min(z1, cz0 + sz) : cz0 + sz;
+			let m = Infinity, o = 0;
+			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) m = Math.min(m, smp[j * (kx + 1) + i] = R(cx0 + (cx1 - cx0) * i / kx, cz0 + (cz1 - cz0) * j / kz));
+			const h00 = smp[0], h10 = smp[kx], h01 = smp[kz * (kx + 1)], h11 = smp[kz * (kx + 1) + kx];
+			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) {
+				const u = i / kx, v = j / kz, h = u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+				o = Math.max(o, h - smp[j * (kx + 1) + i]);
+			}
+			const c = (b + pad) * cr + a + pad; cell[c] = m; over[c] = o;
 		}
-		const out = new Float32Array(row * (nz + 1));
+		const low = new Float32Array(row * (nz + 1)), fit = new Float32Array(low.length);
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
-			let m = Infinity;
-			for (let j = b - 1; j <= b; j++) for (let i = a - 1; i <= a; i++) if (i >= 0 && j >= 0 && i < nx && j < nz) m = Math.min(m, cell[j * nx + i]);
-			out[b * row + a] = m;
+			let m = Infinity, o = 0;
+			for (let j = b - 1; j <= b; j++) for (let i = a - 1; i <= a; i++) if (i >= -pad && j >= -pad && i < nx + pad && j < nz + pad) { const c = (j + pad) * cr + i + pad; m = Math.min(m, cell[c]); o = Math.max(o, over[c]); }
+			low[b * row + a] = m; fit[b * row + a] = R(Math.min(x1, x0 + a * sx), Math.min(z1, z0 + b * sz)) - o;
 		}
-		return out;
+		return { low, fit };
 	}
 
 	// f (opcional): a fachada do lado (_facadeOf) — o vértice leva [u (baias), v (andares), janela, vidro] em ffA.
@@ -276,15 +306,20 @@ class FarProxy {
 			getClassName() { return 'FarFacadePlugin'; }
 			prepareDefines(defines) { defines.FARFAC = true; }
 			getAttributes(attributes) { attributes.push('ffA'); }
-			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }], fragment: 'uniform vec4 ffP;' }; }
+			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }, { name: 'ffL', size: 4, type: 'vec4' }, { name: 'ffK', size: 4, type: 'vec4' }], vertex: 'uniform vec4 ffL;', fragment: 'uniform vec4 ffP;\nuniform vec4 ffK;' }; }
 			bindForSubMesh(ub) {
 				const sc = this._material.getScene(), cam = sc.activeCamera, H = sc.getEngine().getRenderHeight();
 				ub.updateFloat4('ffP', cam ? 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H) : 0.001, FarProxy.BLUR, 1, 0);
+				const e = cam ? cam.globalPosition : BABYLON.Vector3.ZeroReadOnly, K = FarProxy.ROCK;
+				ub.updateFloat4('ffL', e.x, e.y, e.z, Math.min(1e6, FarProxy.liftR));
+				ub.updateFloat4('ffK', K[0], K[1], K[2], 0);
 			}
 			getCustomCode(shaderType) {
 				if (shaderType === 'vertex') {
 					return {
 						CUSTOM_VERTEX_DEFINITIONS: '#ifdef FARFAC\nattribute vec4 ffA;\nvarying vec4 vFfA;\n#endif',
+						// o chão grosso além do terreno carregado: do mínimo da vizinhança (escondido) até o relevo de verdade
+						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += ffA.x * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\n#endif',
 						CUSTOM_VERTEX_MAIN_END: '#ifdef FARFAC\nvFfA = ffA;\n#endif',
 					};
 				}
@@ -299,6 +334,60 @@ class FarProxy {
 						// a integral do trem de pulsos (1 em [a, b] de cada período de 1) e a média dele numa janela de meia largura e
 						float ffI(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
 						float ffBox(float x, float a, float b, float e) { return (ffI(x + e, a, b) - ffI(x - e, a, b)) / (2.0 * e); }
+						float ffNoise(vec2 p) {
+							vec2 i = floor(p), f = fract(p);
+							f = f * f * (3.0 - 2.0 * f);
+							return mix(mix(ffHash(i), ffHash(i + vec2(1.0, 0.0)), f.x), mix(ffHash(i + vec2(0.0, 1.0)), ffHash(i + vec2(1.0, 1.0)), f.x), f.y);
+						}
+						// ruído de período m (metros) numa pegada de px metros: vira a média (0,5) antes de ficar menor que o pixel
+						float ffTone(vec2 p, float m, float px) { float k = smoothstep(0.3, 0.8, px / m); if (k > 0.99) return 0.5; return mix(ffNoise(p / m), 0.5, k); }
+						// quanto de uma faixa [a, b] cai na pegada px em volta de x
+						float ffCov(float x, float a, float b, float px) { return clamp((min(x + 0.5 * px, b) - max(x - 0.5 * px, a)) / px, 0.0, 1.0); }
+						vec3 ffGround(vec3 c, float steep, float kind, vec3 p, float px) {
+							float big = ffTone(p.xz, 47.0, px), mid = ffTone(p.xz + 13.7, 13.0, px), small = ffTone(p.xz + 5.1, 4.2, px);
+							float grain = big * 0.3 + mid * 0.35 + small * 0.35;
+							// verde: copas claras e vãos escuros, com manchas mais secas
+							float green = smoothstep(0.0, 0.08, c.g - max(c.r, c.b));
+							vec3 leaf = c * mix(0.5, 1.5, grain) * mix(vec3(1.0), vec3(1.16, 1.02, 0.78), smoothstep(0.55, 0.8, big));
+							c = mix(c * mix(0.84, 1.16, grain), leaf, green);
+							if (kind > -1.5) {
+								// encosta: a rocha aparece onde é íngreme, com a divisa recortada e fendas na vertical
+								float crack = ffTone(vec2(p.x + p.z, p.y * 0.3), 2.2, px) * 0.4 + ffTone(vec2(p.x + p.z, p.y * 0.3) + 9.0, 5.5, px) * 0.35 + ffTone(vec2(p.x - p.z, p.y * 0.4) + 31.0, 15.0, px) * 0.25;
+								// (escura e com musgo nos vãos, como o paredão de perto)
+								vec3 rock = mix(ffK.rgb * vec3(0.5, 0.55, 0.32), ffK.rgb * vec3(0.92, 0.84, 0.76), smoothstep(0.25, 0.75, crack));
+								c = mix(c, rock, smoothstep(-0.05, 0.05, steep - 0.34 + (grain - 0.5) * 0.35));
+							}
+							return c;
+						}
+						vec3 ffRoof(vec3 c, vec2 q, float size, float kind, vec3 p, float px) {
+							vec2 S = vec2(floor(size / 1024.0), mod(size, 1024.0)) / 4.0;
+							float seed = ffHash(floor(p.xz - q + 0.5));
+							float stain = ffTone(p.xz + seed * 40.0, 6.0, px) * 0.6 + ffTone(p.xz, 2.1, px) * 0.4;
+							float edge = min(min(q.x, S.x - q.x), min(q.y, S.y - q.y));
+							if (kind < -14.5) return c * mix(0.62, 1.38, stain);
+							if (kind < -11.5 && kind > -12.5) {
+								// telha: duas águas (a cumeeira no meio do lado menor), uma no sol
+								float side = S.x < S.y ? q.x - 0.5 * S.x : q.y - 0.5 * S.y;
+								float lit = clamp(side / px + 0.5, 0.0, 1.0);
+								return c * mix(0.82, 1.1, lit) * mix(0.82, 1.18, stain) * (1.0 - 0.25 * ffCov(abs(side), 0.0, 0.15, px));
+							}
+							c *= mix(0.74, 1.2, stain);
+							if (kind < -12.5 && kind > -13.5) {
+								// chapa: as ondas largas das telhas
+								float w = S.x < S.y ? q.y : q.x;
+								return c * (1.0 - 0.14 * ffBox(w / 1.1, 0.0, 0.3, max(0.02, 0.5 * px / 1.1)));
+							}
+							// laje: a mureta clara, a sombra dela no piso e as máquinas (caixa clara com a sombra ao lado)
+							c *= 1.0 + 0.16 * ffCov(edge, -1.0, 0.4, px) - 0.24 * ffCov(edge, 0.4, 1.3, px);
+							vec2 g = q / 6.0, id = floor(g), f = (fract(g) - 0.5) * 6.0;
+							float r = ffHash(id + seed * 91.0);
+							if (r < 0.34 && all(greaterThan(S - (id + 1.0) * 6.0, vec2(0.0)))) {
+								vec2 h = vec2(0.7 + 2.6 * r, 1.7 - 2.4 * r);
+								float sh = ffCov(f.x - 0.6, -h.x, h.x, px) * ffCov(f.y - 0.5, -h.y, h.y, px), bx = ffCov(f.x, -h.x, h.x, px) * ffCov(f.y, -h.y, h.y, px);
+								c = mix(mix(c, c * 0.55, sh), mix(vec3(0.74, 0.75, 0.75), vec3(0.24, 0.4, 0.58), step(0.27, r)), bx);
+							}
+							return c;
+						}
 						#endif`,
 					CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 						#if defined(FARFAC) && defined(NORMAL)
@@ -318,9 +407,17 @@ class FarProxy {
 							// cada janela num tom (o reflexo, a cortina), que vira a média quando a pegada cobre a janela
 							float ffT = mix(0.7 + 0.6 * ffHash(ffCell + floor(vPositionW.xz / 64.0) * 7.0), 1.0, smoothstep(0.3, 0.9, max(eu, ev)));
 							vec3 ffGl = ffG * ffT * mix(0.6, 1.0, smoothstep(0.9, 1.1, vFfA.y));
-							vec3 ffC = baseColor.rgb * (1.0 - 0.16 * ffBox(vFfA.y, 0.0, 0.07, ev) * (1.0 - wv));
+							// o vidro de lado reflete o céu, e a parede tem escorrido de chuva
+							ffGl = mix(ffGl, vec3(0.52, 0.6, 0.68), 0.05 + 0.3 * pow(1.0 - ffCos, 2.0));
+							float ffDirt = ffTone(vec2(vFfA.x * ffBw, vFfA.y * 0.35), 1.6, ffPx / ffCos) * 0.5 + ffTone(vec2(vFfA.x * ffBw + 7.0, vFfA.y), 7.0, ffPx / ffCos) * 0.5;
+							vec3 ffC = baseColor.rgb * mix(0.84, 1.14, ffDirt) * (1.0 - 0.16 * ffBox(vFfA.y, 0.0, 0.07, ev) * (1.0 - wv));
 							ffC = mix(ffC, ffGl, ffWin * ffP.z);
 							baseColor.rgb = ffC * mix(0.72, 1.0, smoothstep(0.0, 1.4, vFfA.y));
+						} else if (vFfA.w < -0.5) {
+							// chão e telhados: a pegada do pixel no plano deles (esticada de lado)
+							vec3 ffV = vEyePosition.xyz - vPositionW;
+							float ffD = length(ffV), ffPx = ffD * ffP.x / max(0.12, abs(dot(vNormalW, ffV)) / max(0.01, ffD)), ffKd = floor(vFfA.w + 0.5);
+							baseColor.rgb = ffKd > -5.0 ? ffGround(baseColor.rgb, vFfA.y, ffKd, vPositionW, ffPx) : ffRoof(baseColor.rgb, vFfA.xy, floor(vFfA.z + 0.5), ffKd, vPositionW, ffPx);
 						}
 						#endif`,
 				};

@@ -29,6 +29,12 @@ const TerrainSplat = {
         if (!G || !G.on || G.mixed || scene.getEngine().webGLVersion < 2 || !BABYLON.RawTexture2DArray) return null;
         const keys = this.IDS.concat(['patch']), S = 512, layers = [];
         for (const k of keys) { const d = G.layer(k, S); if (!d) return null; layers.push(d); }
+        // (a cor média de cada foto: o chão do mapa de longe — lod/FarProxy.js)
+        this.MEAN = Object.fromEntries(keys.map((k, n) => {
+            const d = layers[n], m = [0, 0, 0];
+            for (let i = 0; i < d.length; i += 64) for (let c = 0; c < 3; c++) m[c] += d[i + c];
+            return [k, m.map((v) => v / (d.length / 64) / 255)];
+        }));
         const data = new Uint8Array(S * S * 4 * layers.length);
         layers.forEach((d, i) => data.set(d, i * S * S * 4));
         const tex = new BABYLON.RawTexture2DArray(data, S, S, layers.length, BABYLON.Constants.TEXTUREFORMAT_RGBA, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
