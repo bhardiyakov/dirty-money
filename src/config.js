@@ -412,6 +412,19 @@ const Config = {
 		},
 	},
 
+	// ESTACIONAMENTO DE RUA e o flanelinha que cobra (world/ParkingZones.js, npc/ParkingGuards.js).
+	flanelinha: {
+		hours: [7, 22],        // horário em que eles estão na rua
+		on: 125, off: 155,     // m do jogador: os carros e o flanelinha aparecem / ele volta ao pool
+		cars: 12,              // carros parados nas vagas, ao todo (os mesmos vão de um trecho para o outro)
+		price: 5,              // R$ (o dobro no Centro, no comércio e na orla; mais caro onde você já deu calote)
+		extort: 60,            // R$ que o bando pede, no mínimo (5× a cobrança)
+		patience: 16,          // s esperando a resposta
+		gang: 2,               // quantos ele chama
+		bat: 0.3,              // chance de cada um ter um taco
+		odds: { scratch: 0.45, gang: 0.35 },      // não pagou: o carro da garagem é riscado · vem o bando · (o resto) só xinga. Carro que não é seu: só o bando ou nada
+	},
+
 	// BRIGA DE TRÂNSITO (npc/RoadRage.js): numa batida entre dois veículos, quem dirige desce para tirar satisfação.
 	roadRage: {
 		chance: 0.45,          // das batidas entre veículos (com motorista da cidade de um dos lados) que viram briga

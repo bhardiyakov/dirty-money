@@ -1144,6 +1144,7 @@ class NpcSheet {
 			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 19, fps: 30, loop: false }, uppercut: { as: 'punchL', n: 19, fps: 30, loop: false }, elbow: { as: 'punch', n: 16, fps: 30, loop: false }, knee: { as: 'kick', n: 19, fps: 30, loop: false }, roundhouse: { as: 'kick', n: 29, fps: 30, loop: false }, rummage: { as: 'pick', n: 45, fps: 30, loop: true },
 			fr_idle: { as: 'idle', n: 16, fps: 5, loop: true }, fr_wave: { as: 'idle', n: 12, fps: 9, loop: true }, fr_take: { as: 'idle', n: 10, fps: 10, loop: false }, fr_pump: { as: 'idle', n: 14, fps: 6, loop: true },      // (frentista: world/GasStation.js)
 			fr_wipe: { as: 'idle', n: 14, fps: 9, loop: true }, fr_card: { as: 'idle', n: 12, fps: 6, loop: true }, fr_joia: { as: 'idle', n: 10, fps: 9, loop: false }, fr_brabo: { as: 'idle', n: 12, fps: 10, loop: true },
+			fl_chama: { as: 'idle', n: 14, fps: 11, loop: true }, fl_vem: { as: 'idle', n: 12, fps: 11, loop: true }, fl_para: { as: 'idle', n: 10, fps: 8, loop: true }, fl_cobra: { as: 'idle', n: 14, fps: 7, loop: true },      // (flanelinha: npc/ParkingGuards.js)
 			idle_look: { as: 'idle', n: 16, fps: 6, loop: false }, idle_stretch: { as: 'idle', n: 16, fps: 6, loop: false }, idle_watch: { as: 'idle', n: 14, fps: 6, loop: false },
 		});
 	}

@@ -5,7 +5,7 @@
 // colete, e só deixa de ser flanelinha quando reaparece em outro lugar (NPC.relocate). O corpo é o modelo `flanelinha` (NpcGLB).
 //
 // Para a funcionalidade dele: `Flanelinhas.near(game, r)` dá o flanelinha a postos mais perto do jogador, e `npc.flanelinha.car`, o carro
-// que ele está guardando.
+// que ele está guardando. O das vagas pintadas (no meio da rua, que cobra) é o npc/ParkingGuards.js.
 // ============================================================================
 
 const Flanelinhas = {
@@ -65,13 +65,17 @@ const Flanelinhas = {
     // `npc` vira flanelinha no posto `s` (= curb()).
     make(game, npc, s) {
         if (!npc.relocate(new BABYLON.Vector3(s.x, 0, s.z), null)) return false;
-        const type = 'civil_ambulante';                                          // (o corpo do gerador por baixo do modelo: homem, com as animações de civil)
-        if (typeof NpcArt !== 'undefined' && NpcArt.atlases && NpcArt.atlases[type]) npc.wearLook(NpcArt.sheet(type), NpcArt.row(type, Math.floor(Math.random() * NpcData.nvar(type))));
-        npc.actor._flanelinha = true;
+        this.dress(npc);
         npc.flanelinha = s;
         npc.fsm.setState(new FlanelinhaState(npc, s));
         this.list.push(npc);
         return true;
+    },
+    // O corpo e o colete (o modelo `flanelinha`): também os do estacionamento de rua (npc/ParkingGuards.js).
+    dress(npc) {
+        const type = 'civil_ambulante';                                          // (o corpo do gerador por baixo do modelo: homem, com as animações de civil)
+        if (typeof NpcArt !== 'undefined' && NpcArt.atlases && NpcArt.atlases[type]) npc.wearLook(NpcArt.sheet(type), NpcArt.row(type, Math.floor(Math.random() * NpcData.nvar(type))));
+        npc.actor._flanelinha = true;
     },
     near(game, r = 3) {
         const P = game.player.position;

@@ -524,6 +524,8 @@ class Vehicle {
         if (this.isBike) { this._bikeLook(); if (!(this.visual instanceof RiderActor)) return; }
         const want = this.wrecked && !this._fell ? 3 : this.dent;
         if (this._shownDent !== want) { this.visual.setDamage(want); this._shownDent = want; }
+        if (this.keyed && this.hp >= this.maxHp) this.keyed = false;                       // (a funilaria tira o risco do flanelinha — ParkingGuards.scratch)
+        this.visual.keyed = !!this.keyed;
         if (this.wrecked && !this._fell && !this._charred) {
             this._charred = true;
             this.visual.setVariant(12);

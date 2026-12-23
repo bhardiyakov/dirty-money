@@ -44,6 +44,7 @@ class PauseMenu {
 			marina: { label: 'Marina', icon: 'boat' },
 			gas: { label: 'Posto de Gasolina', icon: 'fuel' },
 			charge: { label: 'Eletroposto (recarga de carro elétrico)', icon: 'charge' },
+			parking: { label: 'Estacionamento na rua (o flanelinha cobra)', icon: 'parking' },
 			chop: { label: 'Desmanche (carros roubados)', icon: 'chop' },
 			dealer: { label: 'Concessionária (carros à venda)', icon: 'dealer' },
 			motodealer: { label: 'Concessionária de motos', icon: 'moto' },
@@ -70,7 +71,7 @@ class PauseMenu {
 		return {
 			home: 6, negocio: 6, fachada: 6, persona: 5, hospital: 5, station: 5, speedway: 5, aeroporto: 5, cristo: 5, bondinho: 5, lagoa: 5, marina: 5, village: 4,
 			gunshop: 4, chop: 4, paynspray: 4, dealer: 4, motodealer: 3, boatshop: 3, tuning: 3, racemeet: 4, helipad: 3, baile: 4, familia: 5, festa: 5, boca_rival: 4, mototaxi: 3,
-			joalheria: 3, academia: 3, boutique: 3, gas: 3, charge: 2, quadra: 2, clube: 2,
+			joalheria: 3, academia: 3, boutique: 3, gas: 3, charge: 2, parking: 2, quadra: 2, clube: 2,
 			imovel: 0, conveniencia: 0, lanchonete: 0, busstop: 0,
 		};
 	}
