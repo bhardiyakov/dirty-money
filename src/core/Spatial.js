@@ -262,7 +262,6 @@ class RenderCuller {
 		const RR = game ? RenderCuller.ringR(cam) : 0, eye = cam.globalPosition || cam.position, ex = eye.x, ez = eye.z;
 		let r0 = i0, r1 = i1, s0 = j0, s1 = j1;
 		if (RR > 0 && inWorld(ex, ez)) { r0 = Math.min(i0, Math.floor((ex - RR) / c)); r1 = Math.max(i1, Math.floor((ex + RR) / c)); s0 = Math.min(j0, Math.floor((ez - RR) / c)); s1 = Math.max(j1, Math.floor((ez + RR) / c)); }
-		const range = i0 + ',' + i1 + ',' + j0 + ',' + j1 + '|' + r0 + ',' + r1 + ',' + s0 + ',' + s1;
 		// QUADROS DO MEIO (2 de cada 3): só refiltram a lista anterior (~150 a 200 malhas) em vez de varrer as ~600 dinâmicas e a área
 		// de novo — medido, a varredura custava ~1 ms por quadro no Low (memória fria de centenas de malhas escondidas). Quem acabou de
 		// aparecer entra em até 2 quadros (66 ms, e os bonecos já ligam com folga fora da tela); quem saiu do retângulo fica até 2 quadros
@@ -276,10 +275,10 @@ class RenderCuller {
 			const out = this.cand.data;
 			let k = 0;
 			for (let i = 0; i < this.cand.length; i++) { const m = out[i]; if (!m.isDisposed() && m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out[k++] = m; }
-			out.length = k; this.cand.length = k;
-			return this.cand;
+			return this._cut(k);
 		}
 		this._full = true; this._lcam = cam; this._lx = px; this._lz = pz;
+		const range = i0 + ',' + i1 + ',' + j0 + ',' + j1 + '|' + r0 + ',' + r1 + ',' + s0 + ',' + s1;
 		const area = this._area || (this._area = []);
 		if (range !== this._range) {
 			this._range = range;
@@ -301,19 +300,19 @@ class RenderCuller {
 		// 1.000 candidatas no Low (bonecos fora da tela e guardados, pedaços de chão e mata cortados de longe, brilhos apagados), e cada
 		// uma passava pela avaliação inteira do Babylon a cada quadro.
 		const out = this.cand.data;
-		out.length = 0;
+		let n = 0;                                                         // (por índice: ver _cut)
 		const F = this.filter;
-		if (F >= 2) for (let i = 0; i < area.length; i++) { const m = area[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out.push(m); }
-		else for (let i = 0; i < area.length; i++) if (!(area[i]._phCat & H)) out.push(area[i]);
+		if (F >= 2) for (let i = 0; i < area.length; i++) { const m = area[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out[n++] = m; }
+		else for (let i = 0; i < area.length; i++) if (!(area[i]._phCat & H)) out[n++] = area[i];
 		const pad = 8, X0 = px, Z0 = pz;
 		for (const m of this.dynamic) {
 			if ((m._phCat & H) || (F >= 1 && (!m.isVisible || m.layerMask === 0 || !(m.visibility > 0) || !m.isEnabled()))) continue;      // (isEnabled: com os pais — guardado em cache pelo Babylon)
-			if (m.alwaysSelectAsActiveMesh || m._cullAlways) { out.push(m); continue; }
+			if (m.alwaysSelectAsActiveMesh || m._cullAlways) { out[n++] = m; continue; }
 			let r = m._cullR;
 			if (r === undefined) {
 				const bi = m.getBoundingInfo && m.getBoundingInfo();
 				r = m._cullR = bi ? bi.boundingSphere.radius * Math.max(Math.abs(m.scaling.x), Math.abs(m.scaling.z), 1) : 0;
-				if (!bi || r > 40) { m._cullAlways = true; out.push(m); continue; }
+				if (!bi || r > 40) { m._cullAlways = true; out[n++] = m; continue; }
 			}
 			// Malha parada (matriz congelada: pedaços do terreno criados depois da carga, com vértices em coordenadas de mundo e
 			// posição 0,0,0) vale pelo centro da caixa. Pela posição, os pedaços pequenos (raio ≤ 40 u: ilhotas, pontas de costa)
@@ -321,10 +320,16 @@ class RenderCuller {
 			let q;
 			if (m.isWorldMatrixFrozen && !m.parent) q = m._cullC || (m._cullC = m.getBoundingInfo().boundingBox.centerWorld.clone());
 			else { let root = m; if (!m._cullOwn) while (root.parent) root = root.parent; q = root.position; }      // (_cullOwn: o pai só a sobe pelo relevo — SpriteActor)
-			if (Math.abs(q.x - X0) <= hx + r + pad && Math.abs(q.z - Z0) <= hz + r + pad) out.push(m);
+			if (Math.abs(q.x - X0) <= hx + r + pad && Math.abs(q.z - Z0) <= hz + r + pad) out[n++] = m;
 		}
-		this.cand.length = out.length;
-		this.stats.dynamic = this.dynamic.length; this.stats.candidates = out.length;
-		return this.cand;
+		this.stats.dynamic = this.dynamic.length; this.stats.candidates = n;
+		return this._cut(n);
+	}
+	// A lista termina em n. O array não encolhe (encolher e crescer de novo a cada varredura vira lixo): só solta as malhas que sobraram.
+	_cut(n) {
+		const L = this.cand, out = L.data;
+		for (let i = n; i < L.length; i++) out[i] = null;
+		L.length = n;
+		return L;
 	}
 }

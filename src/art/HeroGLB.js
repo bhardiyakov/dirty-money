@@ -51,6 +51,8 @@ const HeroGLB = {
 		m.setEnabled(false); m.isPickable = false;
 		return m;
 	},
+	// Outra malha com a MESMA geometria. (Mesh.clone copia propriedade por propriedade e refaz a caixa varrendo os vértices: ~1 ms por boneco)
+	twin(src, name, parent) { const m = new BABYLON.Mesh(name, src.getScene(), parent); src.geometry.applyToMesh(m); return m; },
 	// A MALHA DE RESOLUÇÃO REDUZIDA (os NPCs de longe — o nível de detalhe L2 e L3 do Char3D): por AGRUPAMENTO DE VÉRTICES numa grade 3D.
 	// Os vértices de uma célula viram um só (a posição média da célula); a ilha da textura é respeitada (o vértice da costura de cada ilha
 	// fica com o UV dela — a textura não escorre de uma ilha à outra), e o vértice que sobra herda os pesos dos ossos do vértice mais perto
@@ -585,7 +587,7 @@ class HeroGLBRig {
 		const nm = opts.name || 'heroi_glb';
 		this.conv = new BABYLON.TransformNode(nm, scene);
 		this.conv.parent = C3.root;
-		const mesh = this.mesh = HeroGLB.source(scene, D).clone(nm + '_malha', this.conv);
+		const mesh = this.mesh = HeroGLB.twin(HeroGLB.source(scene, D), nm + '_malha', this.conv);
 		mesh.setEnabled(true);
 		mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh._char3d = true;
 		mesh.renderingGroupId = C3.actor.mesh.renderingGroupId;
@@ -673,7 +675,7 @@ class HeroGLBRig {
 		if (m === undefined) {
 			if (this.lodLater && !HeroGLB.reducedReady(this.D, this.lodTris[want - 1])) { this.lodLater(this.lodTris[want - 1]); return; }      // (not made yet: NpcGLB makes it in steps; this level waits)
 			const src = HeroGLB.reduced(this.mesh0().getScene(), this.D, this.lodTris[want - 1]);
-			m = this.lodMeshes[want] = src ? src.clone(this.conv.name + '_lod' + want, this.conv) : null;
+			m = this.lodMeshes[want] = src ? HeroGLB.twin(src, this.conv.name + '_lod' + want, this.conv) : null;
 			if (m) { m.setEnabled(false); m.skeleton = this.skel; m.numBoneInfluencers = 4; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true; }
 		}
 		if (!m) m = this.mesh0();                                                  // (o modelo já é leve: a cheia)
@@ -710,9 +712,12 @@ class HeroGLBRig {
 			const g = this.Pc[k];          // glTF → corpo do gerador: (−x·S, z·S, y·S − lift) / u
 			D[0] = (-g[0] * S) / u - B[o + 3]; D[1] = (g[2] * S) / u - B[o + 7]; D[2] = (g[1] * S - (M.lift || 0)) / u - B[o + 11];
 		}
+		const bind = C._curK && C._curK.bind;
 		const near = (x, y, z, o) => { const a = x - B[o + 3], b = y - B[o + 7], c = z - B[o + 11]; return a * a + b * b + c * c; };
-		for (const P of C.props.values()) {
+		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;
+			// (a bar in both hands: its centre is between them — half of each hand's offset)
+			if (bind && bind[name] === 'both') { const X = P.B; for (let r = 0; r < 3; r++) X[r * 4 + 3] += (d.R[r] + d.L[r]) / 2; continue; }
 			const X = P.B, x = X[3], y = X[7], z = X[11], dr = near(x, y, z, 6 * 12), dl = near(x, y, z, 12 * 12);
 			if (Math.min(dr, dl) > 400) continue;               // (mais de 20 unidades de qualquer mão: no corpo)
 			const D = dr <= dl ? d.R : d.L;
@@ -730,8 +735,10 @@ class HeroGLBRig {
 		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|elbow|knee$|roundhouse|power|flykick|grab|choke|climb|ride_|drive)/.test(c.name));
 		const want = { R: fight || (c && /^(walk_umb|idle_umb)$/.test(c.name)) ? 1 : 0, L: fight ? 1 : 0 }, fac = this.fac;      // (guarda-chuva: a direita fecha no cabo)
 		fac.R = fac.L = null;
+		const bind = C._curK && C._curK.bind;
 		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;
+			if (bind && bind[name] === 'both') { want.R = want.L = 1; continue; }          // (a bar: both fists closed on it)
 			const X = P.B, dd = (o) => (X[3] - B[o + 3]) ** 2 + (X[7] - B[o + 7]) ** 2 + (X[11] - B[o + 11]) ** 2, dr = dd(72), dl = dd(144);
 			if (Math.min(dr, dl) < 400) {
 				const grip = dr <= dl ? 'R' : 'L', other = grip === 'R' ? 'L' : 'R';
@@ -764,7 +771,7 @@ class HeroGLBRig {
 					H3.toQ(R, qa); H3.toQ(Rg[e.mix[0]], qb);
 					const f = e.mix[1], dt = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3], sb = dt < 0 ? -f : f;
 					for (let c = 0; c < 4; c++) q[c] = qa[c] * (1 - f) + qb[c] * sb;
-					const L = Math.hypot(q[0], q[1], q[2], q[3]); for (let c = 0; c < 4; c++) q[c] /= L;
+					const L = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (let c = 0; c < 4; c++) q[c] /= L;
 					R = H3.ofQ(q, HeroGLBRig._mx);
 				}
 				H3.mul(R, e.base, W[k]);

@@ -68,7 +68,7 @@ function NpcGenBuild(G) {
             const o = Array.isArray(r) ? { poses: r } : r;
             return {
                 poses: o.poses, fps: o.fps !== undefined ? o.fps : (def && ((def.fpsFor && def.fpsFor[w0]) || def.fps)),
-                loop: o.loop !== undefined ? o.loop : (def && (def.loopFor && w0 in def.loopFor ? def.loopFor[w0] : def.loop)), dirs: o.dirs || (def && def.dirs) || DIRS,
+                loop: o.loop !== undefined ? o.loop : (def && (def.loopFor && w0 in def.loopFor ? def.loopFor[w0] : def.loop)), dirs: o.dirs || (def && def.dirs) || DIRS, exact: !!o.exact,
             };
         }
         if (!def) throw new Error('clipe desconhecido: ' + name + ':' + w0);

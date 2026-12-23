@@ -1304,8 +1304,39 @@ do quadro quase não muda (21,9 → 21,0 ms, dentro da variação entre rodadas)
 - **Montagem de NPC correndo**: teto de 5 ms por quadro (`BUILD_MS_RUSH`), era 12.
 - **Shaders do NPC** (`NpcGLB.warm`): compilados na carga. Com compilação paralela (Chrome na maioria das placas) o ganho é menor.
 
-O que sobra: o primeiro atropelamento ainda custa ~16 ms, o letreiro do posto ~4 ms, um modelo de NPC novo ~5 ms por passo, e quadros
-soltos de ~20 ms em sistemas diferentes a cada rodada, sem causa confirmada.
+O que sobrava daqui (o primeiro atropelamento, os quadros soltos) está na seção seguinte.
+
+### Os quadros soltos (terceira passada)
+
+A mesma corrida, com o perfil de pilha a 250 µs e o traço do Chrome, comparando os 5% piores quadros com a mediana.
+
+O que NÃO era: a coleta de lixo sozinha (59 ms em 8.414 ms de quadros; só 4 de 330 com mais de 5 ms) e um sistema único escondido. O
+traço não mostra compilação nem outra tarefa dentro dos quadros ruins.
+
+O que se repetia em toda rodada, e mudou (tempos com o perfilador ligado, maiores que os de jogo):
+
+| | antes | depois |
+| --- | --- | --- |
+| primeiro atropelamento (`PhysRagdoll.start`) | 23–31 ms | 13 ms |
+| o chão do corpo físico (`_ground`, refeito a cada 3,5 m de voo) | 6–10 ms o primeiro, 3–5 os outros | 2,6 ms |
+| malha e esqueleto de cada boneco novo (`HeroGLBRig`), pior caso | 5,6 ms | 2,8 ms |
+| memória jogada fora por quadro | 1,5 MB | 1,2 MB |
+
+- **Cabine do carro** (`PhysRagdoll.prep`): a forma do carro do jogador é montada antes, uma fatia por quadro. Ela vale para o modelo com
+  até 15 cm de diferença de altura (a suspensão mexe sem parar, e antes cada 4 cm pedia outra forma); o corpo sobe ou desce o que falta.
+- **Chão do corpo** (`_gridCut`): só as linhas da grade que mudam a altura. No plano são 2 triângulos em vez de 1.152; num morro torcido
+  fica a grade inteira.
+- **Bonecos** (`HeroGLB.twin`): malha nova sobre a mesma geometria, em vez de `Mesh.clone`, que copia propriedade por propriedade e
+  varre os vértices de novo.
+- **Lixo**: `Math.hypot` nos laços por quadro, um objeto por candidato na distância às ruas curvas, listas esvaziadas com `length = 0`
+  (solta a memória e a pede de novo), quatro números por janela nas fachadas.
+
+Em três pares alternados (330 quadros cada), média das três rodadas: mediana 24,4 → 23,5 ms, 95% dos quadros abaixo de 37,2 → 35,4 ms.
+O 99% (46,9 → 49,4) e o pior quadro (86 → 76) variam mais entre rodadas do que mudam.
+
+O resto dos quadros soltos não tem dono no jogo: um cálculo fixo de ~8,6 ms, sem jogo nenhum dentro, sai a até 15 ms na mesma
+corrida, e o desenho da cena PARADA (mediana 11,8 ms) tem quadros de 40 a 60 ms. É a máquina de teste, que desenha no processador e
+disputa os 4 núcleos com os Workers. Quanto disso existe num aparelho com placa de vídeo só um `?bench` nele responde.
 
 ## Memória de geometria do mapa novo
 

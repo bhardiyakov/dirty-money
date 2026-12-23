@@ -1141,14 +1141,14 @@ class NpcSheet {
 			dance: { as: 'idle', n: 16, fps: 10, loop: true }, cheer: { as: 'handsup', n: 8, fps: 8, loop: true }, walk_drunk: { as: 'walk', n: 16, fps: 8, loop: true },
 			phone: { as: 'idle', n: 10, fps: 3, loop: true }, beg: { as: 'idle', n: 16, fps: 5, loop: true },
 			power: { as: 'punch', n: 30, fps: 30, loop: false }, flykick: { as: 'kick', n: 33, fps: 30, loop: false },      // (soco forte e voadora)
-			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 19, fps: 30, loop: false }, uppercut: { as: 'punchL', n: 19, fps: 30, loop: false }, elbow: { as: 'punch', n: 16, fps: 30, loop: false }, knee: { as: 'kick', n: 19, fps: 30, loop: false }, roundhouse: { as: 'kick', n: 29, fps: 30, loop: false }, rummage: { as: 'pick', n: 9, fps: 8, loop: true },
+			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 19, fps: 30, loop: false }, uppercut: { as: 'punchL', n: 19, fps: 30, loop: false }, elbow: { as: 'punch', n: 16, fps: 30, loop: false }, knee: { as: 'kick', n: 19, fps: 30, loop: false }, roundhouse: { as: 'kick', n: 29, fps: 30, loop: false }, rummage: { as: 'pick', n: 45, fps: 30, loop: true },
 			fr_idle: { as: 'idle', n: 16, fps: 5, loop: true }, fr_wave: { as: 'idle', n: 12, fps: 9, loop: true }, fr_take: { as: 'idle', n: 10, fps: 10, loop: false }, fr_pump: { as: 'idle', n: 14, fps: 6, loop: true },      // (frentista: world/GasStation.js)
 			fr_wipe: { as: 'idle', n: 14, fps: 9, loop: true }, fr_card: { as: 'idle', n: 12, fps: 6, loop: true }, fr_joia: { as: 'idle', n: 10, fps: 9, loop: false }, fr_brabo: { as: 'idle', n: 12, fps: 10, loop: true },
 			idle_look: { as: 'idle', n: 16, fps: 6, loop: false }, idle_stretch: { as: 'idle', n: 16, fps: 6, loop: false }, idle_watch: { as: 'idle', n: 14, fps: 6, loop: false },
 		});
 	}
 	// O TEMPO dos golpes refeitos (s; docs/golpes.md): o atlas 2,5D assado antes tem o mesmo clipe mais curto — toca no tempo do novo.
-	static DUR = { punch: 0.6, punchL: 0.46, kick: 26 / 30 };
+	static DUR = { punch: 0.6, punchL: 0.46, kick: 26 / 30, pick: 1.6, rummage: 1.5, pickpocket: 26 / 30 };      // (the last three = LOT in NpcGenAnims.js)
 	// SUBSTITUTO DA MESMA PESSOA: o atlas deste tipo não tem o clipe (ex.: 'pick', 'vault', 'swing:bat', 'shoot:smg'). Antes caía na folha
 	// antiga (civA/civB) — outra roupa, outra pele, o NPC "trocava de skin" no meio da ação. Agora: o mesmo clipe com outra arma (a pistola,
 	// depois mãos livres) ou um parecido deste atlas, copiado com o NOME, a arma e o TEMPO do pedido (o 3D pede o de verdade pelo nome).
@@ -1175,7 +1175,7 @@ class NpcSheet {
 		if (!b) return null;
 		const def = CharacterRig.CLIPS[name], c = Object.assign(Object.create(Object.getPrototypeOf(b)), b);
 		c.name = name; c.weapon = w; c.subst = b.name;
-		if (def) { c.loop = !!def.loop; c.fps = b.frames / (def.frames / def.fps); }
+		if (def) { c.loop = !!def.loop; c.fps = b.frames / (NpcSheet.DUR[name] || def.frames / def.fps); }
 		return c;
 	}
 	_only3d(name, w) {

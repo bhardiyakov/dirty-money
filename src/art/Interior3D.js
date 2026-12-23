@@ -482,8 +482,8 @@ class Interior3DRoom {
 	m_gymRack(op, cx, cz) {
 		const S = this.S, x = S.P(cx), B = this.colors, post = this.hex('#3a3d44');
 		this._mat3(x, cz, 1.2, 0.9);
-		for (const s of [-1, 1]) { B.box(x + s * 0.66 - 0.06, 0, cz - 0.16, x + s * 0.66 + 0.06, 2.0, cz + 0.16, post); B.box(x + s * 0.66 - 0.06, 1.3, cz - 0.05, x + s * 0.66 + 0.06, 1.36, cz + 0.12, this.hex('#c8ccd2')); }
-		B.box(x - 0.72, 1.95, cz - 0.16, x + 0.72, 2.0, cz + 0.16, post);
+		for (const s of [-1, 1]) { B.box(x + s * 0.54 - 0.06, 0, cz - 0.16, x + s * 0.54 + 0.06, 2.0, cz + 0.16, post); B.box(x + s * 0.54 - 0.06, 1.3, cz - 0.05, x + s * 0.54 + 0.06, 1.36, cz + 0.12, this.hex('#c8ccd2')); }
+		B.box(x - 0.6, 1.95, cz - 0.16, x + 0.6, 2.0, cz + 0.16, post);
 		this._bar(x - 0.95, x + 0.95, 1.38, cz + 0.08);
 	}
 	m_gymBench(op, cx, cz) {

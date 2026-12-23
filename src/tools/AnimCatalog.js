@@ -62,7 +62,7 @@ const AnimCatalog = {
             ['ride_boat', 'Pilotando lancha'], ['ride_back', 'Na garupa'], ['ride_pillion', 'Garupa da moto (parado)'],
         ]],
         ['Mãos e crime', [
-            ['pick', 'Pegar do chão'], ['rummage', 'Revirar (lixo, porta-malas)'], ['pickpocket', 'Bater carteira'],
+            ['pick', 'Arrombar fechadura'], ['rummage', 'Revirar (lixo, porta-malas)'], ['pickpocket', 'Bater carteira'],
             ['carry_idle', 'Corpo no ombro: parado'], ['carry', 'Corpo no ombro: andando'], ['carry_pick', 'Corpo: pôr no ombro'],
             ['carry_drop', 'Corpo: largar do ombro'], ['carry_dump', 'Corpo: jogar na lixeira'], ['carry_throw', 'Corpo: arremessar'],
             ['drag_grab', 'Corpo: agarrar para arrastar'], ['drag_idle', 'Arrastando: parado'], ['drag_walk', 'Arrastando: andando'],

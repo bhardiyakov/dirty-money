@@ -322,13 +322,25 @@ const RoadPlan = {
 
     // Ponto da polilinha P (comprimentos acumulados C) mais perto de (x, z): { s, x, z, d, tx, tz }.
     _projPts(P, C, x, z) {
-        let best = null, bd = Infinity;
+        let k = -1, bt = 0, bd = Infinity;                                        // (um objeto só, no fim: esta conta roda centenas de vezes por quadro)
         for (let i = 0; i + 1 < P.length; i++) {
             const ax = P[i][0], az = P[i][1], sx = P[i + 1][0] - ax, sz = P[i + 1][1] - az, L2 = sx * sx + sz * sz || 1;
-            const t = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / L2)), px = ax + sx * t, pz = az + sz * t, d = hypot(x - px, z - pz);
-            if (d < bd) { const L = Math.sqrt(L2); bd = d; best = { s: C[i] + t * (C[i + 1] - C[i]), x: px, z: pz, d, tx: sx / L, tz: sz / L }; }
+            const t = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / L2)), ex = x - (ax + sx * t), ez = z - (az + sz * t), d = ex * ex + ez * ez;
+            if (d < bd) { bd = d; k = i; bt = t; }
         }
-        return best;
+        if (k < 0) return null;
+        const ax = P[k][0], az = P[k][1], sx = P[k + 1][0] - ax, sz = P[k + 1][1] - az, L = Math.sqrt(sx * sx + sz * sz || 1);
+        return { s: C[k] + bt * (C[k + 1] - C[k]), x: ax + sx * bt, z: az + sz * bt, d: Math.sqrt(bd), tx: sx / L, tz: sz / L };
+    },
+    // (x, z) está a até r u da polilinha P?
+    _ptsWithin(P, x, z, r) {
+        if (r < 0) return false;
+        for (let i = 0; i + 1 < P.length; i++) {
+            const ax = P[i][0], az = P[i][1], sx = P[i + 1][0] - ax, sz = P[i + 1][1] - az, L2 = sx * sx + sz * sz || 1;
+            const t = Math.max(0, Math.min(1, ((x - ax) * sx + (z - az) * sz) / L2)), ex = x - (ax + sx * t), ez = z - (az + sz * t);
+            if (ex * ex + ez * ez <= r * r) return true;
+        }
+        return false;
     },
 
     // Ponto do trecho a `s` u do nó a (com a tangente a → b) | ponto do trecho mais perto de (x, z).
@@ -615,7 +627,7 @@ const RoadPlan = {
             const c = this._eg.get(key(i, j)); if (!c) continue;
             for (const e of c) {
                 const hw = e.w / 2 + m + (e.cls === 'bridge' ? 3.4 : (e.layer ? 1.4 : 0));
-                if (e.free) { if (this._projPts(e.pts, e.cum, x, z).d <= hw) return true; continue; }
+                if (e.free) { if (this._ptsWithin(e.pts, x, z, hw)) return true; continue; }
                 if (e.v) { if (Math.abs(x - e.a.x) <= hw && z >= e.a.z - m && z <= e.b.z + m) return true; }
                 else if (Math.abs(z - e.a.z) <= hw && x >= e.a.x - m && x <= e.b.x + m) return true;
             }
@@ -642,7 +654,7 @@ const RoadPlan = {
             const c = this._eg.get(key(i, j)); if (!c) continue;
             for (const e of c) {
                 const hw = e.w / 2 + m;
-                if (e.free) { if (this._projPts(e.pts, e.cum, x, z).d <= hw) return true; continue; }
+                if (e.free) { if (this._ptsWithin(e.pts, x, z, hw)) return true; continue; }
                 if (e.v) { if (Math.abs(x - e.a.x) <= hw && z >= e.a.z && z <= e.b.z) return true; }
                 else if (Math.abs(z - e.a.z) <= hw && x >= e.a.x && x <= e.b.x) return true;
             }

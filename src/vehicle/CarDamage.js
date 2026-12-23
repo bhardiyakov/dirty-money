@@ -74,9 +74,10 @@ class CarDamage {
 	// várias vezes por quadro (dano, colisões, luzes). Quem chama só percorre na hora; não guarde a lista.
 	allCars() {
 		const g = this.g, out = this._all || (this._all = []);
-		out.length = 0;
-		if (g.vehicleManager) { for (const c of g.vehicleManager.vehicles) out.push(c); for (const c of g.vehicleManager.boats) out.push(c); }
-		if (g.policeManager) for (const c of g.policeManager.cars) out.push(c);
+		let n = 0;                                                        // (por índice: `length = 0` solta a memória da lista e o push a pede de novo)
+		if (g.vehicleManager) { for (const c of g.vehicleManager.vehicles) out[n++] = c; for (const c of g.vehicleManager.boats) out[n++] = c; }
+		if (g.policeManager) for (const c of g.policeManager.cars) out[n++] = c;
+		if (out.length !== n) out.length = n;
 		return out;
 	}
 

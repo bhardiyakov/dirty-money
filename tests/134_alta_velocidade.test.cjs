@@ -108,14 +108,66 @@ module.exports = {
 
         // a cabine do atropelamento: a mesma forma serve de novo, e as em uso não são destruídas ao passar do limite
         const k = await page.evaluate(() => {
-            const P = PhysRagdoll, S = game.scene, prof = [[-1, 0.5], [0, 1], [1, 0.5]], a = P.cabShape(S, 't0', prof, 0.8, 0.3, 0.4), same = P.cabShape(S, 't0', prof, 0.8, 0.3, 0.4) === a;
+            const P = PhysRagdoll, S = game.scene, prof = [[-1, 0.5], [0, 1], [1, 0.5]], a = P.cabShape(S, 't0', 0, prof, 0.8, 0.3, 0.4), same = P.cabShape(S, 't0', 0, prof, 0.8, 0.3, 0.4) === a;
             const uso = { cab: { shape: a.shape } }; P.live.add(uso);
-            for (let i = 1; i <= P.CABS + 5; i++) P.cabShape(S, 't' + i, prof, 0.8, 0.3, 0.4);
-            const fica = P._cabs.get('t0') === a, n = P._cabs.size; P.live.delete(uso);
+            for (let i = 1; i <= P.CABS + 5; i++) P.cabShape(S, 't' + i, 0, prof, 0.8, 0.3, 0.4);
+            const fica = P._cabs.get('t0|0') === a, n = P._cabs.size; P.live.delete(uso);
             const perfis = Object.entries(CarArt3D._defs).filter(([id]) => !id.endsWith('@hd')).map((e) => e[1]), prontos = perfis.filter((D) => D._prof).length;
             return { same, fica, n, max: P.CABS, fatias: a.kids.length, prontos, perfis: perfis.length, hd: Object.keys(CarArt3D._defs).filter((id) => !id.includes('@')).every((id) => CarArt3D.profileOf(id + '@hd') === CarArt3D.profileOf(id)) };
         });
         c.ok(k.same && k.fica && k.n <= k.max && k.fatias === 2 && k.prontos === k.perfis && k.hd, `forma da cabine guardada e perfis dos carros prontos na carga: ${JSON.stringify(k)}`);
+
+        // o carro do jogador: a cabine fica pronta em fatias, e serve à altura de agora (a suspensão mexe sem parar)
+        const pr = await page.evaluate(() => {
+            const P = PhysRagdoll, v = game.vehicleManager.vehicles.find((x) => P.cabSpec(x) && x.visual && x.visual.modelId), S = P.cabSpec(v);
+            for (const [i, o] of P._cabs) if (o.key === S.key) P._cabs.delete(i);
+            P._prep = null; P.prep(v);
+            let q = 0; while (P._prep.it && q < 60) { P.prep(v); q++; }
+            const e = [...P._cabs.values()].find((o) => o.key === S.key);
+            return { quadros: q, fatias: e ? e.kids.length : 0, serve: P.cabShape(game.scene, S.key, S.y0 + 0.1, S.P, S.w, S.lo, S.h) === e };
+        });
+        c.ok(pr.fatias > 2 && pr.quadros >= pr.fatias - 1 && pr.serve, `cabine do carro do jogador pronta antes, uma fatia por quadro: ${JSON.stringify(pr)}`);
+
+        // o chão do corpo físico: só as linhas que importam, e a mesma altura do relevo
+        const gr = await page.evaluate(() => {
+            const W = 25, out = { pior: 0 };
+            const conta = (f) => {
+                const H = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) H[j * W + i] = f(i, j);
+                const [X, Z] = PhysRagdollInst._gridCut(H, W);
+                for (let b = 0; b + 1 < Z.length; b++) for (let a = 0; a + 1 < X.length; a++) for (let j = Z[b]; j <= Z[b + 1]; j++) for (let i = X[a]; i <= X[a + 1]; i++) {
+                    const u = (i - X[a]) / (X[a + 1] - X[a]), v = (j - Z[b]) / (Z[b + 1] - Z[b]), h = (x, z) => H[z * W + x];
+                    const y = u > v ? h(X[a], Z[b]) * (1 - u) + h(X[a + 1], Z[b]) * (u - v) + h(X[a + 1], Z[b + 1]) * v : h(X[a], Z[b]) * (1 - v) + h(X[a], Z[b + 1]) * (v - u) + h(X[a + 1], Z[b + 1]) * u;
+                    out.pior = Math.max(out.pior, Math.abs(y - h(i, j)));
+                }
+                return (X.length - 1) * (Z.length - 1) * 2;
+            };
+            out.plano = conta(() => 0); out.meioFio = conta((i) => (i < 9 ? 0 : 0.16)); out.morro = conta((i, j) => 2 * Math.sin(i / 7) * Math.cos(j / 5));
+            return out;
+        });
+        c.ok(gr.plano === 2 && gr.meioFio === 6 && gr.pior < 0.03, `chão do corpo físico: ${JSON.stringify(gr)}`);
+
+        // a distância às ruas curvas e à pista: igual à conta direta
+        const rp = await page.evaluate(() => {
+            const o = { n: 0, erro: 0, dentro: 0 };
+            for (const e of RoadPlan.edges.filter((x) => x.free).slice(0, 40)) for (const [px, pz] of e.pts) for (const d of [0, 3, 9]) {
+                const x = px + d, z = pz - d / 2, q = RoadPlan._projPts(e.pts, e.cum, x, z); let b = Infinity;
+                for (let i = 0; i + 1 < e.pts.length; i++) { const A = e.pts[i], B = e.pts[i + 1], sx = B[0] - A[0], sz = B[1] - A[1], t = Math.max(0, Math.min(1, ((x - A[0]) * sx + (z - A[1]) * sz) / (sx * sx + sz * sz || 1))); b = Math.min(b, Math.hypot(x - A[0] - sx * t, z - A[1] - sz * t)); }
+                o.n++; o.erro = Math.max(o.erro, Math.abs(q.d - b), Math.abs(Math.hypot(q.x - x, q.z - z) - b));
+                for (const r of [2, 5]) if (RoadPlan._ptsWithin(e.pts, x, z, r) !== (b <= r)) o.dentro++;
+            }
+            return o;
+        });
+        c.ok(rp.n > 50 && rp.erro < 1e-6 && rp.dentro === 0, `distância às ruas curvas: ${JSON.stringify(rp)}`);
+
+        // a malha de cada boneco: a mesma geometria e a mesma caixa do clone do Babylon
+        const tw = await page.evaluate(() => {
+            const R = [game.player.char3d, ...Char3D.npcs.values()].map((C) => C && C.glb).find(Boolean);
+            if (!R) return null;
+            const s = HeroGLB.source(game.scene, R.D), a = s.clone('t_c'), b = HeroGLB.twin(s, 't_t', null), bx = (m) => { const x = m.getBoundingInfo(); return [...x.minimum.asArray(), ...x.maximum.asArray()]; };
+            const r = { geo: a.geometry === b.geometry, caixa: Math.max(...bx(a).map((v, i) => Math.abs(v - bx(b)[i]))), sub: a.subMeshes.length === b.subMeshes.length, idx: a.getTotalIndices() === b.getTotalIndices() };
+            a.dispose(); b.dispose(); return r;
+        });
+        c.ok(tw && tw.geo && tw.caixa < 1e-4 && tw.sub && tw.idx, `malha do boneco: ${JSON.stringify(tw)}`);
         c.noErrors(errors, 'alta velocidade');
         await close();
     },

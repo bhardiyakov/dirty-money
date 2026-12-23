@@ -194,10 +194,10 @@ const Roofs3D = {
         // as placas da cidade INTEIRA iam para a placa de vídeo a cada quadro (a caixa delas cobria o mapa, sempre no frustum) — até no
         // meio da mata, longe de qualquer telhado: ~10 desenhos e milhares de instâncias que o recorte jogava fora depois.
         const far = Math.min(cam.maxZ > 0 ? cam.maxZ : Infinity, typeof AirLod !== 'undefined' ? AirLod.bigCut() : Infinity);      // (até o recorte da câmera e a faixa das grandes do LOD: além dela, o mapa de longe)
-        if (!force && B.last && Math.hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (far === B.last.far || Math.abs(far - B.last.far) < 4)) return;
+        if (!force && B.last && hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (far === B.last.far || Math.abs(far - B.last.far) < 4)) return;
         B.last = { x: P.x, y: P.y, z: P.z, far };
         const k = this.lodScale, NEAR = this.LOD.near * k, MID = this.LOD.mid * k, R = this.BUCKET * 0.72, FAR = far + 6;
-        const band = (b) => { const d = Math.max(0, Math.hypot(b.cx - P.x, b.y - P.y, b.cz - P.z) - R); return d > FAR ? 3 : d < (b.band === 0 ? NEAR * 1.1 : NEAR) ? 0 : d < (b.band === 1 ? MID * 1.1 : MID) ? 1 : 2; };
+        const band = (b) => { const d = Math.max(0, hypot(b.cx - P.x, b.y - P.y, b.cz - P.z) - R); return d > FAR ? 3 : d < (b.band === 0 ? NEAR * 1.1 : NEAR) ? 0 : d < (b.band === 1 ? MID * 1.1 : MID) ? 1 : 2; };
         for (const K of B.kinds.concat(B.parts)) {
             const D = K.D, M = K.meshes;
             let changed = force;

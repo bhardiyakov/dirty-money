@@ -98,9 +98,9 @@ const PhysRagdoll = {
 		a.addConstraint(b, cn);
 		const g = BABYLON.MeshBuilder.CreateGround('ragWarm', { width: 1, height: 1, subdivisions: 2 }, scene);
 		body(new BABYLON.PhysicsShapeMesh(g, scene), g);
-		const cab = this.cabShape(scene, 'warm', [[-1, 0.5], [1, 0.5]], 0.5, 0, 0);
+		const cab = this.cabShape(scene, 'warm', 0, [[-1, 0.5], [1, 0.5]], 0.5, 0, 0);
 		body(cab.shape);
-		this._cabs.delete('warm');
+		this._cabs.delete('warm|0');
 		cn.dispose();
 		for (const o of drop) o.dispose();
 		for (const k of cab.kids) k.dispose();
@@ -109,11 +109,28 @@ const PhysRagdoll = {
 
 	// A forma da cabine (fatias convexas, _cabin), guardada por modelo e altura: são até 12 cascos, ~5 ms por atropelamento. Quem usa não
 	// a destrói; passou de CABS, sai a mais antiga que nenhum corpo de agora usa.
-	CABS: 24, _cabs: new Map(),
-	cabShape(scene, key, P, w, lo, h) {
+	// A altura (y0: a suspensão, a ladeira) muda sem parar: serve a do mesmo modelo a até CAB_DY, e o corpo da cabine desce ou sobe o que falta.
+	CABS: 24, CAB_DY: 0.15, _cabs: new Map(),
+	cabShape(scene, key, y0, P, w, lo, h) {
 		const L = this._cabs;
-		let e = L.get(key);
-		if (e && e.scene === scene) { L.delete(key); L.set(key, e); return e; }
+		for (const [k, o] of L) if (o.key === key && o.scene === scene && Math.abs(o.y0 - y0) <= this.CAB_DY) { L.delete(k); L.set(k, o); return o; }
+		const it = this._cabSteps(scene, key, y0, P, w, lo, h);
+		let r = it.next(); while (!r.done) r = it.next();
+		return r.value;
+	},
+	// O CARRO DO JOGADOR correndo: a forma dele fica pronta antes do primeiro atropelamento, uma fatia por quadro.
+	prep(v) {
+		if (!this.on || !v || !v.body) return;
+		const J = this._prep;
+		if (J && J.v === v) { if (J.it && J.it.next().done) J.it = null; if (J.it || ++J.n % 30) return; }
+		if (J && J.it) while (!J.it.next().done);                                         // (trocou de carro no meio: termina a do outro)
+		const S = this.cabSpec(v), scene = Char3D._game && Char3D._game.scene;
+		let it = null;
+		if (S && scene && ![...this._cabs.values()].some((o) => o.key === S.key && o.scene === scene && Math.abs(o.y0 - S.y0) <= this.CAB_DY / 2)) it = this._cabSteps(scene, S.key, S.y0, S.P, S.w, S.lo, S.h);
+		if (J && J.v === v) J.it = it; else this._prep = { v, it, n: 0 };
+	},
+	*_cabSteps(scene, key, y0, P, w, lo, h) {
+		const L = this._cabs;
 		const shape = new BABYLON.PhysicsShapeContainer(scene), kids = [];
 		for (let i = 0; i + 1 < P.length; i++) {
 			const [z0, a] = P[i], [z1, b] = P[i + 1];
@@ -126,14 +143,31 @@ const PhysRagdoll = {
 			k.material = { friction: 0.35, restitution: 0 };                                // (vidro e lata)
 			k.filterMembershipMask = 128; k.filterCollideMask = this.RAG;
 			shape.addChild(k); kids.push(k); f.dispose();
+			yield;
 		}
 		shape.filterMembershipMask = 128; shape.filterCollideMask = this.RAG;
-		L.set(key, (e = { scene, shape, kids }));
+		const e = { scene, key, y0, shape, kids };
+		L.set(key + '|' + y0, e);
 		if (L.size > this.CABS) {
 			const busy = new Set([...this.live].map((r) => r.cab && r.cab.shape));
 			for (const [k, o] of L) if (o !== e && !busy.has(o.shape)) { L.delete(k); if (o.scene === scene) { o.shape.dispose(); for (const q of o.kids) q.dispose(); } break; }
 		}
 		return e;
+	},
+
+	// As fatias da lataria de um veículo (traseira → frente: [z, topo]), ou null: moto, barco, carro alto.
+	cabSpec(v) {
+		const S = v.spec || {}, h = (S.bodyH || 0.8) / 2;
+		if (v.isBike || v.isBoat || S.noCabin || h > 0.6 || !v.body) return null;
+		// O FEITIO vem do modelo desenhado (CarArt3D.profileOf): fatias da traseira à frente, do alto da caixa do carro até a lataria. Sem
+		// modelo 3D, um perfil médio de sedã. A batida em si (o para-choque) segue sendo com a caixa do carro, que tem a massa dele.
+		const V = v.visual, F = V && V.modelId && typeof CarArt3D !== 'undefined' ? CarArt3D.profileOf(V.modelId) : null, L = S.len || 4, hz = (L - 0.3) / 2;
+		const p = v.body.position, y0 = F ? V.y - 1.5 + (typeof Relief !== 'undefined' ? Relief.floor(p.x, p.z) : 0) - p.y : h;
+		const P = F ? F.top.map((t, i) => { const z = Math.max(-hz, Math.min(hz, (i * F.dz - F.hl) * V.k)); return [z, Math.min(y0 + t * V.k, h + (hz - Math.abs(z)) * 1.2)]; })
+			: [[-0.38 * L, h], [-0.24 * L, h + 0.5], [0.04 * L, h + 0.5], [0.2 * L, h]];
+		// (rente às pontas ela desce até a caixa: quem leva a pancada do para-choque é a caixa, que perde velocidade com ela)
+		const w = F ? F.hw * V.k * 0.92 : (S.wid || 1.8) * 0.4;
+		return { key: [F ? V.modelId : '', F ? V.k : 1, h, L, w].join(), y0, P, w, lo: h - 0.12, h };
 	},
 
 	// SEGURAR o corpo deitado deste ator (arrastar, carregar): o ragdoll físico parado na pose de agora. null = não cabe (sem Havok, sem
@@ -432,31 +466,25 @@ class PhysRagdollInst {
 	}
 	// A LATARIA do carro que o atinge, acima da caixa física dele: capô, para-brisa inclinado, teto e porta-malas, só para este corpo.
 	_cabin(v) {
-		const S = v.spec || {}, h = (S.bodyH || 0.8) / 2;
-		if (v.isBike || v.isBoat || S.noCabin || h > 0.6 || !v.body) return;
-		// O FEITIO vem do modelo desenhado (CarArt3D.profileOf): fatias da traseira à frente, do alto da caixa do carro até a lataria. Sem
-		// modelo 3D, um perfil médio de sedã. A batida em si (o para-choque) segue sendo com a caixa do carro, que tem a massa dele.
-		const V = v.visual, F = V && V.modelId && typeof CarArt3D !== 'undefined' ? CarArt3D.profileOf(V.modelId) : null, L = S.len || 4, hz = (L - 0.3) / 2;
-		const p = v.body.position, y0 = F ? Math.round((V.y - 1.5 + (typeof Relief !== 'undefined' ? Relief.floor(p.x, p.z) : 0) - p.y) * 25) / 25 : h;      // (de 4 em 4 cm: a mesma forma serve outra vez)
-		const P = F ? F.top.map((t, i) => { const z = Math.max(-hz, Math.min(hz, (i * F.dz - F.hl) * V.k)); return [z, Math.min(y0 + t * V.k, h + (hz - Math.abs(z)) * 1.2)]; })
-			: [[-0.38 * L, h], [-0.24 * L, h + 0.5], [0.04 * L, h + 0.5], [0.2 * L, h]];
-		// (rente às pontas ela desce até a caixa: quem leva a pancada do para-choque é a caixa, que perde velocidade com ela)
-		const w = F ? F.hw * V.k * 0.92 : (S.wid || 1.8) * 0.4, lo = h - 0.12;
-		const { shape, kids } = PhysRagdoll.cabShape(this.scene, [F ? V.modelId : '', F ? V.k : 1, y0, h, L, w].join(), P, w, lo, h);
+		const S = PhysRagdoll.cabSpec(v);
+		if (!S) return;
+		const { shape, kids, y0 } = PhysRagdoll.cabShape(this.scene, S.key, S.y0, S.P, S.w, S.lo, S.h);
 		if (!kids.length) return;
 		const m = new BABYLON.TransformNode('ragCabin', this.scene);
 		m.rotationQuaternion = new BABYLON.Quaternion();
 		const body = new BABYLON.PhysicsBody(m, BABYLON.PhysicsMotionType.ANIMATED, false, this.scene);
 		body.shape = shape; body.disablePreStep = false;
-		this.cab = { v, node: m, body, shape };
+		this.cab = { v, node: m, body, shape, dy: S.y0 - y0 };
 		this._cabTick();
 	}
 	_cabTick() {
 		const K = this.cab;
 		if (!K) return;
 		if (!K.v.body || !K.v.phys) { this._cabOff(); return; }
-		K.node.position.copyFrom(K.v.body.position);
-		if (K.v.body.rotationQuaternion) K.node.rotationQuaternion.copyFrom(K.v.body.rotationQuaternion);
+		const q = K.v.body.rotationQuaternion, o = K.off || (K.off = new BABYLON.Vector3());
+		o.set(0, K.dy, 0);
+		if (q) { K.node.rotationQuaternion.copyFrom(q); o.rotateByQuaternionToRef(q, o); }
+		K.v.body.position.addToRef(o, K.node.position);
 		K.body.setLinearVelocity(K.v.velocity);
 		this._yield(K);
 	}
@@ -492,15 +520,46 @@ class PhysRagdollInst {
 		if (typeof WaterMath !== 'undefined' && WaterMath.isWet(x, z)) return AquaticLocomotionController.floatY(x, z);
 		return typeof Relief !== 'undefined' ? (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : 0;
 	}
+	// As linhas da grade W × W de alturas H que ficam (passo `s` entre linhas, `t` ao longo de cada uma): as outras estão a até 1 cm da reta
+	// entre as duas vizinhas que ficaram.
+	static _gridLines(H, W, s, t) {
+		const out = [0];
+		for (let a = 0; a < W - 1;) {
+			let b = a + 1;
+			grow: while (b + 1 < W) {
+				for (let m = a + 1; m <= b; m++) {
+					const f = (m - a) / (b + 1 - a);
+					for (let k = 0; k < W; k++) { const h0 = H[a * s + k * t]; if (Math.abs(h0 + (H[(b + 1) * s + k * t] - h0) * f - H[m * s + k * t]) > 0.01) break grow; }
+				}
+				b++;
+			}
+			out.push(a = b);
+		}
+		return out;
+	}
+	// As colunas e linhas que ficam. Num morro torcido a célula grande, de dois triângulos, sairia do relevo pelo meio: ali fica a grade toda.
+	static _gridCut(H, W) {
+		const X = this._gridLines(H, W, 1, W), Z = this._gridLines(H, W, W, 1);
+		for (let b = 0; b + 1 < Z.length; b++) for (let a = 0; a + 1 < X.length; a++) {
+			const z0 = Z[b] * W, z1 = Z[b + 1] * W;
+			if (X[a + 1] - X[a] + Z[b + 1] - Z[b] > 2 && Math.abs(H[z0 + X[a]] + H[z1 + X[a + 1]] - H[z0 + X[a + 1]] - H[z1 + X[a]]) > 0.08) { const T = Array.from({ length: W }, (_, i) => i); return [T, T]; }
+		}
+		return [X, Z];
+	}
 	// O pedaço de chão do relevo debaixo do corpo (Relief.floor: calçada, meio-fio, encosta), refeito quando a bacia sai de perto do meio.
 	_ground(cx, cz) {
 		if (this.gBody) { this.gBody.dispose(); this.gShape.dispose(); this.gMesh.dispose(); }
-		const N = 24, S = 12, scene = this.scene;                                   // (um ponto a cada 0,5 m: o meio-fio fica no lugar)
-		const m = BABYLON.MeshBuilder.CreateGround('ragGround', { width: S, height: S, subdivisions: N, updatable: true }, scene);
-		m.position.set(Math.round(cx), 0, Math.round(cz));
-		const pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-		for (let i = 0; i < pos.length; i += 3) pos[i + 1] = PhysRagdollInst.floorAt(m.position.x + pos[i], m.position.z + pos[i + 2]);
-		m.updateVerticesData(BABYLON.VertexBuffer.PositionKind, pos);
+		const N = 24, S = 12, W = N + 1, scene = this.scene, gx = Math.round(cx), gz = Math.round(cz);      // (um ponto a cada 0,5 m: o meio-fio fica no lugar)
+		const H = PhysRagdollInst._gH || (PhysRagdollInst._gH = new Float32Array(W * W)), at = (i) => i * S / N - S / 2;
+		for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) H[j * W + i] = PhysRagdollInst.floorAt(gx + at(i), gz + at(j));
+		// (só as linhas que fazem diferença: no plano são 2 triângulos em vez de 1.152, e montar a forma no Havok custava ~3 ms)
+		const [X, Z] = PhysRagdollInst._gridCut(H, W), vd = new BABYLON.VertexData(), nx = X.length;
+		vd.positions = []; vd.indices = [];
+		for (const j of Z) for (const i of X) vd.positions.push(at(i), H[j * W + i], at(j));
+		for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < nx; i++) { const a = j * nx + i, b = a + nx; vd.indices.push(a + 1, b + 1, b, a, a + 1, b); }
+		const m = new BABYLON.Mesh('ragGround', scene);
+		vd.applyToMesh(m);
+		m.position.set(gx, 0, gz);
 		m.isVisible = false; m.isPickable = false; m.layerMask = 0;
 		m.computeWorldMatrix(true);
 		const body = new BABYLON.PhysicsBody(m, BABYLON.PhysicsMotionType.STATIC, false, scene), shape = new BABYLON.PhysicsShapeMesh(m, scene);

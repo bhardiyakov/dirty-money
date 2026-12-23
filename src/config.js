@@ -55,7 +55,9 @@ const Config = {
 			// fluidez (tests/103_fluidez): cubic = Catmull-Rom entre os quadros do clipe (false: linear); inertia = a pose de partida de uma
 			// transição segue com a velocidade que tinha e perde o embalo em fadeTau s (false: congelada, como antes)
 			cubic: true, inertia: true, fadeTau: 0.05,
-			fadeWater: 0.32 },
+			fadeWater: 0.32,
+			// frames per second the generator samples each 3D clip at: 30, or 60 with `?clipfps=60` (twice the memory per clip)
+			clipFps: typeof location !== 'undefined' && /[?&]clipfps=60\b/.test(location.search) ? 60 : 30 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
 		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para — o corpo
