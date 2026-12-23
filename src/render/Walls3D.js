@@ -196,16 +196,20 @@ const Walls3D = {
 
     // O lugar da janela (i, j) do lado F — o MESMO cálculo do shader (térreo, tipo da janela na mistura, a folha, o ar…).
     // → { R: [x0, x1, y0, y1] (frações da baia e do andar), door (0 janela, 1 porta, 2 porta de aço, 3 portão, 4 portaria, 5 garagem), wk (tipo) }
+    // (R só é lido: os vãos fixos são constantes, e o da porta fica guardado pela largura da baia)
+    HOLE: { steel: [0.06, 0.94, 0, 0.8], lobby: [0.04, 0.96, 0, 0.86], garage: [0.1, 0.9, 0, 0.76], gate: [0.15, 0.85, 0, 0.72], shut: [0.1, 0.9, 0, 0.75] },
+    _doors: new Map(),
     cell(st, i, j, k) {
-        const B = st.bay, ih = this.ih, h1 = ih(i, j, k), dr = [0.5 - 0.5 / B, 0.5 + 0.5 / B, 0, 0.73];
+        const B = st.bay, ih = this.ih, H = this.HOLE, h1 = ih(i, j, k);
+        let dr = this._doors.get(B); if (!dr) this._doors.set(B, dr = [0.5 - 0.5 / B, 0.5 + 0.5 / B, 0, 0.73]);
         let R = st.w, door = 0, wk = st.winId;
         if (j === 0) {
             const g = st.grId;
             if (g === 1) { if (h1 < 0.42) { door = 1; R = dr; } }
-            else if (g === 2) { door = 2; R = [0.06, 0.94, 0, 0.8]; }
-            else if (g === 3) { door = 4; R = [0.04, 0.96, 0, 0.86]; }
-            else if (g === 4) { if (h1 < 0.5) { door = 5; R = [0.1, 0.9, 0, 0.76]; } else if (h1 < 0.72) { door = 1; R = dr; } }
-            else if (g === 5) { if (h1 < 0.3) { door = 1; R = dr; } else if (h1 < 0.42) { door = 3; R = [0.15, 0.85, 0, 0.72]; } else if (h1 < 0.52) { door = 2; R = [0.1, 0.9, 0, 0.75]; } }
+            else if (g === 2) { door = 2; R = H.steel; }
+            else if (g === 3) { door = 4; R = H.lobby; }
+            else if (g === 4) { if (h1 < 0.5) { door = 5; R = H.garage; } else if (h1 < 0.72) { door = 1; R = dr; } }
+            else if (g === 5) { if (h1 < 0.3) { door = 1; R = dr; } else if (h1 < 0.42) { door = 3; R = H.gate; } else if (h1 < 0.52) { door = 2; R = H.shut; } }
         }
         if (wk === 12) { const hk = ih(i + 5, j + 13, k + 1); wk = hk < 0.28 ? 1 : hk < 0.46 ? 2 : hk < 0.62 ? 3 : hk < 0.78 ? 8 : hk < 0.86 ? 14 : 1; }
         return { R, door, wk, h1, h2: ih(i + 17, j + 5, k + 3), hA: ih(i + 29, j + 11, k + 7) };
@@ -347,12 +351,12 @@ const Walls3D = {
         // (a faixa longe termina no plano de corte da câmera — no Low ele fica colado na névoa, Config.perf.tightFar: lá a faixa longe ia a
         // 144 m com o corte em ~86 m, peças que a placa processava e o recorte jogava fora)
         const cut = Math.min(cam.maxZ > 0 ? cam.maxZ : Infinity, typeof AirLod !== 'undefined' ? AirLod.bigCut() : Infinity) + 6;      // (o recorte da câmera e a faixa das grandes do LOD)
-        if (!force && B.last && Math.hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (cut === B.last.cut || Math.abs(cut - B.last.cut) < 4)) return;
+        if (!force && B.last && hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (cut === B.last.cut || Math.abs(cut - B.last.cut) < 4)) return;
         B.last = { x: P.x, y: P.y, z: P.z, cut };
         const k = this.lodScale, NEAR = this.LOD.near * k, MID = this.LOD.mid * k, FAR = Math.min(this.LOD.far * k, cut), R = this.BUCKET * 0.72;
         let changed = force;
         for (const b of B.buckets) {
-            const yc = Math.max(b.y0, Math.min(b.y1, P.y)), d = Math.max(0, Math.hypot(b.cx - P.x, yc - P.y, b.cz - P.z) - R);
+            const yc = Math.max(b.y0, Math.min(b.y1, P.y)), d = Math.max(0, hypot(b.cx - P.x, yc - P.y, b.cz - P.z) - R);
             const nb = d < (b.band === 0 ? NEAR * 1.1 : NEAR) ? 0 : d < (b.band === 1 ? MID * 1.1 : MID) ? 1 : d < (b.band === 2 ? FAR * 1.1 : FAR) ? 2 : 3;
             if (nb !== b.band) { b.band = nb; changed = true; }
         }

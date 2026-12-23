@@ -51,6 +51,8 @@ const HeroGLB = {
 		m.setEnabled(false); m.isPickable = false;
 		return m;
 	},
+	// Outra malha com a MESMA geometria. (Mesh.clone copia propriedade por propriedade e refaz a caixa varrendo os vértices: ~1 ms por boneco)
+	twin(src, name, parent) { const m = new BABYLON.Mesh(name, src.getScene(), parent); src.geometry.applyToMesh(m); return m; },
 	// A MALHA DE RESOLUÇÃO REDUZIDA (os NPCs de longe — o nível de detalhe L2 e L3 do Char3D): por AGRUPAMENTO DE VÉRTICES numa grade 3D.
 	// Os vértices de uma célula viram um só (a posição média da célula); a ilha da textura é respeitada (o vértice da costura de cada ilha
 	// fica com o UV dela — a textura não escorre de uma ilha à outra), e o vértice que sobra herda os pesos dos ossos do vértice mais perto
@@ -585,7 +587,7 @@ class HeroGLBRig {
 		const nm = opts.name || 'heroi_glb';
 		this.conv = new BABYLON.TransformNode(nm, scene);
 		this.conv.parent = C3.root;
-		const mesh = this.mesh = HeroGLB.source(scene, D).clone(nm + '_malha', this.conv);
+		const mesh = this.mesh = HeroGLB.twin(HeroGLB.source(scene, D), nm + '_malha', this.conv);
 		mesh.setEnabled(true);
 		mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh._char3d = true;
 		mesh.renderingGroupId = C3.actor.mesh.renderingGroupId;
@@ -673,7 +675,7 @@ class HeroGLBRig {
 		if (m === undefined) {
 			if (this.lodLater && !HeroGLB.reducedReady(this.D, this.lodTris[want - 1])) { this.lodLater(this.lodTris[want - 1]); return; }      // (not made yet: NpcGLB makes it in steps; this level waits)
 			const src = HeroGLB.reduced(this.mesh0().getScene(), this.D, this.lodTris[want - 1]);
-			m = this.lodMeshes[want] = src ? src.clone(this.conv.name + '_lod' + want, this.conv) : null;
+			m = this.lodMeshes[want] = src ? HeroGLB.twin(src, this.conv.name + '_lod' + want, this.conv) : null;
 			if (m) { m.setEnabled(false); m.skeleton = this.skel; m.numBoneInfluencers = 4; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m._char3d = true; }
 		}
 		if (!m) m = this.mesh0();                                                  // (o modelo já é leve: a cheia)
@@ -764,7 +766,7 @@ class HeroGLBRig {
 					H3.toQ(R, qa); H3.toQ(Rg[e.mix[0]], qb);
 					const f = e.mix[1], dt = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3], sb = dt < 0 ? -f : f;
 					for (let c = 0; c < 4; c++) q[c] = qa[c] * (1 - f) + qb[c] * sb;
-					const L = Math.hypot(q[0], q[1], q[2], q[3]); for (let c = 0; c < 4; c++) q[c] /= L;
+					const L = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (let c = 0; c < 4; c++) q[c] /= L;
 					R = H3.ofQ(q, HeroGLBRig._mx);
 				}
 				H3.mul(R, e.base, W[k]);

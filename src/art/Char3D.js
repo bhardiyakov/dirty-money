@@ -937,7 +937,7 @@ const C3Q = {
 	nlerp(A, a, B, b, t, q) {
 		const s = A[a] * B[b] + A[a + 1] * B[b + 1] + A[a + 2] * B[b + 2] + A[a + 3] * B[b + 3] < 0 ? -1 : 1, u = 1 - t;
 		const x = A[a] * u + B[b] * t * s, y = A[a + 1] * u + B[b + 1] * t * s, z = A[a + 2] * u + B[b + 2] * t * s, w = A[a + 3] * u + B[b + 3] * t * s;
-		const l = Math.hypot(x, y, z, w) || 1;
+		const l = Math.sqrt(x * x + y * y + z * z + w * w) || 1;
 		q[0] = x / l; q[1] = y / l; q[2] = z / l; q[3] = w / l;
 	},
 	// CATMULL-ROM entre B e C, com A antes e D depois (os quadros vizinhos do clipe): a velocidade passa CONTÍNUA de um quadro-chave para
@@ -1500,7 +1500,7 @@ class Char3DActor {
 			const ax = F[i * 4], ay = F[i * 4 + 1], az = F[i * 4 + 2], aw = F[i * 4 + 3], bx = -qp[0], by = -qp[1], bz = -qp[2], bw = qp[3];
 			let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
 			if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
-			const s = Math.hypot(x, y, z), ang = 2 * Math.atan2(s, w), k = s > 1e-7 ? Math.min(maxW, ang / dtp) / s : 0;
+			const s = hypot(x, y, z), ang = 2 * Math.atan2(s, w), k = s > 1e-7 ? Math.min(maxW, ang / dtp) / s : 0;
 			W[i * 3] = x * k; W[i * 3 + 1] = y * k; W[i * 3 + 2] = z * k;
 			for (let r = 0; r < 3; r++) { const dv = (out[i * 12 + r * 4 + 3] - Pv[i * 12 + r * 4 + 3]) / dtp; V[i * 3 + r] = Math.max(-maxV, Math.min(maxV, dv)); }
 		}
@@ -1519,7 +1519,7 @@ class Char3DActor {
 			let src = F, so = i * 4, tx = T[i * 3], ty = T[i * 3 + 1], tz = T[i * 3 + 2];
 			if (e > 0) {
 				// a pose de partida girada por ω·e (quatérnio do eixo-ângulo) e deslocada por v·e
-				const wx = W[i * 3] * e, wy = W[i * 3 + 1] * e, wz = W[i * 3 + 2] * e, a = Math.hypot(wx, wy, wz);
+				const wx = W[i * 3] * e, wy = W[i * 3 + 1] * e, wz = W[i * 3 + 2] * e, a = hypot(wx, wy, wz);
 				const sn = a > 1e-7 ? Math.sin(a / 2) / a : 0.5, rx = wx * sn, ry = wy * sn, rz = wz * sn, rw = Math.cos(a / 2);
 				const bx = F[so], by = F[so + 1], bz = F[so + 2], bw = F[so + 3];
 				S[0] = rw * bx + rx * bw + ry * bz - rz * by; S[1] = rw * by - rx * bz + ry * bw + rz * bx;

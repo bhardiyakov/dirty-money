@@ -45,14 +45,14 @@ const Occlusion = {
 			const c = this._grid.get(i * 4096 + j);
 			if (c) for (const o of c) {
 				if (ex > o.x0 - 0.5 && ex < o.x1 + 0.5 && ez > o.z0 - 0.5 && ez < o.z1 + 0.5) continue;      // (o olho dentro ou colado)
-				o.far = Math.hypot(Math.max(Math.abs(o.x0 - ex), Math.abs(o.x1 - ex)), Math.max(Math.abs(o.z0 - ez), Math.abs(o.z1 - ez)));
+				o.far = hypot(Math.max(Math.abs(o.x0 - ex), Math.abs(o.x1 - ex)), Math.max(Math.abs(o.z0 - ez), Math.abs(o.z1 - ez)));
 				near.push(o);
 			}
 		}
 		near.sort((a, b) => a.far - b.far);
 		for (const o of near) {
 			const mid = Math.atan2((o.z0 + o.z1) / 2 - ez, (o.x0 + o.x1) / 2 - ex), S = this._span(o.x0 - ex, o.z0 - ez, o.x1 - ex, o.z1 - ez, mid), dy = o.top - ey;
-			const close = Math.max(0.5, Math.hypot(Math.max(o.x0 - ex, 0, ex - o.x1), Math.max(o.z0 - ez, 0, ez - o.z1)));
+			const close = Math.max(0.5, hypot(Math.max(o.x0 - ex, 0, ex - o.x1), Math.max(o.z0 - ez, 0, ez - o.z1)));
 			const a = Math.ceil((mid + S[0] + Math.PI) * U), b = Math.floor((mid + S[1] + Math.PI) * U);
 			let e0 = -1;
 			for (let i = a; i <= b; i++) {
@@ -84,7 +84,7 @@ const Occlusion = {
 		const ex = this._ex, ez = this._ez, dx = Math.max(x0 - ex, 0, ex - x1), dz = Math.max(z0 - ez, 0, ez - z1), d = Math.sqrt(dx * dx + dz * dz);
 		if (!(d > this.NEAR)) return false;
 		const dy = y1 - this._ey, N = this.BINS, K = this.STEPS, cnt = this._n, D = this._d, T = this._t, U = N / (Math.PI * 2);
-		const t = dy > 0 ? dy / d : dy / Math.hypot(Math.max(Math.abs(x0 - ex), Math.abs(x1 - ex)), Math.max(Math.abs(z0 - ez), Math.abs(z1 - ez)));
+		const t = dy > 0 ? dy / d : dy / hypot(Math.max(Math.abs(x0 - ex), Math.abs(x1 - ex)), Math.max(Math.abs(z0 - ez), Math.abs(z1 - ez)));
 		const mid = Math.atan2((z0 + z1) / 2 - ez, (x0 + x1) / 2 - ex), S = this._span(x0 - ex, z0 - ez, x1 - ex, z1 - ez, mid);
 		for (let i = Math.floor((mid + S[0] + Math.PI) * U), b = Math.floor((mid + S[1] + Math.PI) * U); i <= b; i++) {
 			const p = ((i % N) + N) % N;
@@ -104,7 +104,7 @@ const Occlusion = {
 		const E = cam.globalPosition, P = scene.frustumPlanes, out = this._out.data, A = list.data;
 		if (Math.abs(E.x - this._ex) + Math.abs(E.y - this._ey) + Math.abs(E.z - this._ez) > 0.02) this._horizon(E.x, E.y, E.z);
 		this.live = true;
-		out.length = 0; st.tested = st.hidden = 0;
+		let n = 0; st.tested = st.hidden = 0;                                       // (por índice: `length = 0` soltaria a memória da lista a cada quadro)
 		for (let i = 0; i < list.length; i++) {
 			const m = A[i];
 			if (!m.alwaysSelectAsActiveMesh && !m._cullAlways) {
@@ -112,9 +112,10 @@ const Occlusion = {
 				const b = m.getBoundingInfo().boundingBox, a = b.minimumWorld, z = b.maximumWorld;
 				if (m.isInFrustum(P)) { st.tested++; if (this.hides(a.x, a.y, a.z, z.x, z.y, z.z)) { st.hidden++; continue; } }
 			}
-			out.push(m);
+			out[n++] = m;
 		}
-		this._out.length = out.length;
+		for (let i = n; i < this._out.length; i++) out[i] = null;                   // (solta as malhas que sobraram, sem encolher o array)
+		this._out.length = n;
 		return this._out;
 	},
 };
