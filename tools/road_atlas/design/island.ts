@@ -17,8 +17,8 @@ export const ISLAND: readonly StreetSpec[] = [
 	// ---- west half: one long local street, broken at the avenues of the bridges
 	street('w_n', 'R. Orestes Barbosa Lima', 'local2', '<>', [[597, 772], [548, 778], [540, 840], [552, 921]], { radiusM: 30 }),
 	street('w_m', 'R. Haroldo Lopes', 'local2', '<>', [[546, 713], [532, 600], [520, 450], [514, 300], [520, 150], [534, 66], [591, 60]], { radiusM: 40 }),
-	street('w_s', 'R. Haroldo Lopes', 'local2', '<>', [[556, -1], [542, -100], [528, -250], [522, -400], [536, -520], [540, -628]], { radiusM: 90 }),
-	street('w_t', 'R. das Gaivotas', 'local2', '<>', [[532, -628], [526, -720], [545, -790], [536, -834]], { radiusM: 60 }),
+	street('w_s', 'R. Haroldo Lopes', 'local2', '<>', [[556, -1], [542, -100], [528, -250], [522, -400], [536, -520], [560, -628]], { radiusM: 90 }),
+	street('w_t', 'R. das Gaivotas', 'local2', '<>', [[522, -628], [526, -720], [545, -790], [536, -834]], { radiusM: 60 }),
 
 	// ---- shore road to the long street and long street to the pair
 	street('x_1', 'R. Capitão Barbosa', 'local2', '<>', [[444, 612], [534, 612]]),
@@ -37,7 +37,7 @@ export const ISLAND: readonly StreetSpec[] = [
 	street('x_14', 'R. Tauá', 'local2', '<>', [[535, -156], [600, -156]]),
 	street('x_15', 'R. da Ribeira', 'local2', '<>', [[526, -290], [599, -290]]),
 	street('x_16', 'R. Zumbi dos Palmares', 'local2', '<>', [[526, -432], [597, -432]]),
-	street('x_17', 'R. Moneró', 'local2', '<>', [[538, -560], [595, -560]]),
+	street('x_17', 'R. Moneró', 'local2', '<>', [[545, -560], [595, -560]]),
 	street('x_18', 'R. Jardim Atlântico', 'local2', '<>', [[463, -704], [527, -704]]),
 	street('x_19', 'R. Portuguesa', 'local2', '<>', [[536, -762], [600, -762]]),
 	street('x_20', 'R. das Pitangueiras', 'local2', '<>', [[454, 812], [541, 822]]),

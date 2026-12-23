@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { compile } from './compile.ts';
 import { DESIGN } from './design/index.ts';
+import { gameFile } from './game.ts';
 import { atlasBounds, renderSections, renderSvg, type Terrain } from './render.ts';
 import { type RoadAtlas, type Side, type Socket } from './types.ts';
 import { printReport, validate, type Report } from './validate.ts';
@@ -68,6 +69,7 @@ function main(argv: readonly string[]): void {
 	if (problems.length || !report.ok) process.exit(1);
 	const terrain = JSON.parse(readFileSync(`${HERE}terrain.json`, 'utf8')) as Terrain;
 	out.set('tools/road_atlas/atlas.json', toJson(atlas));
+	out.set('src/map/RoadAtlasData.js', gameFile(atlas));
 	out.set('docs/atlas-viario/atlas.svg', renderSvg(atlas, { bounds: atlasBounds(atlas), scale: 0.9, terrain, labels: false, title: 'Atlas viário 3 x 2' }));
 	out.set('docs/atlas-viario/secoes.svg', renderSections(atlas));
 	if (existsSync(ROOT + DOC)) out.set(DOC, fillDocument(readFileSync(ROOT + DOC, 'utf8'), { medidas: metricsTable(report), sockets: socketTable(atlas), auditoria: auditTable(report), contagem: countsTable(atlas) }));
