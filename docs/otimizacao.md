@@ -1282,3 +1282,27 @@ São tempos de processador: o ganho em FPS numa placa real é para medir no apar
 
 Picos que sobraram: montar o esqueleto do NPC (`HeroGLBRig`, até ~5 ms), ler os pixels da roupa (`getImageData`, até ~8 ms), o posto novo
 entrando (~8 ms) e poste derrubado (~7 ms). Teste: `alta_velocidade`.
+
+## Memória de geometria do mapa novo
+
+O mapa novo levou o perfil do celular a ~249 MB de vértices e ~5.400 malhas (o teste `celular` pede menos de 230 MB e 5.000). O corte
+sai de vértices que ninguém vê, não de detalhe:
+
+| | antes | depois |
+| --- | --- | --- |
+| celular: geometria | 246 MB | 201 MB |
+| celular: malhas | 5.333 | 4.250 |
+| High: geometria | 251 MB | 206 MB |
+
+- **Tampas e caixas giradas** (`MeshBatch._cap`, `obox`): um vértice por canto, em vez de triângulos soltos com três cada.
+- **Faces encostadas** (`skip` em `MeshBatch.solid/walls`): as costas das peças da vitrine (dão para a parede), o topo dos pilares e das
+  vigas debaixo da casa, as pontas das lâminas da casa de máquinas.
+- **Vitrines sem UV**: o material é de cor por vértice, a coordenada de textura era zero.
+- **Normal e cor em 8 bits** também na fiação, no mapa de longe e no autódromo (`MeshBatch.pack`). `wallGrime` fica em float: a "cor" dele
+  guarda sementes fora de 0..1.
+- **Só no celular**, postes, placas, brilhos e meio-fio em pedaços de 256 u (`Config.world.detailChunk`): ~1.000 malhas a menos.
+- **Laje embaixo das casas em pilares** (`WorldBuilder._footing`): vistas de baixo elas eram ocas, com o céu entre os pilares.
+
+Conferência: as mesmas câmeras nas duas versões, só com o mundo parado. Lojas (dia e noite), oficina, telhado, cidade do alto e mapa de
+longe: no máximo 0,002 % dos pixels mudam. Autódromo: a diferença é igual à de rodar o mesmo código duas vezes. Serra: muda a laje nova.
+Favela: some um fio claro de 2 cm da viga que vazava junto da parede.

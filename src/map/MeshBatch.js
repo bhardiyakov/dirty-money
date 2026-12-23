@@ -109,39 +109,51 @@ class MeshBatch {
     }
 
     // Quatro paredes de um prisma de y0 a y1. uvFn(s, y, face) -> [u, v],
-    // onde s = distância ao longo da parede, crescendo para a direita de quem olha de fora.
-    walls(x0, z0, x1, z1, y0, y1, uvFn, color) {
+    // onde s = distância ao longo da parede, crescendo para a direita de quem olha de fora. skip: as faces que ninguém vê ('nsew').
+    walls(x0, z0, x1, z1, y0, y1, uvFn, color, skip = '') {
         // Norte (z = z1, normal +z): a direita de quem olha é -x.
-        this.quad([x1, y1, z1], [x0, y1, z1], [x1, y0, z1], [x0, y0, z1], [0, 0, 1],
+        if (!skip.includes('n')) this.quad([x1, y1, z1], [x0, y1, z1], [x1, y0, z1], [x0, y0, z1], [0, 0, 1],
             [uvFn(0, y1, 'n'), uvFn(x1 - x0, y1, 'n'), uvFn(0, y0, 'n'), uvFn(x1 - x0, y0, 'n')], color);
         // Sul (z = z0, normal -z): direita = +x.
-        this.quad([x0, y1, z0], [x1, y1, z0], [x0, y0, z0], [x1, y0, z0], [0, 0, -1],
+        if (!skip.includes('s')) this.quad([x0, y1, z0], [x1, y1, z0], [x0, y0, z0], [x1, y0, z0], [0, 0, -1],
             [uvFn(0, y1, 's'), uvFn(x1 - x0, y1, 's'), uvFn(0, y0, 's'), uvFn(x1 - x0, y0, 's')], color);
         // Leste (x = x1, normal +x): direita = +z.
-        this.quad([x1, y1, z0], [x1, y1, z1], [x1, y0, z0], [x1, y0, z1], [1, 0, 0],
+        if (!skip.includes('e')) this.quad([x1, y1, z0], [x1, y1, z1], [x1, y0, z0], [x1, y0, z1], [1, 0, 0],
             [uvFn(0, y1, 'e'), uvFn(z1 - z0, y1, 'e'), uvFn(0, y0, 'e'), uvFn(z1 - z0, y0, 'e')], color);
         // Oeste (x = x0, normal -x): direita = -z.
-        this.quad([x0, y1, z1], [x0, y1, z0], [x0, y0, z1], [x0, y0, z0], [-1, 0, 0],
+        if (!skip.includes('w')) this.quad([x0, y1, z1], [x0, y1, z0], [x0, y0, z1], [x0, y0, z0], [-1, 0, 0],
             [uvFn(0, y1, 'w'), uvFn(z1 - z0, y1, 'w'), uvFn(0, y0, 'w'), uvFn(z1 - z0, y0, 'w')], color);
     }
 
-    // Caixa completa (topo + paredes) com UVs triviais — para peças de cor sólida.
-    solid(x0, z0, x1, z1, y0, y1, color) {
+    // Caixa (topo + paredes) com UVs triviais — para peças de cor sólida. skip: as faces encostadas em outra peça ('t' = topo, 'nsew').
+    solid(x0, z0, x1, z1, y0, y1, color, skip = '') {
         const uv0 = () => [0, 0];
-        this.top(x0, z0, x1, z1, y1, uv0, color);
-        this.walls(x0, z0, x1, z1, y0, y1, uv0, color);
+        if (!skip.includes('t')) this.top(x0, z0, x1, z1, y1, uv0, color);
+        this.walls(x0, z0, x1, z1, y0, y1, uv0, color, skip);
     }
 
     // Cilindro em pé (caixa-d'água, tambor): `seg` faces laterais com a normal de cada uma e a tampa em leque. UVs triviais.
     cyl(cx, cz, r, y0, y1, color, seg = 8) {
-        const uv = [[0, 0], [0, 0], [0, 0], [0, 0]], uv3 = [[0, 0], [0, 0], [0, 0]], P = [];
+        const uv = [[0, 0], [0, 0], [0, 0], [0, 0]], P = [], rim = [];
         for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; P.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r, a]); }
         for (let i = 0; i < seg; i++) {
             const [ax, az] = P[i], [bx, bz] = P[i + 1], m = (P[i][2] + P[i + 1][2]) / 2, n = [Math.cos(m), 0, Math.sin(m)];
             // (de fora: A = P[i], B = P[i + 1] — a ordem do quad que a face de fora mostra)
             this.quad([ax, y1, az], [bx, y1, bz], [ax, y0, az], [bx, y0, bz], n, uv, color);
-            this.tri([cx, y1, cz], [ax, y1, az], [bx, y1, bz], [0, 1, 0], uv3, color);
+            rim.push([ax, y1, az]);
         }
+        this._cap(rim, [0, 1, 0], color);
+    }
+
+    // Tampa: um polígono convexo em leque a partir do 1º canto — um vértice por canto (triângulos soltos do centro eram três).
+    _cap(P, n, color) {
+        if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
+        const base = this._nv(), [a, b, c] = P;
+        const cx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), cy = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), cz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        const keep = -(cx * n[0] + cy * n[1] + cz * n[2]) >= 0;
+        for (const p of P) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(color[0], color[1], color[2], color.length > 3 ? color[3] : 1); this.uv.push(0, 0); }
+        this._anc(P.length);
+        for (let i = 1; i < P.length - 1; i++) if (keep) this.idx.push(base, base + i, base + i + 1); else this.idx.push(base, base + i + 1, base + i);
     }
 
     // Tubo (tronco de cone) de `a` a `b` ([x, y, z]), raio r0 → r1, `seg` faces (sem tampas): poste, braço curvo, haste.
@@ -178,10 +190,10 @@ class MeshBatch {
     // Caixa girada no chão: centro (cx, cz), eixo (ux, uz) unitário, meio-comprimento hl e meia-largura hw na base (y0) e
     // hl1/hw1 no topo (y1) — o topo menor faz o chanfro (cabeçote de luminária, caixa de semáforo). bottom: desenha a face de baixo.
     obox(cx, cz, ux, uz, hl, hw, y0, y1, color, hl1 = hl, hw1 = hw, bottom = false) {
-        const px = -uz, pz = ux, uv3 = [[0, 0], [0, 0], [0, 0]];
+        const px = -uz, pz = ux;
         const P = (l, w, y) => [cx + ux * l + px * w, y, cz + uz * l + pz * w];
         const b = [P(-hl, -hw, y0), P(hl, -hw, y0), P(hl, hw, y0), P(-hl, hw, y0)], t = [P(-hl1, -hw1, y1), P(hl1, -hw1, y1), P(hl1, hw1, y1), P(-hl1, hw1, y1)];
-        const face = (q, n) => { this.tri(q[0], q[1], q[2], n, uv3, color); this.tri(q[0], q[2], q[3], n, uv3, color); };
+        const face = (q, n) => this._side(q[0], q[1], q[2], q[3], n, color);
         face(t, [0, 1, 0]);
         if (bottom) face(b, [0, -1, 0]);
         const N = [[-px, 0, -pz], [ux, 0, uz], [px, 0, pz], [-ux, 0, -uz]];      // lados: -w, +l, +w, -l
@@ -313,10 +325,10 @@ class MeshBatch {
         this.idx = this.pos.length / 3 > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx);
         if (vertexColors) this.col = new Float32Array(this.col); else this.col = null;
         if (!uvs) this.uv = null;
-        // MUNDO ESTÁTICO ('world_…'): normal e cor em 8 bits normalizados (4 + 4 bytes em vez de 12 + 16 — o vértice cai de 40 para
+        // MUNDO ESTÁTICO ('world_…' e o autódromo): normal e cor em 8 bits normalizados (4 + 4 bytes em vez de 12 + 16 — o vértice cai de 40 para
         // 20 bytes na placa e na RAM; no celular a placa É a RAM). A diferença não aparece: 1/127 na normal, 1/255 na cor. Só o mundo:
         // quem reescreve vértices na CPU (bichos, pássaros, poças) continua em float.
-        if (MeshBatch.compact && name.startsWith('world_') && this._compactTo(mesh)) return this._finish(mesh, material, vertexColors, receiveShadows, alwaysActive);
+        if (MeshBatch.compact && /^(world|speedway)_/.test(name) && this._compactTo(mesh)) return this._finish(mesh, material, vertexColors, receiveShadows, alwaysActive);
         vd.positions = this.pos;
         vd.indices = this.idx;
         vd.normals = this.nor;
@@ -334,23 +346,27 @@ class MeshBatch {
         mesh.freezeWorldMatrix();
         return mesh;
     }
+    // Normal e cor (RGBA) de uma malha parada em 8 bits normalizados: 8 bytes por vértice em vez de 28 (Wires e FarProxy também usam).
+    static fits(C) { for (let i = 0; i < C.length; i++) if (!(C[i] >= 0 && C[i] <= 1.0001)) return false; return true; }
+    static pack(mesh, N, C) {
+        const eng = mesh.getScene().getEngine(), VB = BABYLON.VertexBuffer, n = N.length / 3, nb = new Int8Array(n * 4);
+        for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) nb[v * 4 + k] = Math.round(Math.max(-1, Math.min(1, N[v * 3 + k])) * 127);
+        mesh.setVerticesBuffer(new VB(eng, nb, VB.NormalKind, false, false, 4, false, 0, 3, VB.BYTE, true, true));
+        if (!C) return;
+        const cb = new Uint8Array(n * 4);
+        for (let i = 0; i < cb.length; i++) cb[i] = Math.round(Math.min(1, C[i]) * 255);
+        mesh.setVerticesBuffer(new VB(eng, cb, VB.ColorKind, false, false, 4, false, 0, 4, VB.UNSIGNED_BYTE, true, true));
+    }
     // Vértices compactos (ver build). false = alguma cor fora de 0..1 (não cabe em 8 bits): fica em float.
     _compactTo(mesh) {
         const C = this.col;
-        if (C) for (let i = 0; i < C.length; i++) if (C[i] < 0 || C[i] > 1.0001) return false;
-        const eng = mesh.getScene().getEngine(), VB = BABYLON.VertexBuffer, n = this.pos.length / 3, N = this.nor;
+        if (C && !MeshBatch.fits(C)) return false;
+        const eng = mesh.getScene().getEngine(), VB = BABYLON.VertexBuffer, n = this.pos.length / 3;
         // POSIÇÃO em 16 bits (acabamentos e lojas: peças soltas, sem emenda com o vizinho): o pedaço guarda o centro e a meia-extensão
         // na matriz da malha e o vértice vai como inteiro normalizado (−1..1 — a placa converte sozinha, nenhum shader muda): 8 bytes em
         // vez de 12, erro ≤ 2,4 mm com meia-extensão até 80 u (o pedaço de 64/128 u). Fora disso, float.
         if (!this._quantTo(mesh, eng, n)) mesh.setVerticesData(VB.PositionKind, this.pos, false, 3);
-        const nb = new Int8Array(n * 4);
-        for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) nb[v * 4 + k] = Math.round(Math.max(-1, Math.min(1, N[v * 3 + k])) * 127);
-        mesh.setVerticesBuffer(new VB(eng, nb, VB.NormalKind, false, false, 4, false, 0, 3, VB.BYTE, true, true));
-        if (C) {
-            const cb = new Uint8Array(n * 4);
-            for (let i = 0; i < cb.length; i++) cb[i] = Math.round(Math.min(1, C[i]) * 255);
-            mesh.setVerticesBuffer(new VB(eng, cb, VB.ColorKind, false, false, 4, false, 0, 4, VB.UNSIGNED_BYTE, true, true));
-        }
+        MeshBatch.pack(mesh, this.nor, C);
         if (this.uv) mesh.setVerticesData(VB.UVKind, this.uv, false, 2);
         mesh.setIndices(this.idx, n);
         return true;

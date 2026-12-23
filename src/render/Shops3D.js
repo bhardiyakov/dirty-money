@@ -155,7 +155,8 @@ const Shops3D = {
         // caixa local → mundo (sempre alinhada aos eixos: as lojas estão nos lados do lote)
         const rect = (s0, s1, d0, d1) => side === 'S' ? [a + s0, l.z0 - d1, a + s1, l.z0 - d0] : side === 'N' ? [a + 6 - s1, l.z1 + d0, a + 6 - s0, l.z1 + d1]
             : side === 'W' ? [l.x0 - d1, a + 6 - s1, l.x0 - d0, a + 6 - s0] : [l.x1 + d0, a + s0, l.x1 + d1, a + s1];
-        const box = (B, s0, s1, d0, d1, y0, y1, col) => { const r = rect(s0, s1, d0, d1); B.solid(r[0], r[1], r[2], r[3], Y0 + y0, Y0 + y1, col); };
+        const back = { S: 'n', N: 's', W: 'e', E: 'w' }[side] || 'w';                 // (as costas de toda peça dão para a parede: ninguém vê)
+        const box = (B, s0, s1, d0, d1, y0, y1, col) => { const r = rect(s0, s1, d0, d1); B.solid(r[0], r[1], r[2], r[3], Y0 + y0, Y0 + y1, col, back); };
         // peça pequena atrás do vidro (mercadoria, prateleira): só a frente e o topo — os lados nem aparecem
         const uv0 = () => [0, 0];
         const item = (B, s0, s1, d0, d1, y0, y1, col) => { face(B, s0, s1, y0, y1, d1, null, col); const r = rect(s0, s1, d0, d1); B.top(r[0], r[1], r[2], r[3], Y0 + y1, uv0, col); };
@@ -189,7 +190,7 @@ const Shops3D = {
             const n = 13, h = 1.62 / n;
             for (let k = 0; k < n; k++) {
                 const y0 = 0.12 + k * h, c = k % 2 ? [0.66, 0.68, 0.71] : [0.58, 0.6, 0.64];
-                box(b, 0.6, 5.4, 0.04, 0.09 + (k % 2) * 0.015, y0, y0 + h, c);
+                item(b, 0.6, 5.4, 0.04, 0.09 + (k % 2) * 0.015, y0, y0 + h, c);      // (as pontas entram nos pilares)
             }
             box(b, 0.6, 5.4, 0.04, 0.11, 0.06, 0.12, [0.16, 0.16, 0.18]);                    // a barra de baixo
             box(b, 0.6, 5.4, 0.0, 0.035, 0, 0.06, ga([1, 0.72, 0.4], 0.75));                // a fresta com a luz da oficina
