@@ -162,6 +162,7 @@ const RegionMap = {
 			const b = strip.outer[Math.min(i, strip.outer.length - 1)], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
 			paint(this.promenade, x, z, 4, 4); paint(this.servedBeach, x, z, 48, REGION_CELL);
 		});
+		for (const kiosk of Landmarks.kiosks) paint(this.promenade, kiosk.x, kiosk.z, 6, 4);		// (they stand on the sand, but belong to the walkway)
 		for (const s of CityGrid.beachSpots) paint(this.servedBeach, s.x, s.z, 14, REGION_CELL);
 	},
 

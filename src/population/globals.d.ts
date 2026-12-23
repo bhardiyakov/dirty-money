@@ -38,7 +38,7 @@ declare const Airport: { PARK: Rect; FORE: Rect; covers(x: number, z: number, ma
 declare const Speedway: { site: { box: { x0: number; z0: number; x1: number; z1: number }; gate: { x: number; z: number } } | null };
 declare const Marina: { xe?: number; ZC: number };
 declare const Corcovado: { C: { x: number; z: number }; CABLE: { a: Rect }; W(x: number, z: number): [number, number] };
-declare const Landmarks: { BONDE: { a: Rect }; beach?: { strips: { inner: Rect[]; outer: Rect[] }[] } | null };
+declare const Landmarks: { BONDE: { a: Rect }; kiosks: { x: number; z: number }[]; beach?: { strips: { inner: Rect[]; outer: Rect[] }[] } | null };
 declare const Standing: { inFavela(x: number, z: number): boolean; territoryAt(x: number, z: number): { id: string } | null };
 declare const Bairros: { zoneAt(x: number, z: number): string | null };
 declare const Suburbios: { zoneAt(x: number, z: number): { id: string } | null; _bosque(x: number, z: number): boolean };
@@ -76,6 +76,7 @@ declare class NPC {
 	readonly fsm: { readonly name: string; readonly current: PedestrianFsmState | null; setState(state: PedestrianFsmState): void };
 	readonly ctx: { signals: { ped(crosswalk: Crosswalk): { state: string } } };
 	readonly surrendered: boolean;
+	readonly pool?: PedestrianPool;		// only the people NPCManager owns; an event or a test brings its own
 	alive: boolean;
 	role: 'jog' | 'sun' | 'swim' | null;
 	heading: number;

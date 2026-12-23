@@ -1,4 +1,4 @@
-// GERADO de src/population/PedestrianSystem.ts (sha1 290cb35daa9dc613b9281ea02f06193713ab4462) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/population/PedestrianSystem.ts (sha1 feb51256a79a4b1bea5eea344c76b5ad6bfc1412) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // PedestrianSystem — keeps the 130 m around the player populated as the design table says. It decides how many (PedestrianBudget), where
 // (SlotRegistry), who (Archetypes) and doing what (PedestrianStates); NPCManager only owns the pool: recruit() takes a person out of
@@ -289,7 +289,7 @@ const PedestrianSystem = {
     },
     // Off duty and out of sight: the vest goes back to the pool (it is out of the budget, so nobody else would take it away).
     retireFlanelinhas(manager, distance, hidden) {
-        const idle = manager.npcs.find((n) => !!n.actor._flanelinha && !n.flanelinha && this.canLeave(n) && (distance(n) > PEDESTRIAN_RADIUS_M || n.fsm.name === 'WANDER') && hidden(n));
+        const idle = manager.npcs.find((n) => !!n.pool && !!n.actor._flanelinha && !n.flanelinha && this.canLeave(n) && (distance(n) > PEDESTRIAN_RADIUS_M || n.fsm.name === 'WANDER') && hidden(n));
         if (idle)
             manager.park(idle);
     },
@@ -375,7 +375,7 @@ const PedestrianSystem = {
         for (const n of group)
             this.count(slot.regionId, activity, 1), n._fresh = 3;
         this.spawnCount += group.length;
-        this.spawnLog.push({ kind: slot.kind, regionId: slot.regionId, x: slot.x, z: slot.z, nearest, forbidden: SlotRegistry.allowedZone(slot.x, slot.z) === null && slot.kind !== 'bench_slot', visible: manager._inView(slot.x, slot.z) });
+        this.spawnLog.push({ kind: slot.kind, regionId: slot.regionId, x: slot.x, z: slot.z, nearest, forbidden: SlotRegistry.allowedZone(slot.x, slot.z) === null && slot.kind !== 'bench_slot', visible: manager._inView(slot.x, slot.z), arriving: this.coldFor > 0, distance: Math.hypot(slot.x - manager.nav.focus.x, slot.z - manager.nav.focus.z) });
         if (this.spawnLog.length > 400)
             this.spawnLog.shift();
         return group.length;

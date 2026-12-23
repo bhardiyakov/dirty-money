@@ -218,7 +218,8 @@ menos um lado, **45%** (`chance`) viram briga — com **moto ou bicicleta** no m
 **80%** (`motoChance`). Só perto do jogador (`radius` = 45 m, dentro do raio em que o trânsito não remove carro largado) e no máximo 2 ao
 mesmo tempo. O sorteio é feito uma vez por par de veículos (os dois carros avisam a mesma batida).
 
-- **Quem desce**: um pedestre do pool vira o motorista (`NPCManager.borrow`: o mais longe da tela; sai do crowd e anda na pista —
+- **Quem desce**: um pedestre do pool vira o motorista (`NPCManager.borrow`: gente do estoque, se couber no teto de
+  `docs/pedestres.md`; senão, o passante escondido mais longe; sai do crowd e anda na pista —
   `NPC.walkFree`); o piloto que voou da moto **veste o desenho dele** (`NPC.wearLook`) e levanta da queda. Os veículos param na hora.
 - **Quem puxa a briga**: o motoboy, se tiver um; com o jogador na batida, o motorista da cidade; entre dois carros, um deles. Ele
   sempre desce. O outro só desce se for de revidar (`Temper`) — senão fica no carro levando chute na porta.

@@ -51,6 +51,7 @@ module.exports = {
         const G = await page.evaluate(() => { const S = __guard(), p = S.npc.position, r = RoadPlan.nearestRoadPoint(p.x, p.z, 12), busy = __Z.slots.filter((s) => s.busy).length, full = __Z.slots.filter((s) => ParkingZones.taken(game, s)).length; return { d: r.d, w: r.edge.w, vest: !!S.npc.actor._flanelinha, clip: S.anim(0).clip, busy, full }; });
         c.ok(G.d < 1.2 && G.vest && G.clip === 'fl_chama', `no meio da rua, de colete, chamando com os braços (${JSON.stringify(G)})`);
         c.ok(G.full >= Math.min(G.busy, 5), `muitos carros parados (${G.full}/${G.busy} das vagas ocupáveis)`);
+        await page.evaluate(() => { const p = __guard().npc.position; if (Math.hypot(p.x - game.player.position.x, p.z - game.player.position.z) > 30) __at(p.x - __Z.tx * 18, p.z - __Z.tz * 18); });      // (a vaga sorteada pode ser a última do trecho; ele grita para quem está a menos de 40 m)
         await page.evaluate(() => { window.__said = []; const o = Bubbles.say.bind(Bubbles); Bubbles.say = (a, t, k) => { __said.push(t); return o(a, t, k); }; });
         c.ok(await stepUntil(page, () => __said.some((t) => /TEM VAGA|ENCOSTA AQUI/.test(t)), null, 30), 'grita que tem vaga');
         await shot('chama', '(() => { const S = __guard(), p = S.npc.position; return [p.x - __Z.tx * 6, 2, p.z - __Z.tz * 6, p.x, 1.1, p.z]; })()');
@@ -71,7 +72,7 @@ module.exports = {
         await park();
         await stepUntil(page, () => __car.speed < 0.3, null, 3);
         await page.evaluate(() => { game.inventory.cash = 100; __out(); });
-        c.ok(await stepUntil(page, () => ParkingGuards.bill && ParkingGuards.bill.phase === 'ask' && !!ParkingGuards.asking(game), null, 20), 'desceu do carro: ele vem cobrar');
+        c.ok(await stepUntil(page, () => ParkingGuards.bill && ParkingGuards.bill.phase === 'ask' && !!ParkingGuards.asking(game) && /pagar/.test(game._promptHtml), null, 20), 'desceu do carro: ele vem cobrar');
         await shot('cobra', '(() => { const p = ParkingGuards.bill.guard.npc.position, P = game.player.position, c = __car.position, S = __S, k = (P.x - c.x) * S.dz - (P.z - c.z) * S.dx > 0 ? 1 : -1, x = (P.x + p.x) / 2, z = (P.z + p.z) / 2; return [x + S.dz * k * 3.4 - S.dx * 1.6, 1.8, z - S.dx * k * 3.4 - S.dz * 1.6, x, 1.1, z]; })()');
         const ask = await page.evaluate(() => { const h = game._promptHtml, a = TouchControls._parse(h).map((q) => q.key + ':' + q.label), v = ParkingGuards.bill.price; game._interact(); return { a, v, cash: game.inventory.cash, bill: !!ParkingGuards.bill, paid: __car._vaga.paid }; });
         c.ok(ask.cash === 100 - ask.v && !ask.bill && ask.paid && ask.a.length === 2, `paga com E e acabou; no celular viram dois botões (${JSON.stringify(ask)})`);

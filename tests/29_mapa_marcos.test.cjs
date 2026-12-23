@@ -61,7 +61,7 @@ module.exports = {
             g.inventory.cash = 100; pl.hp = Math.max(1, pl.maxHp - 30); const hp0 = pl.hp;
             Stands.interact(g); out.bought = Stands.buy(g, 'coco'); out.paid = 100 - g.inventory.cash; out.healed = pl.hp > hp0;
             if (Stands._p && Stands._p.open && Stands._p.close) Stands._p.close();
-            { const zn = RegionMap.classify(k.x, k.z + 3); out.crowd = zn && zn.regionId; }
+            { const zn = RegionMap.classify(k.x, k.z); out.crowd = zn && zn.regionId; }
             // o bondinho: E na estação da praia, paga, sobe até o alto e volta à estação
             const B = L.BONDE; pl.teleport(new BABYLON.Vector3(B.a[0] - 4, 0, B.a[1] + 5));
             out.bondePrompt = /Bondinho/.test(L.prompt(g));

@@ -68,4 +68,19 @@ O pedido não trazia estes valores; estão marcados no código.
 `PedestrianSystem.telemetry()` devolve, a qualquer hora: ativos, teto e meta, gente por região, comportamentos, separação mínima das aparições,
 bancos repetidos, aparições em lugar proibido e o tempo do tick.
 
-@@MEDIDAS@@
+Medido em gráfico Baixo (teto 35), num navegador sem placa de vídeo, um por vez, intercalando a versão antiga e a nova duas vezes. O FPS absoluto
+é o do desenho por software: serve só para comparar as duas colunas.
+
+| Lugar | FPS antes → depois | `NPCManager.update` médio (ms) | quadro lógico `_update` (ms) | pessoas |
+|---|---|---|---|---|
+| Centro, 12h | 6,6 / 6,1 → 6,4 / 6,6 | 1,03 / 1,42 → 0,58 / 0,56 | 6,3 / 7,9 → 6,8 / 5,4 | 73 → 37 |
+| Orla, 12h | 5,1 / 4,9 → 5,4 / 5,4 | 0,89 / 0,92 → 0,82 / 0,62 | 5,8 / 5,5 → 5,4 / 5,7 | 52 → 37 |
+| Vila Colosso, 18h | 5,9 / 5,4 → 6,6 / 6,0 | 1,10 / 1,31 → 1,12 / 0,72 | 7,7 / 8,9 → 6,9 / 7,3 | 72 → 31 |
+| Vila Imperial, 3h | 6,0 / 5,5 → 6,3 / 5,6 | 0,63 / 0,69 → 0,19 / 0,28 | 5,5 / 5,7 → 4,3 / 4,5 | 52 → 6 (1 a menos de 130 m) |
+
+- O tick do diretor custa 0,8–1,1 ms em média e até 7 ms (p95) **no primeiro minuto de um lugar novo**, quando as vagas do pedaço são geradas; parado,
+  a conta de regiões leva 0,24 ms a cada 0,5 s e o acerto do orçamento 0,008 ms a cada 0,25 s. Montar o mapa de regiões leva 130–190 ms na carga.
+- Separação mínima entre aparições: 8,97 m no Centro, 6,78 na favela, 4,36 no calçadão, 3,95 na praça e 4,37 na praia.
+- Bancos repetidos: 0. Aparições em lugar proibido: 0 em 182.
+- Parados (banco e roda) × andando: 37×46 % no Centro, 45×40 na favela, 51×49 no calçadão, 51×34 na praça e 34×23 na praia (o resto é lazer parado).
+- Mato às 3h: 0 pessoas (eram 52). Chuva: 27 de 27 debaixo de cobertura.

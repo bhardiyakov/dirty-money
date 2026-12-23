@@ -1,4 +1,4 @@
-// GERADO de src/population/RegionMap.ts (sha1 265c0d758adb84a10367f9405ef2c49a21371a48) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/population/RegionMap.ts (sha1 848bd9ce4fabcae3a9743908f75d6f1b691cd251) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // RegionMap — which of the 26 regions a point of the world belongs to, read from what the map generator already knows (blocks, suburb
 // outlines, favela territories, beaches, landmarks, roads). Every 12 u cell is a navigation zone that declares regionId, subZoneType,
@@ -176,6 +176,8 @@ const RegionMap = {
                     paint(this.promenade, x, z, 4, 4);
                     paint(this.servedBeach, x, z, 48, REGION_CELL);
                 });
+        for (const kiosk of Landmarks.kiosks)
+            paint(this.promenade, kiosk.x, kiosk.z, 6, 4); // (they stand on the sand, but belong to the walkway)
         for (const s of CityGrid.beachSpots)
             paint(this.servedBeach, s.x, s.z, 14, REGION_CELL);
     },

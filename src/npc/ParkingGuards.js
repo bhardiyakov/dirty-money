@@ -215,7 +215,7 @@ const ParkingGuards = {
     _call(game, B) {
         const P = game.player.position, n = Config.flanelinha.gang;
         for (let k = 0; k < n; k++) {
-            const p = this._spot(game, P.x, P.z, 16, 28), S = p && this.make(game, B.zone, p.x, p.z);
+            const p = this._spot(game, P.x, P.z, 16, 28) || this._spot(game, P.x, P.z, 9, 36), S = p && this.make(game, B.zone, p.x, p.z);
             if (S) { S.ring = k + 1; S.to('join'); B.gang.push(S); }
         }
         if (!B.gang.length) return false;

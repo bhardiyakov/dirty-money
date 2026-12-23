@@ -26,7 +26,7 @@ module.exports = {
 
             // sem desenhar: a lógica e a física em passos de 1/20 s
             await page.evaluate(() => {
-                const st = CityGrid.stations[1], V = game.vehicleManager.vehicles;
+                const st = CityGrid.stations.find((q) => q.bays.length >= 3 && q.pumps.length === 4) || CityGrid.stations[1], V = game.vehicleManager.vehicles;
                 game.scene.getEngine().stopRenderLoop();
                 window.P = { st, step: (n, f) => { for (let i = 0; i < n * 20; i++) { if (f && f()) return true; game._update(0.05); game.scene._advancePhysicsEngineStep(50); } return f ? !!f() : true; } };
                 P.made = 0; const put = V.push; V.push = function (...a) { if (/GasStation|StationVisit/.test(new Error().stack)) P.made += a.length; return put.apply(this, a); };

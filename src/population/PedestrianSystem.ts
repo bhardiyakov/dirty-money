@@ -14,7 +14,7 @@
 type Activity = 'commute' | 'sit' | 'social' | 'view' | 'serve' | 'queue' | 'transit' | 'jog' | 'sun' | 'swim' | 'roof';
 type ActivityMix = Readonly<Partial<Record<Activity, number>>>;
 
-interface SpawnRecord { readonly kind: SlotKind; readonly regionId: RegionId; readonly x: number; readonly z: number; readonly nearest: number; readonly forbidden: boolean; readonly visible: boolean }
+interface SpawnRecord { readonly kind: SlotKind; readonly regionId: RegionId; readonly x: number; readonly z: number; readonly nearest: number; readonly forbidden: boolean; readonly visible: boolean; readonly arriving: boolean; readonly distance: number }
 interface PedestrianTelemetry {
 	active: number; max: number; target: number; isolated: number; parked: number; scale: number;
 	perRegion: Record<string, { name: string; active: number; allocated: number; presence: number; slots: number }>;
@@ -262,7 +262,7 @@ const PedestrianSystem = {
 	},
 	// Off duty and out of sight: the vest goes back to the pool (it is out of the budget, so nobody else would take it away).
 	retireFlanelinhas(manager: PedestrianPool, distance: (n: Pedestrian) => number, hidden: (n: Pedestrian) => boolean): void {
-		const idle = manager.npcs.find((n) => !!n.actor._flanelinha && !n.flanelinha && this.canLeave(n) && (distance(n) > PEDESTRIAN_RADIUS_M || n.fsm.name === 'WANDER') && hidden(n));
+		const idle = manager.npcs.find((n) => !!n.pool && !!n.actor._flanelinha && !n.flanelinha && this.canLeave(n) && (distance(n) > PEDESTRIAN_RADIUS_M || n.fsm.name === 'WANDER') && hidden(n));
 		if (idle) manager.park(idle);
 	},
 
@@ -331,7 +331,7 @@ const PedestrianSystem = {
 		else if (activity === 'roof') npc.fsm.setState(new RoofState(npc, slot));
 		for (const n of group) this.count(slot.regionId, activity, 1), n._fresh = 3;
 		this.spawnCount += group.length;
-		this.spawnLog.push({ kind: slot.kind, regionId: slot.regionId, x: slot.x, z: slot.z, nearest, forbidden: SlotRegistry.allowedZone(slot.x, slot.z) === null && slot.kind !== 'bench_slot', visible: manager._inView(slot.x, slot.z) });
+		this.spawnLog.push({ kind: slot.kind, regionId: slot.regionId, x: slot.x, z: slot.z, nearest, forbidden: SlotRegistry.allowedZone(slot.x, slot.z) === null && slot.kind !== 'bench_slot', visible: manager._inView(slot.x, slot.z), arriving: this.coldFor > 0, distance: Math.hypot(slot.x - manager.nav.focus.x, slot.z - manager.nav.focus.z) });
 		if (this.spawnLog.length > 400) this.spawnLog.shift();
 		return group.length;
 	},
