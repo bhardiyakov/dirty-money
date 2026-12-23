@@ -149,9 +149,8 @@ class RenderCuller {
 		// INCREMENTAL: malha nova entra numa fila (classificada no próximo quadro: grade ou dinâmica) e a que sai é tirada da lista
 		// dinâmica — antes, qualquer malha que entrava ou saía (pedaços de terreno da mata, bonecos, faíscas) fazia varrer as ~4.400
 		// malhas da cena de novo: picos de 3 ms nas candidatas com a CPU 3× mais lenta.
-		scene.onNewMeshAddedObservable.add((m) => { this._full = false; if (!this._dynDirty) (this._added || (this._added = [])).push(m); });
+		scene.onNewMeshAddedObservable.add((m) => { if (!this._dynDirty) (this._added || (this._added = [])).push(m); });
 		scene.onMeshRemovedObservable.add((m) => {
-			this._full = false;
 			if (m._cullDyn) { m._cullDyn = false; this._dynGone = true; }
 			if (!this.staticSet.has(m)) return;
 			this.staticSet.delete(m); this._range = '';
@@ -240,6 +239,7 @@ class RenderCuller {
 				const A = this._added; this._added = null;
 				for (const m of A) {
 					if (m.isDisposed() || m._cullDyn || this.staticSet.has(m)) continue;
+					this.cand.data[this.cand.length++] = m;                                  // (criada agora: já entra na lista dos quadros do meio)
 					if (this._built && this._insert(m, true)) { this._range = ''; continue; }
 					m._cullDyn = true; D.push(m);
 				}
@@ -266,17 +266,20 @@ class RenderCuller {
 		// QUADROS DO MEIO (2 de cada 3): só refiltram a lista anterior (~150 a 200 malhas) em vez de varrer as ~600 dinâmicas e a área
 		// de novo — medido, a varredura custava ~1 ms por quadro no Low (memória fria de centenas de malhas escondidas). Quem acabou de
 		// aparecer entra em até 2 quadros (66 ms, e os bonecos já ligam com folga fora da tela); quem saiu do retângulo fica até 2 quadros
-		// a mais (o frustum do Babylon descarta).
+		// a mais (o frustum do Babylon descarta). Malha criada (já posta na lista, acima), malha destruída e câmera passando de célula não
+		// varrem: correndo de carro uma delas acontece quase todo quadro. Varre na hora quando a vista andou mais que a folga do retângulo
+		// desde a última varredura (teleporte, giro brusco, interior).
 		this._tick = (this._tick + 1) | 0;
+		const jump = cam !== this._lcam || Math.abs(px - this._lx) > 6 || Math.abs(pz - this._lz) > 6;      // (6 u: a folga de hx e hz)
 		const H = typeof TestHide !== 'undefined' ? TestHide.mask : 0;       // (teste de desempenho: prédios/árvores escondidos — render/TestHide.js)
-		if (this.filter >= 2 && this._tick % 3 !== 0 && range === this._range && this._full) {
+		if (this.filter >= 2 && this._tick % 3 !== 0 && !jump && this._full) {
 			const out = this.cand.data;
 			let k = 0;
-			for (let i = 0; i < this.cand.length; i++) { const m = out[i]; if (m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out[k++] = m; }
+			for (let i = 0; i < this.cand.length; i++) { const m = out[i]; if (!m.isDisposed() && m.isVisible && m.layerMask !== 0 && m.visibility > 0 && m.isEnabled() && !(m._phCat & H)) out[k++] = m; }
 			out.length = k; this.cand.length = k;
 			return this.cand;
 		}
-		this._full = true;
+		this._full = true; this._lcam = cam; this._lx = px; this._lz = pz;
 		const area = this._area || (this._area = []);
 		if (range !== this._range) {
 			this._range = range;

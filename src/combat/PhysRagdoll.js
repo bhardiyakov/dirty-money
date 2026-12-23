@@ -79,6 +79,63 @@ const PhysRagdoll = {
 		return inst;
 	},
 
+	// NA CARGA: a primeira forma de cada tipo no Havok custa 3× a seguinte (o navegador compila o wasm na 1ª chamada) e o perfil da cabine
+	// de cada modelo de carro sai de ler a malha dele (2–4 ms): os dois caíam no quadro do primeiro atropelamento (~35 ms). Nada fica no mundo.
+	warm(scene) {
+		if (!this.on || !scene.getPhysicsEngine || !scene.getPhysicsEngine()) return;
+		const V3 = BABYLON.Vector3, T = BABYLON.PhysicsMotionType.STATIC, dn = V3.Up().scale(-800), drop = [];
+		const body = (shape, node = new BABYLON.TransformNode('ragWarm', scene)) => {
+			node.position.copyFrom(dn); node.computeWorldMatrix(true);
+			const b = new BABYLON.PhysicsBody(node, T, false, scene);
+			b.shape = shape; drop.push(b, shape, node);
+			return b;
+		};
+		const a = body(new BABYLON.PhysicsShapeCapsule(V3.Zero(), V3.Up(), 0.1, scene)), b = body(new BABYLON.PhysicsShapeSphere(V3.Zero(), 0.1, scene));
+		body(new BABYLON.PhysicsShapeBox(V3.Zero(), BABYLON.Quaternion.Identity(), V3.One(), scene));
+		a.computeMassProperties();
+		const cn = new BABYLON.Physics6DoFConstraint({ pivotA: V3.Zero(), pivotB: V3.Zero(), axisA: V3.Right(), axisB: V3.Right(), perpAxisA: V3.Up(), perpAxisB: V3.Up() },
+			[{ axis: BABYLON.PhysicsConstraintAxis.LINEAR_X, minLimit: 0, maxLimit: 0 }], scene);
+		a.addConstraint(b, cn);
+		const g = BABYLON.MeshBuilder.CreateGround('ragWarm', { width: 1, height: 1, subdivisions: 2 }, scene);
+		body(new BABYLON.PhysicsShapeMesh(g, scene), g);
+		const cab = this.cabShape(scene, 'warm', [[-1, 0.5], [1, 0.5]], 0.5, 0, 0);
+		body(cab.shape);
+		this._cabs.delete('warm');
+		cn.dispose();
+		for (const o of drop) o.dispose();
+		for (const k of cab.kids) k.dispose();
+		if (typeof CarArt3D !== 'undefined' && CarArt3D._defs) for (const id of Object.keys(CarArt3D._defs)) { try { CarArt3D.profileOf(id); } catch (e) { /* (sem malha: calcula na hora) */ } }
+	},
+
+	// A forma da cabine (fatias convexas, _cabin), guardada por modelo e altura: são até 12 cascos, ~5 ms por atropelamento. Quem usa não
+	// a destrói; passou de CABS, sai a mais antiga que nenhum corpo de agora usa.
+	CABS: 24, _cabs: new Map(),
+	cabShape(scene, key, P, w, lo, h) {
+		const L = this._cabs;
+		let e = L.get(key);
+		if (e && e.scene === scene) { L.delete(key); L.set(key, e); return e; }
+		const shape = new BABYLON.PhysicsShapeContainer(scene), kids = [];
+		for (let i = 0; i + 1 < P.length; i++) {
+			const [z0, a] = P[i], [z1, b] = P[i + 1];
+			if (z1 - z0 < 0.02 || Math.max(a, b) < h) continue;
+			const wa = w * (1 - 0.3 * Math.max(0, Math.min(1, a - h - 0.2))), wb = w * (1 - 0.3 * Math.max(0, Math.min(1, b - h - 0.2)));   // (a cabine afina para o teto)
+			const at = Math.max(a, lo + 0.02), bt = Math.max(b, lo + 0.02), f = new BABYLON.Mesh('ragFatia', scene), vd = new BABYLON.VertexData();
+			vd.positions = [-w, lo, z0, w, lo, z0, -w, lo, z1, w, lo, z1, -wa, at, z0, wa, at, z0, -wb, bt, z1, wb, bt, z1];
+			vd.indices = [0, 1, 2, 1, 3, 2, 4, 6, 5, 5, 6, 7, 0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6, 0, 2, 4, 2, 6, 4, 1, 5, 3, 3, 5, 7]; vd.applyToMesh(f);
+			const k = new BABYLON.PhysicsShapeConvexHull(f, scene);
+			k.material = { friction: 0.35, restitution: 0 };                                // (vidro e lata)
+			k.filterMembershipMask = 128; k.filterCollideMask = this.RAG;
+			shape.addChild(k); kids.push(k); f.dispose();
+		}
+		shape.filterMembershipMask = 128; shape.filterCollideMask = this.RAG;
+		L.set(key, (e = { scene, shape, kids }));
+		if (L.size > this.CABS) {
+			const busy = new Set([...this.live].map((r) => r.cab && r.cab.shape));
+			for (const [k, o] of L) if (o !== e && !busy.has(o.shape)) { L.delete(k); if (o.scene === scene) { o.shape.dispose(); for (const q of o.kids) q.dispose(); } break; }
+		}
+		return e;
+	},
+
 	// SEGURAR o corpo deitado deste ator (arrastar, carregar): o ragdoll físico parado na pose de agora. null = não cabe (sem Havok, sem
 	// boneco 3D à mostra, orçamento) — quem chama segue o arrasto antigo. `profile` (opcional): o tônus ('unconscious' | 'dead',
 	// Config.ragdoll.phys.tone.profiles; sem ele, 'dead').
@@ -380,30 +437,18 @@ class PhysRagdollInst {
 		// O FEITIO vem do modelo desenhado (CarArt3D.profileOf): fatias da traseira à frente, do alto da caixa do carro até a lataria. Sem
 		// modelo 3D, um perfil médio de sedã. A batida em si (o para-choque) segue sendo com a caixa do carro, que tem a massa dele.
 		const V = v.visual, F = V && V.modelId && typeof CarArt3D !== 'undefined' ? CarArt3D.profileOf(V.modelId) : null, L = S.len || 4, hz = (L - 0.3) / 2;
-		const p = v.body.position, y0 = F ? V.y - 1.5 + (typeof Relief !== 'undefined' ? Relief.floor(p.x, p.z) : 0) - p.y : h;
+		const p = v.body.position, y0 = F ? Math.round((V.y - 1.5 + (typeof Relief !== 'undefined' ? Relief.floor(p.x, p.z) : 0) - p.y) * 25) / 25 : h;      // (de 4 em 4 cm: a mesma forma serve outra vez)
 		const P = F ? F.top.map((t, i) => { const z = Math.max(-hz, Math.min(hz, (i * F.dz - F.hl) * V.k)); return [z, Math.min(y0 + t * V.k, h + (hz - Math.abs(z)) * 1.2)]; })
 			: [[-0.38 * L, h], [-0.24 * L, h + 0.5], [0.04 * L, h + 0.5], [0.2 * L, h]];
 		// (rente às pontas ela desce até a caixa: quem leva a pancada do para-choque é a caixa, que perde velocidade com ela)
 		const w = F ? F.hw * V.k * 0.92 : (S.wid || 1.8) * 0.4, lo = h - 0.12;
-		const m = new BABYLON.TransformNode('ragCabin', this.scene), shape = new BABYLON.PhysicsShapeContainer(this.scene), kids = [];
-		for (let i = 0; i + 1 < P.length; i++) {
-			const [z0, a] = P[i], [z1, b] = P[i + 1];
-			if (z1 - z0 < 0.02 || Math.max(a, b) < h) continue;
-			const wa = w * (1 - 0.3 * Math.max(0, Math.min(1, a - h - 0.2))), wb = w * (1 - 0.3 * Math.max(0, Math.min(1, b - h - 0.2)));   // (a cabine afina para o teto)
-			const at = Math.max(a, lo + 0.02), bt = Math.max(b, lo + 0.02), f = new BABYLON.Mesh('ragFatia', this.scene), vd = new BABYLON.VertexData();
-			vd.positions = [-w, lo, z0, w, lo, z0, -w, lo, z1, w, lo, z1, -wa, at, z0, wa, at, z0, -wb, bt, z1, wb, bt, z1];
-			vd.indices = [0, 1, 2, 1, 3, 2, 4, 6, 5, 5, 6, 7, 0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6, 0, 2, 4, 2, 6, 4, 1, 5, 3, 3, 5, 7]; vd.applyToMesh(f);
-			const k = new BABYLON.PhysicsShapeConvexHull(f, this.scene);
-			k.material = { friction: 0.35, restitution: 0 };                                // (vidro e lata)
-			k.filterMembershipMask = 128; k.filterCollideMask = PhysRagdoll.RAG;
-			shape.addChild(k); kids.push(k); f.dispose();
-		}
-		if (!kids.length) { shape.dispose(); m.dispose(); return; }
+		const { shape, kids } = PhysRagdoll.cabShape(this.scene, [F ? V.modelId : '', F ? V.k : 1, y0, h, L, w].join(), P, w, lo, h);
+		if (!kids.length) return;
+		const m = new BABYLON.TransformNode('ragCabin', this.scene);
 		m.rotationQuaternion = new BABYLON.Quaternion();
 		const body = new BABYLON.PhysicsBody(m, BABYLON.PhysicsMotionType.ANIMATED, false, this.scene);
-		shape.filterMembershipMask = 128; shape.filterCollideMask = PhysRagdoll.RAG;
 		body.shape = shape; body.disablePreStep = false;
-		this.cab = { v, node: m, body, shape, kids };
+		this.cab = { v, node: m, body, shape };
 		this._cabTick();
 	}
 	_cabTick() {
@@ -427,7 +472,7 @@ class PhysRagdollInst {
 		if (over <= 0) return;
 		for (const P of this.parts) { P.body.getLinearVelocityToRef(lv); lv.x -= x * over; lv.z -= z * over; P.body.setLinearVelocity(lv); }
 	}
-	_cabOff() { const K = this.cab; if (!K) return; this.cab = null; K.body.dispose(); K.shape.dispose(); for (const k of K.kids) k.dispose(); K.node.dispose(); }
+	_cabOff() { const K = this.cab; if (!K) return; this.cab = null; K.body.dispose(); K.node.dispose(); }      // (a forma fica: cabShape)
 	// O VEÍCULO DE ONDE ELE SAIU (rag.from): nos primeiros 0,5 s o corpo não bate nele (nasce em cima do banco, no meio do capô), mas bate
 	// em todos os outros. Junta sem limite nenhum, só para desligar a colisão do par.
 	_ignore(v) {

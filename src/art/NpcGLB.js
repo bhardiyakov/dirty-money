@@ -319,7 +319,7 @@ const NpcGLB = {
 	// the build is a list of small steps (the paint goes in pixel slices) run by pump() under a per-frame budget (BUILD_MS), on-screen
 	// NPCs first. A model is ready before the camera turns to its NPC, and no single frame pays for a whole build.
 	BUILD_MS: 3, BUILD_MS_LOW: 2,                                           // (ms per frame for the queued builds; LOW = weak devices)
-	BUILD_FRAC: 0.12, BUILD_MS_MAX: 12,                                     // (a slow frame gets a share of its own length, up to MAX: no backlog)
+	BUILD_FRAC: 0.12, BUILD_MS_MAX: 12, BUILD_MS_RUSH: 5,                   // (a slow frame gets a share of its own length, up to MAX: no backlog; RUSH = driving fast: a slow frame must not get slower)
 	PAINT_SLICE: 32768,                                                     // (pixels painted per step: 1/8 of a 512 x 512 texture)
 	_jobs: [], _bgTick: 0,
 	*_buildSteps(C3, key, D0, P, look) {
@@ -364,6 +364,33 @@ const NpcGLB = {
 		const k = (m.skeleton ? 's' : '') + (mat.diffuseTexture ? 't' : '') + m.getVerticesDataKinds().join();      // (the LOD meshes carry other attributes: another shader)
 		return this._fadeWarm.has(k) ? null : k;
 	},
+	// On the loading screen: the shaders every GLB NPC uses (textured body, plain skirt/hat; whole and fading; even and uneven scale), on a throwaway skinned
+	// triangle. Where the browser cannot compile in parallel, linking them during the game was a 40–50 ms frame.
+	async warm(scene) {
+		if (!this.on) return;
+		const sk = new BABYLON.Skeleton('npcWarm', 'npcWarm', scene), I = BABYLON.Matrix.Identity();
+		new BABYLON.Bone('b', sk, null, I);
+		const tex = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene, false, false), drop = [];
+		for (const uv of [true, false]) {
+			const m = new BABYLON.Mesh('npcWarm', scene), v = new BABYLON.VertexData(), mat = this._newMat(scene);
+			v.positions = [0, 0, 0, 1, 0, 0, 0, 1, 0]; v.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1]; v.indices = [0, 1, 2];
+			if (uv) { v.uvs = [0, 0, 1, 0, 0, 1]; mat.diffuseTexture = tex; }
+			v.matricesIndices = new Array(12).fill(0); v.matricesWeights = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+			v.applyToMesh(m); m.skeleton = sk; m.material = mat;
+			drop.push(m, mat);
+			for (const k of [1, 1.1]) {                                       // (taller than wide: Babylon uses another shader)
+				m.scaling.y = k; m.computeWorldMatrix(true);
+				for (const al of [1, 0.5]) { m.visibility = al; await new Promise((ok) => { setTimeout(ok, 4000); mat.forceCompilation(m, ok); }); }
+			}
+		}
+		for (const o of drop) o.dispose();
+		tex.dispose(); sk.dispose();
+	},
+	_newMat(scene) {
+		const mat = new BABYLON.StandardMaterial('npc_glb_mat', scene);
+		mat.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06); mat.specularPower = 24; mat.backFaceCulling = false;
+		return mat;
+	},
 	// A LOD mesh switched in: its fading shader in a background step (not in the frame of the switch).
 	_warmLater(m) {
 		if (!this._fadeKey(m)) return;
@@ -391,7 +418,7 @@ const NpcGLB = {
 		const shown = J.findIndex((j) => j.C3.shown);
 		if (shown < 0 && (this._bgTick ^= 1)) return;                         // (only off-screen builds: one step every other frame)
 		const ms = Config.perf.halfFar ? this.BUILD_MS_LOW : this.BUILD_MS, dt = scene ? scene.getEngine().getDeltaTime() : 0;
-		const budget = shown < 0 ? 0 : Math.min(this.BUILD_MS_MAX, Math.max(ms, dt * this.BUILD_FRAC)), t0 = performance.now();
+		const budget = shown < 0 ? 0 : Math.min(typeof Rush !== 'undefined' && Rush.on ? this.BUILD_MS_RUSH : this.BUILD_MS_MAX, Math.max(ms, dt * this.BUILD_FRAC)), t0 = performance.now();
 		const held = new Set();                                              // (jobs waiting for the worker: not again this frame)
 		do {
 			let k = J.findIndex((j) => j.C3 === this._URGENT && !held.has(j));      // (a model's regions first: its NPCs wait for them)
@@ -520,8 +547,7 @@ const NpcGLB = {
 		const tex = base ? yield* this._paintSteps(scene, base, look) : null;
 		e = this._mats.get(look.key);
 		if (e && !e.mat.isDisposed) { if (tex) tex.dispose(); return e.mat; }      // (built meanwhile by a synchronous caller)
-		const mat = new BABYLON.StandardMaterial('npc_glb_mat', scene);
-		mat.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06); mat.specularPower = 24; mat.backFaceCulling = false;
+		const mat = this._newMat(scene);
 		mat.diffuseTexture = tex;
 		e = { mat, look, D };
 		this._mats.set(look.key, e);

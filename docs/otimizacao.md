@@ -1283,6 +1283,30 @@ São tempos de processador: o ganho em FPS numa placa real é para medir no apar
 Picos que sobraram: montar o esqueleto do NPC (`HeroGLBRig`, até ~5 ms), ler os pixels da roupa (`getImageData`, até ~8 ms), o posto novo
 entrando (~8 ms) e poste derrubado (~7 ms). Teste: `alta_velocidade`.
 
+### Os picos (segunda passada)
+
+O mesmo tipo de corrida (42 m/s, Médio, sem placa de vídeo), antes e depois em três pares alternados, um navegador por vez. A média
+do quadro quase não muda (21,9 → 21,0 ms, dentro da variação entre rodadas); o que muda são os quadros ruins:
+
+| | antes | depois |
+| --- | --- | --- |
+| primeiro atropelamento da sessão (`PhysRagdoll.start`) | 31–36 ms | 16–17 ms |
+| lista do culling, mediana por quadro (`RenderCuller._candidates`) | 1,2 ms | 0,5 ms |
+| pior busca de rota (1.366 rotas, mesmo custo total) | 4,2 ms | 0,9 ms |
+| shaders do NPC de GLB esmaecendo, sem compilação paralela | ~47 ms num quadro | na tela de carga |
+
+- **Ragdoll** (`PhysRagdoll.warm`, `cabShape`): a primeira forma de cada tipo no Havok é lenta (wasm frio) e o perfil da cabine era
+  tirado da malha do carro na hora da batida. Os dois vão para a carga; a forma da cabine fica guardada por modelo e altura (de 4 em 4 cm).
+- **Culling**: 2 de cada 3 quadros só refiltram a lista, mas criar ou destruir uma malha, ou a câmera passar de célula, anulava o
+  atalho — correndo, quase sempre. Agora a malha nova entra direto na lista, e a varredura fora de hora só vem quando a vista andou mais
+  de 6 u desde a última.
+- **Rotas**: a busca vai para o lado do destino (A*), com o piso honesto do que falta: a rota continua a de menor custo.
+- **Montagem de NPC correndo**: teto de 5 ms por quadro (`BUILD_MS_RUSH`), era 12.
+- **Shaders do NPC** (`NpcGLB.warm`): compilados na carga. Com compilação paralela (Chrome na maioria das placas) o ganho é menor.
+
+O que sobra: o primeiro atropelamento ainda custa ~16 ms, o letreiro do posto ~4 ms, um modelo de NPC novo ~5 ms por passo, e quadros
+soltos de ~20 ms em sistemas diferentes a cada rodada, sem causa confirmada.
+
 ## Memória de geometria do mapa novo
 
 O mapa novo levou o perfil do celular a ~249 MB de vértices e ~5.400 malhas (o teste `celular` pede menos de 230 MB e 5.000). O corte

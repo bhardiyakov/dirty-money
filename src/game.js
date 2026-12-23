@@ -542,6 +542,8 @@ class Game {
 			} catch (e) { console.warn('[CARGA] armas 3D:', e); }
 		}
 		if (typeof Power !== 'undefined' && !Power._m && Power._mesh) { try { Power._mesh(this); } catch (e) { console.warn('[CARGA] caixas de luz:', e); } }      // (built on its 1st update: ~28 ms)
+		if (typeof PhysRagdoll !== 'undefined') { try { PhysRagdoll.warm(sc); } catch (e) { console.warn('[CARGA] ragdoll:', e); } }      // (the first body hit by a car)
+		if (typeof NpcGLB !== 'undefined') { try { await NpcGLB.warm(sc); } catch (e) { console.warn('[CARGA] shaders dos NPCs:', e); } }
 		if (typeof NightLights !== 'undefined' && NightLights._phoneSrc) NightLights._phoneSrc(sc);      // (the NPCs' phones: compiles its shaders)
 		const seen = new Set(), jobs = [];
 		for (const m of sc.meshes) {

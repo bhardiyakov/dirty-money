@@ -202,17 +202,28 @@ const RioTraffic = {
 		}
 		return out;
 	},
-	// Dijkstra nos estados, de s0 até chegar ao nó `dest`: devolve a lista de trechos depois do atual.
+	// O trecho mais rápido da malha (u de linha reta entre os nós por s): o piso honesto do que falta até o destino (path). O comprimento
+	// de alguns trechos é menor que a reta entre os nós (cortados no cruzamento): por isso sai da malha, não da tabela SPEED.
+	_fastest() {
+		if (this._vmax && this._vmaxN === RoadPlan.edges.length) return this._vmax;
+		let v = 0;
+		for (const e of RoadPlan.edges) if (e.len > 0) v = Math.max(v, hypot(e.a.x - e.b.x, e.a.z - e.b.z) * (this.SPEED[e.cls] || 1) / e.len);
+		this._vmaxN = RoadPlan.edges.length;
+		return (this._vmax = Math.max(v, 1e-3));
+	},
+	// A* nos estados, de s0 até chegar ao nó `dest`: devolve a lista de trechos depois do atual. O custo é o mesmo do Dijkstra (o que falta
+	// é estimado pela reta no trecho mais rápido: nunca passa do real), mas a busca vai para o lado do destino em vez de abrir a cidade toda.
 	path(s0, dest) {
 		const E = RoadPlan.edges, N = E.length * 2, dist = this._dist && this._dist.length === N ? this._dist : (this._dist = new Float64Array(N)), prev = this._prev && this._prev.length === N ? this._prev : (this._prev = new Int32Array(N));
 		dist.fill(Infinity); prev.fill(-1);
 		const heap = [], buf = [], links = this._links && this._links.length === N ? this._links : (this._links = new Array(N));
-		const push = (d, s) => { heap.push([d, s]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+		const V = this._fastest(), left = (s) => { const n = this._head(s); return hypot(n.x - dest.x, n.z - dest.z) / V; };
+		const push = (g, s) => { heap.push([g + left(s), s, g]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
 		const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[k][0] <= heap[c][0]) break; [heap[k], heap[c]] = [heap[c], heap[k]]; k = c; } } return t; };
 		dist[s0] = 0; push(0, s0);
 		let end = -1, pops = 0;
 		while (heap.length && pops++ < N * 4) {
-			const [d, s] = pop();
+			const [, s, d] = pop();
 			if (d > dist[s]) continue;
 			if (s !== s0 && this._head(s) === dest) { end = s; break; }
 			const o = links[s] || (links[s] = this._costs(s, buf));
