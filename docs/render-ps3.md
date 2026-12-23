@@ -160,6 +160,70 @@ uma textura já descartada: a placa recusa só aquele quadro.
 Na divisa entre dois tipos de calçada aparecia uma tira de ondas pretas e hexágonos que não eram de nenhum dos dois: o número do tipo
 passava pelo filtro da textura e virava os números do meio. Agora ele vem do centro da célula (`GroundVariety`).
 
+## Sombra do sol e ar (dezembro de 2026)
+
+### Premissas
+| Premissa | Valor | Confiança |
+| --- | --- | --- |
+| Escala | 1 unidade = 1 metro | alta (velocidades e portas do jogo) |
+| Cota da água | 0 m | alta (`Water`, `WaterSystem`) |
+| Sol | azimute fixo (0,6; −0,45); altura de ~34° (início e fim do dia) a ~71° (meio-dia) | alta (`DayNight.KEYS`) |
+| Topo mais alto que projeta sombra | 200 m | média (folga sobre as torres do Centro) |
+| Alcance de visão | ~1.600 m, até ~1.800 m no recorte | alta (`Horizon`) |
+| WebGL2 igual ao WebGPU | mesmo GLSL, convertido para WGSL no WebGPU | alta (teste `visual_gpu`) |
+
+### Sombra: a causa das faixas diagonais
+A janela era um quadrado de 100 m girado com o sol. Fora dela o shader continuava lendo o mapa: com `frustumEdgeFalloff = 0` a máscara de
+borda do Babylon é `smoothstep(1, 1.0000001, min(d², 1))`, que vale 0 sempre. A leitura ficava presa no último texel e a sombra que tocava a
+borda virava uma faixa sem fim, na direção do eixo do mapa (nem era a do sol). Na rua a borda ficava longe da vista. Do alto, atravessava as quadras.
+
+`src/gfx/SunShadow.ts` cuida da janela. Valores em `Config.light.shadow`:
+
+| | Antes | Depois |
+| --- | --- | --- |
+| `mapSize` | 1024 / 2048 / 4096 pelo nível | igual |
+| `shadowFrustumSize` | 100 m, em qualquer altura | 128 / 160 / 180 m na rua; até ~390 m do alto |
+| `shadowMinZ` / `shadowMaxZ` | 70 / 230, fixos | 0 / 260 a 700, pela altura do sol, pela janela e pela torre mais alta |
+| `bias` | 0,0008 (0,13 m) | 0,1 m + meio texel, dividido pela profundidade |
+| `normalBias` | 0,02 | meio texel, no mínimo 0,02 |
+| `darkness` | 0,40 (0,28 ao meio-dia) | 0,46 (0,40 ao meio-dia) |
+| `filteringQuality` | PCF pelo nível | igual |
+| Fim da sombra | nenhum | some de 80% a 100% do raio |
+| Posição | livre: a borda tremia | presa ao texel, nos eixos da luz |
+| Refazer o mapa | todo quadro (Medium: 1 em 2) | só se a janela, o sol, um projetor ou um veículo mudou; no máximo a cada 20 quadros |
+
+Custo medido no Medium (SwiftShader, 60 quadros, centro): 61–62 desenhos por mapa (antes 67–69), mesmo com a janela maior, porque o corte dos
+projetores agora é feito no espaço da luz. Com a câmera parada, 21 mapas refeitos (antes 30). Andando, 30 nos dois.
+
+### Ar: a causa do corte no horizonte
+A névoa só contava a distância e parava em 76%. O mar e a base dos prédios chegavam ao fim do alcance ainda com cor própria, contra um céu
+que mudava de tom logo acima da linha.
+
+`src/gfx/Atmosphere.ts` tem uma conta só, em `Config.light.air`, usada por prédios, chão, água, carros, gente, luzes de longe e pela base do céu:
+
+| | Antes | Depois |
+| --- | --- | --- |
+| `horizonColor` | cor da hora (azul de dia) | a mesma, com 55% de (0,79; 0,86; 0,91) com sol alto |
+| `zenithColor` | cor da hora | igual; o degradê sai da cor da névoa sem degrau |
+| `fogStart` / `fogEnd` | 40% / 100% do horizonte | igual, mais um véu baixo a partir do olho (metade a 440 m) |
+| `heightFogBaseY` | não havia | 0 m |
+| `heightFogFalloff` | não havia | 1/55 (metade da densidade a cada 55 m) |
+| `maxFogFactor` | 0,76 | 0,76 nos topos, 1 na cota da água |
+| `sunScatteringWeight` | 0,55, só no céu | 0,55, no céu e na névoa |
+
+- A torre alta some na cor do céu que está atrás dela (`atmoSky`), não na da base.
+- O longe perde até 45% da saturação e o branco não fura a névoa.
+- A água vista rasante se dissolve antes da linha do horizonte (`atmoSea`).
+- **Uniforms:** a altura da névoa vai nos que o Babylon já envia (`vFogInfos.w` guarda o teto e o véu) e o sol, em dois `vec4` do bloco do
+  `SurfaceLook`. Um bloco `@group` só do ar não cabe: o Babylon 6.40 fixa o grupo 0 (cena) e o 1 (material). Nenhum `#define` nem textura a mais.
+
+### O que olhar
+- **Do alto** (avião, helicóptero): nenhuma faixa reta no chão; a sombra some aos poucos.
+- **Na rua:** sombra encostada no pé do poste e do carro, sem listras em parede e telhado.
+- **Em velocidade:** a borda da sombra dos prédios não treme.
+- **Na beira d'água:** o mar encontra o céu sem linha; contra o sol baixo, a bruma acende no tom do céu.
+- **Desfazer:** `fade: 0` devolve o corte; `low: 0, desaturate: 0, pale: 0` devolve quase a névoa antiga.
+
 ## Fase 4: validação
 
 ### Medido aqui (renderização por software)

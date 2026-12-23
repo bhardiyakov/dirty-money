@@ -13,7 +13,7 @@
 const KeyBinds = {
 	ACTIONS: [
 		['w', 'Frente / acelerar', 'mover'], ['s', 'Trás / frear e ré', 'mover'], ['a', 'Esquerda', 'mover'], ['d', 'Direita', 'mover'],
-		['shift', 'Sprint (tocar repetido = mais rápido) / nitro', 'mover'], ['v', 'Pular grade / rolar', 'mover'], ['q', 'Agachar / cobertura · freio de estacionamento (no carro)', 'mover'],
+		['shift', 'Sprint (tocar repetido = mais rápido) / nitro', 'mover'], ['v', 'Pular grade / rolar', 'mover'], ['q', 'Agachar / cobertura', 'mover'],
 		[' ', 'Atacar · freio de mão · subir (helicóptero)', 'ação'], ['e', 'Interagir (assaltar, comprar, esconder)', 'ação'], ['f', 'Entrar / sair do veículo', 'ação'],
 		['r', 'Recarregar · trocar a estação do rádio', 'ação'], ['c', 'Furtar', 'ação'], ['g', 'Arrombar · gritar no assalto', 'ação'], ['k', 'Máscara', 'ação'],
 		['m', 'Kit médico', 'ação'], ['capslock', 'Foco: ver a polícia por perto (através das paredes)', 'ação'], ['tab', 'Roda de armas', 'ação'], ['h', 'Buzina', 'veículo'], ['l', 'Faróis', 'veículo'],

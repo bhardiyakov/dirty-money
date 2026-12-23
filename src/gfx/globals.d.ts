@@ -2,7 +2,7 @@
 
 declare const Config: {
     perf: { surfaceLook?: boolean; phone?: boolean };
-    light: { surface: SurfaceLookConfig; film: FilmConfig };
+    light: { surface: SurfaceLookConfig; film: FilmConfig; shadow: SunShadowConfig; air: AtmosphereConfig };
 };
 
 interface SurfaceLookConfig {
@@ -20,7 +20,7 @@ interface FilmConfig {
     white: number;          // valor linear que vira branco puro
 }
 
-declare const SkyDome: { zen?: number[]; hor?: number[] } | undefined;
+declare const SkyDome: { zen?: number[]; hor?: number[]; sunDir?: number[]; sunCol?: number[]; sunVis?: number } | undefined;
 declare const Weather: { cur?: { k: number; gloom?: number } | null } | undefined;
 
 declare const Interiors: { active: unknown } | undefined;

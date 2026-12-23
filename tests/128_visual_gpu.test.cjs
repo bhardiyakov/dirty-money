@@ -18,7 +18,13 @@ const street = (page) => page.evaluate(async () => {
     // (olho e alvo fixos em cada quadro: o balanço da câmera parada mudaria a comparação)
     const eye = new BABYLON.Vector3(at.x + 6, game.player.position.y + 3, at.z - 6), aim = new BABYLON.Vector3(at.x - 20, eye.y - 1.5, at.z + 14);
     game.scene.onBeforeRenderObservable.add(() => { const c = game.scene.activeCamera; c.position.copyFrom(eye); c.setTarget(aim); });
+    // (o mesmo estado nas duas APIs: com o mapa de longe por montar o horizonte é curto e a névoa fecha; as árvores trocam de LOD em fatias)
+    const until = performance.now() + 60000;
+    while (!Horizon.proxyReady && performance.now() < until) await new Promise((r) => setTimeout(r, 200));
     await new Promise((r) => setTimeout(r, 3000));
+    for (let i = 0; i < 12; i++) { Trees3D._lodTick(game.scene); await new Promise((r) => setTimeout(r, 100)); }
+    await new Promise((r) => setTimeout(r, 1500));
+    return `horizonte ${Math.round(game.scene.fogEnd)} m, mapa de longe ${Horizon.proxyReady}`;
 });
 
 // Média e desvio da imagem na tela (print do navegador: vale para as duas APIs).
@@ -40,7 +46,7 @@ async function webgl(ctx, c) {
     page.setDefaultTimeout(0);
     const api = await page.evaluate(() => ({ api: GfxBackend.api, why: GfxBackend.reason, gl: !!game.gameEngine.engine._gl }));
     c.ok(api.api === 'webgl2' && api.why && api.gl, `sem adaptador, o jogo abre em WebGL2 (${api.why})`);
-    await street(page);
+    c.note('WebGL2: ' + await street(page));
     const s = await page.evaluate(() => {
         const std = game.scene.materials.filter((m) => m.getClassName() === 'StandardMaterial');
         const without = std.filter((m) => !m.pluginManager || !m.pluginManager.getPlugin('SurfaceLook')).length;
@@ -81,7 +87,7 @@ async function webgpu(ctx, c) {
     };
     const { page, errors } = await boot({ url: ctx.url, browser }, { query: 'gfx=medium&gpu=webgpu', width: 640, height: 360 });
     page.setDefaultTimeout(0);
-    await street(page);
+    c.note('WebGPU: ' + await street(page));
     const s = await page.evaluate(() => ({ api: GfxBackend.api, gpu: !!game.gameEngine.engine.isWebGPU, bad: window.__gpuErrors }));
     c.ok(s.api === 'webgpu' && s.gpu, 'com adaptador, o jogo inteiro roda em WebGPU');
     const bad = Object.keys(s.bad).filter((k) => !/Destroyed texture/.test(k));      // (um quadro na troca de tamanho do alvo)

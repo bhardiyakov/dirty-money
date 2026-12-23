@@ -115,6 +115,7 @@ const WaterSystem = {
         mat.setVector4('bedRect', new BABYLON.Vector4(W.x0, W.z0, 1 / (W.nx * W.cell), 1 / (W.nz * W.cell)));
         mat.setVector4('seaRect', U.rect); mat.setVector4('seaLight', U.light); mat.setVector4('surf', U.surf); mat.setVector4('rtInfo', U.rt);
         mat.setVector4('vFogInfos', U.fog); mat.setColor3('vFogColor', scene.fogColor);
+        mat.setVector4('airDir', Atmosphere.sunDir); mat.setVector4('airSun', Atmosphere.sunColor);
         mat.setVector3('sunDir', U.sun); mat.setColor3('sunColor', U.sunC); mat.setColor3('skyColor', U.sky);
         this.applyState();
         if (rtOn) {

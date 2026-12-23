@@ -228,10 +228,10 @@ class InputManager {
         set('radionext', car && btn(15));                   // → no carro: próxima estação do rádio (Radio)
         set('radioprev', car && btn(14));                   // ← no carro: estação anterior
         set('h', car && !this.bikeMode && btn(10));         // L3 no carro/moto: buzina
-        set('q', (foot || (car && !this.bikeMode)) && btn(11));      // R3 a pé: agachar / cobertura (nadando: mergulhar) · no carro: freio de estacionamento
+        set('q', foot && btn(11));                          // R3 a pé: agachar / cobertura (nadando: mergulhar)
         set('roll', foot && btn(5));                        // RB a pé: rolar (esquiva)
         set('i', btn(8));                                   // Back/SHARE: inventário
-        set(' ', (!car && rt) || (car && !this.bikeMode && btn(5)));      // RT: golpe/tiro (rajada segurando) · helicóptero: sobe · RB no carro: freio de mão
+        set(' ', (!car && rt) || (car && !this.bikeMode && btn(5)));      // RT: golpe/tiro (rajada segurando) · helicóptero: sobe · RB no carro: freio de mão (parado: puxa e solta)
         set('shift', ((foot || this.bikeMode) && !lt && btn(10)) || (heli && lt) || (car && !this.bikeMode && btn(0)));      // L3: sprint (mirando, não corre) · helicóptero: LT desce · A no carro: nitro (corridas)
         set('padwheel', foot && btn(4));                    // LB: roda de armas (segurar) / próxima arma (toque) — WeaponWheel
         const edge = (i) => btn(i) && !this._padPrev[i];

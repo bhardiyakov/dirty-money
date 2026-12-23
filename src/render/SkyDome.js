@@ -72,7 +72,7 @@ const SkyDome = {
 		const U = this._U, sc = game.scene;
 		if (U) {
 			this.mat.setVector4('sky', U.sky.set(this.night, this.cover, this._t, this.sunVis));
-			this.mat.setVector4('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, Math.max(0.5, cam.position.y), typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1));      // (névoa do olho, a altura sobre o mar e o teto)
+			this.mat.setVector4('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, Math.max(0.5, cam.position.y - Config.light.air.baseY), typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1));      // (névoa do olho, a altura sobre o mar e o teto)
 		}
 	},
 
@@ -168,14 +168,17 @@ const SkyDome = {
 			uniform vec4 fogP;             // névoa da cena (início, fim, em m do olho), a altura do olho sobre o mar e o teto da névoa
 			uniform vec4 sky;              // x = noite (0..1), y = cobertura de nuvens, z = tempo (s), w = sol visível (0..1)
 			uniform sampler2D noise;
+			${Atmosphere.glsl()}
 			float h3(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 			void main(void) {
 				vec3 d = normalize(vDir);
 				float y = d.y, up = clamp(y, 0.0, 1.0);
-				vec3 c = mix(hor, zen, pow(up, 0.55));
-				float sd = max(dot(d, sunDir), 0.0);
+				// faixa do horizonte: parte da cor da névoa sem degrau e abre para o zênite
+				vec3 air = sunCol * (sky.w * ${Config.light.air.sunScatter.toFixed(3)}), glow = atmoGlow(d, sunDir, air);
+				vec3 c = hor + atmoSky(d, hor, zen, sunDir, air);
 				// o brilho do sol espalhado no ar: halo largo perto do horizonte (o pôr do sol) e o halo justo em volta do disco
-				c += sunCol * (pow(sd, 4.0) * 0.55 * pow(1.0 - up, 3.0) + pow(sd, 60.0) * 0.4) * sky.w;
+				float sd = max(dot(d, sunDir), 0.0);
+				c += sunCol * pow(sd, 60.0) * 0.4 * sky.w;
 				// nuvens: o céu projetado num plano alto (perto do horizonte elas se achatam e somem na névoa)
 				vec2 uv = d.xz / (up + 0.14) * 0.11;
 				float n = texture2D(noise, uv + vec2(sky.z * 0.0016, sky.z * 0.0006)).r * 0.62
@@ -198,7 +201,7 @@ const SkyDome = {
 				// (e o céu refletido de lado, o Fresnel do mar de verdade — WaterPlugin: 0,05 + 0,45 (1 − cos)³)
 				float t = fogP.z / max(-y, 1e-4);
 				vec3 sea = mix(seaC, seaSky, 0.05 + 0.45 * pow(clamp(1.0 + y, 0.0, 1.0), 3.0));
-				vec3 below = mix(sea, hor, clamp((t - fogP.x) / max(fogP.y - fogP.x, 1.0), 0.0, fogP.w) + (1.0 - fogP.w) * smoothstep(-0.02, 0.0, y));      // (o teto: o mar lá longe continua mar, e na linha do horizonte vira o céu)
+				vec3 below = atmoTint(sea, hor + glow, max(atmoSea(y, t), atmoHaze(t, ${Config.light.air.baseY.toFixed(2)}, vec4(fogP.xyw, ${Atmosphere.low.toFixed(3)}))));
 				c = mix(c, below, smoothstep(0.004, -0.004, y));
 				gl_FragColor = vec4(c, 1.0);
 			}`;

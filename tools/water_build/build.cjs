@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), { 
 const SRC = path.join(__dirname, '..', '..', 'src');
 const PROJECTS = {
     water: ['seaState', 'waterMath', 'waves', 'waterMaterial', 'waterShader', 'WaterSystem', 'AquaticLocomotionController', 'buoyancy', 'waterDebug', 'sea'],
-    gfx: ['GfxBackend', 'SurfaceLook', 'FilmPost'],
+    gfx: ['GfxBackend', 'Atmosphere', 'SunShadow', 'SurfaceLook', 'FilmPost'],
 };
 const sha1 = (s) => crypto.createHash('sha1').update(s.replace(/\r\n/g, '\n')).digest('hex');
 const header = (dir, name, hash) => `// GERADO de src/${dir}/${name}.ts (sha1 ${hash}) por \`npm run build:water\`. Não edite: mude o .ts e recompile.\n`;

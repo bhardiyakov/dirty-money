@@ -492,7 +492,7 @@ const NpcArt = {
 			uniform float lift;
 			uniform vec2 stand;          // standing quad (2.5D camera): x = drop of the feet to the ground, y = depth bias (NDC)
 			uniform vec3 eye;            // (névoa de distância da câmera de perseguição: a distância do olho)
-			varying float vFd;
+			varying float vFd, vFy;
 			varying vec2 vPx;
 			varying vec4 vFr;
 			varying vec2 vC;
@@ -514,7 +514,7 @@ const NpcArt = {
 				vec4 wp = world * vec4(position, 1.0);
 				wp.y -= stand.x;
 				vG = wp.xz;
-				vFd = length(wp.xyz - eye);                                                 // (ponto do chão onde este pixel do desenho cai: recorte do carro)
+				vFy = wp.y; vFd = length(wp.xyz - eye);                                                 // (ponto do chão onde este pixel do desenho cai: recorte do carro)
 				gl_Position = viewProjection * wp;
 				// Standing: the quad already has its true height. The art BELOW the feet (the front foot of a stride toward the camera, a
 				// swimmer lying on the water, the shadow) would sit under the ground or the water in front and get cut, so it tests the
@@ -572,7 +572,8 @@ const NpcArt = {
 			uniform vec4 lfP;
 			uniform vec4 fogP;           // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
-			varying float vFd;
+			${Atmosphere.glsl()}
+			varying float vFd, vFy;
 			float hb(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
 			vec4 tap(vec2 t, vec4 R) {
 				if (t.x < R.x || t.y < R.y || t.x >= R.z || t.y >= R.w) return vec4(0.0);
@@ -667,7 +668,7 @@ const NpcArt = {
 					vec2 lfUV = (vG - lfP.xy) * lfP.z + 0.5;
 					if (lfUV.x > 0.0 && lfUV.x < 1.0 && lfUV.y > 0.0 && lfUV.y < 1.0) c.rgb += c.rgb * 0.8 * (vec3(1.0) - exp(-texture2D(lfTex, lfUV).rgb * lfP.w * 1.05));      // (satura macio, como no mundo)
 				}
-				if (fogP.z > 0.5) c.rgb = mix(c.rgb, fogC * c.a, clamp((vFd - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (pré-multiplicado)
+				if (fogP.z > 0.5) c.rgb = mix(c.rgb, fogC * c.a, atmoHaze(vFd, vFy, vec4(fogP.xyw, fogP.z - 1.0)));      // (pré-multiplicado)
 				gl_FragColor = c;
 			}`;
 	},
@@ -751,7 +752,7 @@ const NpcArt = {
 		const sc = this._scene, cam = sc && sc.activeCamera;
 		if (!cam) return;
 		const on = typeof CompassCamera !== 'undefined' && CompassCamera.chase >= 0.5;
-		this._fogP.set(sc.fogStart, sc.fogEnd, on ? 1 : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa — CompassCamera.haze)
+		this._fogP.set(sc.fogStart, sc.fogEnd, on ? 1 + Atmosphere.low : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa — CompassCamera.haze)
 		if (on) this._eye.copyFrom(cam.globalPosition || cam.position);
 	},
 	_standSync() {

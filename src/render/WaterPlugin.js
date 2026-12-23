@@ -579,6 +579,14 @@ const Water = {
                             float wS = pow(max(dot(wN, wH), 0.0), 900.0) * 2.2 + pow(max(dot(wN, wH), 0.0), 60.0) * 0.06;
                             color.rgb += vec3(1.0, 0.95, 0.85) * wS * wSun.w * wWater;
                         }
+                        #ifdef FOG
+                        {   // o mar ao longe se dissolve no horizonte (gfx/Atmosphere.ts). O sol no ar é o do SurfaceLook, em todo StandardMaterial
+                            vec3 wE = vEyePosition.xyz - vPositionW;
+                            float wD = length(wE);
+                            atmoEdge = atmoSea(wE.y / wD, wD);
+                            atmoSun = atmoGlow(-wE / wD, slAirDir.xyz, slAirSun.rgb);
+                        }
+                        #endif
                         #endif`,
                 };
             }

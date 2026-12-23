@@ -32,7 +32,7 @@ class Vehicle {
         this.slide = 0;                      // derrapagem por excesso de velocidade na curva (0..1): o pneu canta (AudioFX.screech)
         this.handbrake = false;              // FREIO DE MÃO (jogador: Espaço / RB / botão no celular — Game): trava a traseira (ver drive/_applyMotion)
         this._hb = false;                    // ...valendo neste quadro (carro do jogador, não moto/bicicleta/barco)
-        // FREIO DE ESTACIONAMENTO (puxado/solto — Game: Q dentro do carro): puxado, o carro parado não sai do lugar; solto e vazio, quem
+        // FREIO DE MÃO PUXADO (parkBrake; handBrake puxa e solta): puxado, o carro parado não sai do lugar; solto e vazio, quem
         // está a pé consegue EMPURRÁ-LO pela frente ou por trás (Collisions._player → shove; TrafficCar.update rola e para devagar).
         this.parkBrake = true;
         this._pbKeep = true;                 // o que o jogador escolheu por último (sair do carro deixa o freio assim)
@@ -193,7 +193,7 @@ class Vehicle {
     }
 
     setControlled(v) {
-        if (v && !this.controlled) this._pbKeep = this.parkBrake;                                  // (entrou: sair sem mexer deixa o freio como estava)
+        if (v && !this.controlled) { this._pbKeep = this.parkBrake; this._hbKey = true; }                                 // (entrou: sair sem mexer deixa o freio como estava)
         if (!v && this.controlled) { this.parkBrake = this._pbKeep; this._push = 0; }               // (saiu: o freio fica como o jogador deixou)
         // SEM MOTORISTA ANDANDO (pulou, foi arremessado, morreu e o corpo saiu): a velocidade e o giro ficam — o carro EMBALA até parar
         // (Vehicle._coastTick: arrasto do arquétipo, sem o freio-motor cheio) e só então o freio de estacionamento segura
@@ -202,7 +202,19 @@ class Vehicle {
         if (v && !this.controlled && typeof CarCare !== 'undefined') { this.controlled = true; CarCare.onEnter(this); }      // peças, partida (vehicle/CarCare.js)
         this.controlled = v;
     }
-    // O jogador puxa/solta o freio de estacionamento (Game: Q · R3 · botão no celular). Devolve o estado novo.
+    // FREIO DE MÃO do jogador (Game: Espaço · RB · botão no celular), um só para tudo: SEGURADO andando, trava as rodas de trás (derrapa e
+    // freia); apertado com o carro PARADO, fica puxado — o carro não sai do lugar —, e apertado de novo solta. down = a tecla agora.
+    // Devolve true/false quando puxou/soltou; null se nada mudou.
+    handBrake(down) {
+        const press = down && !this._hbKey;
+        this._hbKey = down;
+        if (!down) this._hbLift = false;
+        let r = null;
+        if (press && (this.parkBrake || this.speed < 1.5)) { r = this.toggleParkBrake(); this._hbLift = !r; }
+        this.handbrake = down && !this._hbLift;                                 // (o aperto que solta não trava as rodas)
+        return r;
+    }
+    // Puxa/solta e deixa assim. Devolve o estado novo.
     toggleParkBrake() { this.parkBrake = this._pbKeep = !this.parkBrake; return this.parkBrake; }
 
     // ------------------------------------------------------------- vidros (tiro: Combat._carShot; soco no vidro: Game._smashWindow)
@@ -543,7 +555,7 @@ class Vehicle {
                 if (this.fuel < res) throttle = Math.max(-F.limp, Math.min(F.limp, throttle));
             }
         }
-        // FREIO DE ESTACIONAMENTO PUXADO (Q): as rodas travadas não deixam o carro sair do lugar — o pedal só acelera o motor no vazio
+        // FREIO DE MÃO PUXADO (com o carro parado: handBrake): as rodas travadas não deixam o carro sair do lugar — o pedal só acelera o motor no vazio
         // (Game avisa como soltar); puxado andando, trava a traseira como o freio de mão e arrasta até parar
         const pb = this.parkBrake && this.controlled && !this.isBike && !this.spec.boat;
         if (pb) throttle = 0;
@@ -560,9 +572,15 @@ class Vehicle {
         if (this._cmd) {
             const cf = this._cmd.x * forward.x + this._cmd.z * forward.z;          // (vale para a frente e para a ré)
             if (cf * fwd > -0.05 && Math.abs(cf) > Math.abs(fwd) && Math.abs(cf) - Math.abs(fwd) < 1.2) fwd = cf;
+            // RASPANDO num muro ou noutro carro: o contato desvia a velocidade para o lado (o atrito do chassi só freia) e vira o nariz para
+            // onde o carro vai, em vez de ele seguir de lado, encostado
+            const sp = Math.hypot(vel.x, vel.z), hit = sp > 3 && fwd > 0 ? Math.abs((vel.x - this._cmd.x) * vel.z - (vel.z - this._cmd.z) * vel.x) / (sp * dt) : 0;
+            if (this.controlled && !this.isBike && !this.spec.boat && hit > 3) this._yaw = (this._yaw || 0) + Math.max(-0.5, Math.min(0.5, Math.atan2(lat, fwd))) * Config.vehicle.tire.scrape * dt;
+            const cl = this._cmd.x * right.x + this._cmd.z * right.z;              // (e de lado: quem segura a derrapagem são os pneus)
+            if (this.controlled && !this.isBike && cl * lat > -0.05 && Math.abs(cl) > Math.abs(lat) && Math.abs(cl) - Math.abs(lat) < 1.2) lat = cl;
         }
 
-        const fwd0 = fwd, tire = this.controlled && !this.isBike && !this.spec.boat;
+        const tire = this.controlled && !this.isBike && !this.spec.boat;
         // --- Motor: integra a velocidade à frente ---
         const top = this.spec.maxSpeed * (this.controlled ? 1 + (SkillTree.m.topSpeed || 0) : 1) * (cc ? this._ccTop || 1 : 1) * (this.nosOn ? Vehicle.NOS_TOP : 1);      // (nitro: StreetRacing)
         // Estado lido pelas luzes de freio e pela fumaça do escapamento.
@@ -585,11 +603,19 @@ class Vehicle {
         if (cgr > 0) topP *= 1 / (1 + CG.upK * cgr);
         if (pedal !== null && throttle > 0 && fwd >= topP) throttle = 0;
         if (tire) throttle = CarDynamics.pedal(this, throttle, this.braking, dt);
-        const accel = (tire && this.braking ? CarDynamics.brakeA(this) : Vehicle.accelOf(this.spec, fwd, topP, throttle, this.braking)) * (pedal === null || this.braking ? 1 : 0.85 + 0.9 * pedal) * (this.nosOn && !this.braking ? Vehicle.NOS_ACC : 1);
+        const accel = (tire ? 0 : Vehicle.accelOf(this.spec, fwd, topP, throttle, this.braking)) * (pedal === null || this.braking ? 1 : 0.85 + 0.9 * pedal) * (this.nosOn && !this.braking ? Vehicle.NOS_ACC : 1);
         this.accelerating = throttle > 0 && fwd >= -0.5 && fwd < this.spec.maxSpeed * 0.7;
+        // CARRO DO JOGADOR: o motor (câmbio: Gearbox) e o freio só PEDEM; quem entrega é cada pneu, até onde segura (CarDynamics.handle)
+        const H = this._H || (this._H = { fwd: 0, lat: 0, yaw: 0, eng: 0, brk: 0 });
+        H.eng = H.brk = 0;
+        if (tire) {
+            const eng = Gearbox.drive(this, this.braking ? 0 : throttle, fwd, topP, dt);
+            if (this.braking) H.brk = Math.abs(throttle) * CarDynamics.brakeA(this) * (cc ? this._ccBrake || 1 : 1);
+            else if (fwd > -(this.spec.maxReverse || Config.vehicle.maxReverse) || eng > 0) H.eng = eng * (cc ? this._ccPow || 1 : 1) * (this.nosOn ? Vehicle.NOS_ACC : 1) * (hb ? Config.vehicle.hbThrottle : 1);
+        }
         if (throttle !== 0) {
-            fwd += throttle * (hb ? Config.vehicle.hbThrottle : 1) * accel * (gr > 0 && throttle > 0 ? 1 / (1 + 2 * gr) : 1) * dt * (this.braking && !tire && !this.spec.boat && Weather.cur ? Weather.cur.brakeMul : 1) * (cc ? (this.braking ? this._ccBrake || 1 : this._ccPow || 1) : 1)       // freio na chuva rende menos · freio gasto / motor fraco
-                * (this.braking && !tire ? this.tuneBrake || 1 : 1);                                                                                                // freios da tunagem (Tuning)
+            fwd += throttle * accel * (gr > 0 && throttle > 0 ? 1 / (1 + 2 * gr) : 1) * dt * (this.braking && !this.spec.boat && Weather.cur ? Weather.cur.brakeMul : 1) * (cc ? (this.braking ? this._ccBrake || 1 : this._ccPow || 1) : 1)       // freio na chuva rende menos · freio gasto / motor fraco
+                * (this.braking ? this.tuneBrake || 1 : 1);                                                                                                // freios da tunagem (Tuning)
         } else {
             // Freio-motor / resistência ao rolamento: desacelera suave até parar. (Bicicleta: só o rolamento — ela embala.)
             // (o carro do jogador: o embalo do arquétipo — freio-motor + rolamento + ar, CarDynamics — o peso segue embalado)
@@ -597,19 +623,13 @@ class Vehicle {
             const drop = (pedal !== null && BG ? BG.roll : coast ? CarDynamics.coastDrag(this, fwd) : this.spec.brakeDrag || Config.vehicle.brakeDrag * (Weather.cur ? Weather.cur.brakeMul : 1)) * dt;
             fwd = Math.abs(fwd) <= drop ? 0 : fwd - Math.sign(fwd) * drop;
         }
-        // FREIO DE MÃO: as rodas de trás travam — o carro perde velocidade arrastando (o motor ainda puxa pela frente, com menos força) e a
-        // traseira perde a aderência (ver _applyMotion: com o volante virado, ela escapa — a curva de freio de mão / o "cavalo de pau").
-        if (hb) {
-            const d = Config.vehicle.hbDecel * (Weather.cur ? Weather.cur.brakeMul : 1) * dt;
-            fwd = Math.abs(fwd) <= d ? 0 : fwd - Math.sign(fwd) * d;
-            if (Math.abs(fwd) > 0.5) this.braking = true;                               // (luz de freio)
-        }
+        // FREIO DE MÃO: as rodas de trás travam e só arrastam (CarDynamics.handle) — com o volante virado a traseira escapa
+        if (hb && Math.abs(fwd) > 0.5) this.braking = true;                             // (luz de freio)
         // (gravidade ao longo da encosta; subindo PEDALANDO ela não puxa para trás — a máxima menor já é a subida devagar)
         if (gr < 0 || (gr > 0 && !(throttle > 0))) fwd -= 9.81 * gr / Math.sqrt(1 + gr * gr) * BG.g * dt;
         if (cgr && !pb && !(cgr > 0 && throttle > 0)) fwd -= 9.81 * cgr / Math.sqrt(1 + cgr * cgr) * CG.g * dt;
         // (moto e bicicleta não têm ré: o piloto empurra com os pés — devagar, no passo)
         fwd = BABYLON.Scalar.Clamp(fwd, -(this.spec.maxReverse || (this.spec.bike ? Config.vehicle.bikeReverse : Config.vehicle.maxReverse)), gr < 0 ? top * BG.downTop : cgr < 0 ? top * CG.downTop : top);
-        if (tire) this._along = (this._along || 0) + ((fwd - fwd0) / dt - (this._along || 0)) * (1 - Math.exp(-12 * dt));      // (o que motor e freio já pedem do pneu)
         this._applyMotion(fwd, lat, steer, dt, vel, forward, right);
     }
 
@@ -710,7 +730,7 @@ class Vehicle {
         // PNEUS (só o carro que o jogador dirige; IA, motos, bicicletas e barcos seguem o modelo simples): CarDynamics.handle
         const tire = this.controlled && !this.spec.boat && !this.isBike;
         if (tire) {
-            const H = this._H || (this._H = { fwd: 0, lat: 0, yaw: 0 });
+            const H = this._H || (this._H = { fwd: 0, lat: 0, yaw: 0, eng: 0, brk: 0 });
             H.fwd = fwd; H.lat = lat; H.yaw = pull + wob;
             CarDynamics.handle(this, H, steer, dt, gripK);
             fwd = H.fwd; lat = H.lat; yaw = H.yaw;

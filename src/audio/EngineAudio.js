@@ -330,7 +330,7 @@ const EngineAudio = {
         return s;
     },
 
-    _ratios(n) { return { 1: [1], 4: [0.3, 0.52, 0.76, 1.06], 5: [0.24, 0.42, 0.6, 0.8, 1.06], 6: [0.2, 0.35, 0.5, 0.66, 0.84, 1.06], 7: [0.17, 0.3, 0.43, 0.56, 0.7, 0.86, 1.06], 8: [0.15, 0.26, 0.37, 0.48, 0.6, 0.72, 0.86, 1.06] }[n]; },
+    _ratios(n) { return n === 1 ? [1] : Gearbox.RATIOS[n]; },
 
     // Avança o motor do carro: devolve { rpm, load, rf } e dispara os eventos (troca, estalos, blow-off).
     _sim(car, P, s, dt, mine) {
@@ -345,6 +345,15 @@ const EngineAudio = {
         if (forward && thr < 0) load = 0;                                     // freando: motor solto
         if (P.gears === 1) {                                                  // barco: hélice direto, o giro segue a carga e a velocidade
             want = idle + (red - idle) * Math.min(1, 0.55 * v / max + 0.5 * load);
+        } else if (mine && car.box && !car.isBike) {                           // o carro do jogador: o câmbio que empurra (vehicle/Gearbox.js)
+            const B = car.box, up = B.g > s.gear;
+            if (forward && B.g > 0) {
+                if (B.n !== s.boxN && s.gear > 0) { s.shiftT = Math.max(0.12, B.t); if (up) this._onShift(car, P, s, load, mine); else this._gear(0.7); }
+                want = idle * 0.85 + (red - idle * 0.85) * Math.min(1, B.x);
+                if (B.g === 1) want = Math.max(want, idle + (red * 0.5 - idle) * load * Math.max(0, 1 - B.x));
+                if (car.slide > 0.3 && load > 0.3) want += (red * 0.9 - want) * Math.min(0.6, car.slide * 0.6);      // a roda patinando gira mais que o carro
+            } else want = idle + (red * 0.7 - idle) * Math.min(1, v / (max * 0.24)) + 600 * load;
+            s.gear = B.g; s.boxN = B.n;
         } else if (!forward) {
             s.gear = 0;
             want = idle + (red * 0.7 - idle) * Math.min(1, v / (max * 0.24)) + 600 * load;

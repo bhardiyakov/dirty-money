@@ -4,8 +4,6 @@
 // o canvas SEM suavizar (image-rendering: pixelated).
 // ============================================================================
 
-const SUN_DIST = 160;   // distância do "sol" (câmera de sombra) ao ponto focado.
-
 // O Babylon guarda duas cópias a mais do código de CADA variante de shader, só para depuração e para o ShadowDepthWrapper (que o jogo
 // não usa): ~38 MB vivos na memória JS depois da carga. Aqui elas nem são guardadas.
 for (const k of ['_vertexSourceCodeBeforeMigration', '_fragmentSourceCodeBeforeMigration']) {
@@ -109,12 +107,6 @@ class GameEngine {
 		this.sun.diffuse = new BABYLON.Color3(1, 0.96, 0.88);
 		this.sun.specular = BABYLON.Color3.Black();
 		this.sun.autoUpdateExtends = false;       // a sombra segue a câmera (alta resolução perto do jogador).
-		this.sun.shadowFrustumSize = 120;
-		// O sol fica a SUN_DIST do foco; o que importa (chão até o topo dos prédios) cabe nesta janela.
-		this.sun.shadowMinZ = SUN_DIST - 90;
-		this.sun.shadowMaxZ = SUN_DIST + 70;
-		this.sun.position = this.sunDir.scale(-SUN_DIST);
-
 		// PCF (borda nítida, barato, sem blur): combina com o visual pixel art e evita a
 		// perda de precisão do ESM em janelas de profundidade grandes.
 		// useRedTextureType (5º argumento): o PCF lê a sombra da textura de PROFUNDIDADE; o alvo de cor nem é amostrado, então basta
@@ -122,9 +114,7 @@ class GameEngine {
 		this.shadowGenerator = new BABYLON.ShadowGenerator(Config.perf.shadowSize || 2048, this.sun, false, undefined, true);
 		this.shadowGenerator.usePercentageCloserFiltering = true;
 		this.shadowGenerator.filteringQuality = BABYLON.ShadowGenerator.QUALITY_LOW;
-		this.shadowGenerator.bias = 0.0008;
-		this.shadowGenerator.normalBias = 0.02;
-		this.shadowGenerator.setDarkness(0.4);
+		this.shadowGenerator.setDarkness(Config.light.shadow.darkness);      // (janela, profundidade e bias: src/gfx/SunShadow.ts)
 		// Versão da lista de projetores: o filtro abaixo refaz o cache dos estáticos quando alguém entra/sai (um pedaço de postes
 		// refeito porque um poste quebrou, por exemplo).
 		this._casterVer = 0;
@@ -137,8 +127,7 @@ class GameEngine {
 	// Ajustes do alvo do mapa de sombra — refeitos sempre que o Babylon recria o alvo (troca de tamanho em setShadowSize).
 	_setupShadowMap() {
 		const sm = this.shadowGenerator.getShadowMap(), eng = this.engine;
-		// Profundidade em 16 bits em vez de float32 (2048²: 16 → 8 MB). A janela da sombra tem 160 u: 16 bits dão ~0,003 u de precisão,
-		// bem abaixo do bias (≈0,13 u) — mesma sombra, sem acne.
+		// Profundidade em 16 bits em vez de float32 (2048²: 16 → 8 MB): ~1 cm de precisão na janela, bem abaixo do bias.
 		if (eng.webGLVersion > 1 && eng._features.supportDepthStencilTexture) {
 			sm.createDepthStencilTexture(eng.useReverseDepthBuffer ? BABYLON.Constants.GREATER : BABYLON.Constants.LESS, true, false, 1, BABYLON.Constants.TEXTUREFORMAT_DEPTH16);
 		}
@@ -147,15 +136,14 @@ class GameEngine {
 		// sombra comprida de um prédio alto que fica fora dela).
 		// Projetores ESTÁTICOS (matriz congelada: prédios, acabamentos, postes — a maioria dos ~900) só são re-filtrados quando o foco
 		// anda 8 u, a janela muda ou a lista muda; os dinâmicos (carros) são testados todo quadro.
-		const out = [], near = [], dyn = [], C = { n: -1, x: 0, z: 0, R: 0 }, SMALL = Config.perf.smallShadowR || 0.6;      // (coisa miúda — até 4 m de raio: carro, poste, placa — só projeta sombra na parte de perto da janela)
-		const inRange = (m, f, R0) => { const bs = m.getBoundingInfo().boundingSphere, c = bs.centerWorld, r = bs.radiusWorld, R = r < 4 ? R0 * SMALL : R0; return Math.abs(c.x - f.x) < R + r && Math.abs(c.z - f.z) < R + r; };
+		const out = [], near = this._shadowFixed = [], dyn = this._shadowMoving = [], C = { n: -1, x: 0, z: 0, half: 0, dy: 0 }, S = SunShadow, sphere = (m) => m.getBoundingInfo().boundingSphere;
 		sm.getCustomRenderList = (layer, list, n) => {
 			const f = this._shadowFocus; if (!f) return null;
-			const R = this.sun.shadowFrustumSize * 0.6 + 26;
-			if (n !== C.n || this._casterVer !== C.v || Math.abs(f.x - C.x) > 8 || Math.abs(f.z - C.z) > 8 || Math.abs(R - C.R) > 4) {
-				C.n = n; C.v = this._casterVer; C.x = f.x; C.z = f.z; C.R = R;
+			S.drawn();
+			if (n !== C.n || this._casterVer !== C.v || Math.abs(f.x - C.x) > 8 || Math.abs(f.z - C.z) > 8 || S.half !== C.half || Math.abs(S.dir.y - C.dy) > 0.01) {
+				C.n = n; C.v = this._casterVer; C.x = f.x; C.z = f.z; C.half = S.half; C.dy = S.dir.y;
 				near.length = 0; dyn.length = 0;
-				for (let i = 0; i < n; i++) { const m = list[i]; if (!m.isWorldMatrixFrozen) dyn.push(m); else if (inRange(m, f, R + 12)) near.push(m); }
+				for (let i = 0; i < n; i++) { const m = list[i]; if (!m.isWorldMatrixFrozen) dyn.push(m); else if (S.covers(sphere(m), 14)) near.push(m); }
 			}
 			out.length = 0;
 			const H = typeof TestHide !== 'undefined' ? TestHide.mask : 0;      // (teste de desempenho: render/TestHide.js)
@@ -164,7 +152,7 @@ class GameEngine {
 			const boxes = this._shadowBoxes || (this._shadowBoxes = new ShadowBoxBatch(this.scene, Vehicle._ghostMaterial(this.scene), Vehicle.GHOST_LAYER));
 			boxes.begin();
 			for (const m of dyn) {
-				if (!m.isEnabled() || !m.isVisible || m.isDisposed() || (m._phCat & H) || !inRange(m, f, R)) continue;
+				if (!m.isEnabled() || !m.isVisible || m.isDisposed() || (m._phCat & H) || !S.covers(sphere(m), 0)) continue;
 				if (m._dmShadowBox) boxes.add(m); else out.push(m);
 			}
 			for (const bm of boxes.end()) out.push(bm);
@@ -206,11 +194,12 @@ class GameEngine {
 		if (this.sun && focus) {
 			// Sombra a cada N quadros (Config.perf.shadowEvery): o sol (a câmera da sombra) só anda no quadro em que o mapa é redesenhado —
 			// nos outros a sombra desenhada continua valendo onde está (o mapa é lido com a posição em que foi feito).
-			const sm = this.shadowGenerator && this.shadowGenerator.getShadowMap(), id = sm ? sm._currentRefreshId : -1;
-			if (!sm || sm.refreshRate <= 1 || id === -1 || id === sm.refreshRate) {
-				this._shadowFocus = shadowFocus;
-				this.sun.position.copyFrom(shadowFocus).subtractInPlace(this.sunDir.scale(SUN_DIST));
-				this.sun.shadowFrustumSize = Math.max(60, Math.max(ground.x, ground.z) * 2 * 1.25);
+			const sm = this.shadowGenerator && this.shadowGenerator.getShadowMap(), id = sm ? sm._currentRefreshId : 0;
+			if (sm && sm.refreshRate > 0 && (id === -1 || id === sm.refreshRate)) {
+				this._shadowFocus = SunShadow._focus;
+				SunShadow.fit(this.sun, this.shadowGenerator, shadowFocus, Math.max(ground.x, ground.z) * 1.25, this.scene.activeCamera);
+				// (id = rate − 1: o Babylon pula este quadro e pergunta de novo no próximo)
+				if (id !== -1 && SunShadow.unchanged(this._casterVer, this._shadowFixed, this._shadowMoving)) sm._currentRefreshId = sm.refreshRate - 1;
 			}
 		}
 	}

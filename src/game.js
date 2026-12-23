@@ -850,15 +850,17 @@ class Game {
 			if (this.death) car.drive(0, 0, dt);                                   // morto ao volante: o corpo no banco, o carro embala até parar
 			else {
 			if (car.spec && car.spec.bike === 'bike') this._pedal(car, dt);    // bicicleta: o sprint pedala forte (e gasta fôlego)
-			car.handbrake = !frozenUI && !!this.input.keys[' '];                // FREIO DE MÃO: Espaço · RB no controle · botão no celular (Vehicle.drive)
-			// FREIO DE ESTACIONAMENTO (Q · R3 · botão no celular): PUXADO, o carro não anda (Vehicle.drive) — acelerar só avisa como
-			// soltar; SOLTO e vazio, dá para empurrá-lo a pé (Collisions). Dirigiu com ele solto: ao sair, o motorista puxa de novo.
+			// FREIO DE MÃO (Espaço · RB no controle · botão no celular — Vehicle.handBrake): andando, segurar trava a traseira; parado, um
+			// toque puxa e outro solta. PUXADO, o carro não anda — acelerar só avisa como soltar; SOLTO e vazio, dá para empurrá-lo a pé (Collisions). Dirigiu com ele solto: ao sair, o motorista puxa de novo.
 			if (!car.isBike && !car.isBoat && !car.spec.boat) {
 				this._pbHint = Math.max(0, (this._pbHint || 0) - dt);
-				if (!frozenUI && this.input.consumePress('q')) this._flash(car.toggleParkBrake() ? '🅿️ Freio de mão puxado' : '🅿️ Freio de mão solto');
-				else if (Math.abs(axis.z) > 0.2) {
+				const pulled = car.handBrake(!frozenUI && !!this.input.keys[' ']);
+				if (pulled !== null) {
+					this._flash(pulled ? '🅿️ Freio de mão puxado' : '🅿️ Freio de mão solto');
+					if (!pulled) SoundBank.play('handbrake', null, null, { vol: 0.2, jitter: 0.05 });      // (puxar soa em EngineAudio)
+				} else if (Math.abs(axis.z) > 0.2) {
 					if (!car.parkBrake) car._pbKeep = true;
-					else if (!this._pbHint) { this._pbHint = 3; this._flash(`🅿️ Freio de mão puxado — ${this.input.touchDevice ? '☰ › ESTACIONAMENTO' : this.input.padConnected ? 'R3' : 'Q'} para soltar`); }
+					else if (!this._pbHint) { this._pbHint = 3; this._flash(`🅿️ Freio de mão puxado — ${this.input.padConnected ? 'RB' : this.input.touchDevice ? 'toque em SOLTAR FREIO' : 'ESPAÇO'} para soltar`); }
 				}
 			}
 			if (!frozenUI && (this.input.consumePress('r') || this.input.consumePress('radionext'))) Radio.step(this, 1);      // rádio: R · → no controle · ⋯ › RÁDIO
@@ -2258,6 +2260,13 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 	}
 
 	// Dirigindo um veículo a motor: avisos de tanque baixo/vazio e, parado perto de uma bomba, E (segurar) abastece cobrando o litro.
+	// A marcha no painel, ao lado da velocidade: P (freio de mão puxado), R, 1ª, 2ª… (elétrico: D).
+	_gearText(car) {
+		if (car.isBike || car.isBoat || car.spec.boat) return '';
+		const g = car.box ? car.box.g : 1;
+		return ` · ${car.parkBrake ? 'P' : g < 1 ? 'R' : Gearbox.spec(car).electric ? 'D' : g + 'ª'}`;
+	}
+
 	_fuelUpdate(dt) {
 		const car = this.activeCar, F = Config.fuel;
 		this._fuelPrompt = '';
@@ -3518,7 +3527,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 
 		this.hud.pos.textContent = `X: ${p.x.toFixed(2)} Z: ${p.z.toFixed(2)}`;
 		this.hud.vel.textContent = flying ? `${Math.round(this.chopper.speed * 3.6)} km/h · ${Math.round(this.chopper.alt)} m` : driving
-			? `${Math.round(this.activeCar.speed * 3.6)} km/h`
+			? `${Math.round(this.activeCar.speed * 3.6)} km/h${this._gearText(this.activeCar)}`
 			: `${this.player.speed.toFixed(2)} m/s`;
 		this.hud.state.textContent = flying ? 'FLYING' : (driving ? 'DRIVING' : this.player.state.toUpperCase());
 		this.hud.fps.textContent = Math.round(this.gameEngine.engine.getFps());

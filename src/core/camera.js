@@ -202,14 +202,13 @@ class CompassCamera {
 
 	// A névoa de DISTÂNCIA do olho (da cor do céu — DayNight): do começo ao fim do horizonte, até o teto (haze). O modo LINEAR fica
 	// sempre ligado (os materiais congelados guardam o define com que foram compilados): na câmera de cima ela só é levada para fora de
-	// alcance. (A densidade −1000 diz ao EDGE_FOG, abaixo, para medir a distância do olho; o que passa de −1000, em centésimos, é o
-	// quanto da cor de verdade sobra no fim: −1020 = a névoa para em 80%.)
+	// alcance. (A densidade guarda o teto e o véu baixo: −1020,3 = os topos param em 80%, véu de 0,3 — src/gfx/Atmosphere.ts.)
 	static get NO_FOG() { return 1e7; }
 	_applyFog() {
 		const sc = this.scene;
 		if (sc.fogMode !== BABYLON.Scene.FOGMODE_LINEAR) sc.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
-		if (!this.tilted) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; return; }
-		sc.fogStart = this._horizonNear(); sc.fogEnd = this._horizon(); sc.fogDensity = -1000 - Math.round((1 - this.haze()) * 100);
+		if (!this.tilted) { sc.fogStart = CompassCamera.NO_FOG; sc.fogEnd = CompassCamera.NO_FOG + 1; sc.fogDensity = -1000; return; }
+		sc.fogStart = this._horizonNear(); sc.fogEnd = this._horizon(); sc.fogDensity = Atmosphere.density(this.haze());
 		CompassCamera.hazeMax = this.haze();
 	}
 
@@ -726,45 +725,9 @@ class CompassCamera {
 	}
 }
 
-// A névoa LINEAR do jogo (mesmo include, mesmos uniformes do Babylon): com a densidade −1000 ou menos (a câmera de 3ª pessoa — _applyFog)
-// ela mede a DISTÂNCIA DO OLHO em m (length(vFogDistance)), não só a profundidade: o horizonte é um círculo, não uma parede que gira
-// com a câmera. O que passa de −1000 (em centésimos) é o mínimo da cor de verdade que sobra no fim da névoa (o teto: CompassCamera.haze).
-// (O outro ramo — a distância até a borda da tela, com a proporção da tela na densidade — era o recorte da câmera alta 2,5D de antes;
-// fica para quem ainda passa uma densidade positiva.)
-CompassCamera.EDGE_FOG = `#ifdef FOG
-#define FOGMODE_NONE 0.
-#define FOGMODE_EXP 1.
-#define FOGMODE_EXP2 2.
-#define FOGMODE_LINEAR 3.
-#define E 2.71828
-uniform vec4 vFogInfos;
-uniform vec3 vFogColor;
-varying vec3 vFogDistance;
-float CalcFogFactor()
-{
-	float fogCoeff = 1.0;
-	float fogStart = vFogInfos.y;
-	float fogEnd = vFogInfos.z;
-	float fogDensity = vFogInfos.w;
-	float keep = 0.0;
-	if (FOGMODE_LINEAR == vFogInfos.x)
-	{
-		float edge;
-		if (fogDensity < -500.0) { edge = length(vFogDistance); keep = clamp((-fogDensity - 1000.0) * 0.01, 0.0, 1.0); }      // (perseguição: a distância do olho, em m, e o teto)
-		else {
-			edge = max(abs(vFogDistance.x) / max(abs(fogDensity), 0.01), abs(vFogDistance.y));
-			if (fogDensity < 0.0) edge /= max(vFogDistance.z, 0.01);
-		}
-		fogCoeff = (fogEnd - edge) / (fogEnd - fogStart);
-	}
-	else if (FOGMODE_EXP == vFogInfos.x) fogCoeff = 1.0 / pow(E, length(vFogDistance) * fogDensity);
-	else if (FOGMODE_EXP2 == vFogInfos.x) fogCoeff = 1.0 / pow(E, length(vFogDistance) * length(vFogDistance) * fogDensity * fogDensity);
-	return clamp(fogCoeff, keep, 1.0);
-}
-#endif
-`;
-CompassCamera.BJS_FOG = BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration;      // (a do Babylon: o modo compatível do core/GpuCheck.js volta a ela)
-BABYLON.Effect.IncludesShadersStore.fogFragmentDeclaration = CompassCamera.EDGE_FOG;
+// A névoa do jogo mora em src/gfx/Atmosphere.ts: a DISTÂNCIA DO OLHO em m (o horizonte é um círculo, não uma parede que gira com a
+// câmera), a altura do ponto e o teto, tudo na densidade da cena.
+CompassCamera.BJS_FOG = Atmosphere.plain;      // (a do Babylon: o modo compatível do core/GpuCheck.js volta a ela)
 
 CompassCamera.CLIP_MARGIN = 0.125;      // far clip past the fog end, as a fraction of the horizon (camera.maxZ: 1600 m -> 1800 m)
 CompassCamera.tiltDeg = 12;      // quantos graus abaixo do horizonte a câmera olha agora: os desenhos em pé esticam 1/cos dela (SpriteActor.STAND_SCALE)

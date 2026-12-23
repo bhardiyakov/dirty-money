@@ -18,7 +18,7 @@
 const WaterShader = {
     UNIFORMS: ['world', 'view', 'viewProjection', 'cameraPosition', 'waves', 'time', 'seaRect', 'bedRect', 'absorb', 'absorbFresh', 'scatterShallow',
         'scatterDeep', 'scatterFresh', 'sandColor', 'optics', 'skyColor', 'specPower', 'sumA', 'seaLight', 'sunDir', 'sunColor', 'surf', 'rtInfo', 'nightP',
-        'nightW', 'vFogInfos', 'vFogColor'],
+        'nightW', 'vFogInfos', 'vFogColor', 'airDir', 'airSun'],
     SAMPLERS: ['seaMaskTex', 'bedTex', 'sceneTex', 'depthTex', 'nightTex'],
 
     vertex(M: SeaMask | null): string {
@@ -71,6 +71,8 @@ const WaterShader = {
             uniform vec4 rtInfo;                        // 1 / tela (x, y), perto e longe da câmera (longe 0 = cena submersa parada)
             uniform vec4 nightP;                        // o campo de luz da noite (NightLights.P e .W)
             uniform vec4 nightW;
+            uniform vec4 airDir;                        // o sol no ar (Atmosphere): a névoa sobre a água acende contra ele
+            uniform vec4 airSun;
             uniform sampler2D bedTex;                   // R = distância até a linha d'água, G = água doce
             uniform sampler2D nightTex;
             #ifdef WATER_RT
@@ -168,6 +170,10 @@ const WaterShader = {
                 float a0 = 1.0 - dot(T, vec3(0.3333)), a = max(a0, F);
                 vec3 lit = mix(body, skyColor, F) + (glint + night) / max(a, 0.05);
                 vec4 color = vec4(mix(lit, foamC, foam), max(a, foam));
+                #endif
+                #ifdef FOG
+                atmoSun = atmoGlow(-V, airDir.xyz, airSun.rgb);
+                atmoEdge = atmoSea(V.y, length(toCam));
                 #endif
                 #include<fogFragment>
                 gl_FragColor = color;
