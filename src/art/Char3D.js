@@ -709,7 +709,7 @@ const Char3D = {
 				if (this.playerTextured()) return res(true);
 				if (performance.now() - t0 > ms) return res(false);
 				const t = performance.now();
-				if (typeof NpcGLB !== 'undefined') while (NpcGLB._jobs.length && performance.now() - t < 30) NpcGLB.pump(this._scene);
+				if (typeof NpcGLB !== 'undefined') do NpcGLB.pump(this._scene); while (NpcGLB._jobs.length > NpcGLB.waiting && performance.now() - t < 30);      // (quem espera o pintor só anda na volta seguinte)
 				setTimeout(k, 16);
 			};
 			k();
@@ -1206,6 +1206,18 @@ class Char3DActor {
 	}
 	// As malhas do ator (clones das do modelo: a geometria é a mesma).
 	_buildMeshes() {
+		// (NPC que veste um GLB: o corpo do gerador nunca aparece — nem a malha nem o material dele são feitos. Trocar de nível de detalhe
+		// clonava esse corpo escondido a cada vez: ~1 ms por quadro em alta velocidade.)
+		if (!this._dressed()) this._bodyMeshes();
+		if (this.C.shadow !== false && (!this.pal || this.C.npcShadow)) this._shadowBuild();      // (sombra projetada: o jogador; os NPCs, só com npcShadow — a mancha macia basta, e corta metade dos pontos)
+		this._built = true;
+	}
+	// O NPC está num GLB, ou vai ganhar um?
+	_dressed() {
+		if (!this.pal || typeof NpcGLB === 'undefined') return false;
+		return !!this.glb || (this._glbHold === undefined ? NpcGLB.wants(this) : this._glbHold);
+	}
+	_bodyMeshes() {
 		const M = this.model;
 		if (M.body) {
 			this.body = this._clone(M.body, this.name + '_corpo');
@@ -1217,8 +1229,6 @@ class Char3DActor {
 			this.polyMesh.material = this.polyMat = Char3DActor._ready(this._mat(this.name + '_pmat', false, true));
 			this.polyMat.onBindObservable.add(() => this._bindCommon(this.polyMat, this._B));
 		}
-		if (this.C.shadow !== false && (!this.pal || this.C.npcShadow)) this._shadowBuild();      // (sombra projetada: o jogador; os NPCs, só com npcShadow — a mancha macia basta, e corta metade dos pontos)
-		this._built = true;
 	}
 	_clone(src, name) {
 		const m = src.clone(name, this.root);
@@ -1365,6 +1375,7 @@ class Char3DActor {
 		const a = this.actor, M = this.model;
 		// (NPC: malhas montadas no máximo 1 por quadro: um modelo novo que fica pronto não monta todos os bonecos dele de uma vez)
 		if (M && M.ready && !this._built && (!this.pal || Char3D._builds++ < 1)) this._buildMeshes();
+		else if (this._built && !this.body && !this.polyMesh && M.ready && !this._dressed() && Char3D._builds++ < 1) this._bodyMeshes();      // (a pessoa nova deste boneco não usa GLB)
 		const c = a.clip, vis = !a.mesh.isDisposed() && a.mesh.isEnabled() && (a.mesh.isVisible || a._npcWait) && !!c;
 		if (!this._built || M.failed || !vis || !c.npc) {
 			this._hide3d(); this._show2d(true);

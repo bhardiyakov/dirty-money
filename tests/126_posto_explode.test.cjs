@@ -8,7 +8,7 @@ module.exports = {
         const { page, errors, close } = await boot(ctx, {});
         try {
             const R = await page.evaluate(() => {
-                Tutorial.skip(); Daily._complete = () => {}; game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 14;
+                Tutorial.skip(); Interiors.autoEnter = () => {}; Daily._complete = () => {}; game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 14;
                 game.scene.getEngine().stopRenderLoop();
                 const G = GasStation, C = Config.gasStation; C.cars = 0;      // (sem visita na frente da mira e da batida)
                 const out = {}, V = game.vehicleManager.vehicles;

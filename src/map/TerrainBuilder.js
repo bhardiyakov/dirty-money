@@ -103,7 +103,7 @@ class TerrainBuilder {
         if (typeof Rush !== 'undefined') focus = Rush.ahead(focus.x, focus.z);      // (em alta velocidade, carrega à frente do carro)
         this._t -= dt;
         if (!this._last || this._t <= 0 || hypot(focus.x - this._last.x, focus.z - this._last.z) > 24) { this._t = 0.3; this._refresh(focus); }
-        this._pump(this.W.buildBudgetMs);
+        this._pump(Rush.on ? Math.min(3, this.W.buildBudgetMs) : this.W.buildBudgetMs);      // (correndo: o pedaço é pedido com antecedência — menos por quadro)
     }
 
     // Constrói já tudo ao redor do foco (carga/teletransporte): sem pop-in.
@@ -241,6 +241,7 @@ class TerrainBuilder {
         for (let b = 0; b < n; b++) {
             if (b > 0) yield;                                              // (fatia: uma linha de células por passo)
             for (let a = 0; a < n; a++) {
+                if (a && a % 8 === 0) yield;                               // (e no meio dela: a planta e a pista de cada célula pesam na mata)
                 const gi = gi0 + a, gj = gj0 + b;
                 if (gi >= nx || gj >= nz) continue;
                 const k = gj * nx + gi, bio = M.biome[k];

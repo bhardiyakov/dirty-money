@@ -30,6 +30,7 @@ const RioTraffic = {
 	// e.oneway: 0 = mão dupla; +1 = só de a para b; -1 = só de b para a.
 	assign(D) {
 		const t0 = performance.now(), P = RoadPlan;
+		this._links = null;
 		for (const e of P.edges) e.oneway = 0;
 		for (const n of P.nodes) n.leftOk = false;
 		this._baseComp = null;
@@ -192,11 +193,20 @@ const RioTraffic = {
 		for (let k = 0; k < 12; k++) { const n = list[Math.floor(Math.random() * list.length)]; if (hypot(n.x - x, n.z - z) > 160) return n; }
 		return list[Math.floor(Math.random() * list.length)];
 	},
+	// As saídas do estado s e o custo de cada uma (s): [estado, custo, …]. A malha não muda depois da carga: guardado na primeira vez.
+	_costs(s, buf) {
+		const o = this._next(s, true, buf), out = [];
+		for (let k = 0; k < o.length; k += 3) {
+			const e = RoadPlan.edges[o[k] >> 1];
+			out.push(o[k], e.len / (this.SPEED[e.cls] || 1) + this.TURN_COST[o[k + 1]] + (this._head(o[k]).signal ? 2 : 0));
+		}
+		return out;
+	},
 	// Dijkstra nos estados, de s0 até chegar ao nó `dest`: devolve a lista de trechos depois do atual.
 	path(s0, dest) {
 		const E = RoadPlan.edges, N = E.length * 2, dist = this._dist && this._dist.length === N ? this._dist : (this._dist = new Float64Array(N)), prev = this._prev && this._prev.length === N ? this._prev : (this._prev = new Int32Array(N));
 		dist.fill(Infinity); prev.fill(-1);
-		const heap = [], buf = [];
+		const heap = [], buf = [], links = this._links && this._links.length === N ? this._links : (this._links = new Array(N));
 		const push = (d, s) => { heap.push([d, s]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
 		const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[k][0] <= heap[c][0]) break; [heap[k], heap[c]] = [heap[c], heap[k]]; k = c; } } return t; };
 		dist[s0] = 0; push(0, s0);
@@ -205,10 +215,9 @@ const RioTraffic = {
 			const [d, s] = pop();
 			if (d > dist[s]) continue;
 			if (s !== s0 && this._head(s) === dest) { end = s; break; }
-			const o = this._next(s, true, buf);
-			for (let k = 0; k < o.length; k += 3) {
-				const t = o[k], e = E[t >> 1], sig = this._head(t).signal ? 2 : 0;
-				const nd = d + e.len / (this.SPEED[e.cls] || 1) + this.TURN_COST[o[k + 1]] + sig;
+			const o = links[s] || (links[s] = this._costs(s, buf));
+			for (let k = 0; k < o.length; k += 2) {
+				const t = o[k], nd = d + o[k + 1];
 				if (nd < dist[t]) { dist[t] = nd; prev[t] = s; push(nd, t); }
 			}
 		}

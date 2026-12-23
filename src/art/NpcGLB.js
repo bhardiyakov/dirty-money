@@ -290,6 +290,11 @@ const NpcGLB = {
 		};
 		setTimeout(() => step(0), this.PRE_DELAY * 1000);
 	},
+	// Does this NPC get a GLB (asked before the first ensure())?
+	wants(C3) {
+		const I = this.on && this.identOf(C3.actor);
+		return !!(I && I.spec && (this._forced(C3.actor, I) || this.pick(I.type, I.v)));
+	},
 	ensure(C3) {
 		if (!this._pre && this.on) this.preload(C3.scene);
 		const a = C3.actor, key = (a.npcType || '') + ':' + (a.npcRow | 0);
@@ -387,13 +392,50 @@ const NpcGLB = {
 		if (shown < 0 && (this._bgTick ^= 1)) return;                         // (only off-screen builds: one step every other frame)
 		const ms = Config.perf.halfFar ? this.BUILD_MS_LOW : this.BUILD_MS, dt = scene ? scene.getEngine().getDeltaTime() : 0;
 		const budget = shown < 0 ? 0 : Math.min(this.BUILD_MS_MAX, Math.max(ms, dt * this.BUILD_FRAC)), t0 = performance.now();
+		const held = new Set();                                              // (jobs waiting for the worker: not again this frame)
 		do {
-			let k = J.findIndex((j) => j.C3 === this._URGENT);              // (a model's regions first: its NPCs wait for them)
-			if (k < 0) k = Math.max(0, J.findIndex((j) => j.C3.shown));     // (then on screen)
+			let k = J.findIndex((j) => j.C3 === this._URGENT && !held.has(j));      // (a model's regions first: its NPCs wait for them)
+			if (k < 0) k = J.findIndex((j) => j.C3.shown && !held.has(j));          // (then on screen)
+			if (k < 0) k = J.findIndex((j) => !held.has(j));
+			if (k < 0) break;
 			let done = true;
-			try { done = J[k].it.next().done; } catch (e) { J[k].C3._glbWait = false; console.warn('[NpcGLB] build step:', e); }
+			try { const r = J[k].it.next(); done = r.done; if (r.value === 'wait') held.add(J[k]); } catch (e) { J[k].C3._glbWait = false; console.warn('[NpcGLB] build step:', e); }
 			if (done) J.splice(k, 1);
 		} while (J.length && performance.now() - t0 < budget);
+		this.waiting = held.size;
+	},
+	waiting: 0,                                                             // (jobs of the last pump that only wait for the painter)
+	// THE PAINTER: the regions of a model and the painted pixels are pure arithmetic over 512 x 512 pixels (~5 to 15 ms each) — they run
+	// in a Worker (npcPaintWorker.js, which imports this same file). A job posts its request and yields 'wait' until the answer
+	// arrives. No Worker (or it broke, or a synchronous caller): the same functions run here, in slices.
+	PAINT_ASKS: 3,                                                          // (requests in flight: few, so who is on screen goes first)
+	_wk: undefined, _wkOut: new Map(), _wkN: 0, _sync: false,
+	_painter() {
+		if (this._wk !== undefined) return this._wk;
+		this._wk = null;
+		if (typeof Worker === 'undefined' || /[?&]glbworker=0\b/.test(location.search)) return null;
+		try {
+			const w = new Worker('./src/art/npcPaintWorker.js');
+			w.onmessage = (e) => { const r = this._wkOut.get(e.data.n); this._wkOut.delete(e.data.n); if (r) { r.done = true; r.out = e.data.out; } };
+			w.onerror = (e) => {
+				console.warn('[NpcGLB] painter worker failed, painting on the main thread:', e.message);
+				this._wk = null; w.terminate();
+				for (const r of this._wkOut.values()) r.done = true;
+				this._wkOut.clear();
+			};
+			this._wk = w;
+		} catch (e) { /* (no Worker here: the main thread paints) */ }
+		return this._wk;
+	},
+	*_ask(msg) {                                                            // → the answer, or null (paint here)
+		if (this._sync || !this._painter()) return null;
+		while (this._wkOut.size >= this.PAINT_ASKS) yield 'wait';
+		if (!this._wk) return null;
+		const r = { done: false, out: null };
+		this._wkOut.set((msg.n = ++this._wkN), r);
+		this._wk.postMessage(msg);
+		while (!r.done) yield 'wait';
+		return r.out;
 	},
 	// RIG POOL: an NPC that changes model (its 3D body was handed to someone else — Char3D._pool) parks its rig here instead of
 	// destroying it; the next NPC of that model takes it (a new parent, new clothes) for the price of a material swap.
@@ -463,9 +505,13 @@ const NpcGLB = {
 
 	// ---------------------------------------------------------------- texturas e materiais por combinação
 	_mats: new Map(),     // key → { mat, look, D } (as menos usadas saem acima de MAX_MATS)
-	MAX_MATS: 48,
+	get MAX_MATS() { return Config.perf.halfFar ? 48 : 96; },                 // (1,4 MB cada; a cidade cheia tem ~70 roupas à vista: com 48 era repintar sem parar)
 	material(scene, D, look) { return this._run(this._materialSteps(scene, D, look)); },
-	_run(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; },
+	_run(it) {
+		const was = this._sync;
+		this._sync = true;                                                   // (all at once: never waits for the worker)
+		try { let r = it.next(); while (!r.done) r = it.next(); return r.value; } finally { this._sync = was; }
+	},
 	// The material of a look, as steps (the paint in slices — BUILD STREAMING); material() runs them all at once.
 	*_materialSteps(scene, D, look) {
 		let e = this._mats.get(look.key);
@@ -481,7 +527,7 @@ const NpcGLB = {
 		this._mats.set(look.key, e);
 		while (this._mats.size > this.MAX_MATS) {
 			const [k, old] = this._mats.entries().next().value;
-			if (scene.meshes.some((m) => m.material === old.mat)) { this._mats.delete(k); this._mats.set(k, old); break; }      // (em uso: fica)
+			if (Object.values(old.mat.meshMap).some(Boolean)) { this._mats.delete(k); this._mats.set(k, old); break; }      // (em uso: fica)
 			this._mats.delete(k); if (old.mat.diffuseTexture) old.mat.diffuseTexture.dispose(); old.mat.dispose();
 		}
 		return mat;
@@ -524,13 +570,20 @@ const NpcGLB = {
 	// Regiões (pela cor do pixel e a parte): 0 resto · 1 pele · 2 cabelo · 3 blusa · 4 calça · 5 tênis. Guarda por pixel a classe, a
 	// parte, a altura (fração) e a cor média de cada região (a base da conta da pintura).
 	_regions(D, img) { return this._run(this._regionSteps(D, img)); },
-	*_regionSteps(D, img) {                                                 // (yields between slices: pump() spreads it over frames)
-		const M = this.MODELS[D._model] || {};
+	*_regionSteps(D, img) {
 		const S = 512, c = document.createElement('canvas');
 		c.width = c.height = S;
-		const g = c.getContext('2d');
+		const g = c.getContext('2d', { willReadFrequently: true });
 		g.drawImage(img, 0, 0, S, S);
 		const px = g.getImageData(0, 0, S, S).data;
+		yield;
+		const id = D._paintId || (D._paintId = ++this._wkN);
+		const B = yield* this._ask({ id, px, D: { pos: D.pos, uv: D.uv, idx: D.idx, ji: D.ji, jw: D.jw, joints: D.joints.map((j) => ({ name: j.name })), _model: D._model } });
+		if (B) return Object.assign(B, { D, id });                          // (id: the worker keeps its own copy under it)
+		return yield* this._regionPixels(D, px);
+	},
+	*_regionPixels(D, px) {                                                 // (yields between slices: pump() spreads it over frames)
+		const M = this.MODELS[D._model] || {}, S = 512;
 		let top = 0;
 		for (let i = 1; i < D.pos.length; i += 3) top = Math.max(top, D.pos[i]);
 		const partOfJ = D.joints.map((j) => { for (const [re, p] of this.PART_OF) if (re.test(j.name)) return p; return 2; });
@@ -734,6 +787,12 @@ const NpcGLB = {
 	_paint(scene, B, look) { return this._run(this._paintSteps(scene, B, look)); },
 	*_paintSteps(scene, B, look) {
 		if (!B) return null;
+		const out = (B.id && (yield* this._ask({ id: B.id, look }))) || (yield* this._paintPixels(B, look));
+		const t = BABYLON.RawTexture.CreateRGBATexture(out, B.S, B.S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+		t.name = 'npc_glb_tex';
+		return t;
+	},
+	*_paintPixels(B, look) {
 		const S = B.S, out = new Uint8Array(S * S * 4), px = B.px, cls = B.cls, avg = B.avg, lum = B.lum;
 		if (look.band && B.h7L === undefined) {                             // (a luz média do pano da cabeça: guarda o claro e escuro dele)
 			let t = 0, n = 0;
@@ -756,21 +815,31 @@ const NpcGLB = {
 		const pat = look.pattern && B.dressed && !look.uniform ? NpcGLBPrint.prep(B, look) : null;      // (a estampa da blusa: NpcGLBPrint)
 		const tgt = [null, look.skin, look.hair, look.cloth, look.bottom, look.shoe, look.band].map((c) => c && [c[0] / 255, c[1] / 255, c[2] / 255]);
 		yield;
-		const slice = this.PAINT_SLICE;
-		for (let i = 0; i < S * S; i++) {
-			if (i && i % slice === 0) yield;
-			const o = i * 4, k = cls[i], pt = B.part[i], w = B.nude ? this._wearNude(k, pt, B.hy[i] / 255, look) : look.uniform ? (k === 1 ? 1 : look.band && B.h7[i] && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : k) : this._wear(k, pt, B.hy[i] / 255, look, B);
-			let r = px[o] / 255, g = px[o + 1] / 255, b = px[o + 2] / 255;
-			if (w) {
-				const T = pat && w === 3 ? NpcGLBPrint.at(pat, i, pt) : tgt[w], f = B.nude && w > 1 ? 0.3 : w === 1 ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55, sk = w === 1, ref = w === 6 ? B.h7L : sk && k === 1 ? (seam || B.skinL[pt]) : lum[k], l = Math.max(sk ? 0.72 : 0.35, Math.min(sk ? 1.18 : 1.6, 1 + ((0.3 * r + 0.59 * g + 0.11 * b) / (ref || 1) - 1) * f));
-				r = T[0] * l; g = T[1] * l; b = T[2] * l;
+		// O que o pixel veste e a conta da luz dependem só da região, da parte e da altura: cada combinação é resolvida uma vez (tabela) e os
+		// 262 mil pixels só consultam.
+		const slice = this.PAINT_SLICE, part = B.part, hy = B.hy, h7 = B.h7;
+		const W = new Int8Array(1 << 16).fill(-1), F = new Float32Array(1 << 16), REF = new Float32Array(1 << 16);
+		const wears = (k, pt, y, h) => B.nude ? this._wearNude(k, pt, y, look) : look.uniform ? (k === 1 ? 1 : look.band && h && k !== 1 ? 6 : 0) : B.dressed ? (look.print && (k === 3 || k === 4) ? 0 : look.legPaint && k === 1 && (pt === 7 || pt === 8) ? 4 : k) : this._wear(k, pt, y, look, B);
+		const paint = (from, to) => { for (let i = from; i < to; i++) {              // (fora do gerador: o navegador compila o laço)
+			const o = i * 4, k = cls[i], pt = part[i], h = h7 && h7[i] ? 1 : 0, c = ((k << 4 | pt) << 1 | h) << 8 | hy[i];
+			let w = W[c];
+			if (w < 0) {
+				w = W[c] = wears(k, pt, hy[i] / 255, h);
+				const skin = w === 1;
+				F[c] = B.nude && w > 1 ? 0.3 : skin ? (k === 1 && pt !== 7 && pt !== 8 ? 0.8 : 0.1) : 0.55;
+				REF[c] = 255 * ((w === 6 ? B.h7L : skin && k === 1 ? (seam || B.skinL[pt]) : lum[k]) || 1);
 			}
-			out[o] = Math.min(255, r * 255); out[o + 1] = Math.min(255, g * 255); out[o + 2] = Math.min(255, b * 255); out[o + 3] = 255;
-		}
-		yield;
-		const t = BABYLON.RawTexture.CreateRGBATexture(out, S, S, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
-		t.name = 'npc_glb_tex';
-		return t;
+			out[o + 3] = 255;
+			if (!w) { out[o] = px[o]; out[o + 1] = px[o + 1]; out[o + 2] = px[o + 2]; continue; }
+			const T = pat && w === 3 ? NpcGLBPrint.at(pat, i, pt) : tgt[w];
+			let l = 1 + ((0.3 * px[o] + 0.59 * px[o + 1] + 0.11 * px[o + 2]) / REF[c] - 1) * F[c];
+			const lo = w === 1 ? 0.72 : 0.35, hi = w === 1 ? 1.18 : 1.6;
+			l = (l < lo ? lo : l > hi ? hi : l) * 255;
+			const r = T[0] * l, g = T[1] * l, b = T[2] * l;
+			out[o] = r > 255 ? 255 : r; out[o + 1] = g > 255 ? 255 : g; out[o + 2] = b > 255 ? 255 : b;
+		} };
+		for (let i = 0; i < S * S; i += slice) { paint(i, i + slice); yield; }
+		return out;
 	},
 };
 
