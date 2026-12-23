@@ -92,7 +92,7 @@ module.exports = {
 		for (const [name, id, hour, secs] of places) { const t = await visit(id, hour, secs); seen.push({ name, id, t }); }
 		const fmt = ({ name, t }) => `${name} ${t.active}/${t.target}`;
 		c.ok(seen.every(({ t }) => t.active <= t.max && t.active >= t.target * 0.8), `gente conforme o orçamento: ${seen.map(fmt).join(' · ')} (teto ${seen[0].t.max})`);
-		c.ok(seen.every(({ id, t }) => t.perRegion[id] && t.perRegion[id].active >= t.perRegion[id].allocated * 0.6), `na região certa: ${seen.map(({ name, id, t }) => `${name} ${t.perRegion[id].active}/${t.perRegion[id].allocated}`).join(' · ')}`);
+		c.ok(seen.every(({ id, t }) => t.perRegion[id] && t.perRegion[id].allocated >= 5 && t.perRegion[id].active >= t.perRegion[id].allocated * 0.6), `na região certa: ${seen.map(({ name, id, t }) => `${name} ${t.perRegion[id].active}/${t.perRegion[id].allocated}`).join(' · ')}`);
 		c.ok(seen.every(({ t }) => t.forbiddenSpawns === 0), `ninguém apareceu no mato, na encosta, na pista ou fora da malha (${seen[seen.length - 1].t.spawns} aparições)`);
 		c.ok(seen.every(({ t }) => t.visibleSpawns === 0 || t.visibleSpawns < 6), `aparições à vista só ao chegar, de longe (${seen.map(({ t }) => t.visibleSpawns).join(' ')})`);
 		c.ok(seen.every(({ t }) => t.minSeparation === null || t.minSeparation >= 1.5), `distância mínima de quem já estava lá: ${seen.map(({ t }) => t.minSeparation).join(' ')} m`);

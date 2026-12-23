@@ -28,7 +28,7 @@ const StreetCrime = {
     // Começa um assalto perto do jogador (true = começou). Também usado pelo modo dev.
     start(game) {
         const pp = game.player.position, L = game.npcManager.npcs;
-        const calm = (n) => n.alive && !n.rag && !n.free && n.index >= 0 && n.fsm.name === 'WANDER' && n.actor && n.actor.sheet && n.actor.sheet.isNpc;
+        const calm = (n) => n.alive && !n.rag && !n.free && n.index >= 0 && /^(WANDER|CHAT|IDLE)$/.test(n.fsm.name) && n.actor && n.actor.sheet && n.actor.sheet.isNpc;
         const dist = (a, b) => hypot(a.x - b.x, a.z - b.z);
         const victims = L.filter((n) => calm(n) && dist(n.position, pp) > 8 && dist(n.position, pp) < 24);
         if (!victims.length) return false;

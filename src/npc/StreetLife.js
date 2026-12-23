@@ -100,7 +100,7 @@ const StreetLife = {
         return a;
     },
     _civ() { const T = ['civil_trabalhador', 'civil_senhor', 'civil_praia', 'civil_executiva', 'civil_estudante', 'civil_black_power', 'civil_mano', 'civil_chanel', 'civil_trancas', 'civil_topete', 'civil_repartido', 'civil_torcedor', 'civil_vovo']; return T[Math.floor(Math.random() * T.length)]; },
-    _calm(n) { return n.alive && !n.rag && !n.free && n.index >= 0 && n.fsm && n.fsm.name === 'WANDER' && n.actor; },
+    _calm(n) { return n.alive && !n.rag && !n.free && n.index >= 0 && n.fsm && /^(WANDER|CHAT|IDLE)$/.test(n.fsm.name) && n.actor; },
     _pick(a) { return a[Math.floor(Math.random() * a.length)]; },
 
     // --- briga: dois pedestres saem no braço

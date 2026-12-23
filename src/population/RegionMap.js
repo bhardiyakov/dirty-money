@@ -1,4 +1,4 @@
-// GERADO de src/population/RegionMap.ts (sha1 d4e58072b944b71751d14be0d1159f8033d4f276) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/population/RegionMap.ts (sha1 265c0d758adb84a10367f9405ef2c49a21371a48) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // RegionMap — which of the 26 regions a point of the world belongs to, read from what the map generator already knows (blocks, suburb
 // outlines, favela territories, beaches, landmarks, roads). Every 12 u cell is a navigation zone that declares regionId, subZoneType,
@@ -13,6 +13,7 @@
 // ============================================================================
 const REGION_CELL = 12;
 const MIN_SPAWN_SEPARATION_M = 3.5;
+const BEACH_MAX_WATER_M = 60; // sand farther than this from the water is open ground, not a beach
 const ZONE_SLOTS = Math.floor(REGION_CELL * REGION_CELL / (MIN_SPAWN_SEPARATION_M * MIN_SPAWN_SEPARATION_M));
 const RegionMap = {
     // Square with the area of the 130 m disc, in cells from its centre.
@@ -88,7 +89,7 @@ const RegionMap = {
     shore(x, z) {
         if (this.promenade.has(this.key(x, z, 4)))
             return this.zone(RegionId.Promenade, 'promenade');
-        if (!this.servedBeach.has(this.key(x, z, REGION_CELL)))
+        if (!this.servedBeach.has(this.key(x, z, REGION_CELL)) || WorldMap.waterDist(x, z) > BEACH_MAX_WATER_M)
             return null;
         const block = CityGrid._blockAtPoint(x, z);
         const sand = WorldMap.biomeAt(x, z) === WorldMap.B.SAND || (block !== null && block.biome === 'beach');

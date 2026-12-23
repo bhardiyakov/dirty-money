@@ -22,6 +22,7 @@ interface MapPoint { readonly x: number; readonly z: number }
 
 const REGION_CELL = 12;
 const MIN_SPAWN_SEPARATION_M = 3.5;
+const BEACH_MAX_WATER_M = 60;			// sand farther than this from the water is open ground, not a beach
 const ZONE_SLOTS = Math.floor(REGION_CELL * REGION_CELL / (MIN_SPAWN_SEPARATION_M * MIN_SPAWN_SEPARATION_M));
 
 const RegionMap = {
@@ -97,7 +98,7 @@ const RegionMap = {
 
 	shore(x: number, z: number): NavigationZone | null {
 		if (this.promenade.has(this.key(x, z, 4))) return this.zone(RegionId.Promenade, 'promenade');
-		if (!this.servedBeach.has(this.key(x, z, REGION_CELL))) return null;
+		if (!this.servedBeach.has(this.key(x, z, REGION_CELL)) || WorldMap.waterDist(x, z) > BEACH_MAX_WATER_M) return null;
 		const block = CityGrid._blockAtPoint(x, z);
 		const sand = WorldMap.biomeAt(x, z) === WorldMap.B.SAND || (block !== null && block.biome === 'beach');
 		return sand ? this.zone(RegionId.BeachSand, 'sand', 'beach_sand') : null;

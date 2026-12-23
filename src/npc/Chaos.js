@@ -176,7 +176,7 @@ const Chaos = {
     },
 
     // ------------------------------------------------------------------ ajudantes
-    _calm(n) { return n.alive && !n.rag && !n.free && n.index >= 0 && n.fsm && n.fsm.name === 'WANDER' && n.actor && !n.thief && !n.witness && !n.mugger && !n._rage && !n._ring; },
+    _calm(n) { return n.alive && !n.rag && !n.free && n.index >= 0 && n.fsm && /^(WANDER|CHAT|IDLE)$/.test(n.fsm.name) && n.actor && !n.thief && !n.witness && !n.mugger && !n._rage && !n._ring; },
     _near(P, n, R) { return Math.abs(n.position.x - P.x) < R && Math.abs(n.position.z - P.z) < R && Math.hypot(n.position.x - P.x, n.position.z - P.z) < R; },
     _vel(n) { return n.index >= 0 ? n.nav.crowd.getAgentVelocity(n.index) : null; },
     alive(it) { const P = this.game && this.game.pickups; return !!(P && it && P.items.includes(it) && it.active !== false); },
