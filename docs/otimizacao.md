@@ -1306,3 +1306,9 @@ sai de vértices que ninguém vê, não de detalhe:
 Conferência: as mesmas câmeras nas duas versões, só com o mundo parado. Lojas (dia e noite), oficina, telhado, cidade do alto e mapa de
 longe: no máximo 0,002 % dos pixels mudam. Autódromo: a diferença é igual à de rodar o mesmo código duas vezes. Serra: muda a laje nova.
 Favela: some um fio claro de 2 cm da viga que vazava junto da parede.
+
+### Vegetação do High e HD em células de 256 u
+
+`vegCell` passou de 128 para 256 u no High e no HD (o Médio e o Baixo já usavam). Medido no High: 9.281 → 7.015 malhas e memória de
+JavaScript de 347 → 303 MB. O tempo por quadro não muda: o descarte por região já deixava só ~520 malhas candidatas por quadro. Os
+triângulos por quadro variam de −11 % a +9 % conforme o lugar. `?celula=128` volta às células antigas, para comparar.
