@@ -1,7 +1,7 @@
 // ============================================================================
 // StreetLife — a rua viva: o movimento muda com a hora, coisas acontecem perto de você e quem passa conversa.
-//   • ROTINA POR HORA: a cidade enche no rush (7–9h, 17–19h) e no almoço, esvazia de madrugada (os pedestres reaparecem mais
-//     longe: NPCManager.recycleMin), corre-se na orla de manhã cedo e no fim da tarde, toma-se sol ao meio-dia. Chuva esvazia a rua.
+//   • ROTINA POR HORA: quantos pedestres e o que fazem está em src/population; aqui, `density` (0,35–1,55: o movimento da hora) ainda
+//     regula o som ambiente e o comércio, e `weekend` diz se é sábado ou domingo.
 //   • ACONTECIMENTOS (um de cada vez, perto do jogador a pé, a cada ~1–2 min):
 //       briga       dois pedestres saem no braço — E separa (respeito no bairro) ou deixa rolar
 //       pivete      um moleque arranca a bolsa de alguém e corre — pegue ele (bater) e devolva a bolsa (E) ou fique com ela
@@ -18,7 +18,7 @@
 // ============================================================================
 
 const StreetLife = {
-    g: null, ev: null, extras: [], tips: [],
+    g: null, ev: null, tips: [],
     nextT: 35, chatT: 6,
 
     // ------------------------------------------------------------------ rotina por hora
@@ -34,44 +34,12 @@ const StreetLife = {
         return d * (1 - 0.45 * rain);
     },
     weekend(day = typeof Economy !== 'undefined' ? Economy.day : 0) { const wd = ((day % 7) + 7) % 7; return wd === 5 || wd === 6; },
-    // Mistura de papéis (NPCManager._roleFor): corrida de manhã cedo e fim de tarde; sol e banho de mar no meio do dia, sem chuva.
-    mix() {
-        const g = this.g; if (!g || !g.dayNight) return null;
-        const h = g.dayNight.hour, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0, M = Config.npc.mix;
-        const jog = (h >= 5.5 && h < 8.5) || (h >= 16.5 && h < 19) ? M.jog * 1.8 : h >= 22 || h < 5 ? 0.02 : M.jog * 0.6;
-        const day = h >= 9 && h < 17 && rain < 0.2 ? 1 : 0, peak = (h >= 11 && h < 15 ? 1.5 : 1) * (this.weekend() ? 1.6 : 1);      // (fim de semana: praia)
-        return { jog, sun: M.sun * day * peak, swim: M.swim * day * peak };
-    },
 
     update(game, dt) {
         this.g = game;
         if (!game.npcManager || !game.aiReady || Interiors.active) return;
-        const h = game.dayNight.hour, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0, P = game.player.position, d = this.density(h, rain) * Population.people(P.x, P.z, h);      // (a hora e o distrito)
-        game.npcManager.recycleMin = d < 0.8 ? 55 + (0.8 - d) * 150 : Math.max(20, 55 - (d - 0.8) * 50);   // (rua cheia: reaparece aqui perto, sempre fora da vista; de madrugada: quem some, reaparece longe — NPCManager._ring)
-        this._extras(game, dt, d);
         this._events(game, dt);
         this._chatter(game, dt);
-    },
-
-    // Rush / almoço: pedestres EXTRAS perto do jogador (somem quando o movimento cai ou ficam longe).
-    _extras(game, dt, d) {
-        this._exT = (this._exT || 0) - dt; if (this._exT > 0) return; this._exT = 1.2;
-        const M = game.npcManager, P = game.player.position, h = game.dayNight.hour, W = typeof Weather !== 'undefined' && Weather.cur;
-        // PRAIA: com sol, enche — no fim de semana LOTA (das 9h às 17h30); dia de semana, menos e só no meio do dia. Chuva: ninguém.
-        const wk = this.weekend(), b = CityGrid._blockAtPoint(P.x, P.z), sunny = !(W && W.k > 0.1);
-        const beachHot = b && (b.biome === 'beach' || b.biome === 'resort') && sunny && (wk ? h >= 9 && h < 17.5 : h >= 10.5 && h < 16);
-        const want = Math.round((Math.round(Math.max(0, d - 1) * 55) + (beachHot ? (wk ? 60 : 25) : 0)) * (typeof Life !== 'undefined' ? Life.mul() : 1));          // (sol: a praia enche; fim de semana, lota)
-        this.beach = beachHot ? (wk ? 'lotada' : 'cheia') : null; this.extrasWant = want;
-        this.extras = this.extras.filter((n) => n.alive);
-        for (const n of this.extras.slice()) {
-            if (this.extras.length > want || hypot(n.position.x - P.x, n.position.z - P.z) > Config.npc.recycleDist + 25) { M.removeNpc(n); this.extras.splice(this.extras.indexOf(n), 1); if (this.extras.length <= want) break; }
-        }
-        for (let k = 0; k < 3 && this.extras.length < want; k++) {
-            const { pos, role } = M._hidden ? M._hidden(M._roleFor(beachHot ? Math.random() * 0.5 + 0.1 : Math.random()), 20, Config.npc.recycleDist - 10) : M._place(M._roleFor(Math.random()), 60, 170);      // (praia: mais gente tomando sol e nadando)
-            const npc = new NPC(game.scene, game.nav, pos, 12000 + (this._exId = (this._exId || 0) + 1), game.sprites, game.npcCtx, role);
-            npc.setStyle(M._style(pos, role)); npc.party = true;
-            M.npcs.push(npc); this.extras.push(npc);
-        }
     },
 
     // ------------------------------------------------------------------ acontecimentos

@@ -70,19 +70,19 @@ module.exports = {
 		const th0 = await page.evaluate(() => {
 			const q = game.autoQuality, M = game.npcManager;
 			while (q.cpuLevel < AutoQuality.CPU_STEPS.length) q._cpuDown();
-			const rm = M.removeNpc.bind(M); window.__rmVis = 0;
-			M.removeNpc = (n) => { if (M._inView(n.position.x, n.position.z)) window.__rmVis++; return rm(n); };      // (na hora de sair: estava à vista?)
+			const pk = M.park.bind(M); window.__rmVis = 0; window.__gone = 0;
+			M.park = (n) => { window.__gone++; if (M._inView(n.position.x, n.position.z)) window.__rmVis++; return pk(n); };      // (na hora de sair: estava à vista?)
 			return { tk: game.traffic.thinK, nk: M.thinK, n: M.npcs.length, steps: AutoQuality.CPU_STEPS.map((x) => x[0]).join(',') };
 		});
 		await gameWait(page, 10, 240000);
-		const th1 = await page.evaluate(() => { const M = game.npcManager; return { n: M.npcs.length, gone: M.thinned | 0, cars: game.traffic.thinned | 0, visGone: window.__rmVis }; });
+		const th1 = await page.evaluate(() => { const M = game.npcManager; return { n: M.npcs.length, gone: window.__gone, cap: PedestrianSystem.maxActive, cars: game.traffic.thinned | 0, visGone: window.__rmVis }; });
 		c.ok(th0.tk === 0.7 && th0.nk === 0.75 && /carros,gente$/.test(th0.steps), `escada de processador termina em menos carros (${th0.tk}) e menos gente (${th0.nk})`);
-		c.ok(th1.gone > 0 && th1.n < th0.n && th1.visGone === 0, `menos gente: ${th0.n} → ${th1.n} pedestres (${th1.gone} saíram longe e fora da tela; ${th1.cars} carros), ninguém à vista sumiu`);
+		c.ok(th1.gone > 0 && th1.n < th0.n && th1.visGone === 0, `menos gente: ${th0.n} → ${th1.n} pedestres (teto ${th1.cap}; ${th1.gone} saíram longe e fora da tela; ${th1.cars} carros), ninguém à vista sumiu`);
 		// (e se a vida volta a subir — o jogador escolhe Alta, ou a qualidade volta atrás —, quem saiu volta: um por segundo, fora da tela)
-		const rg0 = await page.evaluate(() => { const M = game.npcManager; M.thinK = 1; game.traffic.thinK = 1; return { n: M.npcs.length, cut: M._cut | 0, cars: game.traffic._cut | 0 }; });
+		const rg0 = await page.evaluate(() => { const M = game.npcManager; M.thinK = 1; game.traffic.thinK = 1; return { n: M.npcs.length, cars: game.traffic._cut | 0 }; });
 		await gameWait(page, 8, 240000);
-		const rg1 = await page.evaluate(() => { const M = game.npcManager; return { n: M.npcs.length, back: M.regrown | 0, cars: game.traffic.regrown | 0 }; });
-		c.ok(rg0.cut > 0 && rg1.back > 0 && rg1.n > rg0.n && (rg0.cars === 0 || rg1.cars > 0), `a vida sobe de novo: ${rg0.n} → ${rg1.n} pedestres (${rg1.back} voltaram; ${rg1.cars} carros)`);
+		const rg1 = await page.evaluate(() => { const M = game.npcManager; return { n: M.npcs.length, cars: game.traffic.regrown | 0 }; });
+		c.ok(rg1.n > rg0.n && (rg0.cars === 0 || rg1.cars > 0), `a vida sobe de novo: ${rg0.n} → ${rg1.n} pedestres (${rg1.cars} carros)`);
 		const lbl = await page.evaluate(() => ({ l: Graphics.label('min'), ch: Graphics.CHOICES.includes('min') }));
 		c.ok(lbl.ch && lbl.l === 'Mínimo', 'Ajustes › Gráficos oferece o Mínimo');
 		c.noErrors(errors, 'Mínimo');

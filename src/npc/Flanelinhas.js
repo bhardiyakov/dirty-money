@@ -22,8 +22,8 @@ const Flanelinhas = {
         for (const n of this.list) if (!this._open(game)) n.toWander();
         if (this.list.length >= this.want(game, P.x, P.z)) return;
         const spare = M.npcs.find((n) => StreetIdle._free(n) && !n.beggar && !(M._inView && M._inView(n.position.x, n.position.z)));
-        const post = spare && this._post(game, P);
-        if (post) this.make(game, spare, post);
+        const post = this._post(game, P), npc = post && (spare || M.recruit());      // (nobody around: from the pool)
+        if (npc) this.make(game, npc, post);
     },
     _open(game) { const h = game.dayNight.hour; return h >= this.HOURS[0] && h < this.HOURS[1]; },
     want(game, x, z) {

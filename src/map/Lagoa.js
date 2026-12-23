@@ -257,18 +257,6 @@ const Lagoa = {
         }
     },
 
-    // ---------------------------------------------------------------- gente (Landmarks.crowd / crowdStyle)
-    crowd(x, z) {
-        if (!this.built || !this.zone(x, z)) return null;
-        const d = this.sd(x, z);
-        if (d < 0) return null;
-        return d < this.PARK ? 1 : 0.85;
-    },
-    crowdStyle(x, z, r) {
-        if (!this.built || !this.zone(x, z) || this.sd(x, z) < 0) return null;
-        return r < 0.4 ? 'sport' : r < 0.6 ? 'biz' : r < 0.75 ? 'tourist' : 'casual';
-    },
-
     // ---------------------------------------------------------------- ciclistas (Game, a cada quadro)
     // Bicicletas de VERDADE (TrafficCar com ciclista) rodando na ciclovia, nos dois sentidos: aparecem com a câmera a 240 u e somem a
     // 340 u. Derrubou o ciclista ou pegou a bicicleta: vira veículo comum.

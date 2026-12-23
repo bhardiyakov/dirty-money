@@ -86,7 +86,7 @@ module.exports = {
             out.lane = L.bikes.every((b) => { const d = L.sd(b.position.x, b.position.z); return d > L.CICLO[0] - 0.6 && d < L.CICLO[1] + 0.6; });
             out.dirs = new Set(L.bikes.map((b) => b.route.dir)).size;
             window.__bk = L.bikes.map((b) => [b.position.x, b.position.z]);
-            out.dens = gm.npcManager._density(p[0], p[1]);
+            out.region = RegionMap.classify(p[0], p[1]).regionId;
             const t = L.at(N_ / 3, 5), j = CityGrid.jogNear(t[0], t[1], 300); out.jogHere = !!(j && j.path.lagoa);
             return out;
         });
@@ -109,7 +109,7 @@ module.exports = {
         c.ok(g.bikes === Lagoa_BIKES && g.real && g.lane && g.dirs === 2, `ciclistas de verdade na ciclovia, nos dois sentidos (${g.bikes})`);
         c.ok(m.moved >= 6 && m.lane, `e eles pedalam sem sair da ciclovia (${m.moved} andaram em ${(+gt).toFixed(2)} s de jogo)`);
         c.ok(m.away === 0, 'longe, os ciclistas somem');
-        c.ok(g.dens === 1 && g.jogHere, `orla movimentada; a pista é a trilha de corrida mais perto (${g.dens}, ${g.jogHere})`);
+        c.ok(g.region === 7 && g.jogHere, `a orla é da região da Lagoa; a pista é a trilha de corrida mais perto (${g.region}, ${g.jogHere})`);
         c.noErrors(errors, 'Lagoa');
         await close();
     },

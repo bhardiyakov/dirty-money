@@ -1,8 +1,7 @@
 // ============================================================================
-// Population — QUANTA GENTE E QUANTOS CARROS cada distrito tem a cada hora. StreetLife.density diz como a cidade inteira se mexe (rush,
-// almoço, madrugada, chuva); aqui, o quanto cada tipo de lugar foge dessa média: o Centro ferve no expediente e morre à noite, o
-// comércio enche no almoço e no fim da tarde, a orla e a Lagoa de manhã cedo e à noitinha, o bairro na ida e na volta do trabalho.
-// Quem usa: NPCManager (_density, visTarget, _recycle), StreetLife (_extras) e TrafficManager (_fleet, _density).
+// Population — os 8 tipos antigos de lugar e quanto MOVIMENTO cada um tem a cada hora, para os veículos: TrafficManager (_fleet, _density) e
+// as vagas da rua (ParkingZones, ParkingGuards). Os PEDESTRES não usam mais esta tabela: são as 26 regiões de src/population (o mapa entre
+// os dois modelos: RegionRegistry.legacyKindOf / regionsOfLegacyKind).
 //   Population.kindAt(x, z)   o tipo do lugar | people(x, z) e cars(x, z) → multiplicador na hora de agora (1 = o normal da cidade)
 // ============================================================================
 

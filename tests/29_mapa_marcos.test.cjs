@@ -61,7 +61,7 @@ module.exports = {
             g.inventory.cash = 100; pl.hp = Math.max(1, pl.maxHp - 30); const hp0 = pl.hp;
             Stands.interact(g); out.bought = Stands.buy(g, 'coco'); out.paid = 100 - g.inventory.cash; out.healed = pl.hp > hp0;
             if (Stands._p && Stands._p.open && Stands._p.close) Stands._p.close();
-            out.crowd = g.npcManager._density(k.x, k.z + 3);
+            { const zn = RegionMap.classify(k.x, k.z); out.crowd = zn && zn.regionId; }
             // o bondinho: E na estação da praia, paga, sobe até o alto e volta à estação
             const B = L.BONDE; pl.teleport(new BABYLON.Vector3(B.a[0] - 4, 0, B.a[1] + 5));
             out.bondePrompt = /Bondinho/.test(L.prompt(g));
@@ -74,7 +74,7 @@ module.exports = {
         c.ok(live.pierBoats === s.boats && live.boatAtPier, `barcos de verdade atracados nos píeres (${live.pierBoats}): roubáveis, navegáveis`);
         c.ok(live.lagoaBoats >= 2 && live.lagoaWater >= 2, `barcos na Lagoa (${live.lagoaBoats})`);
         c.ok(live.kioskStands && live.kioskPrompt && live.bought && live.paid === 7 && live.healed, `os quiosques do calçadão vendem (água de coco: R$ ${live.paid}, cura)`);
-        c.eq(live.crowd, 1, 'o calçadão é movimentado (pedestres)');
+        c.eq(live.crowd, 16, 'o quiosque fica na região do calçadão da orla (pedestres: RegionMap)');
         c.ok(live.bondePrompt && live.bondePaid === 30 && live.riding, `passeio de bondinho: E na estação, R$ ${live.bondePaid}`);
         c.ok(live.bondeTop > 25 && live.bondeBack, `a cabine sobe até o alto (${live.bondeTop.toFixed(1)} u) e volta à estação da praia`);
         c.ok(live.talk, 'os marcos entram na conversa da rua (News)');

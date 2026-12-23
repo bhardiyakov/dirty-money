@@ -62,7 +62,7 @@ module.exports = {
             const n = M.npcs.find((q) => StreetIdle._free(q));
             if (!st || !n) return null;
             const p = game.nav.closestPoint(new BABYLON.Vector3(st.x, 0, st.z), 4);
-            n.relocate(p, null, 'casual'); n._idleAt = 0;
+            n.relocate(p, null, 'casual');
             const S = new BusWaitState(n, st); n.fsm.setState(S);
             for (let i = 0; i < 60 && S.phase === 'go'; i++) { n.update(0.1); S.update(0.1); }
             S.phase = 'wait'; S.t = 0;
@@ -70,9 +70,9 @@ module.exports = {
             StreetIdle.onBus({ position: new BABYLON.Vector3(st.cx, 0, st.cz), destroyed: false }, st);
             const boarding = S.phase === 'board';
             for (let i = 0; i < 80 && StreetIdle.stats.boarded === b0; i++) { n.update(0.1); if (n.fsm.current === S) S.update(0.1); }
-            return { boarding, boarded: StreetIdle.stats.boarded - b0, after: n.fsm.name, far: Math.hypot(n.position.x - st.x, n.position.z - st.z) };
+            return { boarding, boarded: StreetIdle.stats.boarded - b0, gone: !M.npcs.includes(n) && M.parked.includes(n) && !n.actor.mesh.isEnabled() };
         });
-        if (bus) c.ok(bus.boarding && bus.boarded === 1 && bus.far > 15, `no ponto: o ônibus para, quem espera embarca e some dali (${bus.boarded}; reapareceu a ${bus.far.toFixed(0)} m)`);
+        if (bus) c.ok(bus.boarding && bus.boarded === 1 && bus.gone, `no ponto: o ônibus para, quem espera embarca e some dali (${bus.boarded}; voltou ao pool: ${bus.gone})`);
         else c.ok(false, 'sem ponto de ônibus para o teste');
 
         // ------------------------------------------------------------------ uma moeda para o mendigo

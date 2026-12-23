@@ -15,7 +15,7 @@ class JogState {
     enter() {
         const npc = this.npc;
         const j = CityGrid.jogNear(npc.position.x, npc.position.z, 400);
-        if (!j) { npc.fsm.setState(new WanderState(npc)); return; }              // sem trilha por perto
+        if (!j) { npc.toWander(); return; }              // sem trilha por perto
         npc.setSpeed(Config.npc.jogSpeed);
         this.path = j.path; this.u = j.u;
         this._next(true);
@@ -43,8 +43,10 @@ class SunState {
 
     enter() {
         const npc = this.npc;
-        this.spot = CityGrid.beachSpot({ x: npc.position.x, z: npc.position.z });
-        if (!this.spot) { npc.fsm.setState(new WanderState(npc)); return; }
+        const own = npc.assignedBeachSpot;                                                // (the sand slot he was sent to: population/PedestrianSystem)
+        npc.assignedBeachSpot = null;
+        if (own && !own.taken) { this.spot = own; own.taken = true; } else this.spot = CityGrid.beachSpot({ x: npc.position.x, z: npc.position.z });
+        if (!this.spot) { npc.toWander(); return; }
         npc.setSpeed(Config.npc.wanderSpeed);
         npc.gotoTarget(npc.nav.closestPoint(new BABYLON.Vector3(this.spot.x, 0, this.spot.z)));
     }
@@ -110,8 +112,8 @@ class SwimState {
 
     enter() {
         const npc = this.npc;
-        this.shore = CityGrid.shorePoint({ x: npc.position.x, z: npc.position.z });
-        if (!this.shore) { npc.fsm.setState(new WanderState(npc)); return; }
+        this.shore = CityGrid.shorePoint({ x: npc.position.x, z: npc.position.z }, 70);
+        if (!this.shore) { npc.toWander(); return; }
         npc.setSpeed(Config.npc.wanderSpeed);
         npc.gotoTarget(npc.nav.closestPoint(new BABYLON.Vector3(this.shore.x, 0, this.shore.z)));
     }

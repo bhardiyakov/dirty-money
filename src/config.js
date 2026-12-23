@@ -355,7 +355,8 @@ const Config = {
 	},
 
 	npc: {
-		count: 104,            // Nº de pedestres (caminhando, correndo na orla, tomando sol e nadando). O Médio leva 70%, o Baixo 50% (Graphics).
+		count: 70,             // Pedestrians in the pool = the cap within 130 m at the top preset (population/PedestrianBudget.js).
+		graphicsScale: 1,      // Share of that cap this preset allows (Graphics._crowd).
 		radius: 0.4,
 		height: 1.6,
 		accel: 40,             // maxAcceleration do agente.
@@ -363,7 +364,6 @@ const Config = {
 		wanderSpeed: 1.6,      // Velocidade andando (m/s; um pouco mais devagar que o jogador).
 		jogSpeed: 3.4,         // Velocidade de quem corre na orla (trote).
 		swimSpeed: 1.5,        // Velocidade nadando no peito (com pressa — voltando, assustado — nada crawl, mais rápido; na água rasa, anda devagar).
-		mix: { jog: 0.17, sun: 0.14, swim: 0.12 },   // fração dos pedestres que correm na orla, tomam sol e nadam (o resto perambula).
 		sunTime: [40, 110],    // Segundos deitado ao sol.
 		swimTime: [45, 110],   // Segundos na água.
 		fleeSpeed: 5.2,        // Velocidade em pânico (o jogador correndo alcança).
@@ -386,8 +386,7 @@ const Config = {
 		shotRadius: 42,        // Raio em que ouve um tiro.
 		chaseRadiusCar: 16,    // Foge de viatura em perseguição até esta distância.
 		chaseRadiusOfficer: 11, // ...e de policial correndo atrás de você.
-		recycleDist: 125,      // Pedestre mais longe que isto do jogador reaparece perto dele (o mundo é grande; eram 250, depois 160)...
-		placeMin: 20, placeMax: 110,     // ...num anel a placeMin–placeMax u, num lugar ESCONDIDO (fora da câmera ou ao fundo, na névoa): NPCManager._hidden
+		recycleDist: 130,      // Radius of pedestrian life: = PEDESTRIAN_RADIUS_M (the beggars of StreetIdle use it too).
 		wantedRadius: 9,       // Foge de VOCÊ (procurado) até esta distância.
 		herdRadius: 4.5,       // Pânico contagia vizinhos até esta distância.
 		herdChance: 0.35,      // (a rua não sai toda correndo por causa de um susto)

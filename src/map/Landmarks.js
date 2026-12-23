@@ -353,23 +353,6 @@ const Landmarks = {
         this._cabins = cabins;
         this.update(0);
     },
-    // ---------------------------------------------------------------- gente e som (NPCManager, Ambience)
-    // Movimento de pedestres no lugar (0..1, como NPCManager._density) ou null fora dos marcos: a praça do portão do Morro do Vigia, o calçadão.
-    crowd(x, z) {
-        if (!this.built) return null;
-        if (typeof Lagoa !== 'undefined') { const l = Lagoa.crowd(x, z); if (l !== null) return l; }
-        if (this.cristo) { const g = Corcovado.W(-8, -71); if (Math.abs(x - g[0]) < 24 && Math.abs(z - g[1]) < 16) return 0.85; }
-        if (this.beach && this._nearBeachStrip(x, z, 1)) return 1;
-        return null;
-    },
-    // Quem anda por ali (NPCManager._style): turistas no portão do Morro do Vigia; null: o normal.
-    crowdStyle(x, z, r) {
-        if (!this.built) return null;
-        if (typeof Lagoa !== 'undefined') { const l = Lagoa.crowdStyle(x, z, r); if (l) return l; }
-        if (this.cristo) { const g = Corcovado.W(-8, -71); if (Math.abs(x - g[0]) < 24 && Math.abs(z - g[1]) < 16) return r < 0.6 ? 'tourist' : 'casual'; }
-        return null;
-    },
-
     // ---------------------------------------------------------------- o passeio de bondinho
     _bondeSpot(g) {
         if (!this._cabins || this.ride || g.mode !== 'player') return false;
