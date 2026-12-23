@@ -101,7 +101,7 @@ class DayNight {
 		// Sol: azimute fixo (noroeste), altura muda -> sombras longas no amanhecer/entardecer.
 		const dir = new BABYLON.Vector3(0.6, -P.sunH, -0.45).normalize();
 		ge.sunDir.copyFrom(dir);
-		ge.sun.direction.copyFrom(dir);
+		ge.sun.direction.copyFrom(SunShadow.aim(dir));
 		ge.sun.intensity = P.sunI;
 		ge.sun.diffuse.copyFromFloats(...P.sunC);
 		MapGeo.setSun(dir, P.sunI);
@@ -129,7 +129,7 @@ class DayNight {
 		if (ge.setShadowSampling) ge.setShadowSampling(wantShadows);
 		// Chuva: sombras mais fracas. Ao anoitecer (e quando o céu fecha) elas desvanecem (darkness -> 1 = invisivel) ANTES de congelar
 		// o mapa; senao o mapa congelado ficava pintado no chao como uma 'marca d'agua' de sombras velhas (e nao acompanhava mais sol nem camera).
-		const base = P.shadowBase != null ? P.shadowBase : 0.4;
+		const base = P.shadowBase != null ? P.shadowBase : Config.light.shadow.darkness;
 		const dark = Math.round((1 - (1 - (base + (1 - base) * (2 / 3) * gloom)) * fade) * 100) / 100;
 		if (this._shadowDark !== dark) { this._shadowDark = dark; ge.shadowGenerator.setDarkness(dark); }
 		if (typeof Lighting !== 'undefined' && typeof NpcArt !== 'undefined') NpcArt.setShadeColor(Lighting.shadeColor(P, dark));
@@ -143,6 +143,8 @@ class DayNight {
 			sky[i] = P.clear[i] * 0.55 + hz[i] * P.hemiC[i] * 0.8 * k + P.clear[i] * (1 - k) * 0.35;
 			haze[i] = Math.min(1, sky[i] * 0.8 + (P.sunC[i] * 0.5 + 0.3) * 0.25 * k + 0.02);
 		}
+		const A = Config.light.air, pale = A.pale * k * Math.max(0, Math.min(1, (P.sunH - 0.6) / 0.7));      // (sol alto: maresia clara, não azul)
+		for (let i = 0; i < 3; i++) haze[i] += (A.horizon[i] - haze[i]) * pale;
 		// dentro de uma nuvem (render/CloudField.js): a névoa vai para o branco-acinzentado da nuvem
 		const inC = typeof CloudField !== 'undefined' ? CloudField.inside : 0;
 		if (inC > 0.001) { const cc = CloudField.color; for (let i = 0; i < 3; i++) haze[i] += (cc[i] - haze[i]) * inC; }

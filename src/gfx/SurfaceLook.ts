@@ -26,6 +26,8 @@ interface SurfaceFrame {
     zenith: BABYLON.Vector4;        // rgb, w = molhado (0–1)
     horizon: BABYLON.Vector4;       // rgb, w = quanto o molhado escurece
     key: BABYLON.Vector4;           // rgb = luz direta a mais (acima de 1: a curva de filme e o brilho cuidam do alto), w livre
+    airDir: BABYLON.Vector4;        // o sol no ar (Atmosphere): direção e cor × força, para a névoa acender contra ele
+    airSun: BABYLON.Vector4;
 }
 
 const SurfaceLook = {
@@ -72,7 +74,7 @@ const SurfaceLook = {
         if (this._registered || typeof BABYLON === 'undefined') return;
         this._registered = true;
         const zero = (): BABYLON.Vector4 => new BABYLON.Vector4(0, 0, 0, 0);
-        const blank = (): SurfaceFrame => ({ sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero() });
+        const blank = (): SurfaceFrame => ({ sunDir: new BABYLON.Vector4(0, 1, 0, 1), sunColor: zero(), zenith: zero(), horizon: zero(), key: zero(), airDir: zero(), airSun: zero() });
         this.frame = blank();
         this._next = blank();
         // Em TODO StandardMaterial, mesmo nos que ficam de fora (SKIP, com o #define desligado): o shader compilado é dividido entre
@@ -96,6 +98,9 @@ const SurfaceLook = {
         const wet = !inside && typeof Weather !== 'undefined' && Weather.cur ? Math.min(1, Weather.cur.k * 1.2) : 0;
         f.zenith.set(zen[0], zen[1], zen[2], wet);
         f.horizon.set(fog.r, fog.g, fog.b, S.wetDark);
+        Atmosphere.update();
+        f.airDir.copyFrom(Atmosphere.sunDir);
+        f.airSun.copyFrom(Atmosphere.sunColor);
         const keys = Object.keys(now) as (keyof SurfaceFrame)[];
         if (keys.some((k) => !now[k].equalsWithEpsilon(f[k], this.STEP))) for (const k of keys) now[k].copyFrom(f[k]);
     },
@@ -145,6 +150,9 @@ const SurfaceLook = {
         float slLit = clamp((shadow - slSunDir.w) / max(1.0 - slSunDir.w, 0.02), 0.0, 1.0);
         vec4 slOut = surfaceLook(vPositionW, normalW, viewDirectionW, baseColor.rgb, slSunDir.w > 0.985 ? 1.0 : slLit);
         color.rgb = color.rgb * slOut.a + slOut.rgb;
+        #ifdef FOG
+        atmoSun = atmoGlow(-viewDirectionW, slAirDir.xyz, slAirSun.rgb);
+        #endif
         #endif`,
 };
 
@@ -165,7 +173,7 @@ class SurfaceLookPlugin extends BABYLON.MaterialPluginBase {
     }
 
     getUniforms(): { ubo: { name: string; size: number; type: string }[]; fragment: string } {
-        const names = ['slSunDir', 'slSunColor', 'slZenith', 'slHorizon', 'slKey', 'slMat'];
+        const names = ['slSunDir', 'slSunColor', 'slZenith', 'slHorizon', 'slKey', 'slAirDir', 'slAirSun', 'slMat'];
         return { ubo: names.map((name) => ({ name, size: 4, type: 'vec4' })), fragment: names.map((n) => `uniform vec4 ${n};`).join('\n') };
     }
 
@@ -177,6 +185,8 @@ class SurfaceLookPlugin extends BABYLON.MaterialPluginBase {
         ubo.updateVector4('slZenith', f.zenith);
         ubo.updateVector4('slHorizon', f.horizon);
         ubo.updateVector4('slKey', f.key);
+        ubo.updateVector4('slAirDir', f.airDir);
+        ubo.updateVector4('slAirSun', f.airSun);
         ubo.updateFloat4('slMat', m.spec, m.gloss, m.f0, m.wet);
     }
 

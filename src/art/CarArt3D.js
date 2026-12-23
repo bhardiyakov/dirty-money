@@ -713,6 +713,7 @@ const CarArt3D = {
 			uniform float paintRows;
 			uniform vec4 fogP;        // névoa de distância (câmera de perseguição): início, fim (m do olho), ligada, teto
 			uniform vec3 fogC;
+			${Atmosphere.glsl()}
 			uniform vec3 eye;
 			uniform vec3 sunL;        // direção PARA o sol (mundo)
 			uniform vec3 sunC;        // cor do sol × intensidade relativa (0 = sem sol)
@@ -1079,7 +1080,7 @@ const CarArt3D = {
 					}
 				}
 				col = mix(col, ec * facet, clamp(on, 0.0, 1.0) * (1.0 - fx.r));
-				if (fogP.z > 0.5) col = mix(col, fogC, clamp((length(vWS.xyz - eye) - fogP.x) / (fogP.y - fogP.x), 0.0, fogP.w));      // (perseguição: a névoa de distância)
+				if (fogP.z > 0.5) col = atmoTint(col, fogC, atmoHaze(length(vWS.xyz - eye), vWS.y, vec4(fogP.xyw, fogP.z - 1.0)));      // (perseguição: a névoa de distância)
 				gl_FragColor = vec4(col, 1.0);
 			}`;
 	},
@@ -1170,7 +1171,7 @@ const CarArt3D = {
 		u.e.copyFrom(cp);
 		// Perseguição (câmera baixa atrás do veículo): profundidade de verdade (a "achatada" é para a câmera alta) e a névoa da cena.
 		const fp = this._fp || (this._fp = new BABYLON.Vector4(0, 1, 0, 0));
-		fp.set(sc.fogStart, sc.fogEnd, chase ? 1 : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa)
+		fp.set(sc.fogStart, sc.fogEnd, chase ? 1 + Atmosphere.low : 0, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 1);      // (w: o teto da névoa)
 		const D = !S && typeof SkyDome !== 'undefined' && SkyDome.mat ? SkyDome : null;       // (o céu da hora; no estúdio, o fixo)
 		if (!u.z) { u.z = new BABYLON.Color3(); u.h = new BABYLON.Vector4(); }
 		if (D) { u.z.set(D.zen[0], D.zen[1], D.zen[2]); u.h.set(D.hor[0], D.hor[1], D.hor[2], 1); } else u.h.w = 0;

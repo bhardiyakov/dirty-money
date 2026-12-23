@@ -67,7 +67,6 @@ class TouchControls {
             ['RECARREGAR', '🔄', 'r', 'foot', false, 'acao'], ['KIT MÉDICO', '✚', 'm', 'foot', false, 'acao'], ['FURTAR', '🫳', 'c', 'foot', false, 'acao'],
             ['MÁSCARA', '🥷', 'k', 'foot', false, 'acao'], ['ARROMBAR', '🔓', 'g', 'foot', false, 'acao'],
             ['FARÓIS', '💡', 'l', 'car', false, 'veic'], ['RÁDIO', '📻', 'r', 'car', false, 'veic'], ['GIRAR', '↺', 'q', 'heli', true, 'veic'],
-            ['ESTACIONAMENTO', 'Ⓟ', 'q', 'car', false, 'veic', (g) => g.activeCar && !g.activeCar.isBike && !g.activeCar.isBoat],
             ['ZOOM +', '➕', 'z', 'all', true, 'cam'], ['ZOOM −', '➖', 'x', 'all', true, 'cam'],
         ];
     }
@@ -545,7 +544,7 @@ class TouchControls {
             acts[0] ? ctx(acts[0], 'c-blue') : null,
             T('f', 'SAIR', '🚪', 'c-dark'),
             H('h', 'BUZINA', '📯', 'c-dark'),
-            g.activeCar && !g.activeCar.isBike && !(g.activeCar.spec && g.activeCar.spec.boat) ? H(' ', 'FREIO DE MÃO', '🅿️', 'c-amber') : null,
+            g.activeCar && !g.activeCar.isBike && !(g.activeCar.spec && g.activeCar.spec.boat) ? H(' ', g.activeCar.parkBrake ? 'SOLTAR FREIO' : 'FREIO DE MÃO', '🅿️', g.activeCar.parkBrake ? 'c-red' : 'c-amber') : null,
         ];
         if (mode === 'heli') return [
             H(' ', 'SUBIR', '⬆️', 'c-green'),

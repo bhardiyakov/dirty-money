@@ -139,7 +139,7 @@ const Config = {
 		// além dele) — a paisagem vai mais longe (o horizonte: lod/Horizon.js). yawBoost = quanto mais rápido ela gira atrás do veículo (×).
 		chase: {
 			tilt: 13, back: 7.4, drop: 9, fov: 52, speedBack: 3, speedFov: 6, bikeBack: -1.2, bikeTilt: 0, yawBoost: 0.9, minZ: 0.35,
-			near: 55, far: 125, shadowAhead: 18, shadowHalf: 40,
+			near: 55, far: 125, shadowAhead: 18, shadowHalf: 64,
 			// haze: o teto da névoa no horizonte com céu limpo (0..1 — CompassCamera.haze): o longe nunca vira um borrão da cor do céu; só o
 			// mapa de verdade aparece, esmaecido (sem paisagem inventada além dele). Tempo fechado e nuvem sobem até 1.
 			haze: 0.76,
@@ -206,10 +206,17 @@ const Config = {
 		// CURVA DE FILME da passada final (src/gfx/FilmPost.ts): exposição de dia e de noite, onde o alto começa a dobrar e o que vira branco.
 		film: { exposureDay: 1.12, exposureNight: 1.0, shoulder: 0.78, white: 2.6 },
 		sunDir: [0.6, -1.8, -0.45],
+		// JANELA DA SOMBRA DO SOL (src/gfx/SunShadow.ts), em metros: half = raio na rua por resolução do mapa; no alto ela cresce airGain por
+		// metro de altura do olho, até airMax; some nos últimos `fade` do alcance; maxTop = a torre mais alta; darkness = luz que sobra.
+		shadow: { half: { 1024: 64, 2048: 80, 4096: 90 }, airGain: 1.1, airMax: 190, fade: 0.2, maxTop: 200, relief: 25, small: 0.6, turn: 0.05, still: 20, darkness: 0.46 },
+		// O AR (src/gfx/Atmosphere.ts): a mesma névoa no chão, nos prédios, na água e na base do céu. Densa na cota da água (baseY), cai à
+		// metade a cada 1 ÷ falloff m; low = o véu rente ao chão, metade dele a lowRange m; sunScatter = o ar aceso contra o sol;
+		// horizon/pale = a bruma clara do dia e quanto dela entra na cor do horizonte (no fim da tarde vale a cor do sol).
+		air: { baseY: 0, falloff: 1 / 55, low: 0.42, lowRange: 440, horizon: [0.79, 0.86, 0.91], pale: 0.55, desaturate: 0.45, sunScatter: 0.55 },
 		// LUZ FÍSICA (render/Lighting.js; `?luz=ceu` ou `?luz=cor` para comparar, `?luz=0` desliga as duas). Em todos os presets.
 		sky: true,             // luz do céu: sombra fria, sol quente, personagens na sombra com a cor dela
 		grade: true,           // gradação discreta: contraste e saturação (pós-processamento no fim da cadeia)
-		skyParams: { sky: [0.74, 0.86, 1.08], bounce: [0.62, 0.55, 0.48], sun: [1.08, 0.94, 0.78], hemiGain: 0.08, sunGain: 0.12, deeper: 0.12, lowSun: 0.6, fullSun: 0.9 },
+		skyParams: { sky: [0.74, 0.86, 1.08], bounce: [0.62, 0.55, 0.48], sun: [1.08, 0.94, 0.78], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
 		// Visual de console HD (PS3): imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), contraste e cor mais cheios, pretos
 		// firmes, o alto em curva suave e a vinheta de lente; o brilho de verdade (Lighting.setBloom) faz o resto. (Antes: contraste 1,03,
 		// saturação 0,86, desfoque 0,22, pretos 0,025, vinheta 0,18 — o visual de filme lavado.) `?suave=0` tira o desfoque e o brilho.
@@ -597,30 +604,31 @@ const Config = {
 		                       // esportiva). A 50 km/h faz uma esquina de 15 m: é preciso frear antes de virar. Vehicle._applyMotion
 		bikeLeanIn: 7,         // ...rapidez com que a curva entra e sai (1/s): o tempo de deitar e levantar a moto (viradas bruscas)
 		grip: 10,              // Aderência lateral: maior = mata a derrapagem mais rápido.
-		// PNEUS do carro que o jogador dirige (CarDynamics.handle; motos, bicicletas, barcos e a IA ficam de fora). A aderência de cada
-		// classe é `arch.mu` (m/s²); frear, acelerar e virar gastam a MESMA aderência (círculo de atrito).
+		// PNEUS do carro que o jogador dirige (CarDynamics.handle, dois eixos; motos, bicicletas, barcos e a IA ficam de fora). A aderência de
+		// cada classe é `arch.mu` (m/s²); frear, acelerar e virar gastam a MESMA aderência de cada eixo.
 		tire: {
 			radius: 5.4,       // raio de giro (m) com o volante todo virado, devagar, num carro de 4,3 m (× comprimento)
-			lock: 1.3,         // rápido, o volante todo virado pede no máximo isto × o que o pneu segura: acima de 1 a frente escapa
-			wheel: 4.2, wheelV: 0.075, wheelBack: 1.8,      // volante (1/s): rapidez parado, quanto cai por m/s, e × ao voltar ao centro
+			wheel: 5, wheelV: 0.075, wheelBack: 1.8,      // volante (1/s): rapidez parado, quanto cai por m/s, e × ao voltar ao centro
 			throttle: 0.4, brake: 0.18,                     // s do pedal solto até o fundo (acelerador, freio)
 			brakeK: 0.85,      // fração da aderência que o freio de fábrica usa (freios da tunagem: até 1)
-			frontBrake: 0.75, drive: 1.15,                  // quanto da freada pesa na frente; quanto da força do motor pesa no eixo que traciona
-			lift: 0.28,        // aderência que a traseira perde numa freada forte (o peso vai para a frente)
-			kinetic: 0.62,     // aderência do pneu já escorregando
-			push: 2.6,         // m/s² perdidos com a frente escapando (volante demais para a velocidade)
-			stiff: 9,          // rapidez (1/s) com que o pneu alinha o carro com o nariz, enquanto há aderência
+			rearBrake: 0.8,    // freada de trás ÷ o peso que está na traseira (abaixo de 1: ela não trava antes da frente)
+			foot: 0.92,        // tração traseira na curva: quanto o motorista dosa o pé para sobrar pneu de lado (o teclado só tem tudo ou nada)
+			driftAt: 0.25,     // no drift (puxou o freio de mão e segue acelerando na curva), só dosa quando a traseira sai mais que isto (rad)
+			stagger: 0.08,     // tração traseira: a frente segura isto a menos (pneu de trás mais largo)
+			base: 0.6,         // entre-eixos ÷ comprimento
+			peak: 0.14,        // ângulo de deriva (rad, 8°) em que o pneu segura mais; dali em diante escorrega
+			kinetic: 0.72,     // aderência do pneu já escorregando (÷ a do pico)
+			over: 0.55,        // rápido, o volante todo virado passa do que a curva no limite pede por isto × o pico: a frente escapa um pouco
+			locked: 0.2,       // rodas de trás travadas pelo freio de mão: quanto seguram de lado ÷ quanto arrastam
+			catch: 5,          // rapidez (1/s) com que o motorista segura a guinada com a traseira solta
+			scrape: 30,        // raspando num muro: força (1/s²) com que o contato alinha o carro com ele
+			caster: 0.6,       // com a traseira saindo, quanto do contra-esterço o volante faz sozinho
+			understeer: 0.14,  // aderência que a frente tem a menos (× usK do arquétipo): no limite, quem abre é ela
+			load: 0.15,        // pneu carregado rende menos por quilo
+			inertia: 1.3,      // resistência a girar (÷ a × b, as distâncias do centro de massa aos eixos)
+			pitch: 7,          // rapidez (1/s) com que o peso muda de eixo (a suspensão)
 		},
-		yawInertia: 5,         // rapidez (1/s) com que a guinada segue o volante num carro de 1 t (√ da massa: mais pesado = mais lento)
-		slipMinSpeed: 8,       // abaixo disso (m/s ≈ 29 km/h) nunca derrapa por excesso de curva
-		slipGain: 2.5,         // quão rápido o excesso vira derrapagem plena
-		slipYaw: 0.45,         // derrapando, a traseira escapa: o carro gira até 45% além do que o volante pede
-		slipScrub: 0.15,       // perda de velocidade (1/s) arrastando de lado
-		// FREIO DE MÃO (Espaço / RB / botão no celular; só carro): hbDecel = freada da traseira travada (m/s²); o motor puxa com hbThrottle
-		// da força; acima de hbMinSpeed (m/s) a traseira solta até hbSlide (com o volante virado; reto, metade) e o carro gira hbYaw além.
-		hbDecel: 6.5, hbThrottle: 0.5, hbMinSpeed: 5, hbSlide: 0.95, hbYaw: 0.55,
-		// DRIFT: já derrapando mais que driftMin, acelerando e com o volante para dentro da curva, a derrapagem se mantém (× driftHold por passo).
-		driftMin: 0.25, driftHold: 0.985,
+		hbThrottle: 0.3,       // FREIO DE MÃO (Espaço / RB / botão no celular; só carro): trava as rodas de trás; o motor puxa com esta parte da força
 		linearDamping: 0.1,    // Arrasto do chassi.
 		brakeDrag: 8,          // Freio-motor (m/s²) quando solta o acelerador (IA e quem não tem arquétipo; o carro do jogador usa `arch`).
 		// ARQUÉTIPOS (vehicle/CarDynamics.js), pela classe do catálogo (CarSheet.MODELS cls; a massa é a do modelo):
@@ -631,15 +639,15 @@ const Config = {
 		//   drv    tração: 'f' dianteira (acelerando na curva, abre), 'r' traseira (acelerando na curva, a traseira sai), '4' nas quatro
 		//   engine/roll/aero  EMBALO sem acelerar: freio-motor (m/s², cheio na máxima, 40% parado) + rolamento (m/s²) + ar (× v², m⁻¹)
 		arch: {
-			hatch:     { comY: 0.50, comZ: 0.25, usK: 0.28, engine: 2.4, roll: 0.25, aero: 0.0016, mu: 11.3, drv: 'f' },
-			old:       { comY: 0.55, comZ: 0.20, usK: 0.34, engine: 2.2, roll: 0.30, aero: 0.0019, mu: 10.2, drv: 'f' },
-			sedan:     { comY: 0.50, comZ: 0.20, usK: 0.30, engine: 2.5, roll: 0.25, aero: 0.0015, mu: 11.3, drv: 'f' },
-			sports:    { comY: 0.42, comZ: 0.05, usK: 0.20, engine: 3.0, roll: 0.22, aero: 0.0013, mu: 13.2, drv: 'r' },
-			super:     { comY: 0.38, comZ: -0.10, usK: 0.16, engine: 3.2, roll: 0.22, aero: 0.0011, mu: 14.8, drv: '4' },
-			suv:       { comY: 0.68, comZ: 0.25, usK: 0.36, engine: 2.6, roll: 0.30, aero: 0.0021, mu: 10.2, drv: '4' },
-			pickup:    { comY: 0.66, comZ: 0.35, usK: 0.38, engine: 2.4, roll: 0.32, aero: 0.0022, mu: 9.8, drv: 'r' },
-			van:       { comY: 0.78, comZ: 0.30, usK: 0.42, engine: 2.2, roll: 0.35, aero: 0.0026, mu: 9.4, drv: 'f' },
-			heavy:     { comY: 0.90, comZ: 0.10, usK: 0.45, engine: 2.0, roll: 0.40, aero: 0.0030, mu: 8.4, drv: 'r' },
+			hatch:     { comY: 0.50, comZ: 0.25, usK: 0.28, engine: 2.4, roll: 0.25, aero: 0.0016, mu: 10.2, drv: 'f' },
+			old:       { comY: 0.55, comZ: 0.20, usK: 0.34, engine: 2.2, roll: 0.30, aero: 0.0019, mu: 9.0, drv: 'f' },
+			sedan:     { comY: 0.50, comZ: 0.20, usK: 0.30, engine: 2.5, roll: 0.25, aero: 0.0015, mu: 10.2, drv: 'f' },
+			sports:    { comY: 0.42, comZ: 0.05, usK: 0.20, engine: 3.0, roll: 0.22, aero: 0.0013, mu: 11.8, drv: 'r' },
+			super:     { comY: 0.38, comZ: -0.10, usK: 0.16, engine: 3.2, roll: 0.22, aero: 0.0011, mu: 13.4, drv: '4' },
+			suv:       { comY: 0.68, comZ: 0.25, usK: 0.36, engine: 2.6, roll: 0.30, aero: 0.0021, mu: 9.3, drv: '4' },
+			pickup:    { comY: 0.66, comZ: 0.35, usK: 0.38, engine: 2.4, roll: 0.32, aero: 0.0022, mu: 9.0, drv: 'r' },
+			van:       { comY: 0.78, comZ: 0.30, usK: 0.42, engine: 2.2, roll: 0.35, aero: 0.0026, mu: 8.6, drv: 'f' },
+			heavy:     { comY: 0.90, comZ: 0.10, usK: 0.45, engine: 2.0, roll: 0.40, aero: 0.0030, mu: 7.6, drv: 'r' },
 			alias: { taxi: 'sedan', police: 'sedan', army: 'suv', ambulance: 'van', swat: 'van', armored: 'heavy', bus: 'heavy' },
 		},
 		comRef: 0.5,           // centro de massa de referência (m): o de um sedã — rolagem e limites de capotamento escalam por comY / comRef

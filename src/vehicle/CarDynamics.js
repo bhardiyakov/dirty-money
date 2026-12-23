@@ -4,9 +4,10 @@
 //   • ARQUÉTIPO (Config.vehicle.arch, pela classe do catálogo): centro de massa (altura e para a frente), subesterço em alta e o
 //     arrasto do EMBALO (freio-motor + rolamento + ar). A massa é a do modelo (CarSheet). Quem usa: Vehicle.drive/_applyMotion (o carro
 //     do jogador), Vehicle._coastTick (sem motorista), CarArt3D.animate (rolagem/mergulho × comY), Game._burnout (limite de capotar).
-//   • PNEUS (Config.vehicle.tire, handle): o carro do jogador não anda em trilhos — a velocidade só muda de direção até onde o pneu segura.
-//     Frear e acelerar gastam a aderência que sobraria para virar; a mais de volante a frente escapa (abre a curva e perde velocidade);
-//     tração traseira com pé demais, freio de mão ou freada forte na curva soltam a traseira. Volante e pedais são progressivos.
+//   • PNEUS (Config.vehicle.tire, handle): o carro do jogador é um modelo de DOIS EIXOS. Cada um tem a sua carga (freando o peso vai para a
+//     frente, acelerando para trás), o seu ângulo de deriva e um limite só para virar, frear e tracionar (círculo de atrito). Daí saem
+//     sozinhos: a frente que abre com volante ou pé demais (tração dianteira), a traseira que sai (tração traseira, freada na curva,
+//     freio de mão) e o contra-esterço que a traz de volta. Volante e pedais são progressivos. O motor é o do câmbio (vehicle/Gearbox.js).
 //   • NO AR (Config.vehicle.air): a altura do carro segue o chão (Relief.at) enquanto as rodas encostam; numa crista rápida o chão cai
 //     mais rápido que a gravidade deixa o carro cair e as rodas soltam — voo balístico, sem tração (só o controle no ar: arfagem pelo
 //     acelerador, rolagem e um pouco de guinada pelo volante, e o nariz pesado caindo). Pousou torto: capota (Vehicle.rollover);
@@ -47,42 +48,91 @@ const CarDynamics = {
         const p = want * p0 < 0 || w === 0 ? 0 : Math.abs(p0);
         return (car._ped = Math.sign(want) * Math.min(w, p + dt / (braking ? T.brake : T.throttle)));
     },
-    // Um passo do carro do jogador no chão. H = { fwd, lat, yaw }: entra a velocidade à frente e de lado (m/s, no referencial do nariz) e
-    // a guinada extra (rad/s: pneu furado, desalinhamento); sai o que vale depois dos pneus. k = estado dos pneus (furado, careca).
+    // Medidas do carro para as contas: entre-eixos e distância do centro de massa a cada eixo (m), altura dele e a parte do peso na frente.
+    chassis(car) {
+        if (car._chs) return car._chs;
+        const T = Config.vehicle.tire, A = car.arch, L = T.base * 2 * (car.halfLen || 2.8), a = L / 2 - A.comZ, b = L - a;
+        return (car._chs = { L, a, b, h: A.comY * Config.vehicle.scale, front: b / L });
+    },
+    // Parte da aderência no eixo que traciona, arrancando (o peso vai para trás): m/s² no seco. Quem usa: Gearbox (0–100 da ficha).
+    traction(car) {
+        const A = car.arch, C = this.chassis(car);
+        if (A.drv === '4') return A.mu;
+        const s = A.drv === 'f' ? -1 : 1, w = A.drv === 'f' ? C.front : 1 - C.front, k = C.h / C.L * A.mu / this.G;
+        return A.mu * w / (1 - s * k);                                          // (a = mu·(w ± a·h/(g·L)))
+    },
+    // Força de lado de um eixo (−1..1 da aderência) no ângulo de deriva α ÷ o do pico: cresce até o pico e, passando dele, cai aos poucos.
+    side(x) {
+        const a = Math.abs(x), K = Config.vehicle.tire.kinetic;
+        return Math.sign(x) * (a < 1 ? a * (1.5 - 0.5 * a * a) : K + (1 - K) * Math.exp(-(a - 1) * 0.7));
+    },
+    // Um passo do carro do jogador no chão: DOIS EIXOS, cada um com a sua carga, o seu ângulo de deriva e o seu limite.
+    // H = { fwd, lat, yaw, eng, brk }: entra a velocidade à frente e de lado (m/s, no referencial do nariz), a guinada extra (rad/s: pneu
+    // furado, desalinhamento) e o que motor (com sinal) e freio (≥ 0) pedem (m/s²); sai a velocidade nova e a guinada (rad/s).
+    // k = estado dos pneus (furado, careca).
     handle(car, H, steer, dt, k) {
-        const V = Config.vehicle, T = V.tire, A = car.arch, af = Math.abs(H.fwd), mu = this.mu(car, k), hb = car._hb && af > V.hbMinSpeed;
+        const V = Config.vehicle, T = V.tire, A = car.arch, C = this.chassis(car), mu = this.mu(car, k), hb = car._hb, dir = H.fwd < -0.1 ? -1 : 1;
         // volante: gira até onde o jogador pede, no tempo do braço (mais lento em alta velocidade e em carro de direção mole)
-        const s0 = car._sw || 0, back = Math.abs(steer) < Math.abs(s0) || steer * s0 < 0;
-        const rate = Math.max(1.5, T.wheel * (1.2 - A.usK * 0.7) - af * T.wheelV) * (back ? T.wheelBack : 1) * dt;
+        const af0 = Math.abs(H.fwd), s0 = car._sw || 0, back = Math.abs(steer) < Math.abs(s0) || steer * s0 < 0;
+        const rate = Math.max(1.5, T.wheel * (1.2 - A.usK * 0.7) - af0 * T.wheelV) * (back ? T.wheelBack : 1) * dt;
         const sw = car._sw = s0 + Math.max(-rate, Math.min(rate, steer - s0));
         car.lastSteer = sw;
-        // círculo de atrito: a aceleração (m/s², + acelerando) já gasta parte da aderência de cada eixo
-        const use = Math.min(1, Math.abs(car._along || 0) / mu), brk = car.braking, left = (u) => Math.sqrt(Math.max(0.25, 1 - u * u));
-        const dF = A.drv === 'f' ? T.drive : A.drv === '4' ? T.drive * 0.5 : 0, dR = A.drv === 'r' ? T.drive : A.drv === '4' ? T.drive * 0.5 : 0;
-        const muF = mu * left(Math.min(1, use * (brk ? T.frontBrake : dF)));
-        const muR = mu * left(Math.min(1, use * (brk ? 1 - T.frontBrake : dR))) * (brk ? 1 - T.lift * use : 1);
-        // guinada pedida: devagar, o raio de giro do carro; rápido, até lock × a aderência — e a frente só entrega o que segura
-        const R = T.radius * (car.halfLen || 2.8) / 2.8 * Math.sqrt(2.1 / car.spec.turn) / Vehicle.playerTurn, v1 = Math.max(af, 1);
-        const ask = sw * Math.min(af / R, T.lock * mu / v1), cap = (1.08 - 0.2 * A.usK) * muF / v1;
-        const push = Math.max(0, Math.min(1, (Math.abs(ask) - cap) * v1 / mu * 2));
-        const want = (Math.max(-cap, Math.min(cap, ask)) + H.yaw * Math.min(1, af / 6)) * (H.fwd < 0 ? -1 : 1);
-        car._yaw += (want - car._yaw) * (1 - Math.exp(-V.yawInertia * Math.sqrt(1000 / car.spec.mass) * dt));
-        // traseira: a curva pede mais do que ela segura — solta. FREIO DE MÃO: solta de vez (com o volante virado). DRIFT: já de lado,
-        // acelerando e com o volante PARA DENTRO, a derrapagem se sustenta; aliviar, endireitar ou contra-esterçar devolvem a aderência.
-        let slip = af > V.slipMinSpeed ? Math.min(1, Math.max(0, af * Math.abs(car._yaw) - muR * 1.04) / mu * V.slipGain) : 0;
-        if (hb) slip = Math.max(slip, V.hbSlide * (0.5 + 0.5 * Math.min(1, Math.abs(steer) * 1.5)));
-        else if (car.slide > V.driftMin && (car.throttle || 0) > 0.4 && af > V.slipMinSpeed && steer * car._yaw > 0) slip = Math.max(slip, car.slide * V.driftHold);
-        car.slide += (slip - car.slide) * (1 - Math.exp(-(slip > car.slide ? 7 : 2.2) * dt));
+        // roda da frente: devagar, o raio de giro do carro; rápido, o volante todo virado passa um pouco do pico do pneu (a frente escapa)
+        const R = T.radius * (car.halfLen || 2.8) / 2.8 * Math.sqrt(2.1 / car.spec.turn) / Vehicle.playerTurn, lock = Math.atan(C.L / R), pk = T.peak;
+        const muF = mu * (1 - A.usK * T.understeer - (A.drv === 'r' ? T.stagger : 0)), awd = A.drv === '4' ? 0.5 : A.drv === 'f' ? 1 : 0;
+        const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+        // DRIFT: o jogador soltou a traseira de propósito, no freio de mão; enquanto acelerar com o volante virado, o motor a mantém fora
+        if (hb && af0 > 5) car._drift = A.drv !== 'f';
+        else if (!(car._ped > 0.2) || Math.abs(steer) < 0.2 || af0 < 3) car._drift = false;
+        let u = H.fwd, v = H.lat, r = car._yaw || 0, psi = 0, ax = car._ax || 0, xf = 0, xr = car._xr || 0, spin = 0;
+        for (let i = 0; i < n; i++) {
+            const au = Math.abs(u), ud = Math.max(au, 2), sr = (v - C.b * r) / ud;
+            const max = Math.min(lock, C.L * muF / (ud * ud) + T.over * pk);
+            // (o cáster: com a traseira de lado, o volante solto aponta sozinho para onde o carro vai — parte do contra-esterço)
+            const cast = u > 5 ? T.caster * (sr - Math.max(-pk, Math.min(pk, sr))) : 0;
+            const d = Math.max(-lock, Math.min(lock, sw * max + cast + H.yaw * C.L / Math.max(ud, 6)));
+            // carga de cada eixo: freando vai para a frente, acelerando para trás. Carregado, o pneu rende um pouco menos por quilo.
+            const wf = Math.max(0.12, Math.min(0.88, C.front - ax * C.h / (C.L * this.G))), wr = 1 - wf;
+            const capF = muF * wf * (1 - T.load * (wf / C.front - 1)), capR = mu * wr * (1 - T.load * (wr / (1 - C.front) - 1));
+            // ao longo: motor no eixo que traciona, freio nos dois; além do limite a roda patina
+            // (tração traseira: quanto mais a traseira já segura de lado, menos o motorista acelera; no drift, só para não rodar)
+            const brk = Math.min(H.brk, au / h) * Math.sign(u), rb = T.rearBrake * wr, wantF = H.eng * awd, wantR = H.eng * (1 - awd);
+            const used = T.foot * Math.min(1, car._drift ? Math.max(0, Math.abs(sr) - T.driftAt) / T.driftAt * 2 : Math.abs(xr));
+            const fxF = Math.max(-capF * 0.97, Math.min(capF * 0.97, wantF - brk * (1 - rb)));
+            let fxR = Math.max(-capR * 0.97, Math.min(capR * Math.min(0.97, Math.sqrt(1 - used * used)), wantR - brk * rb));
+            spin = Math.max(spin, Math.abs(wantF) - capF, Math.abs(wantR) - capR);
+            // de lado: o ângulo entre para onde a roda aponta e para onde ela vai, com a aderência que sobrou do círculo
+            xf = ((v + C.a * r) / ud - d * dir) / pk; xr = sr / pk;
+            const fyF = -this.side(xf) * Math.sqrt(capF * capF - fxF * fxF);
+            let fyR = -this.side(xr) * Math.sqrt(capR * capR - fxR * fxR);
+            if (hb) {                                                          // FREIO DE MÃO: roda travada arrasta contra o movimento e quase não segura de lado
+                const vr = v - C.b * r, q = Math.min(capR * T.kinetic, (Math.hypot(u, vr) || 1) / h) / (Math.hypot(u, vr) || 1);
+                fxR = -q * u; fyR = -q * T.locked * vr;
+            }
+            const cd = Math.cos(d), sd = Math.sin(d), u0 = u;
+            u += (fxF * cd - fyF * sd + fxR + v * r) * h;
+            v += (fyF * cd + fxF * sd + fyR - u0 * r) * h;
+            r += (C.a * (fyF * cd + fxF * sd) - C.b * fyR) / (C.a * C.b * T.inertia) * h;
+            // (a traseira saiu: a mão do motorista amortece a rodada — no drift, só quando ela já vai longe demais)
+            const lost = hb ? 0 : car._drift ? (Math.abs(sr) - T.driftAt * 2) * 4 : Math.abs(xr) - 1;
+            if (lost > 0) r *= Math.exp(-T.catch * Math.min(1, lost) * h);
+            if (H.eng === 0 && u * u0 < 0) u = 0;
+            // devagar as rodas só rolam: o carro segue o raio do volante
+            const w = 1 - Math.min(1, Math.max(0, (au - 2) / 4));
+            if (w > 0) { const q = 1 - Math.exp(-14 * w * h), rk = u * Math.tan(d) / C.L; r += (rk - r) * q; v += (C.b * rk - v) * q; }
+            psi += r * h;
+            ax += (fxF + fxR - ax) * (1 - Math.exp(-T.pitch * h));
+        }
+        car._yaw = r; car._ax = ax; car._xr = xr;
+        // (de volta ao referencial do nariz de antes do passo: quem gira o carro é o Havok, com a guinada)
+        const c = Math.cos(psi), s = Math.sin(psi);
+        H.fwd = u * c - v * s; H.lat = u * s + v * c; H.yaw = psi / dt; H.eng = H.brk = 0;
+        // o que os outros leem: slide (0..1, a traseira fora do pico — ou patinando), push (0..1, a frente)
+        const au = Math.abs(u), lim = (x) => Math.max(0, Math.min(1, x)), on = lim((au - 3) / 4);
+        const sl = Math.max(on * lim((Math.abs(xr) - 1.05) / 1.8), hb ? on * 0.5 : 0, A.drv === 'f' ? 0 : lim(spin / mu * 1.5) * 0.6);
+        car.slide += (sl - car.slide) * (1 - Math.exp(-(sl > car.slide ? 9 : 4) * dt));
         if (car.slide < 1e-3) car.slide = 0;
-        // (bem atravessado, a guinada extra some: o carro não gira sozinho até rodar)
-        const beta = Math.atan2(Math.abs(H.lat), Math.max(af, 0.5));
-        H.yaw = car._yaw * (1 + (V.slipYaw * car.slide + (hb ? V.hbYaw : 0)) * Math.max(0, 1 - beta / 0.9));
-        // o pneu puxa a velocidade para a linha do nariz — até a aderência que sobrou; escorregando, menos
-        const grip = Math.min(muF, muR) * 1.12 * (1 - (1 - T.kinetic) * car.slide), pull = Math.abs(H.lat) * (1 - Math.exp(-T.stiff * k * dt));
-        H.lat -= Math.sign(H.lat) * Math.min(pull, grip * dt);
-        H.fwd *= Math.exp(-V.slipScrub * car.slide * dt);
-        if (push > 0 && af > 3) H.fwd -= Math.sign(H.fwd) * Math.min(af, push * T.push * dt);
-        car.push = push;                                                     // (0..1: a frente escapando — pneu cantando)
+        car.push = Math.max(on * lim((Math.abs(xf) - 1.15) / 1.5), A.drv === 'r' ? 0 : lim(spin / mu * 1.5) * 0.6);
     },
 
     // ------------------------------------------------------------------ no ar

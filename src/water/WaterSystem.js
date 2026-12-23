@@ -1,4 +1,4 @@
-// GERADO de src/water/WaterSystem.ts (sha1 b6d0e6e6b95d74fe31a55424ba14399ac3fdd956) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/WaterSystem.ts (sha1 aa9681459c4b979b94da1393c202774d159b1407) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterSystem: a água que se vê perto da câmera e o que ela precisa.
 //
@@ -125,6 +125,8 @@ const WaterSystem = {
         mat.setVector4('rtInfo', U.rt);
         mat.setVector4('vFogInfos', U.fog);
         mat.setColor3('vFogColor', scene.fogColor);
+        mat.setVector4('airDir', Atmosphere.sunDir);
+        mat.setVector4('airSun', Atmosphere.sunColor);
         mat.setVector3('sunDir', U.sun);
         mat.setColor3('sunColor', U.sunC);
         mat.setColor3('skyColor', U.sky);

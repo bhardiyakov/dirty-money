@@ -250,8 +250,9 @@ tudo fica abaixo do LOD 0 de antes. CPU: `bodyPoint` (algumas contas de seno e c
   ~2–3 cm daquele lado (motorista: esquerda) e volta balançando até assentar ~1 cm mais baixa por pessoa (`sagH`/`sagR`, alvos da
   mola de `animate`). Levantar (`sitout`) devolve o tranco ao contrário. Quem entra ou sai sem clipe (o passageiro que desce, o
   motorista arrancado) dá o tranco pela troca de ocupantes; o carro que chega perto já ocupado assenta sem tranco.
-- **Freio de estacionamento e empurrar** (`Vehicle.parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
-  com o freio puxado. Dentro do carro, **Q** (R3 no controle, botão "ESTACIONAMENTO" no ☰ do celular) puxa/solta; acelerar com ele
+- **Freio de mão e empurrar** (`Vehicle.handBrake`, `parkBrake`, `toggleParkBrake`, `pushable`, `shove`, `_roll`): todo carro começa
+  com o freio puxado. É **um controle só** (Espaço, RB, botão FREIO DE MÃO / SOLTAR FREIO no celular): **parado**, um toque puxa e outro
+  solta; **andando**, segurar trava as rodas de trás e largar solta. Acelerar com ele
   puxado **não anda** (o acelerador não vale nada e o carro nem rola na ladeira; a tela lembra como soltar), e sair depois de
   dirigir puxa de novo — sair sem mexer deixa como estava (`_pbKeep`). Carro do trânsito andando vai com ele solto; estacionado, puxado. Com o freio solto e o
   carro vazio (mesmo quebrado, sem motor), andar contra a frente ou a traseira **empurra** (`Collisions._player`): o carro embala até
@@ -277,19 +278,18 @@ Teste: `tests/114_fisica_carro.test.cjs` (`fisica_carro`).
 
 ## Dinâmica: peso por arquétipo, embalo, no ar, capotado e o motorista na batida (dezembro/2026)
 
-O carro continua arcade (o Havok só desliza o chassi no plano e gira na guinada; inclinar, saltar e capotar é do desenho). Por cima
-dele, `src/vehicle/CarDynamics.js`:
+O Havok só desliza o chassi no plano e gira na guinada (inclinar, saltar e capotar é do desenho; dirigir: "Dirigibilidade", no fim). Por
+cima dele, `src/vehicle/CarDynamics.js`:
 
 - **Arquétipo** (`Config.vehicle.arch`, pela classe do catálogo — `CarSheet.MODELS` `cls`; a massa é a do modelo): `comY` (altura do
   centro de massa), `comZ` (centro de massa à frente), `usK` (subesterço em alta) e o **embalo** (`engine` + `roll` + `aero` × v²).
-  - A direção perde autoridade com a velocidade pelo `usK` do arquétipo (van 0,42, esportivo 0,20); a resposta do volante e do
-    acelerador continua a mesma (a inércia da guinada já era pela massa).
+  - `usK` também deixa o volante mais lento e tira aderência da frente (van 0,42, esportivo 0,20).
   - Soltando o acelerador, o carro do jogador perde ~3,6 m/s² a 90 km/h e ~1,6 a 18 km/h (antes: 8 m/s² fixos) — o peso segue
     embalado. O freio continua igual.
   - Centro de massa alto: a carroceria mergulha e rola mais (`CarArt3D.animate` × `comY / comRef`) e o carro capota de lado com menos
     força (`Game._burnout` × `CarDynamics.rollK`: van × 0,7, esportivo × 1,19).
 - **Pular do carro andando** (`Vehicle.setControlled(false)` → `_coast`): a velocidade e o giro ficam; o carro embala (`_coastTick`:
-  rolamento + ar + 30% do freio-motor — `coastOff`; o giro some a `coastYaw`/s) e só parado o freio de estacionamento segura. Vale
+  rolamento + ar + 30% do freio-motor — `coastOff`; o giro some a `coastYaw`/s) e só parado o freio de mão segura. Vale
   também para o motorista arremessado pelo para-brisa e para a viatura roubada.
 - **No ar** (`Config.vehicle.air`, com o relevo ligado): a altura do carro segue `Relief.at`; numa crista rápida o chão cai mais rápido
   que a gravidade e as rodas soltam (folga ≥ `minGap`, acima de `minSpeed`). `car.air.wheels` = rodas encostadas (4 ou 0). No ar:
@@ -508,3 +508,20 @@ carros; sem argumento, os dois).
 - **Barcos** (`gerador/veiculos/barcos.js`, que já existiam no gerador): jet ski, lancha e barco de pesca. Origem na linha
   d'água: o que fica abaixo dela não é desenhado; sobem e descem com as ondas de verdade (`Waves`), empinam acelerando e
   inclinam na curva. O piloto senta no banco do modelo (`seat`).
+
+## Dirigibilidade: pneus, peso e marchas (dezembro/2026)
+
+Só o carro que o jogador dirige; IA, motos, bicicletas e barcos seguem no modelo simples. `Vehicle.drive` calcula o que o motor e o freio
+**pedem**; `CarDynamics.handle` entrega o que os pneus **seguram** (`Config.vehicle.tire`).
+
+- **Pneus**: dois eixos, cada um com o seu ângulo de deriva. A força de lado cresce até `peak` (8°) e depois cai aos poucos até `kinetic`.
+  Frear, acelerar e virar gastam a mesma aderência (`arch.mu`, em m/s²): quem freia no meio da curva vira menos.
+- **Peso**: freando, a carga vai para a frente; acelerando, para trás (altura do centro de massa ÷ entre-eixos), e com ela a aderência.
+- **Tração** (`arch.drv`): dianteira abre a curva acelerando; traseira escapa se provocada. O teclado só tem tudo ou nada, então o
+  motorista dosa o pé na curva sozinho (`foot`), contra-esterça (`caster`) e segura a rodada (`catch`).
+- **Marchas** (`src/vehicle/Gearbox.js`): curva de torque × relação, com corte na troca, kickdown e marcha presa na derrapagem. A escala é
+  acertada por modelo para o 0–100 da ficha (`t100`). O som (`EngineAudio._sim`) usa a mesma marcha e o mesmo giro; o painel mostra a marcha.
+- **Freio de mão** (`Vehicle.handBrake`), um controle só: parado, um toque puxa e outro solta; andando, segurar trava as rodas de trás.
+  Com tração traseira ou 4×4, puxar e seguir acelerando com o volante para dentro mantém o drift, de até uns 30° (`driftAt`).
+
+Teste: `tests/135_dirigibilidade.test.cjs` (`dirigibilidade`).

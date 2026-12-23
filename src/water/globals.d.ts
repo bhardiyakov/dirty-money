@@ -41,3 +41,4 @@ interface Window {
     };
 }
 declare const Interiors: { active: unknown } | undefined;
+declare const Atmosphere: { sunDir: BABYLON.Vector4; sunColor: BABYLON.Vector4 };       // (src/gfx/Atmosphere.ts)

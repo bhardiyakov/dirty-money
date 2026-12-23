@@ -18,6 +18,8 @@
         "../../tools/water_build/node_modules/babylonjs/babylon.d.ts",
         "globals.d.ts",
         "GfxBackend.ts",
+        "Atmosphere.ts",
+        "SunShadow.ts",
         "SurfaceLook.ts",
         "FilmPost.ts"
     ]

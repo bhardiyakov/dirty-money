@@ -330,7 +330,7 @@ const Lighting = {
 		const to = (v, c) => v.map((x, i) => x + (c[i] - x) * day);
 		P.hemiC = to(P.hemiC, S.sky); P.gnd = to(P.gnd, S.bounce); P.sunC = to(P.sunC, S.sun);
 		P.hemiI *= 1 + S.hemiGain * day; P.sunI *= 1 + S.sunGain * day;
-		P.shadowBase = 0.4 - S.deeper * day;
+		P.shadowBase = Config.light.shadow.darkness - S.deeper * day;
 	},
 
 	// Cor dos personagens 2,5D na sombra de um prédio: a luz que sobra na sombra (céu + o que o mapa de sombras deixa passar do sol)

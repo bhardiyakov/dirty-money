@@ -40,7 +40,7 @@ const CityLights = {
 		const H = game.gameEngine && game.gameEngine.engine ? game.gameEngine.engine.getRenderHeight() : 720;
 		this.mat.setVector4('eye', U.eye.set(E.x, E.y, E.z, nearR));
 		this.mat.setVector4('P', U.P.set(n, H / (2 * Math.tan((cam.fov || 0.9) / 2)), 0.9, Math.min(2, Math.max(1, H / 540))));
-		this.mat.setVector4('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 0.8, 0));
+		this.mat.setVector4('fogP', U.fogP.set(sc.fogStart, sc.fogEnd, typeof CompassCamera !== 'undefined' ? CompassCamera.hazeMax : 0.8, Atmosphere.low));
 	},
 
 	// Os pontos: cada poste (o cabeçote, na cor da lâmpada) e as casas da favela (uma luz em ~60% delas).
@@ -117,12 +117,13 @@ const CityLights = {
 			uniform vec4 fogP;
 			varying vec3 vC;
 			varying float vA;
+			${Atmosphere.glsl()}
 			void main(void) {
 				vec4 p = viewProjection * vec4(position, 1.0);
 				float d = length(position - eye.xyz);
 				float near = smoothstep(eye.w * 0.75, eye.w, d);
 				float px = P.z * P.y / max(d, 1.0);
-				float fog = clamp((d - fogP.x) / max(1.0, fogP.y - fogP.x), 0.0, fogP.z);
+				float fog = atmoHaze(d, position.y, fogP);
 				gl_PointSize = clamp(px, P.w, 7.0);
 				vA = near * P.x * clamp(px / P.w, 0.45, 1.0) * (1.0 - fog * 0.55) * color.a;
 				vC = color.rgb;
