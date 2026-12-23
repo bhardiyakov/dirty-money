@@ -83,7 +83,8 @@ const Bikes = {
         return A;
     },
     // Entregador: a moto de rua com o baú (3D) — no atlas, a mesma moto.
-    courierArt() { return this.art3d('moto_entrega') ? 'moto_entrega' : 'moto'; },
+    // (com o motoboy em GLB, o baú está nas costas dele: a moto vai sem o dela)
+    courierArt() { return this.art3d('moto_entrega') && !(typeof NpcGLB !== 'undefined' && NpcGLB.on) ? 'moto_entrega' : 'moto'; },
     // Motos que circulam (peso de cada modelo no trânsito); só as que existem em 3D.
     pickMoto(r = Math.random()) {
         const W = [['moto', 5], ['moto_scooter', 3], ['moto_trilha', 1.5], ['moto_esportiva', 1.2], ['moto_custom', 1]].filter(([k]) => k === 'moto' || this.art3d(k));

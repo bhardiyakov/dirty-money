@@ -457,6 +457,20 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
 | Bandido do Flamengo | `bandido_flamengo.glb` | traficante dos bondes (`GangManager`, `ator._gang`), sempre dentro da favela. O pano na cabeça é pintado na cor da facção (`band`): verde no C.V, vermelho no C.P.C |
 | Bandido do Vasco | `bandido_vasco.glb` | idem (metade Flamengo, metade Vasco) |
 | Bandido playboy | `bandido_playboy.glb` | traficante armado da favela e da borda dela: metade dos bondes da entrada (fundura < 0,4) e 15% dos de dentro (`NpcGLB.GANG`) |
+| Bandido 01 (sem camisa) | `bandido_01.glb` | traficante dos bondes, dentro da favela. A **bermuda** é da cor da facção |
+| Bandido 02 (moletom) | `bandido_02.glb` | idem. O **moletom** é da cor da facção |
+| Socorrista | `socorrista.glb` | o tipo `socorrista`: a dupla que desce da ambulância (`Rescue`) |
+| Motoboy | `motoboy.glb` | o tipo `civil_motoboy`: os entregadores do iFome (`Couriers`), com o baú nas costas (a moto vai sem o dela: `Bikes.courierArt`) |
+| Flanelinha | `flanelinha.glb` | o guardador de carros (`src/npc/Flanelinhas.js`, `ator._flanelinha`) |
+
+**Bandidos de dentro da favela:** `NpcGLB.GANG.favela` lista os quatro modelos (Flamengo, Vasco, 01 e 02), sorteados por igual. A peça
+pintada na cor da facção é o pano da cabeça ou, nos modelos com `bandOn`, os pixels que essa função aponta (parte do corpo, altura e cor).
+
+**Flanelinha** (`src/npc/Flanelinhas.js`): até 2 por perto, das 7h às 22h, no centro, no comércio, nas praças e na orla. Nunca na favela.
+- Um pedestre fora da vista assume o posto, na calçada ao lado de um carro estacionado. Ele troca de carro de tempos em tempos, acena
+  para quem passa dirigindo e fala com o jogador.
+- Com susto, foge ainda de colete. Só deixa de ser flanelinha quando reaparece em outro lugar (`NPC.relocate`).
+- Para a funcionalidade futura: `Flanelinhas.near(game, r)` dá o mais perto do jogador, e `npc.flanelinha.car`, o carro que ele guarda.
 
 **Na areia** (`Footprints.isSand`, ou quem nada ou toma sol), `SAND_SWIM`:
 - 90% dos homens vão de sunga ou sem camisa.
@@ -482,7 +496,13 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
   2. copia os pesos do herói pelo ponto mais próximo com a normal parecida, solda as costuras e suaviza;
   3. dá o cabelo, achado pela textura, à cabeça e ao pescoço.
 
-  Uso: `node tools/glb_rig/rig.cjs entrada.glb saida.glb [--ref heroi.glb]`. Leva cerca de 4 min por modelo. Serve para qualquer modelo humano novo, em pé e de braços abertos.
+  Uso: `node tools/glb_rig/rig.cjs entrada.glb saida.glb [--ref heroi.glb]`. Leva cerca de 4 min por modelo. Opções:
+  - `--hair 0`: para quem usa boné, capacete ou cabelo raspado. Sem ela, pano escuro perto do ombro conta como cabelo e segue a cabeça.
+  - `--cargo yMin,yMax,zMax`: a carga nas costas (o baú do motoboy) fica fora do ajuste e vai rígida no osso do peito. Um tubo escuro fecha o tronco atrás dela, e o que esticaria com os braços à frente sai.
+  - Mão e quadril nunca dividem um vértice: pano no cinto, bolsas e a barra da bermuda seguem o lado mais perto pela malha.
+  - `--params prévia.json`: refaz só a pele, com o ajuste já calculado.
+
+  Serve para qualquer modelo humano novo, em pé e de braços abertos.
 - **Escolha:** a tabela `NpcGLB.TYPES` diz, por tipo de NPC, o modelo e as opções de traje. A variante sorteia uma opção de cada lista, sempre a mesma (`NpcGLB.pick`).
 - **Cores:** cada NPC repinta a textura do modelo com as cores da sua ficha: pele, cabelo, blusa, calça, tênis e chapéu.
   - A textura é separada em regiões uma vez por modelo. A classe (pele, cabelo, blusa, calça, tênis) vem da cor do pixel; a parte do corpo vem do osso que mais puxa cada triângulo (cabeça, tronco, quadril, braço, antebraço, mão, coxa, canela, pé).
@@ -498,8 +518,7 @@ Os NPCs comuns usam modelos 3D de verdade no lugar do boneco do gerador. O códi
   - Idosos: o clipe `walk_old` dá o passo curto e lento. O modelo já vem curvado, e `HeroGLBRig._style('old')` curva um pouco mais o tronco e ergue a cabeça.
   - Gordo: `_style('heavy')` abre as pernas e os braços e balança o tronco para o lado da perna de apoio. Ele também anda 12% mais devagar (`NPC._gait`).
 - **Ficam no gerador:**
-  - fardados (PM, BOPE, Exército, socorrista);
-  - o motoboy de capacete e o mascarado.
+  - o traficante mascarado (`trafic_mascarado`), quando não é de um bonde.
 - **Sempre em GLB, de perto e de longe** (sem trocar pelo boneco do gerador no caminho):
   - `NpcGLB.preload` carrega todos os modelos logo no começo, um a cada 0,15 s, e já monta as versões reduzidas. Assim, ninguém espera o arquivo quando chega perto.
   - `HeroGLB.reduced` reduz a malha por agrupamento de vértices numa grade. A grade respeita as ilhas de UV e as regiões da roupa (pele, camisa, calça, calçado), para a pintura não borrar. O tamanho da célula é ajustado por busca binária até o número de triângulos pedido.

@@ -232,6 +232,7 @@ class TouchNpc {
         const n = sel.n, g = this.g;
         if (typeof Witnesses !== 'undefined' && Witnesses.list.some((q) => !q.done && q.npc === n)) return ['Testemunha', 'viu o que você fez'];
         if (n.beggar) return ['Morador de rua', ''];
+        if (n.flanelinha) return ['Flanelinha', 'guarda os carros da rua'];
         if (g.holdup && g.holdup.victim === n) return ['Vítima', 'rendida'];
         const T = typeof Temper !== 'undefined' ? Temper.profile(n, g) : null;
         return ['Pedestre', T && T.hostile ? 'cara de poucos amigos' : T && T.fighter ? 'parece esquentado' : ''];
