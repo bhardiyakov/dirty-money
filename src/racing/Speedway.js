@@ -227,7 +227,7 @@ const Speedway = {
         if (this.built) return;
         this.built = true;
         const t0 = performance.now(), sc = game.scene, W = game.gameEngine && game.gameEngine.world;
-        this._b = { ground: new MeshBatch(), solid: new MeshBatch(), crowd: new MeshBatch(), ads: new MeshBatch(), checker: new MeshBatch(), logo: new MeshBatch() };
+        this._b = { ground: new MeshBatch(), paint: new MeshBatch(), solid: new MeshBatch(), crowd: new MeshBatch(), ads: new MeshBatch(), checker: new MeshBatch(), logo: new MeshBatch() };
         this.polyCrowd = typeof ProcSurf !== 'undefined' && ProcSurf.on;                    // (a torcida em polígonos: _people)
         this.lamps = [];
         this._track(); this._kerbs(); this._barriers(); this._grid(); this._gantry(); this._pits(); this._stands(); this._covered();
@@ -238,6 +238,8 @@ const Speedway = {
             const m = new BABYLON.StandardMaterial('speedway_' + name, sc);
             m.specularColor = new BABYLON.Color3(0.04, 0.04, 0.04);
             if (tex) m.diffuseTexture = tex;
+            // (pintura rente à pista: a ordem é da profundidade recuada, não dos milímetros de altura — de longe as faixas piscavam)
+            if (name === 'paint' || name === 'checker' || name === 'logo') { m.zOffset = -1; m.zOffsetUnits = -4; }
             if (emit) m.emissiveColor = new BABYLON.Color3(emit, emit, emit);
             return m;
         });
@@ -246,7 +248,7 @@ const Speedway = {
         const parts = [];
         for (const [name, b] of Object.entries(this._b)) {
             if (b.empty) continue;
-            if (name === 'solid' || name === 'ground') for (const [k, q] of this._split(b, 64)) parts.push([name, q, k]);       // (pedaços de 64 m: a câmera descarta o que não vê)
+            if (name === 'solid' || name === 'ground' || name === 'paint') for (const [k, q] of this._split(b, 64)) parts.push([name, q, k]);       // (pedaços de 64 m: a câmera descarta o que não vê)
             else parts.push([name, b, '']);
         }
         for (const [name, b, key] of parts) {
@@ -312,17 +314,17 @@ const Speedway = {
 
     // ---------------------------------------------------------------- pista
     _track() {
-        const b = this._b.ground, W = this.W, L = this.L, y = 0.05;
+        const b = this._b.ground, pt = this._b.paint, W = this.W, L = this.L, y = 0.05;
         const asphalt = (s) => { const k = 0.21 + 0.018 * Math.sin(s * 0.37) + 0.012 * Math.sin(s * 1.9); return [k, k * 1.01, k * 1.06]; };
         this._ribbon(b, -W / 2, W / 2, y, 0, L, 2, asphalt);
         // borracha: a linha de tangência mais escura nas curvas (por dentro no ápice) e marcas de freada antes delas
-        this._ribbon(b, (s) => { const k = this.curv(s); return k ? Math.sign(k) * (W / 2 - 4.2) - 1.2 : -1; }, (s) => { const k = this.curv(s); return k ? Math.sign(k) * (W / 2 - 4.2) + 1.2 : 1; }, y + 0.004, 0, L, 2, (s) => (this.curv(s) ? [0.15, 0.15, 0.16] : null));
+        this._ribbon(pt, (s) => { const k = this.curv(s); return k ? Math.sign(k) * (W / 2 - 4.2) - 1.2 : -1; }, (s) => { const k = this.curv(s); return k ? Math.sign(k) * (W / 2 - 4.2) + 1.2 : 1; }, y + 0.004, 0, L, 2, (s) => (this.curv(s) ? [0.15, 0.15, 0.16] : null));
         for (let s = 0; s < L; s += 2) {
             if (this.curv(s) || !this.curv(s + 14)) continue;
-            for (const o of [-2.4, 2.4]) this._ribbon(b, o - 0.18, o + 0.18, y + 0.006, s - 22, s, 2, [0.12, 0.12, 0.13]);       // freada (pares de pneus)
+            for (const o of [-2.4, 2.4]) this._ribbon(pt, o - 0.18, o + 0.18, y + 0.006, s - 22, s, 2, [0.12, 0.12, 0.13]);       // freada (pares de pneus)
             s += 40;
         }
-        for (const o of [-1, 1]) this._ribbon(b, o * (W / 2 - 0.55), o * (W / 2 - 0.25), y + 0.02, 0, L, 1, [0.92, 0.92, 0.9]);        // faixas brancas
+        for (const o of [-1, 1]) this._ribbon(pt, o * (W / 2 - 0.55), o * (W / 2 - 0.25), y + 0.02, 0, L, 1, [0.92, 0.92, 0.9]);        // faixas brancas
         // grama aparada e brita: entre o bordo e a barreira (brita onde a folga é larga — por fora das curvas)
         for (const side of [1, -1]) {
             const run = (s) => this.runAt(s, side);
@@ -388,7 +390,7 @@ const Speedway = {
     },
     // grid de largada: o "⌐" branco de cada vaga e o número
     _grid() {
-        const b = this._b.ground, y = 0.062;
+        const b = this._b.paint, y = 0.062;
         for (let i = 0; i < 12; i++) {
             const lat = i % 2 ? 3.2 : -3.2, s = -9 - Math.floor(i / 2) * 9 + 2.6;
             this._ribbon(b, lat - 1.4, lat + 1.4, y, s, s + 0.3, 0.3, [0.95, 0.95, 0.93]);
@@ -433,15 +435,15 @@ const Speedway = {
 
     // ---------------------------------------------------------------- boxes
     _pits() {
-        const P = this.PIT, W = this.W, g = this._b.ground, b = this._b.solid, y = 0.055, v0 = this.POLY[0][0];
+        const P = this.PIT, W = this.W, g = this._b.ground, pt = this._b.paint, b = this._b.solid, y = 0.055, v0 = this.POLY[0][0];
         // pit lane: entrada (do bordo até a faixa) e saída, a faixa reta, as linhas
         const lane = (s) => { if (s < P.s0) return Math.max(0, 1 - (P.s0 - s) / 26); if (s > P.s1) return Math.max(0, 1 - (s - P.s1) / 26); return 1; };
         const in0 = (s) => -(W / 2) + (P.lat0 + W / 2) * lane(s), in1 = (s) => -(W / 2) + (P.lat1 + W / 2) * lane(s);
         this._ribbon(g, in0, in1, y, P.s0 - 26, P.s1 + 26, 2, [0.24, 0.24, 0.26]);
-        this._ribbon(g, (s) => in1(s) + 0.3, in1, y + 0.005, P.s0 - 26, P.s1 + 26, 2, [0.95, 0.82, 0.12]);                    // amarela (limite)
-        this._ribbon(g, (s) => in0(s) - 0.35, in0, y + 0.006, P.s0 - 26, P.s0 + 4, 1.2, (s) => (Math.floor(s / 1.2) % 2 ? [0.9, 0.12, 0.1] : [0.95, 0.82, 0.12]));      // entrada: vermelha e amarela
-        this._ribbon(g, (s) => in0(s) - 0.35, in0, y + 0.006, P.s1 - 4, P.s1 + 26, 1.2, (s) => (Math.floor(s / 1.2) % 2 ? [0.9, 0.12, 0.1] : [0.95, 0.82, 0.12]));
-        this._ribbon(g, P.lat0 - 0.4, P.lat0 - 0.1, y + 0.006, P.s0 + 4, P.s1 - 4, 2, [0.95, 0.95, 0.93]);                       // faixa de rolagem
+        this._ribbon(pt, (s) => in1(s) + 0.3, in1, y + 0.005, P.s0 - 26, P.s1 + 26, 2, [0.95, 0.82, 0.12]);                    // amarela (limite)
+        this._ribbon(pt, (s) => in0(s) - 0.35, in0, y + 0.006, P.s0 - 26, P.s0 + 4, 1.2, (s) => (Math.floor(s / 1.2) % 2 ? [0.9, 0.12, 0.1] : [0.95, 0.82, 0.12]));      // entrada: vermelha e amarela
+        this._ribbon(pt, (s) => in0(s) - 0.35, in0, y + 0.006, P.s1 - 4, P.s1 + 26, 1.2, (s) => (Math.floor(s / 1.2) % 2 ? [0.9, 0.12, 0.1] : [0.95, 0.82, 0.12]));
+        this._ribbon(pt, P.lat0 - 0.4, P.lat0 - 0.1, y + 0.006, P.s0 + 4, P.s1 - 4, 2, [0.95, 0.95, 0.93]);                       // faixa de rolagem
         // muro dos boxes (concreto baixo, placas, tela em cima)
         const mw = -(W / 2 + 1.6);
         for (let s = P.s0 + 14; s < P.s1 - 12; s += 3) {
@@ -470,9 +472,9 @@ const Speedway = {
             this._lbox(b, uc - gw / 2 + 1.0, vf + 3.6, 0.3, 0.4, 0, 1.1, [0.8, 0.15, 0.12]);                                   // armário de ferramentas
             // vaga pintada na frente (o box)
             const s0 = uc - 2.2, s1 = uc + 2.2;
-            this._ribbon(g, P.lat1 + 0.4, P.lat1 + 0.7, y + 0.006, s0, s1, 4.4, [0.95, 0.95, 0.93]);
-            this._ribbon(g, P.lat1 + 0.4, P.lat0 - 1.2, y + 0.006, s0, s0 + 0.3, 0.3, [0.95, 0.95, 0.93]);
-            this._ribbon(g, P.lat1 + 0.4, P.lat0 - 1.2, y + 0.006, s1 - 0.3, s1, 0.3, [0.95, 0.95, 0.93]);
+            this._ribbon(pt, P.lat1 + 0.4, P.lat1 + 0.7, y + 0.006, s0, s1, 4.4, [0.95, 0.95, 0.93]);
+            this._ribbon(pt, P.lat1 + 0.4, P.lat0 - 1.2, y + 0.006, s0, s0 + 0.3, 0.3, [0.95, 0.95, 0.93]);
+            this._ribbon(pt, P.lat1 + 0.4, P.lat0 - 1.2, y + 0.006, s1 - 0.3, s1, 0.3, [0.95, 0.95, 0.93]);
         }
         this._lbox(b, (u0 + u1) / 2, (vf + vb) / 2, (u1 - u0) / 2 + 0.3, (vb - vf) / 2 + 0.3, H1, H1 + 0.35, [0.9, 0.9, 0.88]);     // laje
         this._lbox(b, (u0 + u1) / 2, (vf + vb) / 2 + 0.8, (u1 - u0) / 2, (vb - vf) / 2 - 0.8, H1 + 0.35, H2, [0.32, 0.46, 0.58]);   // vidro

@@ -111,9 +111,8 @@ class WorldBuilder {
         M.road = this._mat('road', T.road);
         M.asphalt = this._mat('asphalt', T.asphalt);
         M.zebra = this._mat('zebra', T.zebra);
-        // (pintura no chão a 1–2 cm do asfalto: DESLOCAMENTO DE PROFUNDIDADE, não altura — com a câmera inclinada e a profundidade de
-        //  16 bits de muitos celulares, 1 cm não separa as superfícies e a faixa "brigava" com o asfalto, piscando)
-        M.zebra.zOffset = -1; M.zebra.zOffsetUnits = -2;
+        // (pintura no chão a 1–2 cm do asfalto: DESLOCAMENTO DE PROFUNDIDADE (WorldBuilder.LAYER), não altura — com
+        //  a câmera inclinada e a profundidade de 16 bits de muitos celulares, 1 cm não separa as superfícies e a faixa piscava)
         M.sidewalk = this._mat('sidewalk', T.sidewalk);
         M.grass = this._mat('grass', T.grass);
         M.sand = Water.land(this._mat('sand', T.sand));
@@ -140,6 +139,9 @@ class WorldBuilder {
         M.ao.zOffset = -2; M.ao.zOffsetUnits = -4;
         M.solid = this._mat('solid', null);            // peças de cor sólida (vertex colors).
         M.solid.diffuseColor = BABYLON.Color3.White();
+        M.trimpaint = this._mat('trimpaint', null);    // pintura sobre as peças de cor (linhas das quadras, da ciclovia, a água das piscinas)
+        M.trimpaint.diffuseColor = BABYLON.Color3.White();
+        for (const k of ['asphalt', 'concrete', 'dirt', 'earth']) M[k + '_over'] = this._mat(k + '_over', T[k]);      // (piso sobre piso: chaves 'open_*_over' e as vias)
         if (!(typeof ProcSurf !== 'undefined' && ProcSurf.on)) M.hide = HideSprites.create(this.scene);       // topo dos esconderijos (caçamba, caixotes, latão) — em polígonos: _hide3d
 
         // Estruturas que podem ficar ACIMA do jogador/veículo (viaduto, túnel, cobertura de posto): mesmos materiais, mas com o corte
@@ -165,6 +167,7 @@ class WorldBuilder {
             for (const k of ['road', 'asphalt', 'xroad', 'broad']) GV.apply(M[k], 'asphalt');
             for (const k of ['sidewalk', 'xsidewalk', 'bsidewalk']) GV.apply(M[k], 'sidewalk');
             GV.apply(M.plaza, 'plaza'); GV.apply(M.earth, 'earth'); GV.apply(M.dirt, 'earth'); GV.apply(M.concrete, 'concrete');
+            GV.apply(M.asphalt_over, 'asphalt'); GV.apply(M.concrete_over, 'concrete'); GV.apply(M.dirt_over, 'earth'); GV.apply(M.earth_over, 'earth');
             GV.apply(M.sand, 'sand'); GV.apply(M.grass, 'grass');
         }
 
@@ -175,7 +178,10 @@ class WorldBuilder {
         M.blend_sand = GroundBlend.apply(this._mat('blend_sand', T.sand), { freq: 0.55, amp: 0.9, soft: 0.32, soil: [0.9, 0.85, 0.76, 0.4] });
         M.blend_dirt = GroundBlend.apply(this._mat('blend_dirt', T.dirt), { freq: 0.7, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
         M.blend_earth = GroundBlend.apply(this._mat('blend_earth', T.earth), { freq: 0.8, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
-        for (const k of ['blend_grass', 'blend_sand', 'blend_dirt', 'blend_earth']) { M[k].zOffset = -1; M[k].zOffsetUnits = -1; }      // (idem: rente ao chão de baixo)
+        // AS CAMADAS DO CHÃO: a superfície de baixo de tudo, a que cobre cada uma e a pintura ficam a 0–2 cm (muitas na MESMA altura: a
+        // calçada que avança na praça, o cruzamento sobre o trecho) e piscavam. Quem ganha é a ordem daqui, por deslocamento de
+        // profundidade, nunca os milímetros. (test 137: nenhum par de superfícies rentes sem ordem)
+        for (const [k, [f, u]] of Object.entries(WorldBuilder.LAYER)) { M[k].zOffset = f; M[k].zOffsetUnits = u; }
 
         M.roofs = {};
         for (const k of Object.keys(T.roofs)) M.roofs[k] = this._mat('roof_' + k, T.roofs[k]);
@@ -286,7 +292,7 @@ class WorldBuilder {
         this._roundAprons();
 
         // Faixas de pedestres (zebra).
-        const zy = 0.03;
+        const zy = 0.0335;                                                 // (acima das divisas em degradê, 0,032)
         for (const cw of CityGrid.crosswalks) {
             const zebra = this._batch('zebra', cw.x0, cw.z0);
             if (cw.axis === 'o') {                                                      // faixa girada (perna diagonal): u atravessa a rua
@@ -330,7 +336,7 @@ class WorldBuilder {
             const N = Math.max(1, Math.floor(Math.abs(dt) * ry));
             for (let k = 0; k < N; k++) {
                 const t = t0 + dt * (k + 0.5) / N, cs = Math.cos(t), sn = Math.sin(t), px = R.cx + ry * cs, pz = R.cz + ry * sn;
-                const p = (s, r) => [px - sn * s + cs * r, 0.03, pz + cs * s + sn * r];          // s: ao longo da borda; r: para fora
+                const p = (s, r) => [px - sn * s + cs * r, 0.0335, pz + cs * s + sn * r];          // s: ao longo da borda; r: para fora
                 zb.quad(p(0.25, -0.17), p(0.25, 0.17), p(-0.25, -0.17), p(-0.25, 0.17), up, [[0.106, 0.2], [0.144, 0.2], [0.106, 0.8], [0.144, 0.8]]);
             }
         }
@@ -1182,7 +1188,7 @@ class WorldBuilder {
     // O chão do posto: o pátio de asfalto sob a cobertura, as setas das pistas (o sentido da rua da frente) e as faixas das vagas.
     _stationGround(s) {
         const y = Config.city.curbHeight, w = [0.86, 0.86, 0.82], yel = [0.88, 0.7, 0.12], L = CityGrid.PUMP_LANE, [ax0, az0, ax1, az1] = s.apron;
-        this._batch('asphalt', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
+        this._batch('open_asphalt_over', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
         const t = this._batch('trim', s.x, s.z), line = (x0, z0, x1, z1, c) => t.solid(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y, y + 0.03, c);
         const dir = s.front;                                                             // (mão direita: a pista encostada no posto corre para −X com a rua ao sul, +X ao norte)
         for (const p of s.pumps) for (const sd of [-1, 1]) {
@@ -1207,8 +1213,8 @@ class WorldBuilder {
             switch (p.kind) {
                 case 'pool': {                                                       // borda de pedra clara e água azul-turquesa
                     t.solid(p.x0 - 0.5, p.z0 - 0.5, p.x1 + 0.5, p.z1 + 0.5, 0, 0.16, [0.88, 0.86, 0.8]);
-                    t.solid(p.x0, p.z0, p.x1, p.z1, 0.16, 0.18, [0.2, 0.62, 0.82]);
-                    for (let k = 0; k < 3; k++) { const wx = p.x0 + 0.6 + rng() * (p.x1 - p.x0 - 1.2), wz = p.z0 + 0.6 + rng() * (p.z1 - p.z0 - 1.2); t.solid(wx - 0.5, wz - 0.06, wx + 0.5, wz + 0.06, 0.18, 0.19, [0.55, 0.85, 0.95]); }
+                    const pt = this._batch('trimpaint', p.x0, p.z0); pt.solid(p.x0, p.z0, p.x1, p.z1, 0.16, 0.18, [0.2, 0.62, 0.82]);
+                    for (let k = 0; k < 3; k++) { const wx = p.x0 + 0.6 + rng() * (p.x1 - p.x0 - 1.2), wz = p.z0 + 0.6 + rng() * (p.z1 - p.z0 - 1.2); pt.solid(wx - 0.5, wz - 0.06, wx + 0.5, wz + 0.06, 0.18, 0.19, [0.55, 0.85, 0.95]); }
                     break;
                 }
                 case 'deck': {
@@ -1518,10 +1524,10 @@ class WorldBuilder {
         // quadra (cimento, linhas brancas, traves de futsal) e campinho (terra batida, linhas de cal, traves de madeira)
         const W1 = [0.93, 0.93, 0.9], POST = [0.85, 0.85, 0.82], WOOD = [0.42, 0.3, 0.18];
         for (const q of F.squares) {
-            const quadra = q.kind === 'quadra', key = quadra ? 'open_concrete$' : 'road_dirt$', y = 0.018;
+            const quadra = q.kind === 'quadra', key = quadra ? 'open_concrete_over$' : 'open_dirt_over$', y = 0.018;
             this._batch(key, q.x0, q.z0).top(q.x0, q.z0, q.x1, q.z1, y, uv4, [cs(q.x0, q.z1), cs(q.x1, q.z1), cs(q.x0, q.z0), cs(q.x1, q.z0)]);
             const t = this._batch('trim', q.x0, q.z0), m = 1.2, lx0 = q.x0 + m, lz0 = q.z0 + m, lx1 = q.x1 - m, lz1 = q.z1 - m, lw = 0.12, ly = 0.022, mx = (q.x0 + q.x1) / 2, mz = (q.z0 + q.z1) / 2;
-            const line = (x0, z0, x1, z1) => t.solid(x0, z0, x1, z1, ly, ly + 0.01, W1);
+            const paint = this._batch('trimpaint', q.x0, q.z0), line = (x0, z0, x1, z1) => paint.solid(x0, z0, x1, z1, ly, ly + 0.01, W1);
             line(lx0, lz0, lx1, lz0 + lw); line(lx0, lz1 - lw, lx1, lz1); line(lx0, lz0, lx0 + lw, lz1); line(lx1 - lw, lz0, lx1, lz1); line(mx - lw / 2, lz0, mx + lw / 2, lz1);
             for (let k = 0; k < 16; k++) { const a0 = k / 16 * Math.PI * 2, r = Math.min(3, (lz1 - lz0) / 4); line(mx + Math.cos(a0) * r - lw, mz + Math.sin(a0) * r - lw, mx + Math.cos(a0) * r + lw, mz + Math.sin(a0) * r + lw); }
             const gw = quadra ? 1.6 : 2.4, gh = quadra ? 2.0 : 2.2, col = quadra ? POST : WOOD;
@@ -1951,14 +1957,15 @@ class WorldBuilder {
             if (key === 'shop3') return M.shop3;
             if (key === 'shopglass') return M.shopglass;
             if (key === 'shoptext') return M.shoptext;
-            if (key === 'road_dirt') return M.dirt;
-            if (key === 'road_earth') return M.earth;
-            if (key === 'road_concrete') return M.concrete;
-            if (key === 'asphalt') return M.asphalt;
+            if (key === 'road_dirt') return M.dirt_over;                            // (a via de terra a 8 mm do chão de terra da favela)
+            if (key === 'road_earth') return M.earth_over;
+            if (key === 'road_concrete') return M.concrete_over;
+            if (key === 'asphalt') return M.asphalt_over;                         // (o cruzamento liso, na mesma altura dos trechos, por cima das faixas deles)
             if (key === 'zebra') return M.zebra;
             if (key === 'sidewalk') return M.sidewalk;
             if (key === 'curb') return M.curb;
             if (key === 'trim') return M.solid;
+            if (key === 'trimpaint') return M.trimpaint;
             if (key === 'hide_top') return M.hide;
             if (key === 'ao') return M.ao;
             if (key === 'decal') return M.decal;
@@ -1981,7 +1988,7 @@ class WorldBuilder {
             if (batch.empty) continue;
             const at = full.indexOf('@'), key0 = at < 0 ? full : full.slice(0, at);       // 'walls_brick0@1,-2' -> 'walls_brick0'
             const shaded = key0.endsWith('$'), key = shaded ? key0.slice(0, -1) : key0;      // 'sidewalk$' = chão tingido pelo relevo (vertex colors)
-            const isTrim = key === 'trim' || key === 'xtrim' || key === 'btrim';
+            const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
             const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext';
             const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim, fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
@@ -1996,7 +2003,7 @@ class WorldBuilder {
             // trecho em cima do jogador some inteiro (RoofCut: sem profundidade), então quem está embaixo, perto dele, continua à vista.
             if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = -5; }
 
-            if (isTrim) { if (this.shadow && Config.perf.trimShadow !== false) this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
+            if (isTrim) { if (this.shadow && key !== 'trimpaint' && Config.perf.trimShadow !== false) this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
             const caster = key.startsWith('walls_') || key.startsWith('roof_') || key === 'hide_top' || key === 'machside' || key === 'machtop';
             if (!caster || !this.shadow) continue;
             const pk = at < 0 ? '' : full.slice(at);
@@ -2067,5 +2074,12 @@ class WorldBuilder {
 }
 memoStatics(WorldBuilder, 'GLYPHS');
 WorldBuilder.FACE_U = { n: 0, s: 127, e: 263, w: 389 };          // deslocamento inteiro da UV de cada lado do prédio (ver _buildings)
-WorldBuilder.DENSE = new Set(['trim', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext']);
-WorldBuilder.TRIM = new Set(['trim', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)
+// [inclinação, degraus] do deslocamento de profundidade, de trás para a frente (o que não está aqui: 0; a água e o terreno, mais atrás).
+WorldBuilder.LAYER = {
+    sidewalk: [-0.25, -1], concrete: [-0.25, -1], road: [-0.25, -1],
+    dirt_over: [-0.4, -2], earth_over: [-0.4, -2], concrete_over: [-0.4, -2], asphalt_over: [-0.5, -2], broad: [-0.5, -2],
+    blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3], blend_grass: [-1, -4],
+    solid: [-1.25, -4], zebra: [-1.5, -5], trimpaint: [-2, -8],
+};
+WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext']);
+WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)

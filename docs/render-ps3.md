@@ -279,6 +279,30 @@ Níveis diferentes: as duas linhas **não** comparam as APIs. A primeira mostra 
 
 **Desfazer:** `Config.light.surface.on = false` volta os materiais; `exposureDay: 1, shoulder: 0.99` volta a imagem.
 
+### Texturas piscando: as camadas do chão
+Superfícies a 0–2 cm uma da outra (muitas na **mesma** altura) piscavam com a câmera andando. A ordem agora vem de
+`WorldBuilder.LAYER` (deslocamento de profundidade), nunca dos milímetros. Peça nova rente ao chão:
+
+- piso sobre piso: chave `open_*_over` (pátio do posto, quadra da favela). As vias de terra e os cruzamentos já usam essa camada.
+- peça de cor sobre o piso: `trim`. Linha pintada **sobre** uma peça de cor: `trimpaint`.
+- autódromo: faixas e marcas no lote `paint` (`Speedway.js`).
+
+O teste `camadas_chao` mede as duas superfícies de cima em cada m² do mapa e reprova pares rentes sem ordem.
+Antes: mais de 54 mil m² sem ordem. Agora: 141 m².
+
+**Fachadas (`Walls3D.js`)**: o MSAA só alisa borda de geometria, não o que o shader pinta nem recorta. Moldura, vão, peitoril e laje usam
+a área coberta no pixel (`w3cov`); a grade de ferro só existe de perto; além de 95 m, lajes e brises são engrossados com o contraste dividido.
+Pixels que mudam com meio pixel de câmera, em 960 × 540 e MSAA 4×:
+
+| Vista | Antes | Depois |
+| --- | --- | --- |
+| Lagoa, do alto | 6,6% | 5,2% |
+| Lagoa, da rua | 5,4% | 3,0% |
+| Centro, da rua | 6,8% | 4,9% |
+| Centro, aérea | 8,2% | 7,1% |
+
+O resto é borda de prédio e folha de árvore.
+
 ### Próximos passos, por retorno
 1. Medir numa placa de verdade e decidir se o WebGPU vira o padrão.
 2. Normal map nas superfícies que ainda não têm (terreno, meio-fio).

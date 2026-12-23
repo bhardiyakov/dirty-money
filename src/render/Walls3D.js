@@ -418,15 +418,18 @@ const Walls3D = {
     _face(F, band, put) {
         const st = F.st, FH = this.FH, FR = this.FRAME, ih = this.ih, k = F.k, yb = F.yb, bw = F.bw, scl = bw / st.bay;
         const trim = st.trimRGB, white = [0.92, 0.92, 0.9], steel = [0.55, 0.57, 0.6], concrete = [0.72, 0.7, 0.66];
+        // LONGE (faixa 2) uma peça de 7–16 cm tem menos de meio pixel: nem o MSAA a segura e ela pisca em pedaços. Ali ela é desenhada
+        // com `T` vezes a espessura e o contraste dividido por `T` (a cor puxada para a da parede): a mesma luz no pixel, sem o chuvisco.
+        const T = band === 2 ? 2.2 : 1, thin = (c) => (T === 1 ? c : c.map((v, i) => st.glassRGB[i] + (v - st.glassRGB[i]) / T));
         // brise: aletas verticais em toda a altura (nas bordas das baias) e lâminas horizontais (uma por andar, o lado inteiro)
-        if (st.brise === 2) for (let i = 0; i <= F.n; i++) put('box', this._mx(F, i * bw, yb + F.H / 2, 0, 0.12, F.H, 0.55), st.accRGB, 0);
-        if (st.brise === 1) for (let j = 0; j < F.floors; j++) if (j >= (F.hid[0] || 0)) put('box', this._mx(F, F.L / 2, yb + j * FH + st.w[3] * FH + 0.12, 0, F.L, 0.07, 0.7), st.accRGB, 0);
+        if (st.brise === 2) for (let i = 0; i <= F.n; i++) put('box', this._mx(F, i * bw, yb + F.H / 2, 0, 0.12 * T, F.H, 0.55), thin(st.accRGB), 0);
+        if (st.brise === 1) for (let j = 0; j < F.floors; j++) if (j >= (F.hid[0] || 0)) put('box', this._mx(F, F.L / 2, yb + j * FH + st.w[3] * FH + 0.12, 0, F.L, 0.07 * T, 0.7), thin(st.accRGB), 0);
         // sacada em todo andar (luxo): a laje e o guarda-corpo correm o lado inteiro
         const fullBalc = st.balc >= 1, D = st.depth;
         if (fullBalc) for (let j = 1; j < F.floors; j++) {
             const y = yb + j * FH;
-            put('box', this._mx(F, F.L / 2, y - 0.08, 0, F.L, 0.16, D), white, 0);
-            this._rail(F, F.L / 2, F.L, y, D, st, put);
+            put('box', this._mx(F, F.L / 2, y - 0.08 * T, 0, F.L, 0.16 * T, D), thin(white), 0);
+            this._rail(F, F.L / 2, F.L, y, D, st, put, band);
         }
         if (band === 2) return;
         // cano de descida (um por lado, numa junta de baias)
@@ -475,12 +478,17 @@ const Walls3D = {
             if (!fullBalc && j >= 1 && ih(i + 7, j + 31, k + 5) < st.balc) {
                 const y = yb + j * FH, bw2 = Math.min(bw - 0.1, w + 1.0);
                 put('box', this._mx(F, cx, y - 0.07, 0, bw2, 0.14, D), st.fam === 'peel' || st.fam === 'bloco' || st.rail === 'wall' ? [0.64, 0.62, 0.58] : white, 0);
-                this._rail(F, cx, bw2, y, D, st, put);
+                this._rail(F, cx, bw2, y, D, st, put, band);
             }
         }
     },
     // o guarda-corpo da sacada: frente e os dois lados (vidro, grade de ferro ou mureta de alvenaria)
-    _rail(F, s, w, y, D, st, put) {
+    _rail(F, s, w, y, D, st, put, band) {
+        // (o ferro da faixa do meio em diante: barras de 2 cm não cabem no pixel — fica o corrimão, que é o que se vê)
+        if (st.rail === 'iron' && band > 0) {
+            if (band === 1) put('box', this._mx(F, s, y + 1.0, D - 0.05, w, 0.05, 0.05), [0.16, 0.16, 0.17], 0);
+            return;
+        }
         const kind = st.rail === 'iron' ? 'grid' : 'panel', code = st.rail === 'glass' ? 4 : st.rail === 'iron' ? 6 : 0;
         const col = st.rail === 'glass' ? [0.75, 0.86, 0.9] : st.rail === 'iron' ? [0.16, 0.16, 0.17] : [0.86, 0.84, 0.8];
         const t = st.rail === 'wall' ? 0.12 : 0.035, hh = st.rail === 'wall' ? 0.95 : 1.0;
@@ -732,6 +740,11 @@ const Walls3D = {
                         #ifdef W3BITS
                         {
                             float code = floor(w3C + 0.5);
+                            #if defined(WEBGL2) || defined(WEBGPU)
+                            vec2 w3F = fwidth(w3L.xy);
+                            #else
+                            vec2 w3F = vec2(0.0);
+                            #endif
                             if (code > 0.5) {
                                 if (code < 1.5) {
                                     float s = fract(w3L.y / 0.055);
@@ -750,7 +763,10 @@ const Walls3D = {
                                 } else if (code < 5.5) {
                                     baseColor.rgb *= 0.82 + 0.2 * w3bh(vec2(floor(w3L.x / 0.12), 1.0)) - 0.25 * step(0.93, fract(w3L.x / 0.12));
                                 } else if (code < 6.5) {
-                                    float bar = step(fract(w3L.x / 0.11), 0.16) + step(0.47, abs(w3L.y)) + step(abs(w3L.y - 0.05), 0.012);
+                                    // (barra mais fina que o pixel: o passo dobra até ela ter um pixel, com a mesma área de ferro)
+                                    vec2 fp = w3F * 1.2;
+                                    float ps = 0.11 * exp2(ceil(max(log2(max(fp.x, 0.0001) / 0.0176), 0.0)));
+                                    float bar = step(fract(w3L.x / ps), 0.16) + step(0.5 - max(0.03, fp.y), abs(w3L.y)) + step(abs(w3L.y - 0.05), 0.012) * step(fp.y, 0.024);
                                     if (bar < 0.5) discard;
                                 } else {
                                     vec2 c = floor(w3L.xy * vec2(26.0, 30.0));
@@ -841,6 +857,8 @@ float w3box(vec2 p, vec2 a, vec2 b) { vec2 q = max(a - p, p - b); return max(q.x
 float w3det(float size, float fw) { return 1.0 - smoothstep(size * 0.1, size * 0.4, fw); }
 // a média do trem de pulsos (1 em [a, b] de cada período de 1) numa janela de meia largura e: o filtro de caixa analítico
 float w3I(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x), a, b) - a; }
+// quanto do pixel (largura fw em volta de x) cai em [a, b]: a borda desenhada com antisserrilhado
+float w3cov(float x, float a, float b, float fw) { return clamp((min(x + fw * 0.5, b) - max(x - fw * 0.5, a)) / fw, 0.0, 1.0); }
 float w3Box(float x, float a, float b, float e) { return (w3I(x + e, a, b) - w3I(x - e, a, b)) / (2.0 * e); }
 vec4 w3bond(vec2 w, vec2 sz, float off, out vec2 f) {
     float row = floor(w.y / sz.y);
@@ -900,8 +918,10 @@ if (wfK.w > 5.0) {
     float yl = U.y * 3.0;
     #if defined(WEBGL2) || defined(WEBGPU)
     float fw = max(length(fwidth(Wp)), 0.0005);
+    vec2 fa = max(fwidth(U) * sc, vec2(0.0005));
     #else
     float fw = 0.02;
+    vec2 fa = vec2(0.02);
     #endif
     float sd = kk * 7.31 + 3.7, wear = wfT.w;
     vec3 base = baseColor.rgb, col = base;
@@ -922,9 +942,11 @@ if (wfK.w > 5.0) {
 #endif
     vec2 a = R.xz * sc, b = R.yw * sc, wsz = max(b - a, vec2(0.05));
     float d = w3box(p, a, b);
+    vec2 dA = max(a - p, p - b);
+    float fd = dA.x > dA.y ? fa.x : fa.y;
     vec2 q = (p - a) / wsz;
     #if defined(WEBGL2) || defined(WEBGPU)
-    vec2 qdx = dFdx(q), qdy = dFdy(q);
+    vec2 qdx = dFdx(U) * sc / wsz, qdy = dFdy(U) * sc / wsz;
     #endif
     float FR = 0.08;
     float dB = w3det(0.06, fw), dM = w3det(0.25, fw);
@@ -966,7 +988,7 @@ if (wfK.w > 5.0) {
 #if W3FAM == 4
         col = w3bricks(base, wfM.rgb, Wp, vec2(0.25, 0.082), 0.012, sd, fw, 0.12);
         col = mix(col, col * vec3(0.7, 0.72, 0.7), smoothstep(0.62, 0.9, w3n(Wp * vec2(0.6, 0.25) + sd)) * wear);
-        if (wfP.x > 0.5) col = mix(col, wfT.rgb * 0.92, 1.0 - smoothstep(0.17, 0.18, p.y));
+        if (wfP.x > 0.5) col = mix(col, wfT.rgb * 0.92, w3Box(U.y, 0.0, 0.0583, fa.y / 6.0));
 #endif
     } else if (fam < 5.5) {
 #if W3FAM == 5
@@ -1087,15 +1109,12 @@ if (wfK.w > 5.0) {
     float lightable = 0.0;
     vec2 qd = q * wsz;
     if (d >= 0.0) {
-        if (d < FRw) {
-            col = frameC * (0.94 + 0.1 * step((a.y + b.y) * 0.5, p.y));
-            if (door > 1.5 && door < 2.5) col = vec3(0.42, 0.43, 0.45);
-        } else {
+        if (d >= FRw) {
             float sy1 = a.y - FRw + 0.005, sy0 = sy1 - 0.075;
 #if defined(W3SILL)
             if (wfQ.x > 0.5 && door < 0.5 && (wk < 10.5 || wk > 11.5) && p.x > a.x - FRw - 0.12 && p.x < b.x + FRw + 0.12) {
-                if (p.y > sy0 && p.y < sy1) col = wfT.rgb * 1.05;
-                else if (p.y < sy0 && p.y > sy0 - 0.28) ao *= 0.62 + 0.38 * smoothstep(0.0, 0.28, sy0 - p.y);
+                col = mix(col, wfT.rgb * 1.05, w3cov(p.y, sy0, sy1, fa.y));
+                if (p.y < sy0 && p.y > sy0 - 0.28) ao *= 0.62 + 0.38 * smoothstep(0.0, 0.28, sy0 - p.y);
             }
 #endif
 #if defined(W3SILL)
@@ -1105,7 +1124,7 @@ if (wfK.w > 5.0) {
             }
 #endif
 #if defined(W3LINT)
-            if (wfQ.y > 0.5 && p.x > a.x - FRw - 0.15 && p.x < b.x + FRw + 0.15 && p.y > b.y + FRw - 0.005 && p.y < b.y + FRw + 0.14) col = wfT.rgb * 0.98;
+            if (wfQ.y > 0.5 && p.x > a.x - FRw - 0.15 && p.x < b.x + FRw + 0.15 && p.y > b.y + FRw - 0.005 - fa.y * 0.5 && p.y < b.y + FRw + 0.14 + fa.y * 0.5) col = mix(col, wfT.rgb * 0.98, w3cov(p.y, b.y + FRw - 0.005, b.y + FRw + 0.14, fa.y));
             else if (wfQ.y > 0.5 && p.x > a.x - FRw - 0.15 && p.x < b.x + FRw + 0.15 && p.y < b.y + FRw + 0.3 && p.y > b.y + FRw + 0.14) ao *= 0.8 + 0.2 * smoothstep(0.0, 0.16, p.y - b.y - FRw - 0.14);
 #endif
 #if defined(W3WS)
@@ -1199,6 +1218,15 @@ if (wfK.w > 5.0) {
         col = mix(col, barC * (0.9 + 0.15 * step(0.5, q.y)), bar);
         w3R *= 1.0 - bar;
     }
+    // a borda do vão e a moldura com a área exata delas no pixel (de longe a moldura tem menos de um pixel e virava risquinho quebrado)
+    if (d < FRw + fd) {
+        vec3 frC = frameC * (0.94 + 0.1 * step((a.y + b.y) * 0.5, p.y));
+        if (door > 1.5 && door < 2.5) frC = vec3(0.42, 0.43, 0.45);
+        float cw = clamp(0.5 - d / fd, 0.0, 1.0), cf = w3cov(d, 0.0, FRw, fd);
+        vec3 gl = d < 0.0 ? col : wfG.rgb * 0.55 + 0.03;
+        col = gl * cw + frC * cf + (d < FRw ? w3wall : col) * max(1.0 - cw - cf, 0.0);
+        w3R *= cw;
+    }
 
 #endif
     // ---- sujeira e sombra de contato: o pé da parede, a laje de cada andar
@@ -1211,7 +1239,7 @@ if (wfK.w > 5.0) {
     // A média: a parede (o material, que já se desfaz sozinho em w3det) e o vidro pela janela FILTRADA (a integral do vão sobre a
     // pegada do pixel, como a fachada do mapa de longe — lod/FarProxy.js): as fileiras de janelas seguem ali, suaves, sem sorteio.
     #if defined(WEBGL2) || defined(WEBGPU)
-    float w3far = smoothstep(0.15, 0.55, fw / BAY);
+    float w3far = smoothstep(0.08, 0.3, fw / BAY);
     if (w3far > 0.0) {
         vec2 eU = max(fwidth(U) * 0.75, vec2(0.02));
         float ar = w3Box(U.x, wfW.x, wfW.y, eU.x) * w3Box(U.y, wfW.z, wfW.w, eU.y);
