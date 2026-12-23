@@ -35,7 +35,7 @@ encontro agudo = duas pernas a menos de 45°; encosta = terreno acima de 14 m.
 | `tile_0_1` | 11,3 | 58,9% | 9% | 10,1 | 90 | 16,7% | 119 |
 | `tile_0_2` | 6,8 | 30,8% | 3% | 32,5 | 57 | 1,8% | 13 |
 | `tile_1_0` | 8,8 | 22% | 7,3% | 12,7 | 55 | 0% | 41 |
-| `tile_1_1` | 19,3 | 51,9% | 24,8% | 3 | 161 | 15,5% | 176 |
+| `tile_1_1` | 19,3 | 51,9% | 24,9% | 3 | 161 | 15,5% | 176 |
 | `tile_1_2` | 8,2 | 31,1% | 4,7% | 20,1 | 72 | 2,8% | 21 |
 <!-- /atlas:medidas -->
 
@@ -124,9 +124,9 @@ O JSON dos conectores está em `tools/road_atlas/atlas.json`, campo `tiles[].soc
 | `ramps` | Via expressa: entradas e saídas só por agulha, sem conversão a 90 graus | 53 | 0 |
 | `roundabouts` | Rotatórias: anel anti-horário fechado, nada corta o anel | 9369 | 0 |
 | `bridges` | Zero conflito de ponte: cabeceira em via de distribuição, com espaço de manobra | 22 | 0 |
-| `crossings` | Zero faixa de pedestre inválida | 9588 | 0 |
+| `crossings` | Zero faixa de pedestre inválida | 9586 | 0 |
 | `speeds` | Velocidades do CTB (art. 61); acima da padrão só rodovia de pista simples com acostamento | 1528 | 0 |
-| `returns` | Retornos: agulha só em canteiro, laço de quadra dirigível | 105 | 0 |
+| `returns` | Retornos: agulha só em canteiro, laço de quadra dirigível | 140 | 0 |
 | `flow` | Zero gargalo: toda entrada chega a uma saída; nenhum trecho sem volta | 1224 | 0 |
 <!-- /atlas:auditoria -->
 

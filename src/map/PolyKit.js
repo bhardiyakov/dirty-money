@@ -116,27 +116,33 @@ const PolyKit = {
 	// ------------------------------------------------------------------ inset
 	// What is left of the polygon after moving every side `d` u inwards: simple, counter-clockwise loops, the largest first (a block with
 	// a narrow waist gives two; one thinner than 2 d gives none). Every point of a loop is at least `d` from the outline.
+	// d: a number, or (a, b) => the distance of the side from a to b.
 	inset(P, d, minArea = 1) {
-		const S = this.tidy(this.ccw(P)), raw = this._offset(S, d);
+		const S = this.tidy(this.ccw(P)), n = S.length, D = S.map((a, i) => (typeof d === 'function' ? d(a, S[(i + 1) % n]) : d)), raw = this._offset(S, D);
 		if (raw.length < 3) return [];
 		return this.untangle(raw).filter((Q) => {
 			if (Q.length < 3 || this.area(Q) < minArea) return false;
 			const m = this.innerPoint(Q);
-			return m && this.contains(S, m[0], m[1]) && this.edgeDist(S, m[0], m[1]) >= d * 0.98;
+			return m && this.contains(S, m[0], m[1]) && S.every((a, i) => this.segDist(a, S[(i + 1) % n], m[0], m[1]) >= D[i] * 0.98);
 		});
 	},
-	// The raw offset of a counter-clockwise outline, `d` u to the left of each side. Where the outline folds in, a mitre (cut in two on a
-	// hairpin); where it points out, the line goes back through the corner itself: the two moved sides cross at the right place, or, when
-	// they are too short to meet, leave a tangle that winds the wrong way and drops out (`untangle`).
-	_offset(P, d) {
+	// The raw offset of a counter-clockwise outline, D[i] u to the left of side i. Where the outline folds in, a mitre (cut in two on a
+	// hairpin; a step where two almost straight sides have different distances); where it points out, the line goes back through the corner
+	// itself: the two moved sides cross at the right place, or, when they are too short to meet, leave a tangle that winds the wrong way and
+	// drops out (`untangle`).
+	_offset(P, D) {
 		const n = P.length, out = [], N = [];
 		for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; N.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); }
 		for (let i = 0; i < n; i++) {
-			const p = P[i], u = N[(i + n - 1) % n], v = N[i], cos = u[0] * v[0] + u[1] * v[1], left = u[0] * v[1] - u[1] * v[0] > 0, C = 0.577 * d;
-			if (cos > 0.9998) out.push([p[0] + v[0] * d, p[1] + v[1] * d]);
-			else if (left) out.push([p[0] + u[0] * d, p[1] + u[1] * d], p, [p[0] + v[0] * d, p[1] + v[1] * d]);
-			else if (cos > -0.5) { const k = d / (1 + cos); out.push([p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k]); }
-			else out.push([p[0] + u[0] * d + u[1] * C, p[1] + u[1] * d - u[0] * C], [p[0] + v[0] * d - v[1] * C, p[1] + v[1] * d + v[0] * C]);
+			const h = (i + n - 1) % n, p = P[i], u = N[h], v = N[i], du = D[h], dv = D[i], cos = u[0] * v[0] + u[1] * v[1], left = u[0] * v[1] - u[1] * v[0] > 0;
+			const pu = [p[0] + u[0] * du, p[1] + u[1] * du], pv = [p[0] + v[0] * dv, p[1] + v[1] * dv];
+			if (cos > 0.9998) out.push(...(du === dv ? [pv] : [pu, pv]));
+			else if (left) out.push(pu, p, pv);
+			else if (cos > -0.5) {
+				const q = 1 - cos * cos, ku = (du - dv * cos) / q, kv = (dv - du * cos) / q, x = u[0] * ku + v[0] * kv, z = u[1] * ku + v[1] * kv;
+				out.push(...(Math.hypot(x, z) < 2.2 * Math.max(du, dv) ? [[p[0] + x, p[1] + z]] : [pu, pv]));
+			}
+			else out.push([pu[0] + u[1] * 0.577 * du, pu[1] - u[0] * 0.577 * du], [pv[0] - v[1] * 0.577 * dv, pv[1] + v[0] * 0.577 * dv]);
 		}
 		return out;
 	},
@@ -215,12 +221,42 @@ const PolyKit = {
 		return best;
 	},
 
+	// ------------------------------------------------------------------ discs
+	// A line with the disc on its right goes round it instead of through it: the stretch inside becomes an arc, clockwise about the centre.
+	// closed: an outline. An open line that starts or ends inside the disc starts or ends on its edge.
+	aroundDisc(P, cx, cz, R, closed) {
+		const inside = (p) => Math.hypot(p[0] - cx, p[1] - cz) < R - 1e-6, ang = (p) => Math.atan2(p[1] - cz, p[0] - cx), first = closed ? P.findIndex((p) => !inside(p)) : 0;
+		if (first < 0) return [];
+		const S = P.slice(first).concat(P.slice(0, first)), out = [];
+		if (closed) S.push(S[0]);
+		let from = null;                                                       // angle where the line went in
+		if (!inside(S[0])) out.push(S[0]);
+		for (let i = 0; i + 1 < S.length; i++) {
+			const a = S[i], b = S[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], fx = a[0] - cx, fz = a[1] - cz, A = dx * dx + dz * dz, B = fx * dx + fz * dz, disc = B * B - A * (fx * fx + fz * fz - R * R);
+			if (A > 1e-12 && disc > 0) for (const sign of [-1, 1]) {
+				const t = (-B + sign * Math.sqrt(disc)) / A, p = [a[0] + dx * t, a[1] + dz * t];
+				if (t <= 1e-9 || t > 1) continue;
+				if (sign < 0) { out.push(p); from = ang(p); continue; }
+				if (from !== null) {
+					let sweep = from - ang(p); while (sweep < 0) sweep += Math.PI * 2;
+					const k = Math.ceil(sweep * R / 1.5);
+					for (let j = 1; j < k; j++) { const g = from - sweep * j / k; out.push([cx + Math.cos(g) * R, cz + Math.sin(g) * R]); }
+				}
+				out.push(p); from = null;
+			}
+			if (!inside(b)) out.push(b);
+		}
+		if (closed) out.pop();
+		return out;
+	},
+
 	// ------------------------------------------------------------------ corners
-	// The outline with its corners rounded: radius `r` where the block points outwards, `rIn` where it folds in (0: left sharp).
-	fillet(P, r, rIn = r) { return this.round(this.ccw(P), r, rIn, true); },
+	// The outline with its corners rounded: radius `r` where the block points outwards, `rIn` where it folds in (0: left sharp). `cuts`, a
+	// list, receives the pieces taken off the corners that point outwards (between the sharp corner and the arc).
+	fillet(P, r, rIn = r, cuts = null) { return this.round(this.ccw(P), r, rIn, true, cuts); },
 	// A line (closed: an outline) with its corners rounded: radius `rLeft` where it turns left, `rRight` where it turns right. Takes at
 	// most 45 % of each side, so that two corners never meet. Bends under `minTurn` rad stay: they belong to a curve.
-	round(S, rLeft, rRight = rLeft, closed = false, minTurn = 0.3, step = 0.32) {
+	round(S, rLeft, rRight = rLeft, closed = false, cuts = null, minTurn = 0.3, step = 0.32) {
 		const n = S.length, out = [];
 		for (let i = 0; i < n; i++) {
 			const p = S[i];
@@ -232,7 +268,9 @@ const PolyKit = {
 			if (Math.abs(turn) < minTurn || Math.abs(turn) > 2.9 || rad < 0.2) { out.push(p); continue; }
 			const tan = Math.tan(Math.abs(turn) / 2), t = Math.min(rad * tan, la * 0.45, lb * 0.45), R = t / tan, s = Math.sign(turn);
 			const x0 = p[0] - ux * t, z0 = p[1] - uz * t, cx = x0 - uz * R * s, cz = z0 + ux * R * s, a0 = Math.atan2(z0 - cz, x0 - cx), k = Math.max(2, Math.ceil(Math.abs(turn) / step));
-			for (let j = 0; j <= k; j++) { const g = a0 + turn * j / k; out.push([cx + Math.cos(g) * R, cz + Math.sin(g) * R]); }
+			const arc = Array.from({ length: k + 1 }, (_, j) => [cx + Math.cos(a0 + turn * j / k) * R, cz + Math.sin(a0 + turn * j / k) * R]);
+			if (cuts && turn > 0) cuts.push([p, ...arc.slice().reverse()]);
+			out.push(...arc);
 		}
 		return out;
 	},

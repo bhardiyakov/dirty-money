@@ -42,7 +42,7 @@ class FavelaWatch {
         }
         // olheiros: 4 cantos (no beco mais perto) + as entradas das 3 ruas do lado da cidade (na beira da rua)
         const anchors = [[b.x0 + 16, b.z0 + 16, 'beco'], [b.x0 + 16, b.z1 - 16, 'beco'], [b.x1 - 16, b.z0 + 16, 'beco'], [b.x1 - 16, b.z1 - 16, 'beco']];
-        for (const m of FavelaPlan.MAIN) anchors.push([b.x1 - 10, m.pts[0][1], 'rua']);
+        for (const m of FavelaPlan.main()) anchors.push([b.x1 - 10, m.pts[0][1], 'rua']);
         for (const [ax, az, kind] of anchors) {
             let r = null;
             if (kind === 'beco' && FavelaPlan.built) r = FavelaPlan.alleyPoint(ax, az);

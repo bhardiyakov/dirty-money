@@ -3,7 +3,7 @@
 //   • CRISTO no alto do MORRO DO VIGIA (a serra no lugar do antigo lago do norte): o complexo inteiro — morro, escadarias, elevador, trem —
 //     fica em Corcovado.js;
 //   • PEDRA DO FAROL: o penedo na ponta leste da praia do sul, com o BONDINHO subindo da areia;
-//   • a PRAIA DO SUL: o CALÇADÃO de ondas pretas e brancas ao longo da Av. do Contorno, quiosques, postos de salva-vidas, coqueiros e
+//   • a PRAIA DO SUL: o CALÇADÃO de ondas pretas e brancas ao longo da Av. Marítima, quiosques, postos de salva-vidas, coqueiros e
 //     guarda-sóis na areia;
 //   • as PONTES ESTAIADAS: pilones e estais nas pontes norte e do meio;
 //   • PÍERES com barcos atracados no canal (anda-se neles como em terra: MapGeo.onDock) — barcos de verdade, roubáveis (BoatManager).
@@ -47,12 +47,11 @@ const Landmarks = {
         CityGrid.addObstacles([{ x0: P.x - 50, z0: P.z - 33, x1: P.x + 50, z1: P.z + 33, h: 30 }, { x0: P.x - 33, z0: P.z - 42, x1: P.x + 33, z1: P.z + 42, h: 30 }]);
     },
 
-    // O calçadão: do lado de fora da Av. do Contorno, no trecho da praia do sul, depois da calçada de borda — 9 u de largura.
+    // O calçadão: do lado da areia da Av. Marítima, depois da calçada de borda — 9 u de largura.
     _beach() {
         const BE = WorldMap.BEACH, W = 9, strips = [], Q = {}, rng = Pixel.rng(4242);
         for (const e of RoadPlan.edges) {
-            const copa = e.name === 'Av. Marítima';                                // (a orla em diagonal: Enseada → Costa Azul)
-            if (!e.free || !(typeof ZonaSul !== 'undefined' ? ZonaSul.BEACH_AVES.has(e.name) : e.name === 'Av. do Contorno')) continue;
+            if (e.street !== 'am') continue;                                      // (a Av. Marítima: a orla em diagonal, da Enseada à Costa Azul, e a praia do sul)
             const hw = e.w / 2, SW = 4, s0 = 0, s1 = e.len;                       // (do lado da areia não entra rua: o calçadão segue pelos cruzamentos)
             let run = null;
             const flush = () => { if (run && run.inner.length >= 3) strips.push(run); run = null; };
@@ -62,8 +61,7 @@ const Landmarks = {
                 let nx = -Q.tz, nz = Q.tx;
                 if (CityGrid.inCity(Q.x + nx * (hw + 3), Q.z + nz * (hw + 3))) { nx = -nx; nz = -nz; }
                 const ix = Q.x + nx * (hw + SW), iz = Q.z + nz * (hw + SW), ox = ix + nx * W, oz = iz + nz * W;
-                const inBeach = copa ? ZonaSul.coastSand(ox, oz) && WorldMap.isLand(ox, oz)
-                    : ix > BE.x0 && ix < BE.x1 && iz < BE.z1 + 30 && nz < -0.35 && WorldMap.isLand(ox, oz);
+                const inBeach = WorldMap.isLand(ox, oz) && (ZonaSul.coastSand(ox, oz) || (ix > BE.x0 && ix < BE.x1 && iz < BE.z1 + 30 && nz < -0.35));
                 if (inBeach) {
                     if (!run) run = { inner: [], outer: [], n: [], s: [] };
                     run.inner.push([ix, iz]); run.outer.push([ox, oz]); run.n.push([nx, nz]); run.s.push(s);

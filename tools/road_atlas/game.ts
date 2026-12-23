@@ -12,7 +12,7 @@ export interface GameNode {
 	readonly ring?: readonly [number, number];                  // circular roundabout: kerb of the ring, radius of the island
 	readonly name?: string;
 	readonly uturn?: number;                                    // return in the median: metres of waiting lane
-	readonly dead?: 1;
+	readonly dead?: number;                                     // dead end: radius of its turning place
 	readonly mid?: 1;                                           // crossing with a signal between two junctions
 }
 
@@ -96,7 +96,7 @@ export function toGame(A: RoadAtlas): GameAtlas {
 		if (middle.has(id)) return { ...base, ctl: 'signal', mid: 1 };
 		if (r) return { ...base, ring: [r.ringRadiusM[0] + RING_HALF, r.islandRadiusM[0]], name: r.name };
 		const node = n as AtlasNode, legs = pieces.map((q, i) => ({ q, i })).filter(({ q }) => q.a === id || q.b === id), list = bans.get(id);
-		if (node.kind === 'dead_end') return { ...base, dead: 1 };
+		if (node.kind === 'dead_end') return { ...base, dead: A.uTurns.find((u) => u.nodeId === id)?.radiusM ?? 0 };
 		if (node.kind === 'u_turn') return { ...base, uturn: A.uTurns.find((u) => u.nodeId === id)?.storageM ?? 0 };
 		const ctl = node.control === 'roundabout' ? 'yield' : node.control === 'none' ? undefined : node.control;
 		const minor = ctl === 'signal' || ctl === 'diverge' || !ctl ? [] : waits(legs, id, ovals, ctl === 'merge');

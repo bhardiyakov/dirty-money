@@ -1,12 +1,12 @@
 // ============================================================================
-// RuralRoads — as ESTRADAS DO INTERIOR: rodovias, estradas de terra e caminhos (trilhas) que serpenteiam pelo relevo.
-// Cada via é uma lista de pontos de passagem (cidade, favela, cantos do mapa, lugares) — ou uma ponta "em cima" de uma via já
-// traçada ({ on: id, near: [x, z] }: entroncamento em T). Entre um ponto e o seguinte o traçado sai de uma busca A* numa grade
-// de 8 u que:
+// RuralRoads — as ESTRADAS DE TERRA e os CAMINHOS (trilhas) que serpenteiam pelo relevo do interior. As rodovias, avenidas e ruas
+// asfaltadas vêm do atlas viário (map/RoadAtlas.js); estas saem delas (ATLAS: os nomes que as pontas usam).
+// Cada via é uma lista de pontos de passagem — ou uma ponta "em cima" de uma via já traçada ({ on: id, near: [x, z] }: entroncamento
+// em T). Entre um ponto e o seguinte o traçado sai de uma busca A* numa grade de 8 u que:
 //   • foge de mar e lago (com folga), da cidade e da favela (a não ser perto das pontas);
 //   • prefere os vales e a meia-encosta (subir custa; serra alta custa) — a estrada contorna morro e lago como as de verdade;
 //   • não corre colada noutra estrada já traçada (cruza, mas não acompanha);
-//   • paga para virar (rodovia: curvas longas e suaves; trilha: sinuosa) e segue um ruído de baixa frequência (meandros).
+//   • paga para virar (estrada: curvas suaves; trilha: sinuosa) e segue um ruído de baixa frequência (meandros).
 // O caminho de células é simplificado e suavizado (Chaikin) e vira via livre do RoadPlan (addPath): os cruzamentos entre elas
 // saem sozinhos (RoadPlan._insertPaths). Os pontos fixos (pontas e cruzamentos marcados) ficam exatos; os outros só guiam.
 // Roda no CityGrid._makePlan (antes do relevo: usa WorldMap._rawHeight e a água). Determinístico.
@@ -18,49 +18,35 @@ const RuralRoads = {
     // comprimento de onda do ruído do terreno; t1/t2: virar 45°/90°; prox: correr perto de outra estrada; water: folga da água;
     // amp/wave: as curvas em S que o traçado ganha por cima do caminho do A* (amplitude e comprimento de onda, u).
     STYLE: {
-        hwy:   { slope: 0.9, high: 0.006, wander: 0.7, wl: 260, t1: 4.5, t2: 26, prox: 3.0, water: 12, amp: 16, wave: 340 },
         dirt:  { slope: 1.4, high: 0.012, wander: 1.5, wl: 130, t1: 1.4, t2: 7, prox: 2.2, water: 10, amp: 20, wave: 170 },
         trail: { slope: 1.6, high: 0.0, wander: 2.2, wl: 60, t1: 0.45, t2: 2.2, prox: 1.4, water: 7, amp: 10, wave: 75 },
-        ave:   { slope: 0.9, high: 0.006, wander: 0.5, wl: 200, t1: 3.5, t2: 20, prox: 1.0, water: 12, amp: 8, wave: 260 },
         serra: { slope: 1.2, high: 0.004, wander: 1.6, wl: 110, t1: 0.9, t2: 5, prox: 2.2, water: 10, amp: 14, wave: 120 },
     },
 
-    // A rede. Pontas na cidade (x = -294) e na favela ficam onde sempre estiveram (as ruas de lá esperam essas ligações).
+    // Vias do atlas por nome de rota (as ruas dele em ordem, uma emenda na outra): também são as bordas dos bairros (Suburbios).
+    ATLAS: {
+        R1: ['r1'], R2: ['r2_n', 'r2_s'], R3: ['r3_w', 'r3_e'], R4: ['r4_e', 'r4_w'], R5: ['brt'], R6: ['r6'], R6S: ['r6s'],
+        R7: ['ve_n', 've_nf', 've_via', 've_s', 've_end'], PALM: ['palm', 'aero'], AERO: ['palm', 'aero'], LG: ['lg'],
+        S1: ['s_1'], S2: ['s_2'], S3: ['s_3'], VALAO: ['h_3'],
+    },
+
+    // A rede. Uma ponta com x = -294 vai até a Av. do Contorno (CityGrid.cityLink).
     NET: [
-        // ---- rodovias (anel + travessas)
-        { id: 'R1', cls: 'hwy', name: 'Rodovia do Norte', pts: [[-294, 880], [-336, 880], [-1190, 900]] },          // (pelo pé da serra: lá em cima seria só túnel)
-        { id: 'R2', cls: 'hwy', name: 'Rodovia do Oeste', pts: [[-1190, 900], [-1185, 560], [-1210, -60], [-1150, -700]] },
-        { id: 'R3', cls: 'hwy', name: 'Rodovia do Sul', pts: [[-1150, -700], [-760, -860], [-336, -930], [-294, -930]] },
-        { id: 'R4', cls: 'hwy', name: 'Rodovia Central', pts: [[-294, 186], [-336, 186], [-700, 205], { on: 'R2', near: [-1205, 186] }] },
-        { id: 'R5', cls: 'hwy', name: 'Rodovia dos Lagos', pts: [[-294, -246], [-336, -246], [-546, -252], [-760, -265], { on: 'R2', near: [-1200, -246] }] },
-        // (a Rodovia do Meio sai da Rodovia Central: o trecho sul, até a Av. do Aeroporto, é R6S — o AEROPORTO fica entre as duas)
-        { id: 'R6', cls: 'hwy', name: 'Rodovia do Meio', pts: [{ on: 'R4', near: [-778, 205] }, [-770, 420], { on: 'R1', near: [-785, 900] }] },
-        // (a oeste da LAGOA, e segue para o norte até a Rodovia Central)
-        { id: 'R7', cls: 'hwy', name: 'Rodovia da Lagoa', pts: [{ on: 'R3', near: [-548, -895] }, [-552, -600], [-546, -252], [-532, 40], { on: 'R4', near: [-528, 196] }] },
         // ---- estradas de terra
-        { id: 'D1', cls: 'dirt', name: 'Estrada da Favela', pts: [{ on: 'R4', near: [-600, 192] }, [-600, 342]] },
-        // ---- avenidas dos bairros a oeste do Centro (map/Suburbios.js: as ruas de dentro terminam nelas)
-        { id: 'PALM', cls: 'ave', name: 'Av. das Palmeiras', pts: [[-294, -30], [-336, -30], [-440, -32], { on: 'R7', near: [-540, -28] }] },
-        { id: 'AERO', cls: 'ave', name: 'Av. do Aeroporto', pts: [{ on: 'R7', near: [-540, -28] }, [-600, -22], [-792, -26], [-893, -24], [-1040, -6], [-1120, 14], { on: 'R2', near: [-1208, 4] }] },
-        { id: 'R6S', cls: 'hwy', name: 'Rodovia do Meio', pts: [{ on: 'R5', near: [-780, -250] }, { on: 'AERO', near: [-792, -26] }] },
-        // (rente à borda oeste do autódromo, onde o chão é o patamar plano dele — antes ela subia a encosta escavada e virava paredão; termina no
-        //  pé da ESTRADA DA SERRA, que sobe o morro em zigue-zague: Corcovado.serraPath)
+        { id: 'D1', cls: 'dirt', name: 'Estrada da Favela', pts: [{ on: 'R4', near: [-600, 192] }, { on: 'VALAO', near: [-600, 342] }] },
+        // (rente à borda oeste do autódromo, onde o chão é o patamar plano dele; termina no pé da ESTRADA DA SERRA, que sobe o morro em
+        //  zigue-zague: Corcovado.serraPath)
         { id: 'D5', cls: 'dirt', name: 'Estrada da Serra do Meio', pts: [{ on: 'R4', near: [-975, 190] }, [-1004, 330]] },      // (o resto: D5B, reto, abaixo)
         { id: 'D6', cls: 'dirt', name: 'Estrada do Sítio', pts: [{ on: 'R2', near: [-1190, 400] }, { on: 'D5', near: [-1030, 400] }] },
-        { id: 'D7', cls: 'dirt', name: 'Estrada do Valão', pts: [{ on: 'R6', near: [-780, 342] }, [-660, 342]] },
-        { id: 'D8', cls: 'dirt', name: 'Estrada do Morro', pts: [{ on: 'R6', near: [-780, 558] }, [-660, 558]] },
+        { id: 'D7', cls: 'dirt', name: 'Estrada do Valão', pts: [{ on: 'R6', near: [-780, 342] }, { on: 'VALAO', near: [-660, 342] }] },
         { id: 'D11', cls: 'dirt', name: 'Estrada do Lago Norte', pts: [[-1075, 790], [-1040, 850], { on: 'R1', near: [-1000, 915] }] },      // (do alto da serra; não desce mais o paredão)
         { id: 'D12', cls: 'dirt', name: 'Estrada da Serra Norte', pts: [{ on: 'R1', near: [-560, 890] }, [-520, 1000], [-430, 1060], [-336, 1080], [-294, 1080]] },
-        // ---- Alto da Serra (bairro rico): asfalto estreito e sinuoso pelo planalto entre a Serra do Norte e a do Oeste
-        { id: 'S1', cls: 'serra', name: 'Estrada do Alto da Serra', pts: [{ on: 'R2', near: [-1190, 850] }, [-1262, 862], [-1335, 826], [-1392, 762], [-1398, 690], [-1348, 648], [-1276, 660], { on: 'R2', near: [-1196, 642] }] },
-        { id: 'S2', cls: 'serra', name: 'Alameda das Hortênsias', pts: [{ on: 'S1', near: [-1300, 846] }, [-1306, 776], [-1290, 712], { on: 'S1', near: [-1300, 652] }] },
-        { id: 'S3', cls: 'serra', name: 'Estrada do Mirante da Serra', pts: [{ on: 'R1', near: [-1150, 898] }, [-1090, 930], [-1010, 944], [-940, 934], { on: 'R1', near: [-890, 902] }] },
         // ---- caminhos (trilhas de terra estreitas e sinuosas; todas ligam duas vias — nada de beco sem saída)
         { id: 'T1', cls: 'trail', name: 'Trilha do Morro do Norte', pts: [{ on: 'R6', near: [-779, 700] }, [-700, 760], [-630, 800], [-600, 845], { on: 'R1', near: [-600, 885] }] },
         { id: 'T2', cls: 'trail', name: 'Trilha da Serra do Meio', pts: [{ on: 'R4', near: [-920, 188] }, [-970, 290], [-1070, 300], { on: 'D5', near: [-1028, 330] }] },
         { id: 'T3', cls: 'trail', name: 'Trilha do Lago Norte', pts: [{ on: 'D11', near: [-1075, 800] }, [-930, 830], [-850, 780], { on: 'R6', near: [-786, 770] }] },
         { id: 'T4', cls: 'trail', name: 'Caminho da Serra do Sul', pts: [{ on: 'R3', near: [-560, -895] }, [-650, -970], [-800, -990], { on: 'R3', near: [-880, -800] }] },
-        { id: 'T6', cls: 'trail', name: 'Caminho da Praia', pts: [{ on: 'R7', near: [-552, -820] }, [-470, -1010], { on: 'R3', near: [-420, -925] }] },
+        { id: 'T6', cls: 'trail', name: 'Caminho da Praia', pts: [{ on: 'R3', near: [-500, -850] }, [-470, -1010], { on: 'R3', near: [-420, -925] }] },
         { id: 'T7', cls: 'trail', name: 'Trilha do Morro Leste', pts: [{ on: 'R1', near: [-470, 880] }, [-400, 790], [-336, 760], [-294, 760]] },
         { id: 'T8', cls: 'trail', name: 'Trilha da Serra do Oeste', pts: [{ on: 'R2', near: [-1195, 700] }, [-1280, 620], [-1290, 480], { on: 'R2', near: [-1192, 430] }] },
         { id: 'T9', cls: 'trail', name: 'Trilha do Mirante', pts: [{ on: 'R1', near: [-720, 895] }, [-730, 1000], [-650, 1090], [-560, 1085], { on: 'D12', near: [-515, 1010] }] },
@@ -86,14 +72,7 @@ const RuralRoads = {
             if (isCity(out[out.length - 1])) out.splice(out.length - 1, 1, ...CityGrid.cityLink(out[out.length - 1][1]).reverse());
             return out;
         };
-        if (typeof Lagoa !== 'undefined') {                                     // a avenida em volta da Lagoa: laço exato (não sai do A*)
-            const ring = Lagoa.ringPath();
-            this.routes.LG = ring;
-            const h = Math.floor(ring.length / 2);                               // (em duas metades: um laço sozinho começa e acaba no mesmo nó)
-            P.addPath(ring.slice(0, h + 1), 'ave', { name: 'Av. da Lagoa da Prata', lagoa: true });
-            P.addPath(ring.slice(h), 'ave', { name: 'Av. da Lagoa da Prata', lagoa: true });
-            this._stampProx(ring);
-        }
+        for (const [id, streets] of Object.entries(this.ATLAS)) { this.routes[id] = RoadAtlas.line(...streets); this._stampProx(this.routes[id]); }
         // A ESTRADA DA SERRA do Morro do Vigia: traçado exato (as curvas fechadas não saem do A*), do pé — o fim da Estrada da Serra do
         // Meio — até a praça do portão; o relevo é escavado ao longo dela (WorldMap.buildTerrain).
         if (typeof Corcovado !== 'undefined' && Config.relief && Config.relief.on) {
@@ -127,7 +106,7 @@ const RuralRoads = {
             this._stampProx(out);
         }
         this.buildMs = performance.now() - t0;
-        console.log(`[ESTRADAS] ${this.NET.length - fails} vias do interior (${Object.values(this.routes).reduce((s, p) => s + this._len(p), 0).toFixed(0)} u) em ${this.buildMs.toFixed(0)} ms`);
+        console.log(`[ESTRADAS] ${this.NET.length - fails} vias do interior (${P.paths.reduce((sum, q) => sum + this._len(q.pts), 0).toFixed(0)} u) em ${this.buildMs.toFixed(0)} ms`);
     },
 
     _len(P) { let L = 0; for (let i = 1; i < P.length; i++) L += hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; },

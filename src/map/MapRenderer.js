@@ -119,10 +119,6 @@ const MapRenderer = {
         yield;
         // 3) Chão da cidade: calçadas de borda, quarteirões (parques, praças, o pátio de cada quarteirão).
         for (const st of CityGrid.perimeterStrips || []) { const c = st.inner[st.inner.length >> 1]; if (vis(c[0] - 60, c[1] - 60, c[0] + 60, c[1] + 60)) poly(st.poly, C.sidewalk); }
-        for (const ap of CityGrid.roundAprons || []) {                      // anel de calçada das rotatórias
-            const pts = ap.inner.concat(ap.outer.slice().reverse());
-            if (vis(pts[0][0] - 20, pts[0][1] - 20, pts[0][0] + 20, pts[0][1] + 20)) poly(pts, C.sidewalk);
-        }
         const blocks = [];
         for (const b of CityGrid.blocks.concat(CityGrid.extraBlocks || [])) {
             const s = b.slab;
@@ -184,6 +180,10 @@ const MapRenderer = {
                     if (pass) { ctx.fillStyle = C.grass; ctx.beginPath(); ctx.arc(X(R.cx), Y(R.cz), Math.max(1, R.r * k), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.stroke(); }
                     continue;
                 }
+                if (P.headOf(n)) {                                          // praça de retorno da rua sem saída
+                    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(n.x), Y(n.z), (n.head + g) * k, 0, Math.PI * 2); ctx.fill();
+                    continue;
+                }
                 if (n.poly) {                                               // nó com perna livre: o polígono do cruzamento
                     if (pass) poly(n.poly, col); else { ctx.strokeStyle = col; ctx.lineWidth = 2 * g * k; ctx.lineJoin = 'round'; path(n.poly); ctx.closePath(); ctx.stroke(); }
                     continue;
@@ -201,7 +201,7 @@ const MapRenderer = {
             const st = this.ROAD.express;
             ctx.strokeStyle = st[pass ? 0 : 1]; ctx.lineCap = 'round'; ctx.lineJoin = 'round';      // (pontas redondas: sem a costura entre os trechos)
             for (const e of edges) {
-                if (!e.express || !e.free) continue;
+                if (!e.express) continue;
                 ctx.lineWidth = Math.max(1, (e.w + (pass ? 0 : 2 * cw)) * k);
                 path(e.pts); ctx.stroke();
             }

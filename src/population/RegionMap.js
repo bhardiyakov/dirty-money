@@ -1,4 +1,4 @@
-// GERADO de src/population/RegionMap.ts (sha1 848bd9ce4fabcae3a9743908f75d6f1b691cd251) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/population/RegionMap.ts (sha1 cc862b693a63594ab7034f3bd8254e9ea1fe0ce8) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // RegionMap — which of the 26 regions a point of the world belongs to, read from what the map generator already knows (blocks, suburb
 // outlines, favela territories, beaches, landmarks, roads). Every 12 u cell is a navigation zone that declares regionId, subZoneType,
@@ -119,7 +119,7 @@ const RegionMap = {
         if (block.district === 'favela')
             return this.zone(block.faction === 'cpc' ? RegionId.MorroDoMirante : RegionId.FavelaDoMorro, 'alley'); // (the skirts, outside the territory line)
         const suburb = Suburbios.zoneAt(x, z), suburbId = suburb ? this.SUBURBS[suburb.id] : undefined;
-        if (Suburbios._bosque(x, z))
+        if (Suburbios.isWoods(x, z))
             return this.zone(suburbId ?? RegionId.SquaresAndParks, 'wild', 'restricted'); // (the woods inside a suburb ring)
         if (block.district === 'lagoa' || suburbId === RegionId.LagoaDaPrata)
             return this.zone(RegionId.LagoaDaPrata, 'lakeside');

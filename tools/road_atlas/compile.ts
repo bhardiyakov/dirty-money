@@ -6,6 +6,7 @@ import {
 	type PedestrianCrossing, type Point, type Ramp, type RestrictionKind, type RoadAtlas, type Roundabout, type Side, type Socket, type Tile, type TileId, type TurnRestriction, type UTurn,
 } from './types.ts';
 
+const TURNING_RADIUS = 7.5;                     // dead end: a car (turning circle of 11 to 12 m) comes round in one go
 const SNAP = 30, JOIN = 1.2, ARTERIAL = new Set(['coastal_arterial', 'bridge_approach']);
 const ROLES: Readonly<Record<TileId, string>> = {
 	tile_0_0: 'Serra, aeroporto (lado norte) e autódromo: rodovias de pista simples e estradas de encosta',
@@ -320,7 +321,7 @@ function returns(design: Design, order: readonly RawNode[], J: readonly Junction
 	const out: UTurn[] = [], add = (u: Omit<UTurn, 'id'>): void => { out.push({ id: `u${String(out.length + 1).padStart(2, '0')}`, ...u }); };
 	for (const n of order) if (n.uTurn && !n.border) { const u = design.uTurns[n.uTurn - 1]; add({ tileId: n.tile, nodeId: n.id, kind: 'median_needle', street: u.street, storageM: u.storageM, path: [] }); }
 	for (const r of rounds) add({ tileId: r.tileId, nodeId: r.entries[0], kind: 'roundabout', street: r.id, storageM: 0, path: [...r.ringEdges] });
-	for (const j of J) if (j.node.kind === 'dead_end') add({ tileId: j.node.tileId, nodeId: j.node.id, kind: 'cul_de_sac', street: j.legs[0].edge.street, storageM: 0, path: [] });
+	for (const j of J) if (j.node.kind === 'dead_end') add({ tileId: j.node.tileId, nodeId: j.node.id, kind: 'cul_de_sac', street: j.legs[0].edge.street, storageM: 0, path: [], radiusM: TURNING_RADIUS });
 	// one-way streets: the shortest loop around the block that comes back in the opposite direction
 	const no = new Set(banned.map((b) => `${b.fromEdge}>${b.toEdge}`)), heading = (e: Edge): Point => { const a = e.points[0], b = e.points[e.points.length - 1], l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
 	const pairs = edges.filter((e) => e.class === 'binary_oneway' && e.lengthM > 30), streets = new Set(pairs.map((e) => e.street));

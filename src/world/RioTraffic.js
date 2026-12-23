@@ -1,93 +1,44 @@
 // ============================================================================
 // RioTraffic — as REGRAS de circulação da cidade, no jeito do Rio de Janeiro (estudo: docs/transito-rio.md).
 //
-//   • HIERARQUIA: avenidas (canteiro central), a Beira-Mar, as diagonais, a via expressa, as pontes e as rodovias são de MÃO DUPLA e
-//     levam o grosso do fluxo; as ruas LOCAIS da grade (cidade e ilha) são de MÃO ÚNICA em BINÁRIOS — ruas paralelas vizinhas em
-//     sentidos opostos (como Barata Ribeiro × N. S. de Costa Azul, ou as transversais da Tijuca). Favela e estradas: mão dupla.
-//   • SEM ESQUERDA SAINDO DA AVENIDA: quem vem pela avenida de canteiro não converte à esquerda para uma rua local — vira à direita e
-//     contorna a quadra (ou usa o retorno). Avenida × avenida continua liberada.
+//   • MÃO DE CADA RUA, FAIXAS E CONVERSÕES PROIBIDAS: vêm do atlas viário (map/RoadAtlas.js, docs/atlas-viario.md): binários de mão
+//     única no Centro, na orla e na Lagoa; avenidas, marginais e pontes de mão dupla; favela e estradas de terra, mão dupla.
 //   • VIAGENS COM DESTINO: cada carro civil vai para algum lugar (rota de menor tempo: as avenidas rendem mais que as ruas), em vez de
 //     sortear a manobra em cada esquina. PICO PENDULAR: de manhã (6h30–10h) a maioria vai para o CENTRO; no fim da tarde (16h30–20h)
 //     volta para os BAIRROS e a ilha; de madrugada o trânsito rareia (densityMul).
-//   • GARANTIA: depois de dar a mão às ruas, a malha é conferida como um grafo de ESTADOS (trecho, sentido) com as manobras válidas —
-//     todo estado precisa alcançar todos os outros (componente fortemente conexa). Rua que isolaria alguém volta a ser de mão dupla (e o
-//     cruzamento dela libera a esquerda): nenhum carro fica preso num beco de mão única.
+//   • GARANTIA: a malha é conferida como um grafo de ESTADOS (trecho, sentido) com as manobras válidas — todo estado precisa alcançar
+//     todos os outros (componente fortemente conexa): nenhum carro fica preso num beco de mão única. O que sobrar aparece no console.
 //
-// Aplicado em CityGrid._makePlan, logo depois do RoadPlan.build. Config.traffic.rio = false desliga tudo (mão dupla e manobra sorteada).
+// Conferido em CityGrid._makePlan, logo depois do RoadPlan.build. Config.traffic.rio = false: manobra sorteada em cada esquina, sem viagens.
 // API: canLeave(e, n) · allowed(inter, inA, outA, turn) · trip(e, fwd, x, z) · densityMul() · stats
 // ============================================================================
 
 const RioTraffic = {
-	ONEWAY_CLS: new Set(['city', 'isl']),
-	// tempo relativo por unidade de comprimento (rota de menor TEMPO): avenida e rodovia rendem; favela e terra, não
-	SPEED: { hwy: 1.8, via: 1.8, bridge: 1.5, ave: 1.6, serra: 1.0, city: 1.0, isl: 1.0, fav: 0.55, dirt: 0.65, trail: 0.25 },
+	// tempo relativo por unidade de comprimento (rota de menor TEMPO) nas vias fora do atlas; nele vale a velocidade da via (pace)
+	SPEED: { dirt: 0.65, trail: 0.25, serra: 1.0 },
+	KMH: 40,                                                                 // (a velocidade que vale 1: a de uma rua de bairro)
+	pace(e) { return e.kmh ? e.kmh / this.KMH : this.SPEED[e.cls] || 1; },
 	TURN_COST: { straight: 0, right: 4, left: 9, uturn: 24 },
 	stats: null,
 
 	get on() { return !(Config.traffic && Config.traffic.rio === false); },
 
 	// ------------------------------------------------------------------ mão das ruas
-	// e.oneway: 0 = mão dupla; +1 = só de a para b; -1 = só de b para a.
-	assign(D) {
-		const t0 = performance.now(), P = RoadPlan;
+	// e.oneway (RoadAtlas.dress): 0 = mão dupla; +1 = só de a para b; -1 = só de b para a.
+	// Confere que nenhum estado (trecho, sentido) fica fora da componente principal da sua região.
+	check() {
+		const t0 = performance.now(), ow = RoadPlan.edges.filter((e) => e.oneway), len = ow.reduce((sum, e) => sum + e.len, 0);
 		this._links = null;
-		for (const e of P.edges) e.oneway = 0;
-		for (const n of P.nodes) n.leftOk = false;
-		this._baseComp = null;
-		if (!this.on) { this.stats = { oneway: 0 }; return; }
-		// a posição de cada linha na lista do distrito: par = sentido +, ímpar = sentido − (vizinhas sempre opostas: binário)
-		const idx = {};
-		const put = (d, v, list) => { const m = new Map(); [...list].sort((a, b) => a - b).forEach((c, i) => m.set(c, i)); idx[d + (v ? 'V' : 'H')] = m; };
-		if (D && D.city) { put('city', true, D.city.xs); put('city', false, D.city.zs); }
-		if (D && D.island) { put('island', true, D.island.xs); put('island', false, D.island.zs); }
-		let n1 = 0;
-		for (const e of P.edges) {
-			if (!this.ONEWAY_CLS.has(e.cls) || e.layer) continue;
-			let v, at, d;
-			if (e.line && e.line.dir) {                                          // sentido dado pelo traçado (ZonaSul: a mão de cada rua)
-				const al = e.line.v ? e.b.z - e.a.z : e.b.x - e.a.x;
-				if (Math.abs(al) >= 1) { e.oneway = e.line.dir * Math.sign(al); n1++; }
-				continue;
-			}
-			if (e.line) { v = e.line.v; at = e.line.at; d = e.line.d; }
-			else if (!e.free) { v = e.v; at = e.v ? e.a.x : e.a.z; d = e.cls === 'isl' ? 'island' : 'city'; }
-			else continue;
-			const m = idx[d + (v ? 'V' : 'H')], i = m && m.get(at);
-			if (i === undefined) continue;
-			const sign = i % 2 === 0 ? 1 : -1;                                   // + = norte (linha N-S) | leste (linha L-O)
-			const along = v ? e.b.z - e.a.z : e.b.x - e.a.x;
-			if (Math.abs(along) < 1) continue;
-			e.oneway = sign * Math.sign(along);
-			n1++;
-		}
-		// conferência: nenhum estado (trecho, sentido) pode ficar fora da componente principal da sua região
-		const base = this._scc(false), rounds = [];
-		for (let it = 0; it < 14; it++) {
-			const bad = this._isolated(base);
-			rounds.push(bad.size);
-			if (!bad.size) break;
-			// (a rua isolada e, se ela já era de mão dupla, as vizinhas: o beco pode ser uma mão única que só CHEGA na ponta dela)
-			for (const e of bad) {
-				const fix = (q) => { if (q.oneway) { q.oneway = 0; n1--; } };
-				const was = e.oneway;
-				fix(e); e.a.leftOk = e.b.leftOk = true;
-				if (it > 0 || !was) for (const n of [e.a, e.b]) for (const a of n.arms) fix(a.e);
-			}
-		}
-		const ow = P.edges.filter((e) => e.oneway), len = ow.reduce((s, e) => s + e.len, 0);
-		this.stats = { oneway: ow.length, onewayLen: Math.round(len), reverted: rounds.reduce((s, k) => s + k, 0), rounds, leftOk: P.nodes.filter((n) => n.leftOk).length, ms: +(performance.now() - t0).toFixed(1) };
-		console.log(`[TRÂNSITO] Rio: ${ow.length} trechos de mão única (${Math.round(len)} u), ${this.stats.reverted} voltaram a mão dupla para não isolar ninguém (${this.stats.ms} ms)`);
+		const isolated = [...this._isolated(this._scc(false))];
+		this.stats = { oneway: ow.length, onewayLen: Math.round(len), isolated: isolated.map((e) => e.id), ms: +(performance.now() - t0).toFixed(1) };
+		console.log(`[TRÂNSITO] Rio: ${ow.length} trechos de mão única (${Math.round(len)} u), ${isolated.length} isolados (${this.stats.ms} ms)`);
 	},
 
 	// O trecho e pode ser percorrido SAINDO do nó n?
 	canLeave(e, n) { const o = e.oneway; return !o || (o > 0 ? e.a === n : e.b === n); },
 
 	// Manobra válida para o trânsito civil: chegando ao nó pela perna inA (o carro vem do trecho dela) e saindo pela outA.
-	allowed(inter, inA, outA, turn) {
-		if (!this.canLeave(outA.e, inter)) return false;                       // contramão
-		if (turn === 'left' && !inter.leftOk && !inter.round && !inter.uturn && inA.e.cls === 'ave' && outA.e.cls !== 'ave' && RoadPlan.CLASS.ave.median) return false;      // esquerda da avenida para a rua local
-		return true;
-	},
+	allowed(inter, inA, outA) { return this.canLeave(outA.e, inter) && !RoadAtlas.banned(inter, inA, outA); },
 
 	// ------------------------------------------------------------------ grafo de estados (trecho, sentido)
 	// estado s = e.id*2 + (anda de a para b ? 0 : 1); next(s) = estados alcançáveis numa manobra (as mesmas do RoadNet.options)
@@ -100,7 +51,7 @@ const RioTraffic = {
 		let trail = true;
 		for (const a of n.arms) {
 			const turn = RoadNet.classify(inA, a);
-			if (!W[turn] || (rules && !this.allowed(n, inA, a, turn))) continue;
+			if (!W[turn] || (rules && !this.allowed(n, inA, a))) continue;
 			if (a.e.cls !== 'trail') trail = false;
 			out.push(a.e.id * 2 + (a.e.a === n ? 0 : 1), turn, a.e.cls === 'trail' ? 1 : 0);
 		}
@@ -198,7 +149,7 @@ const RioTraffic = {
 		const o = this._next(s, true, buf), out = [];
 		for (let k = 0; k < o.length; k += 3) {
 			const e = RoadPlan.edges[o[k] >> 1];
-			out.push(o[k], e.len / (this.SPEED[e.cls] || 1) + this.TURN_COST[o[k + 1]] + (this._head(o[k]).signal ? 2 : 0));
+			out.push(o[k], e.len / this.pace(e) + this.TURN_COST[o[k + 1]] + (this._head(o[k]).signal ? 2 : 0));
 		}
 		return out;
 	},
@@ -207,7 +158,7 @@ const RioTraffic = {
 	_fastest() {
 		if (this._vmax && this._vmaxN === RoadPlan.edges.length) return this._vmax;
 		let v = 0;
-		for (const e of RoadPlan.edges) if (e.len > 0) v = Math.max(v, hypot(e.a.x - e.b.x, e.a.z - e.b.z) * (this.SPEED[e.cls] || 1) / e.len);
+		for (const e of RoadPlan.edges) if (e.len > 0) v = Math.max(v, hypot(e.a.x - e.b.x, e.a.z - e.b.z) * this.pace(e) / e.len);
 		this._vmaxN = RoadPlan.edges.length;
 		return (this._vmax = Math.max(v, 1e-3));
 	},

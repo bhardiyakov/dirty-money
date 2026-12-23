@@ -42,6 +42,7 @@ class WorldBuilder {
         this.bridgeShadows = new BridgeShadows(this.scene, this.shadow);       // sombra "do alto" das pontes sobre a água
         this.bridgeShadows.build();
         this._medians();
+        this._barriers();
         this._tunnels();
         this._viaducts();
         this._blocks();
@@ -285,6 +286,8 @@ class WorldBuilder {
             const key = KEY[S] || 'road_earth';
             if (n.round) { this._roundabout(n, y); continue; }
             if (n.uturn) continue;                                                     // retorno: o asfalto dos trechos segue direto
+            if (n.arms.length === 2 && n.arms.some((a) => a.e.layer)) continue;         // (the foot of a viaduct: its deck starts where the street ends)
+            if (RoadPlan.headOf(n)) { this._disc(key, n.x, n.z, n.head, y, 32); continue; }      // praça de retorno da rua sem saída
             if (n.poly) {                                                              // nó com perna livre: o polígono do cruzamento
                 const P = n.poly, uv = (p) => [p[0] / 4, -p[1] / 4];
                 if (!SH[key]) { this._fill(key, P, y, (x, z) => [x / 4, -z / 4]); continue; }
@@ -296,14 +299,16 @@ class WorldBuilder {
             const shd = !!SH[key];                                                     // favela: o chão segue o morro (tingido pelo relevo)
             this._batch(shd ? key + '$' : key, n.x, n.z).top(n.x - n.hwNS, n.z - n.hwEW, n.x + n.hwNS, n.z + n.hwEW, y, (x, z) => [x / 4, -z / 4], shd ? [cs(n.x - n.hwNS, n.z + n.hwEW), cs(n.x + n.hwNS, n.z + n.hwEW), cs(n.x - n.hwNS, n.z - n.hwEW), cs(n.x + n.hwNS, n.z - n.hwEW)] : undefined);
         }
-
-        this._roundAprons();
     }
+
+    // A round piece of ground (drawn a little larger, so that its chords leave no opening at the kerb).
+    _disc(key, x, z, R, y, N) { this._fill(key, WorldBuilder.ring(x, z, R / Math.cos(Math.PI / N), N), y, (u, v) => [u / 4, -v / 4]); }
+    static ring(x, z, r, N) { return Array.from({ length: N }, (_, k) => [x + r * Math.cos(k / N * Math.PI * 2), z + r * Math.sin(k / N * Math.PI * 2)]); }
 
     // ROTATÓRIA (RoadPlan: n.round): braços de asfalto liso do centro até onde os trechos começam, o disco de asfalto (raio R, centro
     // cx/cz) e a ilha de grama com meio-fio. Braços e disco usam o mesmo material com UV de mundo: onde se sobrepõem, não há o que ver.
     _roundabout(n, y) {
-        const R = n.round, h = Config.city.curbHeight, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4], uvF = (x, z) => [x / 4, -z / 4], z3 = [[0, 0], [0, 0], [0, 0]];
+        const R = n.round, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4];
         const asph = this._batch('asphalt', n.x, n.z);
         for (const a of n.arms) {                                                       // braço: do centro até o corte, com a largura da via
             const lx = -a.dz * a.hw, lz = a.dx * a.hw, fx = a.dx * a.cut, fz = a.dz * a.cut;
@@ -311,16 +316,8 @@ class WorldBuilder {
             asph.tri([p0[0], y, p0[1]], [p1[0], y, p1[1]], [p2[0], y, p2[1]], up, [uv(p0), uv(p1), uv(p2)]);
             asph.tri([p0[0], y, p0[1]], [p2[0], y, p2[1]], [p3[0], y, p3[1]], up, [uv(p0), uv(p2), uv(p3)]);
         }
-        const ring = (r, N) => { const p = []; for (let k = 0; k < N; k++) { const t = k / N * Math.PI * 2; p.push([R.cx + r * Math.cos(t), R.cz + r * Math.sin(t)]); } return p; };
-        const C = [R.cx, R.cz], disk = ring(R.R / Math.cos(Math.PI / 48), 48);          // (circunscrito: as cordas não deixam fresta na borda)
-        for (let k = 0; k < disk.length; k++) { const a = disk[k], b = disk[(k + 1) % disk.length]; asph.tri([C[0], y, C[1]], [a[0], y, a[1]], [b[0], y, b[1]], up, [uv(C), uv(a), uv(b)]); }
-        const isl = ring(R.r, 32), gr = this._batch('open_grass', R.cx, R.cz), cb = this._batch('curb', R.cx, R.cz);
-        for (let k = 0; k < isl.length; k++) {
-            const a = isl[k], b = isl[(k + 1) % isl.length], dx = b[0] - a[0], dz = b[1] - a[1], l = hypot(dx, dz), nn = [dz / l, 0, -dx / l];
-            gr.tri([C[0], h, C[1]], [a[0], h, a[1]], [b[0], h, b[1]], up, [uv(C), uv(a), uv(b)]);
-            cb.tri([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], nn, z3);                  // meio-fio da ilha (para fora)
-            cb.tri([a[0], 0, a[1]], [b[0], h, b[1]], [a[0], h, a[1]], nn, z3);
-        }
+        this._disc('asphalt', R.cx, R.cz, R.R, y, 64);
+        for (const T of this._kerb(WorldBuilder.ring(R.cx, R.cz, R.r, 48))) this._fill('open_grass', T, Config.city.curbHeight, (x, z) => [x / 4, -z / 4]);
     }
 
     // Faixa (ribbon) ao longo do trecho e, de s0 a s1 (u desde o nó a), entre os deslocamentos laterais l0 e l1 (+ = à esquerda de
@@ -439,29 +436,6 @@ class WorldBuilder {
         }
     }
 
-    // Anel de calçada em volta das rotatórias, nos cantos da orla (CityGrid.roundAprons): topo entre os dois arcos e meio-fio em volta.
-    _roundAprons() {
-        const h = Config.city.curbHeight, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4], z3 = [[0, 0], [0, 0], [0, 0]];
-        for (const ap of CityGrid.roundAprons || []) {
-            const I = ap.inner, O = ap.outer, sw = this._batch('sidewalk', I[0][0], I[0][1]), cb = this._batch('curb', I[0][0], I[0][1]);
-            for (let k = 0; k + 1 < I.length; k++) {
-                sw.tri([I[k][0], h, I[k][1]], [O[k][0], h, O[k][1]], [O[k + 1][0], h, O[k + 1][1]], up, [uv(I[k]), uv(O[k]), uv(O[k + 1])]);
-                sw.tri([I[k][0], h, I[k][1]], [O[k + 1][0], h, O[k + 1][1]], [I[k + 1][0], h, I[k + 1][1]], up, [uv(I[k]), uv(O[k + 1]), uv(I[k + 1])]);
-            }
-            const loop = I.concat(O.slice().reverse());
-            let area = 0;
-            for (let k = 0; k < loop.length; k++) { const p = loop[k], q = loop[(k + 1) % loop.length]; area += p[0] * q[1] - q[0] * p[1]; }
-            if (area < 0) loop.reverse();                                                     // anti-horário: a normal (dz, -dx) aponta para fora
-            for (let k = 0; k < loop.length; k++) {
-                const p = loop[k], q = loop[(k + 1) % loop.length], dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz);
-                if (l < 1e-3) continue;
-                const nn = [dz / l, 0, -dx / l];
-                cb.tri([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], nn, z3);
-                cb.tri([p[0], 0, p[1]], [q[0], h, q[1]], [p[0], h, p[1]], nn, z3);
-            }
-        }
-    }
-
     // Curva larga de uma estrada (nó de 2 pernas com raio): faixa de asfalto em arco (quarto de coroa) entre a entrada e a saída.
     _turn(n, key, y) {
         const sv = n.nbr[0] ? 1 : -1, sh = n.nbr[2] ? 1 : -1, R = n.turnR, w = Math.max(n.wNS, n.wEW);
@@ -484,6 +458,25 @@ class WorldBuilder {
         for (const M of CityGrid.medians) for (const T of this._kerb(M.poly)) {
             const paved = PolyKit.length(M.axis) < 14;
             this._fill(paved ? 'sidewalk' : 'open_grass', T, Config.city.curbHeight, paved ? this._uvAlong(M.poly) : (x, z) => [x / 4, -z / 4]);
+        }
+    }
+
+    // CONCRETE BARRIER between the two ways of an expressway (RoadAtlas: the `barrier` strip of its section), in modules of 4 u, from one
+    // end of the street to the other. The viaducts and the bridges, up in the air, have theirs in _viaducts and _bridges.
+    static BARRIER = { h: 0.82, half: 0.3, module: 4 };
+    _barriers() {
+        const B = WorldBuilder.BARRIER, P = {}, Q = {};
+        for (const e of RoadPlan.edges) {
+            if (!e.express || e.layer || !e.sec.mid || e.sec.mid.kind !== 'barrier') continue;
+            const end = (n) => (n.round ? n.round.R + 2 : 0), s0 = end(e.a), s1 = e.len - end(e.b), n = Math.max(1, Math.round((s1 - s0) / B.module)), L = (s1 - s0) / n;
+            for (let k = 0; k < n; k++) {
+                RoadPlan.at(e, s0 + k * L, P); RoadPlan.at(e, s0 + (k + 1) * L, Q);
+                const x = (P.x + Q.x) / 2, z = (P.z + Q.z) / 2, len = hypot(Q.x - P.x, Q.z - P.z), tx = (Q.x - P.x) / len, tz = (Q.z - P.z) / len;
+                RoadArt.jersey(this._batch('trim', x, z), x, z, tx, tz, len - 0.04);
+                this._colliderRot(`barreira_${Math.round(x)}_${Math.round(z)}`, x, z, B.half * 2, len, B.h, Math.atan2(tx, tz));
+                const ex = Math.abs(tx) * len / 2 + Math.abs(tz) * B.half, ez = Math.abs(tz) * len / 2 + Math.abs(tx) * B.half;
+                CityGrid.addObstacles([{ x0: x - ex, z0: z - ez, x1: x + ex, z1: z + ez, h: B.h, vault: true }]);
+            }
         }
     }
 
@@ -596,6 +589,7 @@ class WorldBuilder {
                     tr.solid(rx - SW * 0.5, z, rx + SW * 0.5, zb, ym - 0.12, ym + 1.0, rail);                                 // mureta
                     tr.solid(rx - SW * 0.5 - 0.02, z, rx + SW * 0.5 + 0.02, zb, ym + 0.92, ym + 1.0, stripe);
                 }
+                this._deckBarrier(tr, [xk, ya, z], [xk, yb, zb], rail);
             }
             // Pilares a cada 28 u onde o tabuleiro já está alto.
             for (let zp = z0 + 14; zp < z1 - 8; zp += 28) {
@@ -603,12 +597,24 @@ class WorldBuilder {
                 if (y < 1.4) continue;
                 const tr = this._batch('xtrim', xk, z);
                 tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.8, dark);
-                tr.solid(xk - 5, z - 0.9, xk + 5, z + 0.9, y - 1.4, y - 0.8, conc);                                          // cabeçote do pilar
+                tr.solid(xk - hw + 0.6, z - 0.9, xk + hw - 0.6, z + 0.9, y - 1.4, y - 0.8, conc);                            // cabeçote do pilar
                 CityGrid.addObstacles([{ x0: xk - 0.9, z0: z - 0.9, x1: xk + 0.9, z1: z + 0.9, h: y }]);
                 this._collider('via_pil', xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, y);
             }
             // Guarda-corpos físicos (só a camada do viaduto colide com eles).
             for (const s of [-1, 1]) { const rx = xk + s * (hw + SW * 0.5); this._collider('via_rail', rx - SW * 0.5, z0 + 40, rx + SW * 0.5, z1 - 40, 1.0, 2); }
+            this._collider('via_mid', xk - 0.3, z0 + 40, xk + 0.3, z1 - 40, 1.0, 2);
+        }
+    }
+
+    // One module of the concrete barrier on a deck, from p to q ([x, y, z], along x or z): the foot and the narrow top follow the ramp.
+    _deckBarrier(bt, p, q, col) {
+        const alongX = Math.abs(q[0] - p[0]) > Math.abs(q[2] - p[2]), at = (o, l, h) => (alongX ? [o[0], o[1] + h, o[2] + l] : [o[0] + l, o[1] + h, o[2]]), z3 = [[0, 0], [0, 0], [0, 0]];
+        const shape = [[-0.3, 0], [-0.3, 0.09], [-0.13, 0.34], [-0.09, 0.82], [0.09, 0.82], [0.13, 0.34], [0.3, 0.09], [0.3, 0]];
+        for (let k = 0; k + 1 < shape.length; k++) {
+            const [l0, h0] = shape[k], [l1, h1] = shape[k + 1], d = hypot(l1 - l0, h1 - h0), side = -(h1 - h0) / d, up = (l1 - l0) / d, N = alongX ? [0, up, side] : [side, up, 0];
+            const a = at(p, l0, h0), b = at(q, l0, h0), c = at(q, l1, h1), e = at(p, l1, h1);
+            bt.tri(a, b, c, N, z3, col); bt.tri(a, c, e, N, z3, col);
         }
     }
 
@@ -620,7 +626,7 @@ class WorldBuilder {
     // Quem nada ou navega por baixo vê sumir o vão em cima dele (RoofCut nos 'b…').
     // Mureta: obstáculo pulável (cai na água) que quem está na água atravessa por baixo; na física, camada 8 (barco não bate).
     _bridges() {
-        const h = 0.22, SLAB = 1.1;
+        const h = 0.22, SLAB = 1.1, END = 3;                                               // END: the barrier in the middle stops short of the junctions
         const conc = [0.62, 0.62, 0.6], under = [0.42, 0.42, 0.41], dark = [0.2, 0.22, 0.26], paint = [0.78, 0.62, 0.18];
         const uv0 = [[0, 0], [0, 0], [0, 0], [0, 0]];
         // caixa com o fundo e o topo inclinados ao longo de x (A0/A1 em x = a; B0/B1 em x = b)
@@ -634,9 +640,10 @@ class WorldBuilder {
         };
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'bridge') continue;
-            const hw = e.w / 2, SW = 3;
+            const hw = e.w / 2, SW = CityGrid.BRIDGE_WALK;
             if (e.v) continue;                                                            // (as pontes do plano são todas L-O)
             const x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB;
+            const from = (s) => e.a.x + e.walk[0][s > 0 ? 0 : 1], to = (s) => e.b.x - e.walk[1][s > 0 ? 0 : 1];      // (the sidewalks and their parapets, on the side s: north 1, south -1)
             const zm = e.a.z, yAt = (x) => (typeof Relief !== 'undefined' ? Relief.deck(x, zm) : 0) + h;
             const zw = hw + SW + 0.6;
             for (let xs = x0; xs < x1 - 0.01; xs += 12) {
@@ -652,16 +659,19 @@ class WorldBuilder {
                 const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 8, ((zm + hw) - z) / e.w];
                 road.quad([a, ya, zm + hw], [b, yb, zm + hw], [a, ya, zm - hw], [b, yb, zm - hw], [0, 1, 0], [uvR(a, zm + hw), uvR(b, zm + hw), uvR(a, zm - hw), uvR(b, zm - hw)]);
                 for (const s of [-1, 1]) {
-                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4];
-                    this._batch('bsidewalk', a, zm).quad([a, ya + 0.02, zb], [b, yb + 0.02, zb], [a, ya + 0.02, za], [b, yb + 0.02, za], [0, 1, 0], [uvS(a, zb), uvS(b, zb), uvS(a, za), uvS(b, za)]);
+                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4], p = Math.max(a, from(s)), q = Math.min(b, to(s)), yp = yAt(p) + 0.02, yq = yAt(q) + 0.02;
+                    if (q > p + 0.01) this._batch('bsidewalk', a, zm).quad([p, yp, zb], [q, yq, zb], [p, yp, za], [q, yq, za], [0, 1, 0], [uvS(p, zb), uvS(q, zb), uvS(p, za), uvS(q, za)]);
                 }
                 const tr = this._batch('btrim', a, zm);
                 sbox(tr, a, b, zm - hw - SW, zm + hw + SW, ya - SLAB, ya - 0.04, yb - SLAB, yb - 0.04, under);                  // laje
                 for (const s of [-1, 1]) {
-                    const zc = zm + s * (hw + SW + 0.2);
-                    sbox(tr, a, b, zc - 0.2, zc + 0.2, ya - SLAB - 0.05, ya + 1.0, yb - SLAB - 0.05, yb + 1.0, conc);          // mureta (e a borda da laje)
-                    sbox(tr, a, b, zc - 0.21, zc + 0.21, ya + 0.95, ya + 1.02, yb + 0.95, yb + 1.02, paint);
+                    const zc = zm + s * (hw + SW + 0.2), p = Math.max(a, from(s)), q = Math.min(b, to(s)), yp = yAt(p), yq = yAt(q);
+                    if (q < p + 0.01) continue;
+                    sbox(tr, p, q, zc - 0.2, zc + 0.2, yp - SLAB - 0.05, yp + 1.0, yq - SLAB - 0.05, yq + 1.0, conc);          // mureta (e a borda da laje)
+                    sbox(tr, p, q, zc - 0.21, zc + 0.21, yp + 0.95, yp + 1.02, yq + 0.95, yq + 1.02, paint);
                 }
+                const p = Math.max(a, x0 + END), q = Math.min(b, x1 - END);
+                if (q > p + 0.01) this._deckBarrier(tr, [p, yAt(p), zm], [q, yAt(q), zm], conc);
                 a = b;
             }
             // Pilares (escuros) saindo da água, a cada 40 u, até o fundo da laje (com o cabeçote atravessado sob ela).
@@ -673,10 +683,10 @@ class WorldBuilder {
                 if (y > 1.2) tr.solid(x - 1.0, zm - hw - SW + 0.3, x + 1.0, zm + hw + SW - 0.3, y - 0.8, y, dark);              // cabeçote
             }
             // Colisão: muretas viram sólidos (a pé e de carro).
-            for (const s of [-1, 1]) {
-                const zc = zm + s * (hw + SW + 0.2);
+            for (const s of [-1, 0, 1]) {                                                 // (0: a barreira do meio)
+                const zc = zm + s * (hw + SW + 0.2), xa = s ? from(s) : x0 + END, xb = s ? to(s) : x1 - END;
                 // vault: dá para pular na água (Game._tryVault). bridgeRail: quem está NA ÁGUA passa por baixo (MapGeo.resolveCircle).
-                const r = { x0, z0: zc - 0.25, x1, z1: zc + 0.25, h: 1.0, vault: true, kind: 'bridgeRail', bridgeRail: true };
+                const r = { x0: xa, z0: zc - 0.25, x1: xb, z1: zc + 0.25, h: 1.0, vault: true, kind: 'bridgeRail', bridgeRail: true };
                 CityGrid.addObstacles([r]);
                 this._collider(`bridge_${zm}_${s}`, r.x0, r.z0, r.x1, r.z1, 1.2, 8);      // (camada 8: carro bate, barco passa por baixo — Boat._setLayer)
             }
@@ -724,7 +734,9 @@ class WorldBuilder {
             for (const L of [st.outer.slice().reverse(), [st.outer[0], st.inner[0]], [st.inner[n - 1], st.outer[n - 1]]]) this._kerbFace(L);      // (the other three sides, down to the open ground)
         }
         for (const P of CityGrid.slivers) for (const T of this._kerb(P)) this._fill('sidewalk', T, h, this._uvAlong(P));
+        for (const C of CityGrid.bridgeCorners) { this._kerbFoot(C.kerb, false); this._kerbFace(C.poly, true); this._fill('sidewalk', C.poly, h, uvW); }
         for (const P of CityGrid.gaps) this._fill('asphalt', P, 0.012, uvW);
+        for (const P of CityGrid.cornerCuts) this._fill('asphalt_low', P, 0.012, uvW);
         for (const blk of CityGrid.blocks) {
             if (blk.organic) continue;                                                 // favela: chão e becos à parte (_favela)
             const G = CityGrid.groundOf(blk), uv = this._uvAlong(G.kerb);

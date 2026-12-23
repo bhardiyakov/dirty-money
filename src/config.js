@@ -338,7 +338,6 @@ const Config = {
 		// tantos. Com 64 u entram só os pedaços que tocam a tela: metade dos vértices, sem mais desenhos por quadro (os vazios não entram).
 		trimChunk: 64,
 		seed: 20261003,
-		legacyPlan: false,     // true = só a cidade antiga (8×10 quarteirões); false = o mundo todo (faixa urbana, ilha, pontes, favela, rodovias).
 
 		heightScale: 1.0,      // exagero do relevo no sombreado.
 		contour: 3,            // intervalo (u de altura) das curvas de nível.

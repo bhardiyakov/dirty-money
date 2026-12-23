@@ -11,7 +11,7 @@
 //     rápido demais, estragam o carro; a IA reduz antes (bumpAhead). Buracos dão um tranco menor;
 //   • PONTOS DE ÔNIBUS (abrigo, banco, anúncio, placa) nas avenidas e ruas: `busStops` = [{ x, z, fx, fz, edge, s, dir }] — para o sistema
 //     de ônibus que virá;
-//   • DEFENSAS METÁLICAS nas curvas fechadas e beiras de barranco das rodovias e da serra;
+//   • DEFENSAS METÁLICAS nas curvas fechadas e beiras de barranco das rodovias e da serra, e dos dois lados da via expressa;
 //   • POSTES DE CONCRETO COM FIAÇÃO (cruzeta, transformador e o "gato" embolado) nas ruas da periferia e nas estradas de terra; lixeiras.
 // Quadro: update(dt, carros, game) — tranco do quebra-molas e dos buracos.
 // ============================================================================
@@ -296,13 +296,14 @@ const StreetDetail = {
 		}
 	},
 
-	// ------------------------------------------------------------------ defensas metálicas (rodovia e serra)
+	// ------------------------------------------------------------------ defensas metálicas (rodovia e serra; na via expressa, a pista toda)
 	_rails(W, st) {
 		const P = {}, Q = {}, R = typeof Relief !== 'undefined' && Relief.on;
 		const hAt = (x, z) => R ? Relief.at(x, z) : WorldMap.heightAt(x, z);
 		for (const e of RoadPlan.edges) {
-			if (!e.free || (e.cls !== 'hwy' && e.cls !== 'serra') || e.layer) continue;
-			const hw = e.w / 2 + 0.85;
+			const express = e.cls === 'exp';
+			if (e.layer || !(express || (e.free && (e.cls === 'hwy' || e.cls === 'serra')))) continue;
+			const hw = e.w / 2 + (express ? 0.4 : 0.85), end = (n, cut) => (express ? (n.round ? cut + 3 : 0) : cut + 6);
 			for (const side of [-1, 1]) {
 				let run = [];
 				const flush = () => {
@@ -316,14 +317,14 @@ const StreetDetail = {
 					}
 					run = [];
 				};
-				for (let s = e.cutA + 6; s < e.len - e.cutB - 6; s += 4) {
+				for (let s = end(e.a, e.cutA); s <= e.len - end(e.b, e.cutB); s += 4) {
 					RoadPlan.at(e, s - 12, P); RoadPlan.at(e, s + 12, Q);
 					const turn = Math.atan2(P.tx * Q.tz - P.tz * Q.tx, P.tx * Q.tx + P.tz * Q.tz);
 					const C = RoadPlan.at(e, s), lx = C.tz * side, lz = -C.tx * side, x = C.x + lx * hw, z = C.z + lz * hw;
 					// curva fechada (do lado de fora dela) ou barranco: o chão a 7 u da beira cai mais de 3 m
 					const outer = Math.abs(turn) > 0.45 && Math.sign(turn) === -side;
 					const drop = hAt(C.x, C.z) - hAt(C.x + lx * (hw + 7), C.z + lz * (hw + 7)) > 3;
-					const good = (outer || drop) && MapGeo.isLand(x, z) && !RoadPlan.onAsphalt(x, z, 0.2) && !RoadPlan.inTunnel(e, s, 6) && !(RoadPlan.nodeNear && RoadPlan.nodeNear(x, z, 16));
+					const good = MapGeo.isLand(x, z) && !RoadPlan.onAsphalt(x, z, 0.2) && (express || ((outer || drop) && !RoadPlan.inTunnel(e, s, 6) && !(RoadPlan.nodeNear && RoadPlan.nodeNear(x, z, 16))));
 					if (good) run.push([x, z]); else flush();
 				}
 				flush();

@@ -178,7 +178,7 @@ class DevMode {
         B('Hospital', () => { const p = CityGrid.landmarkSpawn('hospital'); this.tp(p.x, p.z); });
         B('Delegacia', () => { const p = CityGrid.landmarkSpawn('station'); this.tp(p.x, p.z); });
         B('Marina', () => this.tp(Marina.xe + 1, Marina.ZC));
-        B('Viaduto', () => this.tp(CityGrid.districts.viaduct.x, (CityGrid.districts.viaduct.z0 + CityGrid.districts.viaduct.z1) / 2));
+        B('Viaduto', () => { const V = CityGrid.districts.viaducts[0]; this.tp(V.x, (V.z0 + V.z1) / 2); });
         const tn = (RoadPlan.tunnels || [])[0]; if (tn) B('Túnel', () => this.tp((tn.x0 + tn.x1) / 2, (tn.z0 + tn.z1) / 2));
         for (const z of [714, 0, -630]) B(`Ponte z=${z}`, () => this.tp(324, z));
         B('Rodovia oeste', () => this.tp(-1200, 290));

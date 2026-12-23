@@ -32,6 +32,7 @@ export const LIMITS = {
 } as const;
 const SPEED: Readonly<Record<CtbClass, number>> = { transito_rapido: 80, arterial: 60, coletora: 40, local: 30 };       // CTB art. 61, par. 1
 const DUAL_ALLOWED = new Set<RoadClass>(['expressway', 'coastal_arterial', 'bridge_approach']);
+const MIN_TURNING_RADIUS = 6.5;                 // metres to the kerb: the turning circle of a car, with half a metre to spare
 const SIDES = ['N', 'S', 'L', 'O'] as const satisfies readonly Side[];
 
 const isDual = (e: Edge): boolean => e.median === 'planted_median' || e.median === 'jersey_barrier';
@@ -365,7 +366,10 @@ function checkReturns(A: Atlas): RuleResult {
 			R.check(u.storageM >= 15, u.id, `só ${u.storageM} m de espera`);
 			R.check(legs.every((e) => e.lengthM >= u.storageM * 0.75 + 8), u.id, 'a espera do retorno invade o cruzamento vizinho');
 		}
-		if (u.kind === 'cul_de_sac') R.check(legs.length === 1 && n?.kind === 'dead_end' && !legs[0].oneWay, u.id, 'praça de retorno fora de uma ponta de rua');
+		if (u.kind === 'cul_de_sac') {
+			R.check(legs.length === 1 && n?.kind === 'dead_end' && !legs[0].oneWay, u.id, 'praça de retorno fora de uma ponta de rua');
+			R.check((u.radiusM ?? 0) >= MIN_TURNING_RADIUS, u.id, `praça de retorno com raio de ${u.radiusM ?? 0} m`);
+		}
 		if (u.kind === 'block_loop') {
 			let ok = u.path.length >= 3, state: State | null = null;
 			for (const id of u.path) {

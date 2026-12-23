@@ -126,6 +126,7 @@ export interface UTurn {
 	readonly street: string;
 	readonly storageM: number;           // waiting lane (needles) or 0
 	readonly path: readonly string[];    // edges of the block loop, in driving order
+	readonly radiusM?: number;           // turning place of a dead end: from its centre to the kerb
 }
 
 export interface Roundabout {
