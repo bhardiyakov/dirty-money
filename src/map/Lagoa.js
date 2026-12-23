@@ -327,10 +327,10 @@ const Lagoa = {
         if (!this.built) return;
         const t0 = performance.now(), c = (h, k) => Landmarks._c(h, k), N = this.N, h0 = Config.city.curbHeight + 0.012, z3 = [[0, 0], [0, 0], [0, 0]], up = [0, 1, 0];
         // faixas ao longo da beira (de d0 a d1), cor por segmento
-        const band = (d0, d1, y, colFn, step = 1) => {
+        const band = (d0, d1, y, colFn, key = 'trim') => {
             const A = this.off(d0), B = this.off(d1);
-            for (let i = 0; i < N; i += step) {
-                const j = (i + step) % N, bt = wb._batch('trim', A[i][0], A[i][1]), col = colFn(i);
+            for (let i = 0; i < N; i++) {
+                const j = (i + 1) % N, bt = wb._batch(key, A[i][0], A[i][1]), col = colFn(i);
                 if (!col) continue;
                 const a0 = [A[i][0], y, A[i][1]], a1 = [A[j][0], y, A[j][1]], b0 = [B[i][0], y, B[i][1]], b1 = [B[j][0], y, B[j][1]];
                 bt.tri(a0, b1, a1, up, z3, col); bt.tri(a0, b0, b1, up, z3, col);
@@ -349,10 +349,10 @@ const Lagoa = {
         // a pista de caminhada (bege, junta a cada ~6 u) e a ciclovia (vermelha, com a faixa tracejada no meio e as bordas brancas)
         band(this.PISTA[0], this.PISTA[1], h0, (i) => c(i % 3 === 0 ? '#cbbd9f' : '#d6c9ab'));
         band(this.CICLO[0], this.CICLO[1], h0, () => c('#b8473b'));
-        band(this.CICLO[0], this.CICLO[0] + 0.15, h0 + 0.004, () => c('#f2f2ee'));
-        band(this.CICLO[1] - 0.15, this.CICLO[1], h0 + 0.004, () => c('#f2f2ee'));
+        band(this.CICLO[0], this.CICLO[0] + 0.15, h0 + 0.004, () => c('#f2f2ee'), 'trimpaint');
+        band(this.CICLO[1] - 0.15, this.CICLO[1], h0 + 0.004, () => c('#f2f2ee'), 'trimpaint');
         const m = (this.CICLO[0] + this.CICLO[1]) / 2;
-        band(m - 0.08, m + 0.08, h0 + 0.004, (i) => (i % 4 < 2 ? c('#f6f0d8') : null));
+        band(m - 0.08, m + 0.08, h0 + 0.004, (i) => (i % 4 < 2 ? c('#f6f0d8') : null), 'trimpaint');
         // DEQUES de madeira (tábuas, pilares e o guarda-corpo da cabeça)
         for (const d of this.decks) {
             const bt = wb._batch('trim', d.r[0], d.r[1]), wood = c('#9a7448'), woodD = c('#6e5233');
@@ -387,7 +387,7 @@ const Lagoa = {
                 continue;
             }
             bt.solid(q.x0, q.z0, q.x1, q.z1, y - 0.01, y + 0.02, c(q.kind === 'basket' ? '#c46a3c' : '#3f8f6a'));
-            const ln = (x0, z0, x1, z1) => bt.solid(x0, z0, x1, z1, y + 0.02, y + 0.03, white);
+            const pt = wb._batch('trimpaint', q.x0, q.z0), ln = (x0, z0, x1, z1) => pt.solid(x0, z0, x1, z1, y + 0.02, y + 0.03, white);
             ln(q.x0 + 0.5, q.z0 + 0.5, q.x1 - 0.5, q.z0 + 0.62); ln(q.x0 + 0.5, q.z1 - 0.62, q.x1 - 0.5, q.z1 - 0.5);
             ln(q.x0 + 0.5, q.z0 + 0.5, q.x0 + 0.62, q.z1 - 0.5); ln(q.x1 - 0.62, q.z0 + 0.5, q.x1 - 0.5, q.z1 - 0.5);
             if (ax) ln((q.x0 + q.x1) / 2 - 0.06, q.z0 + 0.5, (q.x0 + q.x1) / 2 + 0.06, q.z1 - 0.5); else ln(q.x0 + 0.5, (q.z0 + q.z1) / 2 - 0.06, q.x1 - 0.5, (q.z0 + q.z1) / 2 + 0.06);
