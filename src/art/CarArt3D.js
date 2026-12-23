@@ -311,7 +311,7 @@ const CarArt3D = {
 	// O PERFIL DA LATARIA visto de lado (m sem a escala): a altura do topo (na faixa do meio da largura) em 13 pontos da traseira à
 	// frente — capô, para-brisa, teto e porta-malas de verdade, para o corpo de quem é atropelado (PhysRagdoll._cabin). Uma vez por modelo.
 	profileOf(id) {
-		const D = this._defs[id];
+		const D = this._defs[String(id).replace(/@hd$/, '')];                 // (the player's HD car: same shape, and its profile is already made)
 		if (!D) return null;
 		if (D._prof !== undefined) return D._prof;
 		const b = this._read(D.body, D.q, D.pack), N = 12, hl = D.len / 2, dz = D.len / N, top = new Array(N + 1).fill(0), mx = D.wid * 0.36;

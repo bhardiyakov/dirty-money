@@ -112,10 +112,10 @@ module.exports = {
             const uso = { cab: { shape: a.shape } }; P.live.add(uso);
             for (let i = 1; i <= P.CABS + 5; i++) P.cabShape(S, 't' + i, prof, 0.8, 0.3, 0.4);
             const fica = P._cabs.get('t0') === a, n = P._cabs.size; P.live.delete(uso);
-            const perfis = Object.values(CarArt3D._defs), prontos = perfis.filter((D) => D._prof).length;
-            return { same, fica, n, max: P.CABS, fatias: a.kids.length, prontos, perfis: perfis.length };
+            const perfis = Object.entries(CarArt3D._defs).filter(([id]) => !id.endsWith('@hd')).map((e) => e[1]), prontos = perfis.filter((D) => D._prof).length;
+            return { same, fica, n, max: P.CABS, fatias: a.kids.length, prontos, perfis: perfis.length, hd: Object.keys(CarArt3D._defs).filter((id) => !id.includes('@')).every((id) => CarArt3D.profileOf(id + '@hd') === CarArt3D.profileOf(id)) };
         });
-        c.ok(k.same && k.fica && k.n <= k.max && k.fatias === 2 && k.prontos === k.perfis, `forma da cabine guardada e perfis dos carros prontos na carga: ${JSON.stringify(k)}`);
+        c.ok(k.same && k.fica && k.n <= k.max && k.fatias === 2 && k.prontos === k.perfis && k.hd, `forma da cabine guardada e perfis dos carros prontos na carga: ${JSON.stringify(k)}`);
         c.noErrors(errors, 'alta velocidade');
         await close();
     },
