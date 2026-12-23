@@ -160,6 +160,7 @@ const Trees3D = {
             out.push(mesh);
             // NÍVEL DE DETALHE (_lodTick): de longe, a mesma planta num modelo mais leve (menos cachos na copa, troncos com menos lados); a
             // rasteira some de vez além de LOD.cover
+            if (!cover && this.lodOn) yield;
             const far = cover || !this.lodOn ? null : this._farMesh(scene, mesh, model, mats, lod);
             if (far) { if (shadow && this.castShadows && casts) shadow.addShadowCaster(far); out.push(far); }
             // e o MANTO DE COPAS (bem longe): a copa numa bolha só, sem tronco nem cachos — a mata vira um manto (não projeta sombra:

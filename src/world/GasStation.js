@@ -127,9 +127,11 @@ const GasStation = {
 
     // ------------------------------------------------------------------------------------------------ o que se vê do posto
     // Bombas, painéis de luz da cobertura e letreiros: criados na primeira vez que se chega perto, depois só ligados e desligados.
+    _signs: new Map(),
     _stream(g, s, d) {
         let D = this.draws.get(s);
         const vis = Config.gasStation.view;
+        if (!D && d < vis + 120 && !this._signs.has(s)) this._signs.set(s, this._signTex(g.scene, s));      // (o letreiro, metade do custo, um pouco antes: não cai no quadro do resto)
         if (!D) { if (d > vis) return; this.draws.set(s, (D = this._build(g, s))); }
         const lod = d > vis ? 0 : d > Config.gasStation.near ? 1 : 2;
         if (lod === D.lod) return;
@@ -150,7 +152,7 @@ const GasStation = {
             const m = BABYLON.MeshBuilder.CreateBox('bomba', { width: 1, height: 1.7, depth: 0.6 }, sc);
             m.position.set(p.x, this.y(p.x, p.z) + up + 0.85, p.z); m.material = FlatMat.get(sc, '#2d6b4a'); m.isPickable = false; D.all.push(m);
         }
-        const M = this._mats(sc), tex = this._signTex(sc, s), sign = new BABYLON.StandardMaterial('postoLetras', sc);
+        const M = this._mats(sc), tex = this._signs.get(s) || this._signTex(sc, s), sign = new BABYLON.StandardMaterial('postoLetras', sc);
         sign.diffuseTexture = tex; sign.specularColor = BABYLON.Color3.Black(); M.signs.push(sign); this._n = -1;
         // letreiros: o totem (nome + preços, nas duas faces) e a testeira da cobertura (nas duas faces compridas)
         const quads = [], q = (x, z, w, h, y, f, uv) => quads.push({ x, z, w, h, y, f, uv }), T = s.sign, yT = this.y(T.x, T.z) - Config.city.curbHeight, yC = this.y(s.x, s.z) - Config.city.curbHeight;

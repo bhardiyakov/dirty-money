@@ -65,3 +65,30 @@ const MaterialStore = {
 		return { materials: scene.materials.length, shared: this._map(scene).size, frozen, duplicateNames: dup };
 	},
 };
+
+// Mudar um material (textura, brilho, faces…) marca "refazer os defines" nas malhas que o usam. O Babylon procura essas malhas na CENA
+// INTEIRA (milhares), a cada propriedade — até a de um material recém-criado, que ninguém usa. A lista de quem usa já existe
+// (material.meshMap, mantida pela própria malha): anda só nela. Material dentro de um MultiMaterial não está na lista: caminho antigo.
+(function () {
+	const M = BABYLON.Material.prototype, markAll = M._markAllSubMeshesAsDirty, resetAll = M.resetDrawCache;
+	const inMulti = (mat) => mat.getScene().multiMaterials.some((u) => u.subMaterials.includes(mat));
+	const users = (mat, fn) => {
+		const map = mat.meshMap;
+		for (const id in map) {
+			const m = map[id];
+			if (!m) { delete map[id]; continue; }                               // (a malha saiu: o Babylon deixa a chave vazia para trás)
+			for (const sub of m.subMeshes || []) fn(sub);
+		}
+	};
+	M._markAllSubMeshesAsDirty = function (mark) {
+		if (!this.meshMap || inMulti(this)) return markAll.call(this, mark);
+		if (this.getScene().blockMaterialDirtyMechanism || this._blockDirtyMechanism) return;
+		users(this, (sub) => {
+			for (const w of sub._drawWrappers) if (w && w.defines && w.defines.markAllAsDirty && this._materialContext === w.materialContext) mark(w.defines);
+		});
+	};
+	M.resetDrawCache = function () {
+		if (!this.meshMap || inMulti(this)) return resetAll.call(this);
+		users(this, (sub) => sub.resetDrawCache());
+	};
+})();

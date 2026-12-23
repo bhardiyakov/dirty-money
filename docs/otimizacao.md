@@ -1253,3 +1253,32 @@ Medido no Chromium dos testes, detalhe Mínimo + 8×, Centro:
 - **Memória JS viva depois da carga:** de 401 para 321 MB. Saíram as cópias de depuração do código dos shaders (`core/engine.js`) e os
   nós 3D dos colisores longe do jogador (`core/ColliderStreamer.js`: nascem e morrem com o corpo físico).
 - **Próximo alvo:** ~4.000 objetos de `defines` do Babylon, um por submalha, com ~220 chaves cada.
+
+## Alta velocidade (dezembro de 2026)
+
+A 180 km/h (50 m/s) o mapa novo entra depressa, mas o que mais pesava não era o mapa: era **vestir pedestre**. Um carro atravessa os
+bairros (Centro → Lagoa → oeste) por 420 quadros, Médio, Chromium dos testes sem placa de vídeo; código antigo e novo rodando ao mesmo
+tempo, média de três rodadas:
+
+| CPU por quadro | antes | depois |
+| --- | --- | --- |
+| média | 30,9 ms | 24,7 ms |
+| p95 | 49,4 ms | 40,0 ms |
+| p99 | 62,2 ms | 49,1 ms |
+| quadros acima de 33 ms (de 420) | 170 | 53 |
+| fila de roupas dos NPCs (`NpcGLB.pump`) | 6,8 ms | 0,9 ms |
+
+São tempos de processador: o ganho em FPS numa placa real é para medir no aparelho. A lógica (`_update`) não mudou, ~7,5 ms.
+
+- **Roupas num Worker** (`art/npcPaintWorker.js`): a pintura e as regiões do corpo saem da linha principal, até 3 pedidos por vez. O
+  Worker carrega o próprio `NpcGLB.js`, então é o mesmo código. Sem Worker (ou com `?glbworker=0`) a página pinta, como antes.
+- **Mudar um material não varre mais a cena** (`render/MaterialStore.js`): o Babylon procurava, entre ~6.000 malhas, quem usa o
+  material a cada propriedade mudada. Agora anda na lista que ele já guarda (`meshMap`). Material dentro de um `MultiMaterial` segue no
+  caminho antigo.
+- **NPC de GLB sem o corpo do gerador** (`Char3D._dressed`): esse corpo ficava escondido e era clonado a cada troca de nível de detalhe.
+- **Rotas** (`RioTraffic._costs`): as saídas e o custo de cada trecho são calculados uma vez; a rota é a mesma.
+- **Terreno em passos menores** e no máximo 3 ms por quadro correndo. Conferido: em nenhum dos 420 quadros faltou chão a menos de 230 m.
+- **Posto**: o letreiro é desenhado 120 m antes do resto.
+
+Picos que sobraram: montar o esqueleto do NPC (`HeroGLBRig`, até ~5 ms), ler os pixels da roupa (`getImageData`, até ~8 ms), o posto novo
+entrando (~8 ms) e poste derrubado (~7 ms). Teste: `alta_velocidade`.
