@@ -147,8 +147,11 @@ class FarProxy {
 			for (const blk of blocks.get(key(i, j)) || []) { this._block(g, blk); if (++n % 24 === 0) yield; }
 			if (!g.I.length) { yield; continue; }
 			const mesh = new BABYLON.Mesh(`farProxy_${i}_${j}`, this.scene), vd = new BABYLON.VertexData();
-			vd.positions = g.P; vd.normals = g.N; vd.colors = g.C; vd.indices = g.P.length / 3 > 65535 ? new Uint32Array(g.I) : g.I;
+			const pack = MeshBatch.compact && MeshBatch.fits(g.C);
+			if (!pack) { vd.normals = g.N; vd.colors = g.C; }
+			vd.positions = g.P; vd.indices = g.P.length / 3 > 65535 ? new Uint32Array(g.I) : g.I;
 			vd.applyToMesh(mesh, false);
+			if (pack) MeshBatch.pack(mesh, g.N, g.C);
 			if (FarProxy.facade) mesh.setVerticesData('ffA', new Float32Array(g.F), false, 4);
 			mesh.material = this.mat;
 			mesh.isPickable = false;

@@ -301,7 +301,8 @@ const Graphics = {
 			// MENOS MALHAS: cada malha do Babylon custa ~10 KB de JavaScript (matrizes, caixa, defines do material); o mundo tinha ~6.100.
 			// Acabamentos em pedaços de 128 u (701 → ~200 malhas) e vegetação em células de 256 u (1.639 → ~500): um pouco mais de
 			// vértice fora da tela, bem menos malhas e desenhos — no celular a névoa já corta o longe.
-			if (Config.world) Config.world.trimChunk = 128;          // (a célula da vegetação lê P.phone: Trees3D.CELL)
+			// Postes, placas, brilhos e meio-fio (leves em vértices) em pedaços de 256 u: três a quatro malhas por pedaço.
+			if (Config.world) { Config.world.trimChunk = 128; Config.world.detailChunk = 256; }      // (a célula da vegetação lê P.phone: Trees3D.CELL)
 			// POR PIXEL (o chão é quase a tela inteira na câmera a 45°): sem o mapa de normais do chão, sem o desfoque da gradação (8
 			// leituras a mais por pixel — Lighting) e sem o borrão do horizonte/velocidade (Trails: até 2 passadas de tela cheia).
 			A.groundBump = false;

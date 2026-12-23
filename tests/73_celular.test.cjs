@@ -1,6 +1,6 @@
 // CELULAR MODESTO (até 4 GB — core/Graphics.js, PHONE) e as economias de memória que valem para todos:
 //   • o perfil: 30 FPS, tela até 1,25×, sem sombras/brilho/espelho/paralaxe/rasteiras, MSAA 2×, atlas 2,5D em meia resolução com 64 MB,
-//     bonecos 3D só os 4 mais perto, malhas maiores (vegetação 256 u, acabamentos 128 u), vida da cidade baixa, interface na metade;
+//     bonecos 3D só os 4 mais perto, malhas maiores (vegetação 256 u, acabamentos 128 u, postes e placas 256 u), vida da cidade baixa, interface na metade;
 //   • vegetação 3D: as células dividem os buffers do modelo (render/Trees3D.js, _gpu/_share), cada uma com a sua Geometry;
 //   • mundo estático: normal e cor em 8 bits e a cópia na RAM solta depois da carga (map/MeshBatch.js: _compactTo, releaseStatic);
 //   • carga: o MeshBatch despeja o que empilhou em pedaços tipados (_spill) e emenda no build — o resultado é o mesmo.

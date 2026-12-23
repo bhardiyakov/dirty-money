@@ -1116,14 +1116,16 @@ class WorldBuilder {
         if (!A || A.h - A.lo < 0.2) return;
         const keep = MeshBatch.anchor, conc = [0.6, 0.58, 0.54], beam = [0.55, 0.53, 0.5], r = 0.17, I = 0.18;
         MeshBatch.anchor = null;                                                  // (pilar: o pé segue o chão, o topo vai até a laje)
-        const col = (x, z) => { const g = Relief.at(x, z); if (A.h - g > 0.12) b.solid(x - r, z - r, x + r, z + r, -0.05, A.h - g, conc); };
+        const col = (x, z) => { const g = Relief.at(x, z); if (A.h - g > 0.12) b.solid(x - r, z - r, x + r, z + r, -0.05, A.h - g, conc, 't'); };      // (o topo entra na laje)
         const along = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 3.2)); for (let k = 0; k <= n; k++) col(ax + (bx - ax) * k / n, az + (bz - az) * k / n); };
         const X0 = x0 + I, X1 = x1 - I, Z0 = z0 + I, Z1 = z1 - I;
         along(X0, Z0, X1, Z0); along(X0, Z1, X1, Z1); along(X0, Z0, X0, Z1); along(X1, Z0, X1, Z1);
         MeshBatch.anchor = A;                                                     // (viga: rígida, junto da casa)
         const t = 0.22, y0 = -0.35, y1 = 0.02;
-        b.solid(x0, z0, x1, z0 + t, y0, y1, beam); b.solid(x0, z1 - t, x1, z1, y0, y1, beam);
-        b.solid(x0, z0 + t, x0 + t, z1 - t, y0, y1, beam); b.solid(x1 - t, z0 + t, x1, z1 - t, y0, y1, beam);
+        b.solid(x0, z0, x1, z0 + t, y0, y1, beam, 't'); b.solid(x0, z1 - t, x1, z1, y0, y1, beam, 't');      // (topo debaixo da parede; as pontas dos lados, uma na outra)
+        b.solid(x0, z0 + t, x0 + t, z1 - t, y0, y1, beam, 'tns'); b.solid(x1 - t, z0 + t, x1, z1 - t, y0, y1, beam, 'tns');
+        // (LAJE vista de baixo: sem ela a casa em cima de pilares altos era oca — por entre eles se via o céu)
+        if (A.h - A.lo > 0.9) b._side([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], beam);
         MeshBatch.anchor = keep;
     }
 
@@ -1875,11 +1877,11 @@ class WorldBuilder {
         // a veneziana e a portinhola no lado sul (z = bz), a grelha na tampa
         const lw = Math.min(0.9, bw * 0.35), lx = bx + 0.25, ly0 = H + bh * 0.25, ly1 = H + bh * 0.85;
         t.solid(lx, bz - 0.03, lx + lw, bz, ly0, ly1, dark);
-        for (let y = ly0 + 0.05; y < ly1 - 0.03; y += 0.09) t.solid(lx + 0.03, bz - 0.06, lx + lw - 0.03, bz - 0.03, y, y + 0.04, [0.62, 0.65, 0.69]);
+        for (let y = ly0 + 0.05; y < ly1 - 0.03; y += 0.09) t.solid(lx + 0.03, bz - 0.06, lx + lw - 0.03, bz - 0.03, y, y + 0.04, [0.62, 0.65, 0.69], 'new');      // (as costas na chapa; as pontas têm 3 cm)
         if (bw > 1.9) { const dx = x1 - 0.85; t.solid(dx, bz - 0.025, dx + 0.6, bz, H + 0.2, H + Math.min(bh - 0.1, 1.5), [0.66, 0.68, 0.71]); t.solid(dx + 0.48, bz - 0.05, dx + 0.53, bz - 0.025, H + 0.7, H + 0.85, dark); }
         const gx = bx + bw * 0.33, gz = bz + bd * 0.3, gw = bw * 0.37, gd = bd * 0.27, gy = H + bh + 0.06;
         t.solid(gx, gz, gx + gw, gz + gd, gy, gy + 0.05, dark);
-        for (let z = gz + 0.05; z < gz + gd - 0.03; z += 0.08) t.solid(gx + 0.03, z, gx + gw - 0.03, z + 0.035, gy + 0.05, gy + 0.08, [0.55, 0.58, 0.62]);
+        for (let z = gz + 0.05; z < gz + gd - 0.03; z += 0.08) t.solid(gx + 0.03, z, gx + gw - 0.03, z + 0.035, gy + 0.05, gy + 0.08, [0.55, 0.58, 0.62], 'ew');
     }
 
     // ESCONDERIJO EM POLÍGONOS (no lugar das laterais lisas + o topo pintado do atlas HideSprites): a CAÇAMBA de lixo (o corpo verde, a base,
@@ -1991,7 +1993,7 @@ class WorldBuilder {
             const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
             const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext';
-            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim, fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
+            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
             this.meshes.push(mesh);
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
             if (key === 'veg_hi') {                                                          // copas: desenham DEPOIS de pedestres, carros e sprites do chao (que nao escrevem profundidade), sempre por cima

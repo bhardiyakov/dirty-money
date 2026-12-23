@@ -75,8 +75,11 @@ const Wires = {
 				}
 			}
 			const mesh = new BABYLON.Mesh('wires@' + k, W.scene), vd = new BABYLON.VertexData();
-			vd.positions = pos; vd.normals = nor; vd.colors = col; vd.indices = idx;
+			const pack = MeshBatch.compact && MeshBatch.fits(col);
+			vd.positions = pos; vd.indices = idx;
+			if (!pack) { vd.normals = nor; vd.colors = col; }
 			vd.applyToMesh(mesh);
+			if (pack) MeshBatch.pack(mesh, nor, col);
 			mesh.setVerticesData('wtan', tan, false, 3);
 			mesh.setVerticesData('wside', side, false, 2);
 			mesh.material = mat; mesh.useVertexColors = true; mesh.isPickable = false; mesh.receiveShadows = true;

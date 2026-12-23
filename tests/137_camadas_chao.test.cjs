@@ -15,12 +15,13 @@ const HOOK = `;(() => {
             if (!GROUND.test(key)) continue;
             const mat = matOf[key] || key.replace(/^(open|yard)_/, ''), b = this.batches[full];
             let k = names.indexOf(mat); if (k < 0) k = names.push(mat) - 1;
-            const parts = b._seg ? b._seg.pos.map((p, i) => [p, b._seg.idx[i], b._seg.anc[i]]) : [];
-            parts.push([b.pos, b.idx, b.anc]);
+            const parts = b._seg ? b._seg.pos.map((p, i) => [p, b._seg.idx[i], b._seg.anc[i], b._seg.nor[i]]) : [];
+            parts.push([b.pos, b.idx, b.anc, b.nor]);
             let base = 0;
-            for (const [P, I, A] of parts) {
+            for (const [P, I, A, N3] of parts) {
                 for (let t = 0; t < I.length; t += 3) {
                     const a = (I[t] - base) * 3, c = (I[t + 1] - base) * 3, d = (I[t + 2] - base) * 3, y = P[a + 1];
+                    if (N3[a + 1] < 0) continue;                                   // (laje vista só de baixo: de cima a placa a descarta)
                     if (Math.abs(y - P[c + 1]) > 0.01 || Math.abs(y - P[d + 1]) > 0.01 || y > 1.2) continue;
                     const ax = P[a], az = P[a + 2], bx = P[c], bz = P[c + 2], cx = P[d], cz = P[d + 2], D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
                     if (Math.abs(D) < 1e-6) continue;
