@@ -22,7 +22,7 @@ module.exports = {
         // (os clipes já no boneco: a 1ª vez que um clipe chega do gerador não é o que se mede aqui)
         await page.evaluate(async () => {
             const M = game.player.char3d.model;
-            for (const k of ['idle', 'walk', 'run', 'sprint', 'crouch', 'punchL', 'punchR', 'hurt', 'hurt_l', 'hurt_r', 'hurt_b', 'flail', 'tumble', 'lie', 'lie_f', 'getup', 'getup_f']) M.clip(k + ':none');
+            for (const k of ['idle', 'walk', 'run', 'sprint', 'crouch', 'punchL', 'punchR', 'lie', 'lie_f', 'getup', 'getup_f']) M.clip(k + ':none');
             await new Promise((r) => setTimeout(r, 3000));
         });
         const t0 = await page.evaluate(() => {
@@ -70,7 +70,7 @@ module.exports = {
             let last = -99;
             for (let i = 2; i < R.length; i++) {
                 if (R[i].clip !== R[i - 1].clip) last = i;
-                if (R[i].phys || R[i - 1].phys || R[i - 2].phys || /^(flail|tumble)$/.test(R[i].clip)) continue;
+                if (R[i].phys || R[i - 1].phys || R[i - 2].phys ) continue;
                 if (i - last > 3 && !R[i].fade) continue;
                 const k = R[i].lab; trans[k] = Math.max(trans[k] || 0, dev[i]);
                 if (dev[i] > maxT) { maxT = dev[i]; where = `${R[i].lab}: ${R[i - 1].clip}→${R[i].clip}`; }

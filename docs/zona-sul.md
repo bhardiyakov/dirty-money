@@ -11,7 +11,7 @@ O mapa segue o esquema de referência (Zona Sul e Centro do Rio, desenhado sobre
 | Região | Como ficou |
 | --- | --- |
 | **Norte da cidade** (z > 210 — Santa Helena e Vila Imperial) | Labirinto: ruas N-S onduladas e travessas curtas desencontradas entre elas, cortadas por 4 avenidas leste-oeste (Presidente Vagal, Mem de Lá, Rio Barrento, Rodrigo Alvarás) e pela via expressa em diagonal. As ruas que chegam na rua z = 210 continuam as colunas do centro quando caem perto delas. |
-| **Centro** (−210..210) | A grade antiga com as diagonais em X e a praça (como era). |
+| **Centro** (−210..210) | Avenidas norte-sul e transversais leste-oeste (ver mapa-novo.md). |
 | **Sul da cidade** (Enseada, Costa Azul, Praia Bonita) | A costa leste vira uma **orla em diagonal** da Beira-Mar até a praia do sul; a Av. do Contorno passa por ela (Av. Marítima, Almirante Prado, Comendador Reis) com areia larga até o mar, calçadão e quiosques. Ruas orgânicas acompanham a curva da praia, com travessas desencontradas. A ponte sul desce na Atlântica. |
 | **Faixa oeste do sul** (x ≤ −168 — Recanto, o viaduto) | Em grade, com o viaduto como era. |
 | **Ilha do Almirante** | Av. Litorânea em volta, avenida central de norte a sul (Estrada do Almirante) e um labirinto de ruas onduladas com travessas desencontradas; as três pontes descem em avenidas que cruzam até a central. |
@@ -36,7 +36,7 @@ Tudo é determinístico (sementes fixas). Imóveis de saves antigos são remapea
 ## Fora do escopo (o esquema e o terreno do jogo divergem)
 
 O desenho de referência põe os morros (no jogo: Morro do Vigia com o Cristo Protetor, Pedra do Farol) e uma favela em outros lugares e acrescenta uma ponte para Niterói. Esses marcos
-são parte do relevo e das construções do jogo (morros, bondinho, favelas, o estádio Colosso) e continuam onde estavam; mudar isso é uma
+são parte do relevo e das construções do jogo (morros, bondinho, favelas) e continuam onde estavam; mudar isso é uma
 reconstrução do terreno à parte.
 
 ## Nomes fictícios
@@ -45,7 +45,7 @@ reconstrução do terreno à parte.
 | --- | --- |
 | Santa Teresa · Catete · Botafogo · Copacabana · Ipanema · Leblon | Santa Helena · Vila Imperial · Enseada · Costa Azul · Praia Bonita · Recanto |
 | Ilha do Governador · Lagoa Rodrigo de Freitas | Ilha do Almirante · Lagoa da Prata |
-| Maracanã · Pão de Açúcar · Corcovado · Cristo Redentor | Colosso · Pedra do Farol · Morro do Vigia · Cristo Protetor |
+| Pão de Açúcar · Corcovado · Cristo Redentor | Pedra do Farol · Morro do Vigia · Cristo Protetor |
 | Av. Atlântica · Vieira Souto · Delfim Moreira | Av. Marítima · Almirante Prado · Comendador Reis |
 
 As ruas de cada bairro (`ZonaSul.N_*`, `S_*`, `I_*`) e as placas de esquina (`RoadArt.RUAS/AVES`) também são fictícios (os blocos de carnaval do `Calendar` idem).

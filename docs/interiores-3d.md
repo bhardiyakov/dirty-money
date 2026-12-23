@@ -39,4 +39,3 @@ volta a ser a de cima, e os móveis colocados apoiam no piso da sala 3D (`HomeDe
 Ao entrar numa loja, o `Interiors._unloadCity` desligava toda malha marcada como "sempre desenhar" — inclusive as do boneco 3D
 (`art/Char3D.js`): o jogador e os NPCs 3D sumiam dentro das lojas. As malhas do boneco agora são marcadas (`_char3d`) e ficam de fora.
 
-O estádio (`Maracana.room`) segue com a sala pintada.

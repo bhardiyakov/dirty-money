@@ -12,10 +12,10 @@
 // ============================================================================
 
 const Temper = {
-    PERIPHERY: ['favela', 'mirante', 'periferia', 'industrial', 'roca'],      // distritos (Empire.districtAt) da periferia
+    PERIPHERY: ['favela', 'mirante', 'periferia', 'industrial'],      // distritos (Empire.districtAt) da periferia
     OLD: /vovo|senhor|repartido/,
     // golpe/arma que acertou → tipo de agressão (NPC._hitKind): mão livre, arma branca (faca, taco, cassetete) ou arma de fogo
-    ATTACK: { punch: 'hand', punchL: 'hand', hook: 'hand', uppercut: 'hand', elbow: 'hand', knee: 'hand', roundhouse: 'hand', kick: 'hand', stab: 'blade', swing: 'blade', baton: 'blade', gun: 'gun' },
+    ATTACK: { punch: 'hand', punchL: 'hand', hook: 'hand', uppercut: 'hand', elbow: 'hand', knee: 'hand', roundhouse: 'hand', kick: 'hand', power: 'hand', flykick: 'hand', stab: 'blade', swing: 'blade', baton: 'blade', gun: 'gun' },
     // a arma na mão → o golpe (Melee) e o clipe dele
     BLOW: { knife: 'stab', bat: 'swing' },
 

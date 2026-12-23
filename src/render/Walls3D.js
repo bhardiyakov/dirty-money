@@ -793,7 +793,7 @@ const Walls3D = {
                 ub.updateFloat4('wfT', P[8], P[9], P[10], P[11]); ub.updateFloat4('wfG', P[12], P[13], P[14], P[15]);
                 ub.updateFloat4('wfS', P[16], P[17], P[18], P[19]); ub.updateFloat4('wfM', P[20], P[21], P[22], P[23]);
                 ub.updateFloat4('wfP', P[24], P[25], P[26], P[27]); ub.updateFloat4('wfQ', P[28], P[29], P[30], P[31]);
-                ub.updateFloat4('wfK', s[0], s[1], s[2], s[3] + 10 * Walls3D.shade);
+                ub.updateFloat4('wfK', s[0], s[1], 0, s[3] + 10 * Walls3D.shade);      // (z livre: o relógio aqui fazia todo material de fachada reenviar o bloco inteiro por quadro)
                 ub.setTexture('w3At', Walls3D._at);
             }
             getCustomCode(type) {
@@ -829,7 +829,7 @@ const Walls3D = {
 // (sem ponto e vírgula em comentário GLSL: o Babylon corta a linha ali — os comentários daqui ficam fora das strings)
 // wfA (material, janela, térreo, baia) · wfW (a janela) · wfT (moldura, desgaste) · wfG (vidro, ar) · wfS (2ª cor, grade) ·
 // wfM (argamassa/tijolo/viga, reboco) · wfP (laje, pilar, meia-parede, escritório) · wfQ (peitoril, verga, 1º andar do ar, pichação) ·
-// wfK (noite, casas acesas, relógio, escritórios acesos + 10·shade)
+// wfK (noite, casas acesas, livre, escritórios acesos + 10·shade)
 Walls3D.GLSL_DEFS = `
 #ifdef WALL3D
 varying vec2 wlUV;

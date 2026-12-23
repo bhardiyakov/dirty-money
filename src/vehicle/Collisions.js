@@ -5,7 +5,7 @@
 //   - ATROPELAMENTO EM FAIXAS (Config.crash.hit — como no GTA IV, a reação é a da FORÇA do toque, não um arremesso a qualquer encostada):
 //       a força `s` = a velocidade RELATIVA carro − pessoa contra a face da lataria que tocou (para-choque, porta, traseira) + uma parte
 //       da de raspão (ao longo dela). Encostada devagar: só o casco empurra; ESBARRÃO: cambaleia para o lado do empurrão e segue em pé;
-//       QUEDA: as pernas varridas, cai ali perto e levanta; ARREMESSO: voa e capota (dano = (s − runOverSpeed) × runOverDmg: 8 m/s ≈ 38,
+//       QUEDA e ARREMESSO: o corpo físico (combat/PhysRagdoll.js) leva o carro de verdade — quem decide o voo é o Havok (dano = (s − runOverSpeed) × runOverDmg: 8 m/s ≈ 38,
 //       17 m/s ≈ 105 — mata o jogador, pedestre e policial comum). Esbarrões seguidos somam desequilíbrio: o segundo derruba.
 //     Vale para o jogador a pé, pedestres e policiais (a pé).
 //   - Crime: atropelar com o carro do JOGADOR é crime dele (procurado, pedestres fogem, policial ferido sobe ★).
@@ -22,7 +22,7 @@ class Collisions {
         this._ctx = { car: null, c: null, v: new BABYLON.Vector3(), sp: 0, fx: 0, fz: 0, rx: 0, rz: 0, hl: 0, hw: 0, reach2: 0 };
         this._dir = new BABYLON.Vector3();
         this._L = { dx: 0, dz: 0, lf: 0, lr: 0 };
-        this._R = { dmg: 0, power: 0, dx: 0, dz: 0, band: 0 };
+        this._R = { dmg: 0, power: 0, dx: 0, dz: 0, band: 0, car: null };      // (car: a face que tocou, para o corpo físico — PhysRagdoll)
         this._drift = [];                                           // (quem cambaleia de um esbarrão: levado alguns palmos, em ~0,4 s)
         this._grid = new SpatialHash(8);
         this._q = [];
@@ -111,6 +111,7 @@ class Collisions {
         let nx, nz;
         if (penF < penR) { const sg = Math.sign(L.lf) || 1; nx = ctx.fx * sg; nz = ctx.fz * sg; }
         else { const sg = Math.sign(L.lr) || 1; nx = ctx.rx * sg; nz = ctx.rz * sg; }
+        R.car = { v: ctx.car, nx, nz, face: penF < penR ? ctx.hl : ctx.hw };
         const wx = ctx.v.x - (ev ? ev.x : 0), wz = ctx.v.z - (ev ? ev.z : 0);          // (a velocidade relativa: correndo para o carro bate mais)
         const vn = Math.max(0, wx * nx + wz * nz), tx = wx - nx * vn, tz = wz - nz * vn, vt = Math.hypot(tx, tz);
         const s = (vn + H.tang * vt) * (1 + (Math.random() * 2 - 1) * H.jitter);
@@ -183,11 +184,12 @@ class Collisions {
                 pl.takeDamage(R.dmg, true);
                 if (R.dmg >= 15 && typeof Blood !== 'undefined') { Blood.hit(pl.position.x, pl.position.z, R.dx, R.dz, R.dmg * 0.6, pl); Blood.wound(pl, R.dmg * 0.5, false); }
                 if (typeof Blood !== 'undefined') Blood.beat(pl, R.dmg, 1);                   // atropelado: SUJO (e ralado)
-                // QUEDA (as pernas varridas, quase sem subir: cai ali e levanta) ou ARREMESSO (voa capotando)
-                pl.ragdoll({ dx: R.dx, dz: R.dz, power: R.power, kind: 'hit', lethal, lift: R.band === 2 ? Config.crash.hit.fallLift : undefined });
+                // o corpo físico, com a velocidade que tinha, encostado na lataria: o carro (Havok) bate nele
+                const v = pl.velocity;
+                pl.ragdoll({ dx: R.dx, dz: R.dz, power: R.power, kind: 'hit', lethal, car: R.car, run: { x: v.x, z: v.z } });
                 this._impactFx(pl.position, 0.3 + Math.min(0.5, R.power * 0.03));
                 ctx.car.takeDamage(1 + R.dmg * 0.02, 'env');
-                this._slow(ctx.car);
+                if (!pl.rag || !pl.rag.phys) this._slow(ctx.car);
                 this._riderFalls(ctx, R);
             }
         }
@@ -236,13 +238,14 @@ class Collisions {
             }
             return false;
         }
-        // QUEDA (pernas varridas, cai ali perto) ou ARREMESSO: o ragdoll (cópia: R é reaproveitado)
-        e.takeDamage(R.dmg, from, src, { dx: R.dx, dz: R.dz, power: Math.max(R.power, Config.ragdoll.minPower), lift: R.band === 2 ? Config.crash.hit.fallLift : undefined });
+        // o corpo físico, com a velocidade que tinha, encostado na lataria: o carro (Havok) bate nele
+        const ev = this._velOf(e);
+        e.takeDamage(R.dmg, from, src, { dx: R.dx, dz: R.dz, power: Math.max(R.power, Config.ragdoll.minPower), car: R.car, run: ev ? { x: ev.x, z: ev.z } : null });
         if (R.dmg >= 15 && typeof Blood !== 'undefined') { Blood.hit(e.position.x, e.position.z, R.dx, R.dz, R.dmg * 0.6, e); Blood.wound(e, R.dmg * 0.5, false); }   // batida forte: sangue
         if (typeof Blood !== 'undefined') Blood.beat(e, R.dmg, 1);                                             // atropelado: ralado e roxo (ESPANCADO) e SUJO
         this._impactFx(e.position, 0.2);
         car.takeDamage(1 + R.dmg * 0.02, 'env');
-        this._slow(car);
+        if (!e.rag || !e.rag.phys) this._slow(car);                       // (com o corpo físico, o Havok já troca o momento)
         this._riderFalls(ctx, R);
 
         if (byPlayer) {
@@ -283,7 +286,6 @@ class Collisions {
 
     _impactFx(p, shake) {
         const g = this.g;
-        g.combat.spark(p.x, 1.1, p.z, [1, 0.3, 0.25]);
         AudioFX.thud(p.x, p.z);
         const f = g.camera.target;
         const dx = p.x - f.x, dz = p.z - f.z;

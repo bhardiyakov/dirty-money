@@ -1,5 +1,5 @@
-// Bairros novos: o MORRO DO MIRANTE (favela do C.P.C, rival do C.V — hostil de dia, trégua na festa da madrugada), a VILA DA ROÇA (sítios,
-// vila, bichos nos cercados) e o ALTO DA SERRA (vila de chalés com lojas, mansões muradas). Distritos, território no mapa e bichos.
+// Bairros novos: o MORRO DO MIRANTE (favela do C.P.C, rival do C.V — hostil de dia, trégua na festa da madrugada), e o ALTO DA SERRA
+// (vila de chalés com lojas, mansões muradas). Distritos e território no mapa. (Os bairros do oeste: 132_mapa_novo.)
 const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
@@ -15,11 +15,10 @@ module.exports = {
                 colors: FavelaSul.lots.filter((l) => l.facade.startsWith('vid')).length, tall: FavelaSul.lots.filter((l) => l.floors >= 3).length,
                 outline: !!(T && T.poly() && T.poly().length > 10), rival: T && T.rival,
                 roads: RoadPlan.edges.filter((e) => /Mirante|Rua da Laje/.test(e.name || '')).length,
-                dMir: E.districtAt(mid.x0, mid.z0), dRoca: E.districtAt(Bairros.villages[0].x, Bairros.villages[0].z), dSerra: E.districtAt(Bairros.villages[1].x, Bairros.villages[1].z),
+                dMir: E.districtAt(mid.x0, mid.z0), dSerra: E.districtAt(Bairros.villages[0].x, Bairros.villages[0].z),
                 dCv: E.districtAt(SafeHouse.spawnWorld().x, SafeHouse.spawnWorld().z),
-                stats: Bairros.stats, villages: Bairros.villages.map((v) => v.id).join(','), pens: Bairros.pens.length,
-                species: [...new Set(Bairros.pens.map((p) => p.sp))].sort().join(','),
-                shopsRoca: shops('roca'), shopsSerra: shops('serra'), labels: WorldMap.regions.map((r) => r.name).filter((n) => /^(MORRO DO MIRANTE|VILA DA ROÇA|ALTO DA SERRA)$/.test(n)).length,
+                stats: Bairros.stats, villages: Bairros.villages.map((v) => v.id).join(','),
+                shopsSerra: shops('serra'), labels: WorldMap.regions.map((r) => r.name).filter((n) => /^(MORRO DO MIRANTE|ALTO DA SERRA)$/.test(n)).length,
                 cpcGroups: game.gangs.groups ? game.gangs.groups.filter((g) => g.t.id === 'cpc').length : -1,
             };
         });
@@ -27,12 +26,11 @@ module.exports = {
         c.ok(s.colors > s.lots * 0.5 && s.tall > s.lots * 0.4, `Mirante colorido e empilhado (${s.colors} coloridas, ${s.tall} com 3+ andares)`);
         c.ok(s.outline && s.rival === 'cv', 'território do C.P.C com contorno no mapa e rival do C.V');
         c.ok(s.roads >= 3, `ruas do Mirante ligadas à cidade e à rodovia (${s.roads} trechos)`);
-        c.eq(s.dMir + '|' + s.dRoca + '|' + s.dSerra + '|' + s.dCv, 'mirante|roca|serra|favela', 'distritos dos bairros novos');
-        c.ok(s.stats.sitios >= 8 && s.stats.mansoes >= 6 && s.stats.chales >= 3, `bairros do interior povoados (${JSON.stringify(s.stats)})`);
-        c.eq(s.villages, 'roca,serra', 'as duas vilas');
-        c.ok(s.pens >= 20 && s.species.split(',').length >= 4, `cercados com bichos (${s.pens}: ${s.species})`);
-        c.ok(s.shopsRoca >= 2 && s.shopsSerra >= 4, `lojas com interior nas vilas (roça ${s.shopsRoca}, serra ${s.shopsSerra})`);
-        c.eq(s.labels, 3, 'nomes dos bairros no mapa');
+        c.eq(s.dMir + '|' + s.dSerra + '|' + s.dCv, 'mirante|serra|favela', 'distritos dos bairros novos');
+        c.ok(s.stats.mansoes >= 6 && s.stats.chales >= 3, `Alto da Serra povoado (${JSON.stringify(s.stats)})`);
+        c.eq(s.villages, 'serra', 'a Vila do Alto');
+        c.ok(s.shopsSerra >= 4, `lojas com interior na vila (${s.shopsSerra})`);
+        c.eq(s.labels, 2, 'nomes dos bairros no mapa');
         c.ok(s.cpcGroups >= 8, `bondes do C.P.C no Mirante (${s.cpcGroups} grupos)`);
 
         // de dia, no Mirante: território inimigo (C.P.C hostil ao morador do C.V) e a polícia não sobe
@@ -55,13 +53,6 @@ module.exports = {
         c.ok(night && n2.on && n2.poi, 'a festa do Mirante rola de madrugada (e aparece no mapa)');
         c.ok(!n2.angry, 'na festa o C.P.C tolera o visitante');
         c.ok(n2.dancers > 5, `gente dançando no baile do Mirante (${n2.dancers})`);
-
-        // os bichos da roça aparecem perto do cercado
-        await page.evaluate(() => { const p = Bairros.pens.find((q) => q.sp === 'vaca') || Bairros.pens[0]; game.dayNight.hour = 10; game.player.teleport(new BABYLON.Vector3((p.x0 + p.x1) / 2, 0, p.z1 + 6)); });
-        await gameWait(page, 2);
-        const a = await page.evaluate(() => ({ n: game.livestock.animals.length, inPen: game.livestock.animals.every((q) => q.x >= q.pen.x0 - 0.01 && q.x <= q.pen.x1 + 0.01 && q.z >= q.pen.z0 - 0.01 && q.z <= q.pen.z1 + 0.01), d: game.empire.here }));
-        c.ok(a.n >= 2 && a.inPen, `bichos nos cercados da roça (${a.n}${a.inPen ? '' : ', fora do cercado'})`);
-        c.eq(a.d, 'roca', 'HUD: distrito Vila da Roça');
         c.noErrors(errors, 'bairros');
         await close();
     },

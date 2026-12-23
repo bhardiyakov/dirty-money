@@ -1,8 +1,8 @@
 // ============================================================================
-// RuralPlan — o campo: fazendas, casas de beira de estrada, cabanas na mata, trailer park, palafitas no pântano, postos de
+// RuralPlan — o que fica fora da cidade: casas de beira de estrada, cabanas na mata, trailer park, postos de
 // gasolina nas rodovias, torres (caixa-d'água, rádio, eólicas) e alamedas de árvores ao longo das estradas.
 // Roda DEPOIS do relevo (CityGrid.finish) e produz um "quarteirão virtual" (CityGrid.extraBlocks) com lotes (prédios com
-// colisão), props (árvores, silos, feno), cercas puláveis e peças soltas (torres, coberturas de posto, docas) que o
+// colisão), props (árvores, lenha), cercas puláveis e peças soltas (torres, coberturas de posto, docas) que o
 // WorldBuilder desenha. Determinístico (seed fixa).
 // ============================================================================
 
@@ -13,8 +13,8 @@ const RuralPlan = {
         G.extraBlocks = [blk];
         this.blk = blk; this.rng = rng;
         const t0 = performance.now();
-        if (typeof Bairros !== 'undefined') Bairros.build(this);                       // os bairros do interior (Vila da Roça, Alto da Serra) antes do resto
-        this._farms(); this._roadside(); this._cabins(); this._trailers(); this._huts(); this._gas(); this._towers(); this._alleys();
+        if (typeof Bairros !== 'undefined') Bairros.build(this);                       // o Alto da Serra antes do resto
+        this._roadside(); this._cabins(); this._trailers(); this._gas(); this._towers(); this._alleys();
         // Estatística (debug).
         this.stats = { lots: blk.lots.length, props: blk.props.length, fences: blk.fences.length, towers: blk.towers.length, ms: +(performance.now() - t0).toFixed(0) };
         console.log(`[CAMPO] ${blk.lots.length} construções, ${blk.props.length} props, ${blk.fences.length} cercas, ${blk.towers.length} torres em ${this.stats.ms} ms`);
@@ -32,6 +32,7 @@ const RuralPlan = {
             if (b === B.CITY || b === B.SEA || b === B.FAVELA || (ok && !ok.includes(b))) return false;
             if (!this.inZone && typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z)) return false;      // (os bairros são montados à mão: Bairros.js)
             if (typeof Landmarks !== 'undefined' && Landmarks.covers(x, z, 6)) return false;                 // (os marcos: estádio, Cristo, Pedra do Farol)
+            if (Suburbios.zoneAt(x, z)) return false;                                                        // (os bairros a oeste)
             if (typeof Lagoa !== 'undefined' && Lagoa.covers(x, z, 6)) return false;                        // (a Lagoa)
             if (typeof Speedway !== 'undefined' && Speedway.covers(x, z, 6)) return false;                  // (o autódromo)
             const n = RoadPlan.nearestRoadPoint(x, z, 70);
@@ -69,31 +70,6 @@ const RuralPlan = {
         return out;
     },
 
-    // ------------------------------------------------------------------ fazendas
-    // Casa, celeiro, silo, fardos de feno, pomar e um pasto cercado; nas lavouras, perto das estradas de terra.
-    _farms() {
-        const B = WorldMap.B, rng = this.rng, ok = [B.FARM, B.GRASS];
-        let placed = 0;
-        for (const c of this.pickCells([B.FARM, B.GRASS], 140, 100, 14000)) {          // (muitos candidatos: a malha de estradas é densa)
-            if (placed >= 14) break;
-            const x0 = Math.round(c.x - 30), z0 = Math.round(c.z - 24), x1 = x0 + 60, z1 = z0 + 48;
-            if (!this.free(x0, z0, x1, z1, ok, 8)) continue;
-            // casa (esq.) e celeiro (dir.), de frente para o sul
-            this.lot(x0 + 4, z0 + 5, x0 + 4 + 10, z0 + 5 + 8, 2, ['house0', 'house1', 'house2', 'house3'][Math.floor(rng() * 4)], 'tile0');
-            this.lot(x0 + 30, z0 + 8, x0 + 30 + 15, z0 + 8 + 11, 2, 'barn0', 'redmetal');
-            const sx = x0 + 52, sz = z0 + 14;                                             // silo
-            this.prop('silo', sx, sz, 1.1); this.solid(sx - 1.6, sz - 1.6, sx + 1.6, sz + 1.6, 6);
-            for (let k = 0; k < 4; k++) this.prop('hay', x0 + 28 + rng() * 22, z0 + 24 + rng() * 6, 0.9);
-            for (let k = 0; k < 3; k++) this.tree('oak', x0 + 2 + rng() * 56, z0 + 40 + rng() * 6, 1.1);
-            for (let r = 0; r < 3; r++) for (let q = 0; q < 6; q++) this.prop('orchard', x0 + 6 + q * 6.5, z0 + 32 + r * 5, 0.9);      // pomar
-            // pasto cercado em volta do conjunto (vão virado para o sul)
-            this.fenceLine(true, z0, x0, x1, x0 + 14); this.fenceLine(true, z1, x0, x1);
-            this.fenceLine(false, x0, z0, z1); this.fenceLine(false, x1 - 0.3, z0, z1);
-            placed++;
-        }
-        this.farmCount = placed;
-    },
-
     // ---------------------------------------------------------- casas de beira de estrada
     _roadside() {
         const B = WorldMap.B, rng = this.rng;
@@ -105,7 +81,7 @@ const RuralPlan = {
                 const q = e.free ? RoadPlan.at(e, s) : null;                            // (via livre: ao lado da polilinha)
                 const cx = q ? q.x + q.tz * side * off : (e.v ? e.a.x + side * off : e.a.x + s), cz = q ? q.z - q.tx * side * off : (e.v ? e.a.z + s : e.a.z + side * off);
                 const w = 8 + Math.floor(rng() * 4), d = 6 + Math.floor(rng() * 3), x0 = Math.round(cx - w / 2), z0 = Math.round(cz - d / 2);
-                if (!this.free(x0, z0, x0 + w, z0 + d, [B.GRASS, B.FARM, B.FOREST, B.SCRUB], 7)) continue;
+                if (!this.free(x0, z0, x0 + w, z0 + d, [B.GRASS, B.FOREST, B.SCRUB], 7)) continue;
                 this.lot(x0, z0, x0 + w, z0 + d, 1 + Math.floor(rng() * 2), ['house0', 'house1', 'house2', 'house3', 'brick2'][Math.floor(rng() * 5)], ['tile0', 'tile1', 'shingle'][Math.floor(rng() * 3)]);
                 this.tree('oak', x0 - 3, z0 + 2, 1); this.tree('bush', x0 + w + 2, z0 + d - 1, 1); this.tree('bush', x0 + w / 2, z0 - 2, 1);
                 n++;
@@ -146,30 +122,6 @@ const RuralPlan = {
         }
     },
 
-    // -------------------------------------------------------------- palafitas no pântano
-    _huts() {
-        const B = WorldMap.B, rng = this.rng;
-        let n = 0;
-        for (const c of this.pickCells([B.SWAMP], 40, 55, 5000)) {
-            if (n >= 12) break;
-            const ld = WorldMap.lakeDist(c.x, c.z);
-            if (ld < 8 || ld > 26) continue;
-            const x0 = Math.round(c.x - 2.5), z0 = Math.round(c.z - 2.5);
-            if (!this.free(x0, z0, x0 + 5, z0 + 5, [B.SWAMP, B.GRASS], 8)) continue;
-            this.lot(x0, z0, x0 + 5, z0 + 5, 1, 'wood1', rng() < 0.5 ? 'redmetal' : 'metal0');
-            // doca de tábuas rumo à água mais próxima (testa os 4 sentidos)
-            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                let t = 3; while (t < 40 && WorldMap.isLand(c.x + dx * t, c.z + dz * t)) t += 1;
-                if (t >= 40) continue;
-                const l = t + 4;
-                this.blk.docks.push(dx ? { x0: dx > 0 ? c.x + 2.5 : c.x - l, z0: c.z - 1.1, x1: dx > 0 ? c.x + l : c.x - 2.5, z1: c.z + 1.1 } : { x0: c.x - 1.1, z0: dz > 0 ? c.z + 2.5 : c.z - l, x1: c.x + 1.1, z1: dz > 0 ? c.z + l : c.z - 2.5 });
-                break;
-            }
-            this.prop('reed', c.x + 4, c.z + 3, 1); this.prop('reed', c.x - 4, c.z - 3, 1);
-            n++;
-        }
-    },
-
     // ------------------------------------------------------------ postos de gasolina
     _gas() {
         const B = WorldMap.B, rng = this.rng;
@@ -179,7 +131,7 @@ const RuralPlan = {
             for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
                 const gx = nd.x + sx * (nd.hwNS + 8), gz = nd.z + sz * (nd.hwEW + 6);
                 const x0 = sx > 0 ? gx : gx - 32, z0 = sz > 0 ? gz : gz - 24, x1 = x0 + 32, z1 = z0 + 24;
-                if (!this.free(x0, z0, x1, z1, [B.GRASS, B.FARM, B.SCRUB, B.FOREST], 3) || !CityGrid.stationStreet([x0, z0, x1, z1], -sz)) continue;
+                if (!this.free(x0, z0, x1, z1, [B.GRASS, B.SCRUB, B.FOREST], 3) || !CityGrid.stationStreet([x0, z0, x1, z1], -sz)) continue;
                 // um quarteirão de verdade (chão, lojas com interior, gente), a frente para a rodovia (CityGrid.stationPlan)
                 const blk = { id: 'posto:' + n, district: 'rural', i: 9200 + n, j: 9200, biome: 'commercial', open: true, ground: 'plaza', slab: [x0, z0, x1, z1], foot: [x0, z0, x1, z1], sw: 0, r: 0, lots: [], props: [], fences: [], pieces: [], station: true };
                 CityGrid.blocks.push(blk);
@@ -207,9 +159,9 @@ const RuralPlan = {
                 n++;
             }
         };
-        spots('water', 4, [B.FARM, B.GRASS, B.SCRUB], 240, 5);
+        spots('water', 4, [B.GRASS, B.SCRUB], 240, 5);
         spots('mast', 4, [B.GRASS, B.FOREST, B.SCRUB], 260, 4);
-        spots('turbine', 9, [B.GRASS, B.SCRUB, B.FARM], 90, 6);
+        spots('turbine', 9, [B.GRASS, B.SCRUB], 90, 6);
     },
 
     // ------------------------------------------------------- alamedas ao longo das estradas
@@ -224,7 +176,7 @@ const RuralPlan = {
                     const q = e.free ? RoadPlan.at(e, s) : null;
                     const x = q ? q.x + q.tz * side * off : (e.v ? e.a.x + side * off : e.a.x + s), z = q ? q.z - q.tx * side * off : (e.v ? e.a.z + s : e.a.z + side * off);
                     const b = WorldMap.biomeAt(x, z);
-                    if (b === B.SEA || b === B.CITY || b === B.ROCK || b === B.SWAMP || WorldMap.waterDist(x, z) < 4) continue;
+                    if (b === B.SEA || b === B.CITY || b === B.ROCK || WorldMap.waterDist(x, z) < 4) continue;
                     if (RoadPlan.onBridge(x, z) || CityGrid.blockedAt(x, z, 1.2)) continue;
                     const zone = typeof Bairros !== 'undefined' ? Bairros.zoneAt(x, z) : null;          // (Alto da Serra: alameda de araucárias e ciprestes)
                     this.tree(zone === 'serra' ? (rng() < 0.65 ? 'araucaria' : 'cypress') : (b === B.FOREST ? 'pine' : (b === B.SCRUB || b === B.SAND ? 'dry' : 'oak')), x, z, 0.9 + rng() * 0.3);

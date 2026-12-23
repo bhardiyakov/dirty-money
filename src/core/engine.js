@@ -147,8 +147,8 @@ class GameEngine {
 		// sombra comprida de um prédio alto que fica fora dela).
 		// Projetores ESTÁTICOS (matriz congelada: prédios, acabamentos, postes — a maioria dos ~900) só são re-filtrados quando o foco
 		// anda 8 u, a janela muda ou a lista muda; os dinâmicos (carros) são testados todo quadro.
-		const out = [], near = [], dyn = [], C = { n: -1, x: 0, z: 0, R: 0 };
-		const inRange = (m, f, R) => { const bs = m.getBoundingInfo().boundingSphere, c = bs.centerWorld, r = bs.radiusWorld; return Math.abs(c.x - f.x) < R + r && Math.abs(c.z - f.z) < R + r; };
+		const out = [], near = [], dyn = [], C = { n: -1, x: 0, z: 0, R: 0 }, SMALL = Config.perf.smallShadowR || 0.6;      // (coisa miúda — até 4 m de raio: carro, poste, placa — só projeta sombra na parte de perto da janela)
+		const inRange = (m, f, R0) => { const bs = m.getBoundingInfo().boundingSphere, c = bs.centerWorld, r = bs.radiusWorld, R = r < 4 ? R0 * SMALL : R0; return Math.abs(c.x - f.x) < R + r && Math.abs(c.z - f.z) < R + r; };
 		sm.getCustomRenderList = (layer, list, n) => {
 			const f = this._shadowFocus; if (!f) return null;
 			const R = this.sun.shadowFrustumSize * 0.6 + 26;

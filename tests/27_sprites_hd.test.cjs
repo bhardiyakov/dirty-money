@@ -39,7 +39,7 @@ module.exports = {
                 return { edge: edge / (W + H), mid: mid / (W + H) };
             };
             out.seams = [];
-            for (const [n, ...a] of [['forest', 171], ['scrub', 161], ['swamp', 121], ['farm', 131, 0], ['farm', 141, 1], ['farm', 151, 2]]) {
+            for (const [n, ...a] of [['forest', 171], ['scrub', 161]]) {
                 try { const s = seam(CityHD.paint(n, ...a)); if (s.edge > s.mid * 2.5 + 6) out.seams.push(`${n} ${a.join()}: borda ${s.edge.toFixed(1)} × miolo ${s.mid.toFixed(1)}`); }
                 catch (e) { out.errs.push(n + ': ' + e.message); }
             }
@@ -144,29 +144,6 @@ module.exports = {
             }
         }
 
-        // bichos da roça: assados aos poucos (HD) e desenhados sem erro nos cercados
-        const pen = await page.evaluate(() => {
-            const L = game.livestock;
-            if (!L || !L.pens.length) return null;
-            const p = L.pens[0];
-            if (game.activeCar) { game.activeCar.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true); }
-            game.player.teleport(new BABYLON.Vector3((p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2 - 6));
-            game.camera.snapTo(game.player.position);
-            return { hd: L.mode3d || !!L._hdJob || !!(L.material && L.material.getClassName() === 'ShaderMaterial'), d3: !!L.mode3d };
-        });
-        if (pen) {
-            c.ok(pen.hd, `bichos da roça em ${pen.d3 ? '3D' : 'HD'}`);
-            await gameWait(page, 4, 240000);
-            const lv = await page.evaluate(async () => {
-                const L = game.livestock, t0 = Date.now();
-                while (L._hdJob && Date.now() - t0 < 180000) await new Promise((res) => setTimeout(res, 500));
-                await new Promise((res) => setTimeout(res, 1500));
-                const meshes = L.mode3d ? [...Animals3D._meshes.values()].filter((E) => E.n > 0).length : 0;
-                return { job: !!L._hdJob, animals: L.animals.length, mat: L.mode3d ? meshes > 0 : !!L.mesh.material, drawn: L._drawn };
-            });
-            c.ok(!lv.job && lv.mat, 'bichos da roça prontos (3D: malhas das espécies; 2D: assados em HD durante o jogo)');
-            c.ok(lv.animals > 0 && lv.drawn, `bichos no cercado desenhados (${lv.animals})`);
-        } else c.note('sem cercados de bichos neste mapa');
         c.noErrors(errors, 'sprites HD');
         await close();
     },

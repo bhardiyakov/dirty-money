@@ -46,8 +46,8 @@ const StreetLife = {
     update(game, dt) {
         this.g = game;
         if (!game.npcManager || !game.aiReady || Interiors.active) return;
-        const h = game.dayNight.hour, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0, d = this.density(h, rain);
-        game.npcManager.recycleMin = d < 0.8 ? 55 + (0.8 - d) * 150 : 55;   // (de madrugada: quem some, reaparece longe — NPCManager._ring)
+        const h = game.dayNight.hour, rain = typeof Weather !== 'undefined' && Weather.cur ? Weather.cur.k : 0, P = game.player.position, d = this.density(h, rain) * Population.people(P.x, P.z, h);      // (a hora e o distrito)
+        game.npcManager.recycleMin = d < 0.8 ? 55 + (0.8 - d) * 150 : Math.max(20, 55 - (d - 0.8) * 50);   // (rua cheia: reaparece aqui perto, sempre fora da vista; de madrugada: quem some, reaparece longe — NPCManager._ring)
         this._extras(game, dt, d);
         this._events(game, dt);
         this._chatter(game, dt);
@@ -60,8 +60,7 @@ const StreetLife = {
         // PRAIA: com sol, enche — no fim de semana LOTA (das 9h às 17h30); dia de semana, menos e só no meio do dia. Chuva: ninguém.
         const wk = this.weekend(), b = CityGrid._blockAtPoint(P.x, P.z), sunny = !(W && W.k > 0.1);
         const beachHot = b && (b.biome === 'beach' || b.biome === 'resort') && sunny && (wk ? h >= 9 && h < 17.5 : h >= 10.5 && h < 16);
-        const match = typeof Maracana !== 'undefined' && Maracana.matchDay(P.x, P.z, h);                                                                    // (dia de jogo: a torcida chegando no Colosso)
-        const want = Math.round((Math.round(Math.max(0, d - 1) * 55) + (beachHot ? (wk ? 60 : 25) : 0) + (match ? 14 : 0)) * (typeof Life !== 'undefined' ? Life.mul() : 1));          // (sol: a praia enche; fim de semana, lota)
+        const want = Math.round((Math.round(Math.max(0, d - 1) * 55) + (beachHot ? (wk ? 60 : 25) : 0)) * (typeof Life !== 'undefined' ? Life.mul() : 1));          // (sol: a praia enche; fim de semana, lota)
         this.beach = beachHot ? (wk ? 'lotada' : 'cheia') : null; this.extrasWant = want;
         this.extras = this.extras.filter((n) => n.alive);
         for (const n of this.extras.slice()) {

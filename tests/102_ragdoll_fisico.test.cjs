@@ -33,7 +33,7 @@ module.exports = {
                 const C3 = P.char3d, R = P.rag, ph = R ? (R.phys ? 'phys' : R.phase) : 'fim';
                 if (W.phases[W.phases.length - 1] !== ph) W.phases.push(ph);
                 const I = P.actor._ragInst;
-                if (I) for (const Q of I.parts) W.minGap = Math.min(W.minGap, Q.node.position.y - Relief.floor(Q.node.position.x, Q.node.position.z));
+                if (I) for (const Q of I.parts) { const x = Q.node.position.x, z = Q.node.position.z, e = 0.5; W.minGap = Math.min(W.minGap, Q.node.position.y - Math.min(Relief.floor(x, z), Relief.floor(x + e, z), Relief.floor(x - e, z), Relief.floor(x, z + e), Relief.floor(x, z - e))); }      // (o chão da física tem um ponto a cada 0,5 m: na beira do meio-fio vale o lado baixo)
                 if (!C3 || !(I || P.actor._ragPose)) return;
                 if (!I && R && R.phase === 'rest') W.held = true;
                 const B = C3._B;
@@ -134,15 +134,6 @@ module.exports = {
             });
             if (keep) c.ok(keep.w && keep.pose, 'o morto mostrando a parada de passagem (clipe chegando) continua com a pose da queda');
         }
-        // o empurrão de quem desaba: a bala empurra mais que a faca, para longe de quem acertou; a borda da explosão leva a direção dela
-        const ci = await page.evaluate(() => {
-            const p = { x: 0, z: 0 }, gun = PhysRagdoll.collapseImpact(p, { x: -1, z: 0 }, null, 'gun', 0), stab = PhysRagdoll.collapseImpact(p, { x: -1, z: 0 }, null, 'stab', 0);
-            const bl = PhysRagdoll.collapseImpact(p, null, { dx: 0, dz: 2, power: 0, blast: true }, null, 0), none = PhysRagdoll.collapseImpact(p, null, null, null, Math.PI / 2);
-            return { gun, stab, bl, none };
-        });
-        c.ok(ci.gun.dx > 0.99 && ci.gun.power > ci.stab.power && ci.bl.dz > 0.99 && ci.bl.blast && ci.none.dx > 0.99 && ci.none.power < ci.stab.power,
-            `o empurrão: bala ${ci.gun.power}, golpe ${ci.stab.power}, explosão ${ci.bl.power}, sem direção ${ci.none.power} (para a frente)`);
-
         // ------------------------------------------------------------------ o orçamento e o desligar
         const b = await page.evaluate(() => {
             const C = Config.ragdoll.phys, max = C.max, maxLow = C.maxLow, rad = C.radius, P = game.player.position, s = PhysRagdoll.stats.skipped;

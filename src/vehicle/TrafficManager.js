@@ -245,7 +245,7 @@ class TrafficManager {
             car._budgetSleep = false;
             if (car._asleep) car.wake();
             if (calm) {
-                const tier = Zones.tier(car.position.x, car.position.z);
+                const tier = Zones.tierSeen(car.position.x, car.position.z, pp.x, pp.z, 35);
                 if (tier > 0) {
                     car._lodDt = (car._lodDt || 0) + dt;
                     if (!Zones.every(car.id, tier, car.mode === 'parked' ? 6 : 2, car.mode === 'parked' ? 15 : 5)) continue;      // estacionado: quase nada a fazer
@@ -316,7 +316,8 @@ class TrafficManager {
         this._cut = (this._cut || 0) + 1;
     }
 
-    // CHUVA = TRÂNSITO PESADO: quem andaria a pé vai de carro — entram carros a mais (até rainExtra × a frota, conforme a força da chuva),
+    // CHUVA e HORA DO RUSH = TRÂNSITO PESADO: na chuva, quem andaria a pé vai de carro; no rush, o Centro e o comércio enchem
+    // (Population.cars acima de 1, conforme a vida da cidade) — entram carros a mais (até rainExtra × a frota, conforme a força da chuva),
     // um por segundo, nas vias fora da tela; e os motoristas andam mais devagar (Weather.trafficMul). A chuva passou: os extras saem
     // aos poucos, sempre longe da tela (fora da bolha acordada ou dormindo).
     _rainCars(dt) {
@@ -324,7 +325,8 @@ class TrafficManager {
         if (this._rcT > 0) return;
         this._rcT = 1;
         const W = typeof Weather !== 'undefined' && Weather.cur, rain = W ? W.k : 0, base = TrafficManager.scaled(Config.traffic.count);
-        const want = rain > 0.2 ? Math.round(base * (Config.traffic.rainExtra || 0.5) * Math.min(1, rain / 0.7)) : 0;
+        const F = this.focus(), rush = Math.max(0, Population.cars(F.x, F.z) * RioTraffic.densityMul() - 1) * Life.mul() * Math.min(1, this.thinK === undefined ? 1 : this.thinK);
+        const want = Math.round(base * Math.max(rain > 0.2 ? (Config.traffic.rainExtra || 0.5) * Math.min(1, rain / 0.7) : 0, rush));
         const L = (this.rainList = (this.rainList || []).filter((c) => this.vm.vehicles.includes(c) && !c.destroyed));
         this.rainWant = want;
         if (L.length < want) {
@@ -350,7 +352,7 @@ class TrafficManager {
         for (let tries = 0; tries < 40; tries++) {
             const cand = mode === 'drive' ? RoadNet.randomLanePoint(14, near) : this._randomCurbSlot(near);
             if (!cand || !this._clear(cand.point.x, cand.point.z, 9)) continue;
-            if (Math.random() > this._density(cand.point.x, cand.point.z) * (typeof RioTraffic !== 'undefined' ? RioTraffic.densityMul() : 1)) continue;      // (madrugada: rua vazia)
+            if (Math.random() > this._density(cand.point.x, cand.point.z) * Math.min(1, Population.cars(cand.point.x, cand.point.z))) continue;
             car.teleport(cand.point.x, cand.point.z, Math.atan2(cand.d.dx, cand.d.dz));
             car.stuck = 0; car.blocked = 0;
             if (car.clearDeadDriver) car.clearDeadDriver();                     // (outro carro, outro motorista: sem corpo nem buzina presa)
@@ -363,12 +365,21 @@ class TrafficManager {
         return false;
     }
 
+    // Quantos carros ainda cabem rodando em volta do jogador NESTA hora e NESTE distrito (Population.cars). Os que passam disso não são
+    // descartados: ficam dormindo fora da bolha, prontos para quando o movimento subir.
+    _quota(pp) {
+        let on = 0, all = 0;
+        for (const c of this.vm.vehicles) if (c.baseMode === 'drive' && !c.controlled && !c.keep && !c._rainExtra) { all++; if (!c._asleep) on++; }
+        return Math.ceil(all * Math.min(1, Population.cars(pp.x, pp.z) * RioTraffic.densityMul())) - on;
+    }
+
     // Recicla o trânsito: quem ficou para trás (> recycleDist do jogador) é trocado por OUTRO veículo, do tipo certo para o
     // lugar onde aparece (carro de luxo no centro, calhambeque na favela), numa via perto do jogador, fora da tela.
     _recycle(dt, pp) {
         this._recT = (this._recT || 0) - dt;
         if (this._recT > 0) return;
         this._recT = 1 / Config.traffic.relocPerSec / ((this._asleepN || 0) > 6 ? 4 : 1);      // muitos adormecidos (teleporte, respawn): repovoa 4× mais rápido, 1 por vez
+        const quota = this._quota(pp);
         const far = Zones.ar + 10, far2 = far * far;                         // saiu da bolha acordada (e um pouco mais): recicla
         for (const car of this.vm.vehicles) {
             if (car.controlled || car.hold || car.keep || car.cutoff || car.wrecked || car.burning > 0 || car.mode === 'abandoned') continue;      // (keep: seus carros e os de vitrine; cutoff: o da fechada)
@@ -377,6 +388,7 @@ class TrafficManager {
                 if (dx * dx + dz * dz < far2) continue;
             }
             const mode = car.baseMode === 'parked' ? 'parked' : 'drive';
+            if (mode === 'drive' && quota <= 0) continue;                        // (a rua já tem os carros desta hora: ele espera dormindo)
             // (aparelho fraco: 3 de cada 4 vezes o MESMO veículo vai para o anel — teleporte, quase de graça; criar um novo é montar corpo do
             // Havok e modelo 3D, ~15 ms de uma vez no ×2. O tipo do lugar ainda vem a cada 4ª troca.)
             // (em alta velocidade — core/Rush.js — o mesmo, em qualquer aparelho e com os motoboys)

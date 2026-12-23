@@ -1,7 +1,5 @@
 // ============================================================================
 // Landmarks — os MARCOS do mapa (estrutura do mapa de referência), com os nomes do jogo mantidos:
-//   • COLOSSO: o complexo a oeste do Centro — estádio, esplanada, estacionamento, estação, Ginásio Colosso, parque aquático, e o
-//     interior entrável — fica em Maracana.js;
 //   • CRISTO no alto do MORRO DO VIGIA (a serra no lugar do antigo lago do norte): o complexo inteiro — morro, escadarias, elevador, trem —
 //     fica em Corcovado.js;
 //   • PEDRA DO FAROL: o penedo na ponta leste da praia do sul, com o BONDINHO subindo da areia;
@@ -10,7 +8,7 @@
 //   • as PONTES ESTAIADAS: pilones e estais nas pontes norte e do meio;
 //   • PÍERES com barcos atracados no canal (anda-se neles como em terra: MapGeo.onDock) — barcos de verdade, roubáveis (BoatManager).
 //   build()         (CityGrid.finish, antes do campo) lugares, sólidos, POIs e os props da praia
-//   covers(x, z, m) o ponto é terreno de um marco? (nada de mato, fazenda ou casinha em cima)
+//   covers(x, z, m) o ponto é terreno de um marco? (nada de mato ou casinha em cima)
 //   onPier(x, z)    em cima de um píer
 //   meshes(wb)      (WorldBuilder) a geometria
 //   update(dt)      o bondinho indo e vindo (e o passeio: E na estação da praia, paga a passagem, sobe e volta na cabine)
@@ -24,26 +22,21 @@ const Landmarks = {
     PIERS_CITY: [392, -214, -812],
     PIERS_ISLAND: [452, -318],
 
-    stadium: null, cristo: null, beach: null, piers: [], boats: [], pylons: [], kiosks: [], towers: [],
+    cristo: null, beach: null, piers: [], boats: [], pylons: [], kiosks: [], towers: [],
     built: false,
 
     // ---------------------------------------------------------------- lugares
     build() {
         if (this.built) return;
         this.built = true;
-        this._stadium();
         this._cristo();
         this._beach();
         this._pylons();
         if (typeof Lagoa !== 'undefined') Lagoa.build();                          // a Lagoa: orla, avenida, prédios de luxo (Lagoa.js)
-        if (typeof Airport !== 'undefined') Airport.build();                      // o Aeroporto das Fazendas (Airport.js)
-        console.log(`[MARCOS] estádio ${this.stadium ? 'ok' : 'SEM LUGAR'}, Cristo, calçadão (${this.beach ? this.beach.strips.length : 0} trechos, ${this.kiosks.length} quiosques), ${this.piers.length} píeres, ${this.pylons.length} pilones`);
+        if (typeof Airport !== 'undefined') Airport.build();                      // o Aeroporto do Industriário (Airport.js)
+        console.log(`[MARCOS] Cristo, calçadão (${this.beach ? this.beach.strips.length : 0} trechos, ${this.kiosks.length} quiosques), ${this.piers.length} píeres, ${this.pylons.length} pilones`);
     },
 
-    _stadium() {
-        Maracana.build();                                                        // o complexo do Colosso (Maracana.js)
-        this.stadium = Maracana.S;
-    },
 
     _cristo() {
         Corcovado.build();                                                       // o Corcovado: morro, mirante, escadarias, elevador, trem
@@ -167,7 +160,6 @@ const Landmarks = {
     },
 
     covers(x, z, m = 0) {
-        if (this.stadium && Maracana.covers(x, z, m)) return true;
         if (typeof Airport !== 'undefined' && Airport.covers(x, z, m)) return true;
         if (this.cristo && Corcovado.covers(x, z, m)) return true;
         const P = WorldMap.PAO;
@@ -195,7 +187,6 @@ const Landmarks = {
             for (const q of this.kiosks) if (vis(q.x - 3, q.z - 3, q.x + 3, q.z + 3)) { shadow((c) => rect(q.x - 1.9, q.z - 1.9, q.x + 1.9, q.z + 1.9, c)); rect(q.x - 1.9, q.z - 1.9, q.x + 1.9, q.z + 1.9, q.c); rect(q.x - 0.9, q.z - 0.9, q.x + 0.9, q.z + 0.9, '#f4efe2'); }
             for (const t of this.towers) if (vis(t.x - 2, t.z - 2, t.x + 2, t.z + 2)) { rect(t.x - 1.2, t.z - 1.2, t.x + 1.2, t.z + 1.2, '#d8402f'); rect(t.x - 0.5, t.z - 0.5, t.x + 0.5, t.z + 0.5, '#f4f4f4'); }
         }
-        if (this.stadium) Maracana.drawMap(ctx, X, Y, k, vis);                      // o complexo do Colosso
         if (typeof Airport !== 'undefined') Airport.drawMap(ctx, X, Y, k, vis);       // o aeroporto
         if (typeof Lagoa !== 'undefined') Lagoa.drawMap(ctx, X, Y, k, vis);           // a orla da Lagoa
         if (this.cristo) Corcovado.drawMap(ctx, X, Y, k, vis);                     // o Corcovado (escadarias, terraço, elevador, trem, mirante)
@@ -247,7 +238,6 @@ const Landmarks = {
         if (!this.built) return;
         this._wb = wb;
         const t0 = performance.now();
-        if (this.stadium) Maracana.meshes(wb);
         if (typeof Airport !== 'undefined') Airport.meshes(wb);
         if (this.cristo) Corcovado.meshes(wb);
         if (typeof Lagoa !== 'undefined') Lagoa.meshes(wb);
@@ -296,30 +286,6 @@ const Landmarks = {
             const nn = [Math.cos(am) / rx * out, 0, Math.sin(am) / rz * out], l = Math.hypot(nn[0], nn[2]);
             bt.tri(P(a0, y0), P(a1, y0), P(a1, y1), [nn[0] / l, 0, nn[2] / l], z3, col); bt.tri(P(a0, y0), P(a1, y1), P(a0, y1), [nn[0] / l, 0, nn[2] / l], z3, col);
         }
-    },
-
-    _pitchTex(scene) {
-        const W = 640, H = 480, t = new BABYLON.DynamicTexture('stadiumPitchTex', { width: W, height: H }, scene, true);
-        const g = t.getContext();
-        for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#3f9a3c' : '#4aab45'; g.fillRect((i * W) / 12, 0, W / 12 + 1, H); }
-        g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 4;
-        const m = 26, w = W - 2 * m, h = H - 2 * m;
-        g.strokeRect(m, m, w, h);
-        g.beginPath(); g.moveTo(W / 2, m); g.lineTo(W / 2, H - m); g.stroke();
-        g.beginPath(); g.arc(W / 2, H / 2, 54, 0, Math.PI * 2); g.stroke();
-        g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, H / 2, 5, 0, Math.PI * 2); g.fill();
-        for (const s of [0, 1]) {
-            const x = s ? W - m : m, d = s ? -1 : 1;
-            g.strokeRect(Math.min(x, x + d * 98), H / 2 - 120, 98, 240);
-            g.strokeRect(Math.min(x, x + d * 34), H / 2 - 56, 34, 112);
-            g.beginPath(); g.arc(x + d * 70, H / 2, 5, 0, Math.PI * 2); g.fill();
-            g.beginPath(); g.arc(x + d * 70, H / 2, 54, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93); g.stroke();
-            g.fillStyle = '#f4f4f4'; g.fillRect(s ? W - m : m - 10, H / 2 - 24, 10, 48); g.fillStyle = '#fff';
-            for (const cz of [m, H - m]) { g.beginPath(); g.arc(x, cz, 12, s ? (cz === m ? Math.PI / 2 : Math.PI) : (cz === m ? 0 : -Math.PI / 2), s ? (cz === m ? Math.PI : Math.PI * 1.5) : (cz === m ? Math.PI / 2 : 0)); g.stroke(); }
-        }
-        t.update(true);
-        t.anisotropicFilteringLevel = 4;
-        return t;
     },
 
     // O PEDRA DO FAROL: um penedo arredondado (malha própria, normais suaves), pedra cinza com veios e a mata no pé; o BONDINHO sobe da
@@ -388,26 +354,21 @@ const Landmarks = {
         this.update(0);
     },
     // ---------------------------------------------------------------- gente e som (NPCManager, Ambience)
-    // Movimento de pedestres no lugar (0..1, como NPCManager._density) ou null fora dos marcos: a esplanada e o estacionamento do
-    // Colosso (cheios com o estádio aberto), a praça do portão do Morro do Vigia, o calçadão.
+    // Movimento de pedestres no lugar (0..1, como NPCManager._density) ou null fora dos marcos: a praça do portão do Morro do Vigia, o calçadão.
     crowd(x, z) {
         if (!this.built) return null;
         if (typeof Lagoa !== 'undefined') { const l = Lagoa.crowd(x, z); if (l !== null) return l; }
-        if (this.stadium) { const m = Maracana.crowd(x, z); if (m !== null) return m; }
         if (this.cristo) { const g = Corcovado.W(-8, -71); if (Math.abs(x - g[0]) < 24 && Math.abs(z - g[1]) < 16) return 0.85; }
         if (this.beach && this._nearBeachStrip(x, z, 1)) return 1;
         return null;
     },
-    // Quem anda por ali (NPCManager._style): a torcida de camisa na esplanada do Colosso, turistas no portão do Morro do Vigia; null: o normal.
+    // Quem anda por ali (NPCManager._style): turistas no portão do Morro do Vigia; null: o normal.
     crowdStyle(x, z, r) {
         if (!this.built) return null;
         if (typeof Lagoa !== 'undefined') { const l = Lagoa.crowdStyle(x, z, r); if (l) return l; }
-        if (this.stadium && Maracana.crowd(x, z) === 1) return r < 0.6 ? 'sport' : 'casual';
         if (this.cristo) { const g = Corcovado.W(-8, -71); if (Math.abs(x - g[0]) < 24 && Math.abs(z - g[1]) < 16) return r < 0.6 ? 'tourist' : 'casual'; }
         return null;
     },
-    // O burburinho da torcida em volta do Colosso aberto (mais alto no jogo da noite).
-    crowdSound(x, z, h) { return this.stadium ? Maracana.crowdSound(x, z, h) : 0; },
 
     // ---------------------------------------------------------------- o passeio de bondinho
     _bondeSpot(g) {

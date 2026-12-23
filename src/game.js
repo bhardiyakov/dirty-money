@@ -54,7 +54,7 @@ class Game {
 		this.hiding = null;                          // escondido numa caçamba/caixote: { spot, phase, seen, t, edge }
 		this.death = null;                           // morte em andamento
 		Vehicle.onImpact = (car, dv, dmg, dvx, dvz) => this._onCarImpact(car, dv, dmg, dvx, dvz);
-		Vehicle.onThrow = (bike, variant, dx, dz, power, kind) => this._onThrow(bike, variant, dx, dz, power, kind);
+		Vehicle.onThrow = (bike, variant, dx, dz, power, kind, vel) => this._onThrow(bike, variant, dx, dz, power, kind, vel);
 		Vehicle.onTumbleEnd = (car, upsideDown) => this._onTumbleEnd(car, upsideDown);
 		this.casualties = [];                        // pessoas avulsas arremessadas (motorista arrancado, ciclista caído)
 		this.combat = new Combat(this.scene, this);
@@ -202,7 +202,7 @@ class Game {
 		this.gps = null;                             // destino marcado no mapa: { x, z, label } (só um marcador, sem rota)
 		this.showPrompts = true;
 		this.birds = new Birds(this);                 // aves: pombos, gaivotas, rolinhas, bem-te-vis (fogem de gente, carros e tiros)
-		this.livestock = new Livestock(this);         // bichos da roça: vaca, cavalo, porco, galinha, cabra (nos cercados da Vila da Roça)
+		this.dogs = new StreetDogs(this);             // vira-latas da favela e dos bairros a oeste
 		this.gameEngine.world.game = this;            // StreetProps (postes) usa os efeitos do jogo
 		this.puddles = new Puddles(this);             // poças nas ruas: enchem com chuva forte e somem aos poucos
 		this.chopper = null;                          // helicóptero que o jogador pilota (modo 'heli')
@@ -988,7 +988,7 @@ class Game {
 		// --- Itens no chão (coleta só a pé) e painel do inventário ---
 		this._updateGps(dt);
 		if (this.birds) this.birds.update(dt);
-		if (this.livestock) this.livestock.update(dt);
+		this.dogs.update(dt);
 		if (this.puddles && dA) this.puddles.update(dA);
 		if (this.vehicleManager && this.gameEngine.world.street) {
 			this.gameEngine.world.street.update(dt, this.carDamage.allCars(), this);       // (lista reaproveitada; barcos são ignorados lá)
@@ -1127,7 +1127,6 @@ class Game {
 			Laundry.syncMap(this, dt);                                                       // fachadas compradas → mapa e radar
 			Heists.build(this); Mechanic.build(this); Business.syncMap(this, dt);           // joalherias, oficinas, seus negócios no mapa
 			Dealers.build(this); Dealers.update(dt); Tuning.build(this); Tuning.update(dt); Garage.update(dt); PersonalBike.update(dt); this.carUI.update(dt);      // concessionárias (vitrine) e garagens (seus carros)
-			if (typeof Maracana !== 'undefined' && dA) Maracana.update(dA, this);               // o estacionamento do Colosso: carros de verdade nas vagas
 			if (typeof Airport !== 'undefined' && dA) Airport.update(dA, this);                 // as luzes da pista à noite, a biruta
 			if (typeof Lagoa !== 'undefined') Lagoa.update(dt, this);                      // os ciclistas da ciclovia da Lagoa
 		}
@@ -1300,12 +1299,16 @@ class Game {
 
 		// Combo de mãos (soco + soco + chute — Player.COMBO): apertou no MEIO de um golpe → guarda o aperto e solta o próximo golpe
 		// assim que este acabar (não precisa acertar o tempo). Um aperto guardado por vez.
-		if (pressed && during) this._comboBuf = during;
-		else if (this._comboBuf && p.action !== this._comboBuf) {
-			const go = !p.busy;
+		// Quem já acertou emenda o próximo na volta do braço (Player.chains).
+		if (pressed && during && p.action === during) this._comboBuf = during;
+		else if (this._comboBuf && (p.action !== this._comboBuf || p.chains)) {
+			const go = !p.busy || p.chains;
 			this._comboBuf = null;
 			if (go) this._tryPrimary();
 		}
+		// SOCO FORTE: o botão continua apertado depois do golpe → arma o corpo e solta (um por aperto).
+		if (!(inp.keys[' '] || inp.mouseDown)) this._holdT = 0;
+		else if (p.weapon === 'none' && this._holdT >= 0 && (this._holdT += dt) > Config.melee.hold && !this._comboBuf && !Stealth.drag && p.power()) { this._holdT = -1; this._onAttack('power', 'fists'); }
 	}
 
 	// Troca para a arma `kind` ('none' = punhos) — teclas, roda de armas. Só quem tem; no meio de um arremesso não troca. Atirando,
@@ -1320,7 +1323,7 @@ class Game {
 		if (Interiors.active && W.throwable) return false;                   // (dentro da loja não se arremessa nada)
 		this.reloading = 0;                                                  // trocar de arma cancela a recarga
 		let ok = p.equip(kind);
-		if (!ok && p.weapon !== kind && !p.rag && !p.frozen && !p._seq && p.action && ['shoot', 'draw', 'punch', 'punchL', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse', 'kick', 'swing', 'stab'].includes(p.action.name)) {
+		if (!ok && p.weapon !== kind && !p.rag && !p.frozen && !p._seq && p.action && ['shoot', 'draw', 'punch', 'punchL', 'hook', 'uppercut', 'elbow', 'knee', 'roundhouse', 'power', 'kick', 'swing', 'stab'].includes(p.action.name)) {
 			p.action = null;
 			ok = p.equip(kind);
 		}
@@ -1536,17 +1539,20 @@ class Game {
 		const L = this._meleeLock;
 		if (v2 && L && now < L.until && L.t.alive && !L.t.rag && hypot(L.t.position.x - pos.x, L.t.position.z - pos.z) < C.lockRange) tgt = L.t;
 		if (tgt) p.root.rotation.y = Math.atan2(tgt.position.x - pos.x, tgt.position.z - pos.z);
-		if (v2 && tgt) {
+		const fly = p.action && p.action.fly, run = fly ? hypot(fly.x, fly.z) : 0;
+		if (fly) { fly.x = Math.sin(p.root.rotation.y) * run; fly.z = Math.cos(p.root.rotation.y) * run; }      // (o último passo aponta o salto)
+		if (v2 && tgt && !fly) {
 			const d = hypot(tgt.position.x - pos.x, tgt.position.z - pos.z), ideal = M.reach * 0.7 + 0.15;
 			p._lunge = d > ideal + 0.08 ? { t: tgt, ideal, left: d - ideal, v: (d - ideal) / Math.max(0.1, M.t0 + 0.04) } : null;
 		}
-		const finisher = kind === 'kick' || kind === 'swing' || kind === 'roundhouse' || kind === 'knee' || kind === 'uppercut';
+		const finisher = kind === 'kick' || kind === 'swing' || kind === 'roundhouse' || kind === 'knee' || kind === 'uppercut' || kind === 'power' || kind === 'flykick';
 		const knife = weaponKey === 'knife';                                   // faca: soco com lâmina
 		const counter = v2 && now < (this._counterUntil || 0);                 // logo depois da esquiva perfeita: contra-ataque (onPerfectDodge)
-		this.combat.strike({ position: p.position, heading: () => p.root.rotation.y, ok: () => p.alive && !p.rag && !!p.action && p.action.name === kind }, sk, {
+		const blow = this.combat.strike({ position: p.position, heading: () => p.root.rotation.y, ok: () => p.alive && !p.rag && !!p.action && p.action.name === kind }, sk, {
 			source: 'player', ref: p, counter,
 			dmgMul: (1 + (SkillTree.m.melee || 0) + Outfit.m.melee) * (knife ? Weapons.knife.dmg / M.dmg : 1) * Physique.meleeMul(this.player),      // (força do físico: magro bate fraco, forte bate forte)
 			onHit: (t) => {
+				if (fly) { const k = Math.max(0, 1 - Impact.strike(blow.M) / (Config.impact.body * run)); fly.x *= k; fly.z *= k; }      // (o momento que ele deu, ele perde)
 				if (t.halfLen) { this.npcManager.alertViolence(p.position, 10); return; }      // (carro: vandalismo, só assusta)
 				if (counter) { this._counterUntil = 0; this.counters = (this.counters || 0) + 1; }      // (o contra-ataque é um golpe só)
 				if (v2) {                                                                      // luta nova: trava no alvo e o impacto
@@ -1560,6 +1566,7 @@ class Game {
 				this._flash(`Agrediu #${t.id}!`);
 			},
 		});
+		if (fly && blow) blow.M = Object.assign({}, blow.M, { v: run + 1.5 });      // (a velocidade do pé: a da corrida e a da perna esticando)
 	}
 
 	// AVANÇO do golpe (luta nova, Config.melee): no preparo do soco/chute/taco o jogador desliza até o alvo (que pode estar andando),
@@ -1853,7 +1860,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			pl.teleport(pos);
 			pl.setVisible(true);
 			pl.hp = 0; pl.armor = 0;
-			pl.ragdoll({ dx, dz, power: 9, kind: 'hit', lethal: true });
+			pl.ragdoll({ dx, dz, power: 9, kind: 'hit', lethal: true, vel: { x: F.vx || 0, y: 0, z: F.vz || 0 } });
 			AudioFX.thud(F.x, F.z);
 			this.camera.shake(0.7);
 			this._flash('Você caiu de uma altura mortal…');
@@ -1862,7 +1869,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			pl.teleport(pos);
 			pl.setVisible(true);
 			pl.takeDamage(Math.max(0, dmg), true);
-			pl.ragdoll({ dx, dz, power: 7, kind: 'bail' });
+			pl.ragdoll({ dx, dz, power: 7, kind: 'bail', vel: { x: F.vx || 0, y: 0, z: F.vz || 0 } });
 			AudioFX.thud(F.x, F.z);
 			this._flash(`Pulou do helicóptero baixo! −${Math.round(Math.max(0, dmg))} de vida`);
 		}
@@ -1877,7 +1884,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		pl.teleport(new BABYLON.Vector3(p.x, 0, p.z));
 		pl.setVisible(true);
 		pl.hp = 0; pl.armor = 0;
-		pl.ragdoll({ dx: ch.vx || 0.01, dz: ch.vz || 0.01, power: 12, kind: 'hit', lethal: true });
+		pl.ragdoll({ dx: ch.vx || 0.01, dz: ch.vz || 0.01, power: 12, kind: 'hit', lethal: true, vel: { x: ch.vx || 0, y: 0, z: ch.vz || 0 } });
 		this._flash('O helicóptero explodiu!');
 	}
 
@@ -2402,7 +2409,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const seat = { x: c.x + A.fx * (D.h - D.len * 0.5) + A.rx * sign * (car.halfW - 0.3), z: c.z + A.fz * (D.h - D.len * 0.5) + A.rz * sign * (car.halfW - 0.3) };
 		this.casualties.push(new Casualty(this, seat, {
 			variant: 2 + (car.id * 7) % this.sprites.civilianVariants, sheet: car.id % 2 ? 'civB' : 'civA',
-			threat: this.player.position, dx: S.rx * S.sign, dz: S.rz * S.sign, power: dead ? 4.5 : 6.5, kind: 'eject', lethal: dead,
+			threat: this.player.position, dx: S.rx * S.sign, dz: S.rz * S.sign, power: dead ? 4.5 : 6.5, kind: 'eject', lethal: dead, from: car, vel: { x: S.rx * S.sign * 2.4, y: 0, z: S.rz * S.sign * 2.4 },
 		}));
 		this.heat.commit('carjacking');
 		if (this.npcManager) this.npcManager.alertViolence(c, 20);
@@ -2564,13 +2571,15 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const dmg = Math.min(pl.maxHp * B.maxDmg, (sp - 4) * B.dmgPerMs);
 		pl.takeDamage(dmg, true);
 		if (pl.hp < 5) pl.hp = 5;                                        // pular nunca mata
-		pl.ragdoll({ dx, dz, power: sp * 0.75, kind: 'bail' });
+		const j = Config.impact.bailPush;                                // (a velocidade do carro + o impulso das pernas para o lado)
+		pl.ragdoll({ dx, dz, power: sp * 0.75, kind: 'bail', from: car, vel: { x: v.x + ox * j, y: 0, z: v.z + oz * j }, pose: { h: car.isBike ? 0.15 : 0, pitch: 0.4 } });
 		this._flash(`Pulou do veículo em movimento! −${Math.round(dmg)} de vida`);
 	}
 
 	// O piloto de uma bicicleta/moto foi arremessado (batida, tiro, roubo, explosão). Se é o jogador: voa e cai
 	// (dano pelo impacto); se é um piloto avulso: vira Casualty (ragdoll que depois foge, ou fica caído se morreu).
-	_onThrow(bike, variant, dx, dz, power, kind) {
+	_onThrow(bike, variant, dx, dz, power, kind, vel) {
+		const ride = { vel, from: bike, pose: Game.OFF_BIKE };          // (segue com a velocidade da moto, de cima do banco)
 		if (bike === this.activeCar) {
 			const pl = this.player, p = bike.position;
 			bike._playerFell = RoadRage.now;                              // (numa batida: o outro motorista vem tirar satisfação com ele a pé)
@@ -2582,7 +2591,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			const dmg = Math.min(60, power * 1.8);
 			const lethal = pl.hp - dmg <= 0;
 			pl.takeDamage(dmg, true);
-			pl.ragdoll({ dx, dz, power, kind: 'hit', lethal });
+			pl.ragdoll({ dx, dz, power, kind: 'hit', lethal, ...ride });
 			this._flash(`Você foi arremessado da ${bike.spec.name.toLowerCase()}!`);
 			return;
 		}
@@ -2593,11 +2602,11 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const ra = bike.visual && bike.visual.rider;                       // (2,5D: quem cai é o mesmo tipo/visual que pilotava)
 		const look = ra && ra.sheet && ra.sheet.isNpc ? { sheet: ra.sheet, row: ra.npcRow } : null;
 		// Briga de trânsito: quem voou levanta brigando (um pedestre do pool com o desenho do piloto) em vez da Casualty de sempre.
-		if (back && RoadRage.onThrow(this, bike, variant, dx, dz, power, look)) { bike.mode = 'abandoned'; bike.route = null; return; }
+		if (back && RoadRage.onThrow(this, bike, variant, dx, dz, power, look, ride)) { bike.mode = 'abandoned'; bike.route = null; return; }
 		if (bike.courier && variant >= CharacterRig.VARIANT_COURIER && !back) Couriers.onThrown(this, bike);       // o pedido cai no chão
 		this.casualties.push(new Casualty(this, p, {
 			variant, sheet: variant % 2 ? 'civB' : 'civA', look, threat: kind === 'eject' ? this.player.position : p,
-			dx, dz, power, kind: kind === 'eject' ? 'eject' : 'hit', lethal,
+			dx, dz, power, kind: kind === 'eject' ? 'eject' : 'hit', lethal, ...ride,
 			remount: back ? { bike, variant, onMount: (b) => { if (b.courier) Couriers.onRemount(b); } } : null,
 		}));
 
@@ -3107,15 +3116,16 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (this.mode === 'heli') this._chopperRelease();
 		pl.cancelSequence();
 		pl.action = null;
+		pl._deathVel = { x: pl.velocity.x, z: pl.velocity.z };
 		pl.velocity.setAll(0);
 		pl.frozen = true;                                                  // sem controle; o corpo fica no chão
 		if (!seated) pl.setVisible(true);
 		// DESABA com o corpo físico (morreu a pé, sem arremesso: tiro, facada, fogo), quando cabe: a tela de morte espera ele assentar
 		// (o mesmo caminho do atropelado — game.update chama de novo quando o Ragdoll termina).
 		if (!pl.rag && !pl._collapsed && onFoot && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(pl.actor, pl.position)) {
-			const I = PhysRagdoll.collapseImpact(pl.position, pl._killFrom, null, 'gun', pl.root.rotation.y);
+			const I = Impact.collapse({ position: pl.position, _blow: pl._killImp }, pl._killFrom, null, pl._deathVel);
 			pl._collapsed = true;
-			pl.ragdoll({ dx: I.dx, dz: I.dz, power: I.power, kind: 'collapse', lethal: true });
+			pl.ragdoll(Object.assign(I, { lethal: true }));
 			if (pl.rag && pl.rag.phys) { this.death = null; pl.frozen = false; return; }
 		}
 		pl._collapsed = false;
@@ -3220,7 +3230,8 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		// Bicicleta/moto: numa batida forte o piloto é ARREMESSADO (continua no sentido em que vinha) e o veículo tomba.
 		// (entregador: apressado, costurando o trânsito — qualquer batida mais firme já derruba; ele levanta e volta para a moto)
 		if (car.isBike && dv > (car.courier ? 4.5 : 5.5) && car.riderVariant != null) {
-			car.throwRider(-dvx, -dvz, dv * 0.9, car.controlled ? 'hit' : 'crash');
+			const v = car.velocity;                                      // (a moto parou; ele não: a velocidade de ANTES da pancada)
+			car.throwRider(-dvx, -dvz, dv * 0.9, car.controlled ? 'hit' : 'crash', { x: v.x - dvx, y: 0, z: v.z - dvz });
 			if (dv > (car.courier ? 6 : 8)) car.fall();
 		}
 
@@ -3379,7 +3390,9 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (car._onDeck) { pl.onDeck = true; pl.deckH = car.elev; pl.actor.mesh.position.y = pl.baseY; }
 		pl.setVisible(true);
 		this.mode = 'player'; this.activeCar = null;
-		pl.ragdoll({ dx, dz, power: Math.min(16, 6 + dv * 0.55), kind: 'hit', lethal: false });
+		// (sai deitado, de cabeça, na altura do capô, com a velocidade que o carro tinha menos a energia gasta no vidro)
+		const sp = Impact.throughGlass(Math.max(dv, ml));
+		pl.ragdoll({ dx, dz, power: sp, kind: 'hit', lethal: false, from: car, vel: { x: dx * sp, y: 0, z: dz * sp }, pose: { h: 0.35, pitch: 1.25 } });
 		pl.takeDamage(dmg);
 		this._flash('💥 Você foi arremessado pelo para-brisa!');
 		if (this.camera && this.camera.shake) this.camera.shake(0.9, dx, dz);
@@ -3586,4 +3599,5 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		}
 	}
 }
+Game.OFF_BIKE = { h: 0.15, pitch: 0.3 };          // quem cai da moto sai de cima do banco, debruçado no guidão (Ragdoll — pose)
 memoStatics(Game, 'WEAPON_KEYS', 'WEAPON_SLOTS', 'WEAPON_LIST');

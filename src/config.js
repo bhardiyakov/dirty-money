@@ -58,7 +58,7 @@ const Config = {
 			fadeWater: 0.32 },
 		// REAÇÃO PARCIAL a tiro e golpe (art/Flinch.js): um tranco local nos ossos por cima da animação — pico em `peak` s, some em `life` s;
 		// amp = o ângulo (rad) por região com força 1. `?tranco=0` desliga.
-		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para no clipe 'hurt' — o corpo
+		// CAMBALEIO na corrida (Flinch.stagger): tiro em quem está correndo (acima de `minRun` m/s) não para — o corpo
 		// balança numa mola de `w` rad/s e amortecimento `zeta`, por cima da corrida; o jogador perde até `dip` da velocidade e é levado
 		// `drift` m para onde a bala empurrou, em `dur` s.
 		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 },
@@ -421,7 +421,7 @@ const Config = {
 	//   IMPACTO: o golpe que entra congela o jogo um instante (`stop` s; o chute que fecha o combo, `stopFinisher`).
 	//   DERRUBADA: o chute de um pedestre só derruba o jogador com a vida abaixo de `npcKnockHp` (fração) — antes, qualquer chute
 	//   derrubava (e eles chutam 1 em cada 4 golpes); o taco e o cassetete da polícia continuam derrubando.
-	melee: { v2: true, lunge: 1.8, lockTime: 1.6, lockRange: 4.5, stop: 0.07, stopFinisher: 0.16, npcKnockHp: 0.35,
+	melee: { v2: true, hold: 0.32, lunge: 1.8, lockTime: 1.6, lockRange: 4.5, stop: 0.07, stopFinisher: 0.16, npcKnockHp: 0.35,
 		// ESQUIVA PERFEITA (Combat._strikeTest → Game.onPerfectDodge): rolar e o golpe de alguém passar por dentro do rolamento = um instante
 		// de câmera lenta (slow × por dur s) e, por window s, o próximo golpe do jogador é CONTRA-ATAQUE (× dmg de dano e o equilíbrio como
 		// contra-ataque — Posture).
@@ -452,7 +452,7 @@ const Config = {
 	// Ao levantar: iframes s sem levar golpe (nada de apanhar no chão sem fim). Caído: bala só pega de até proneShot m.
 	posture: {
 		max: { civil: 32, tough: 48 }, regenDelay: 1.3, regen: 16, counter: 1.7, stun: 1.4, stunDmg: 1.3, knock: 7.5,
-		cost: { punch: 9, punchL: 7, hook: 11, uppercut: 12, elbow: 9, knee: 14, roundhouse: 19, kick: 17, swing: 30, stab: 14, baton: 15, gun: 10 },
+		cost: { punch: 9, punchL: 7, hook: 11, uppercut: 12, elbow: 9, knee: 14, roundhouse: 19, kick: 17, power: 26, flykick: 30, swing: 30, stab: 14, baton: 15, gun: 10 },
 		windup: [0.26, 0.4], tokens: 2, splat: 5, splatDmg: 8, splatK: 3, splatRest: 1.2, iframes: 0.8, proneShot: 4,
 		flank: 1.5, circle: 2.6, moraleR: 15,
 	},
@@ -717,7 +717,6 @@ const Config = {
 		koHp: 0.35,            // acorda com essa fração da vida
 		agonyHp: 12,           // vida de quem está no chão (agonizando ou apagado): mais tiros / chutes acabam de matar
 		writhe: 1,             // força do contorcer de quem agoniza (art/Flinch.js — agony; 0 = parado)
-		jolt: { gun: 2.2, kick: 3.6 },     // o empurrão (m/s) no corpo caído: bala, chute (Ragdoll/PhysRagdoll 'jolt')
 	},
 	// COMBATE ARCADE (combat/Combat.js — Gunplay; docs/combate-arcade.md): onde a bala pega muda o dano, e todo mundo aguenta mais
 	// tiros no corpo (só bala: soco, faca, carro e explosão continuam iguais).
@@ -735,18 +734,24 @@ const Config = {
 		playerLeg: { fall: true, cooldown: 5 },
 	},
 
+	// FÍSICA DOS IMPACTOS (combat/Impact.js; docs/impactos.md): e = restituição do golpe na carne; mass = a massa (kg) que cada região oferece a um golpe
+	// (a cabeça com o que o pescoço segura; o tronco com o que vem junto); body = o corpo inteiro; comH = altura do centro de massa (m);
+	// step = o quanto um passo segura (m); glassJ = energia (J) para romper o para-brisa laminado; bailPush = o impulso das pernas de quem pula (m/s).
+	impact: { e: 0.1, mass: { head: 6.5, chest: 40, belly: 45, legs: 18 }, body: 72, comH: 0.98, step: 0.45, glassJ: 1500, bailPush: 1.6,
+		carry: 0.88 },                 // (atropelado: a parte da velocidade do carro com que o corpo é projetado — a lataria e o vidro cedem)
+
 	ragdoll: {
 		minPower: 3.5,
 		// O ARREMESSO COM FÍSICA (combat/PhysRagdoll.js — o Havok): até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), a até
 		// `radius` m da câmera. Parou (tudo abaixo de `settle` m/s por `stillTime` s, ou `maxTime` s): a pose fica. kneeSign = para que lado
 		// o joelho dobra (±1). `?ragfisica=0` desliga (o arremesso encenado de sempre).
-		// Explosão: o corpo sobe por inteiro (`blastLift` × a subida). Morte sem arremesso (tiro, facada, fogo): DESABA de pé — `collapse`
-		// é o empurrão em m/s por causa (bala, golpe, borda da explosão, sem direção) e `buckle` a dobra inicial dos joelhos.
-		phys: { on: true, max: 6, maxLow: 2, radius: 45, settle: 0.35, stillTime: 0.4, maxTime: 5, carDelay: 0.15, lift: 0.6, legK: 1.3, friction: 0.8, restitution: 0.05, linDamp: 0.05, angDamp: 0.8, kneeSign: 1,
-			blastLift: 1.1, buckle: 0.9, collapse: { gun: 2.2, melee: 1.4, blast: 3, none: 0.6 },
-			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida × `run` segue no tronco, a perna atingida fica (× `legRun`)
-			// e é varrida pela bala (`sweep` m/s); `rest` s no chão antes de levantar.
-			trip: { run: 1.05, legRun: 0.15, sweep: 2.2, rest: 0.45 },
+		// A força vem de Impact (N·s no ponto atingido). `friction` 0,66 = roupa no asfalto. `buckle` = m/s com que o joelho de quem perde a
+		// força começa a dobrar (coxa para a frente, canela para trás: soma zero, não empurra o corpo).
+		phys: { on: true, max: 8, maxLow: 5, radius: 60, settle: 0.35, stillTime: 0.4, maxTime: 7, carDelay: 0.15, friction: 0.66, restitution: 0.05, linDamp: 0.02, angDamp: 0.6, kneeSign: 1,
+			buckle: 0.9,
+			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida segue no corpo, a perna atingida (plantada) fica (× `legRun`);
+			// `rest` s no chão antes de levantar.
+			trip: { legRun: 0.15, rest: 0.45 },
 			// SEGURADO (arrastar/carregar — Stealth): atrito no chão (escorrega), amortecimento (não chacoalha preso às mãos)
 			held: { friction: 0.45, linDamp: 0.25, angDamp: 2.5 },
 			// TÔNUS (o corpo segurado não é boneco de pano — PhysRagdoll._tone). Tudo aqui é para AFINAR; a ordem de mexer está em
@@ -789,6 +794,7 @@ const Config = {
 					unconscious: { stiff: 1, damp: 1, maxF: 1, fric: 1, ang: 1, contract: 0.12 },
 					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: null },
 					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: null },
+					alive: { stiff: 0.12, damp: 1, maxF: 0.25, fric: 0.6, ang: 1, contract: null },      // (vivo e consciente voando: os músculos seguram um pouco)
 				},
 				// ARRASTANDO: as juntas a até `hops` juntas do osso preso ganham × `boost` no atrito, no amortecimento da mola e no angular — o puxão
 				// não vira chicote no joelho/quadril.
@@ -982,9 +988,9 @@ const Config = {
 		// ATROPELAMENTO EM FAIXAS (vehicle/Collisions.js). A força `s` (m/s) do toque = a velocidade RELATIVA carro − pessoa contra a face da
 		// lataria que tocou (para-choque, porta) + `tang` × a de raspão (ao longo dela), ± `jitter`. Abaixo de `bump`: só o casco empurra.
 		// Até `fall`: ESBARRÃO — cambaleia (Flinch.stagger) e é levado `drift` + s × `driftK` m, sem cair, dano leve (s − bump) × `bumpDmg`.
-		// Até `throw`: QUEDA — as pernas varridas, cai ali perto (subida × `fallLift`) e levanta. Acima: ARREMESSO (voa, capota).
+		// Até `throw`: QUEDA; acima, ARREMESSO: o corpo físico leva o carro (PhysRagdoll — rag.car); a faixa só escolhe dano e desfecho.
 		// Esbarrões seguidos somam DESEQUILÍBRIO (× `bal`, some a `balDecay`/s): o segundo esbarrão logo depois derruba.
-		hit: { bump: 1.6, fall: 5.5, throw: 9, tang: 0.45, jitter: 0.12, bumpDmg: 1.2, drift: 0.25, driftK: 0.12, bal: 0.6, balDecay: 2.5, fallLift: 0.35, cd: 0.7 },
+		hit: { bump: 1.6, fall: 5.5, throw: 9, tang: 0.45, jitter: 0.12, bumpDmg: 1.2, drift: 0.25, driftK: 0.12, bal: 0.6, balDecay: 2.5, cd: 0.7 },
 		smokeBelow: 0.35,      // Fração de vida abaixo da qual sai fumaça.
 		burnTime: [4.5, 6.5],  // Segundos pegando fogo antes de explodir.
 		explosionR: 9,         // Raio da explosão (u).

@@ -25,7 +25,7 @@ module.exports = {
                 shopMeshes: shopM.length, shopKinds: new Set(shopM.map((m) => m.name.split('@')[0])).size,
                 shopReady: shopM.filter((m) => m.isVisible && !m.material.isReady(m)).length,
                 glow: plug(M.shop3, 'ShopGlow'), textLights: plug(M.shoptext, 'WindowLights'), textMB: ts ? +(ts.width * ts.height * 2 * 1.33 / 1048576).toFixed(2) : -1,
-                calc: plug(M.calcadao, 'ProcSurf') && !M.calcadao.diffuseTexture, pitch: plug(M.stadiumPitch, 'ProcSurf') && !M.stadiumPitch.diffuseTexture,
+                calc: plug(M.calcadao, 'ProcSurf') && !M.calcadao.diffuseTexture,
                 house: hs.length === 6 && hs.every((m) => plug(m, 'ProcSurf') && !m.diffuseTexture),
                 hideTop: sc.meshes.filter((m) => /^world_hide_top/.test(m.name)).length, machTex: sc.meshes.filter((m) => /^world_mach(top|side)/.test(m.name)).length,
                 charAtlas: CharArt.tex ? CharArt.tex.getSize().width : -1, hud: !!CharArt.image('rider', 'park_moto:none', 0, 1),
@@ -35,7 +35,7 @@ module.exports = {
         c.ok(a.shops > 100 && a.shopMeshes > 0 && a.shopKinds === 3 && a.shopReady === 0, `vitrines em polígonos: ${a.shops} lojas em ${a.shopMeshes} malhas (sólido, vidro, letreiro), shader pronto`);
         c.ok(a.glow && a.textLights && a.textMB > 0 && a.textMB < 2, `a luz da noite na frente da loja e no letreiro; o atlas só de nomes tem ${a.textMB} MB`);
         c.ok(a.old.length === 0, `nenhuma textura antiga (vitrines, calçadão, gramado, seta, casas de máquinas, esconderijos, barraco, torcida): ${a.old.join(', ') || 'nenhuma'}`);
-        c.ok(a.calc && a.pitch && a.house, `calçadão, gramado e o barraco desenhados no shader, sem textura`);
+        c.ok(a.calc && a.house, `calçadão e o barraco desenhados no shader, sem textura`);
         c.ok(a.hideTop === 0 && a.machTex === 0, `esconderijos e casas de máquinas em 3D (sem o topo pintado: ${a.hideTop}, sem a chapa pintada: ${a.machTex})`);
         c.ok(a.charAtlas === 1 && a.hud && !a.carBatch, `atlas 2D de personagens e de carros fora da placa (personagens: ${a.charAtlas} px de largura, lote de carros 2D: ${a.carBatch}); a miniatura do HUD sai da CPU`);
         c.ok(!a.big.some((n) => /charArt|carArt|shops/.test(n)), `sem atlas grande de desenho na placa (${a.big.join(', ')})`);

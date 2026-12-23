@@ -54,9 +54,8 @@ class WorldBuilder {
         this._buildings();
         this._shops();
         this._rural();
-        if (typeof Landmarks !== 'undefined') Landmarks.meshes(this);     // marcos: Colosso, Cristo, Pedra do Farol, calçadão, estais, píeres
+        if (typeof Landmarks !== 'undefined') Landmarks.meshes(this);     // marcos: Cristo, Pedra do Farol, calçadão, estais, píeres
         this._pieces();
-        if (typeof RuralArt !== 'undefined') RuralArt.buildInstances(this);      // (as plantas da roça: instâncias — art/RuralArt.js)
         this._marina();
         this._signalPoles();
         this._streetLamps();
@@ -66,7 +65,6 @@ class WorldBuilder {
         this._helipads();
         this._props();
         StreetDetail.build(this);             // asfalto gasto, pintura do chão, placas, lombadas, pontos de ônibus, defensas, fiação (world/StreetDetail.js)
-        Plantations.build(this);              // eucaliptais de beira de rodovia (world/Plantations.js)
         FavelaDetail.build(this);             // gatonet, ar-condicionado, ferros de laje, varais, fiação embolada, pedras com mato, lixo (world/FavelaDetail.js)
         if (typeof Wires !== 'undefined') Wires.build(this);
         if (poly) for (const m of Roofs3D.build(this.scene)) this.meshes.push(m);      // telhados em polígonos (render/Roofs3D.js)
@@ -665,8 +663,8 @@ class WorldBuilder {
                 }
             }
             // Pilares a cada 28 u onde o tabuleiro já está alto.
-            for (let z = z0 + 14; z < z1 - 8; z += 28) {
-                const y = yAt(z);
+            for (let zp = z0 + 14; zp < z1 - 8; zp += 28) {
+                const z = [0, 4, -4, 8, -8, 12].map((d) => zp + d).find((q) => !RoadPlan.onAsphalt(xk + 7, q, 1.2) && !RoadPlan.onAsphalt(xk - 7, q, 1.2)) || zp, y = yAt(z);      // (fora da rua que passa por baixo)
                 if (y < 1.4) continue;
                 const tr = this._batch('xtrim', xk, z);
                 tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.8, dark);
@@ -843,14 +841,15 @@ class WorldBuilder {
 
         // Quarteirão em POLÍGONO (cortado por diagonal, curva, borda orgânica): laje inteira (parque/praça) ou anel de calçada + praça na
         // pegada (andável, na altura da calçada: os prédios ocupam só parte dela); meio-fio em volta. Polígonos quaisquer (côncavos
-        // também): triangulados por orelhas; o anel liga cada vértice da laje ao da pegada (o recuo mantém os vértices).
+        // também): triangulados por orelhas (CityGrid.triangulate); o anel liga cada vértice da laje ao da pegada (o recuo mantém os vértices).
         const polyBlock = (blk) => {
             const P = blk.poly, F = blk.footPoly, c = CityGrid._areaCentroid(P), bt = this._batch((blk.open ? 'open_' + blk.ground : 'sidewalk'), c[0], c[1]);
             const T = (batch, a, b, d) => batch.tri([a[0], h, a[1]], [b[0], h, b[1]], [d[0], h, d[1]], up, [uvT(a), uvT(b), uvT(d)]);
             const fill = (batch, Q) => { for (const [i, j, k] of CityGrid.triangulate(Q)) T(batch, Q[i], Q[j], Q[k]); };
             if (blk.open || !F) fill(bt, P);
             else {
-                for (let i = 0; i < P.length; i++) {
+                if (blk.solta) fill(bt, CityGrid.ringPoly(P, F));                         // (pegada sem os mesmos vértices da laje)
+                else for (let i = 0; i < P.length; i++) {
                     const j = (i + 1) % P.length;
                     T(bt, P[i], P[j], F[j]); T(bt, P[i], F[j], F[i]);                     // anel de calçada
                 }
@@ -912,7 +911,7 @@ class WorldBuilder {
                     (x, z) => [x / 8 + ro, -z / 8 + ro]);
 
                 // Platibanda (parapeito de 0,5u). Na favela: só nas lajes de concreto (e mais baixa); zinco e lona não têm.
-                const fav = blk.district === 'favela', pitched = (TileFactory.roofStyles[lot.roof] || {}).kind === 'tile' && (blk.virtual || blk.district === 'roca' || blk.district === 'serra');      // (casa de telha no campo e nos bairros: sem platibanda nem máquinas)
+                const fav = blk.district === 'favela', pitched = (TileFactory.roofStyles[lot.roof] || {}).kind === 'tile' && (blk.virtual || blk.district === 'serra');      // (casa de telha no campo e nos bairros: sem platibanda nem máquinas)
                 const t = fav ? 0.3 : 0.45, ph = fav ? 0.35 : 0.5;
                 if (lot.casa) { /* (o telhado de 4 águas cobre o topo: sem platibanda) */ }
                 else if ((!fav && !pitched) || lot.roof.startsWith('slab') || lot.roof.startsWith('laje')) {
@@ -1122,7 +1121,7 @@ class WorldBuilder {
         MeshBatch.anchor = keep;
     }
 
-    // Peças soltas do campo (RuralPlan): coberturas e bombas de posto, placas, torres (água, rádio, eólicas) e docas do pântano.
+    // Peças soltas do campo (RuralPlan): coberturas e bombas de posto, placase torres (água, rádio, eólicas).
     _rural() {
         const col = (h) => { const c = Pixel.hex(h); return [c[0] / 255, c[1] / 255, c[2] / 255]; };
         const steel = [0.55, 0.58, 0.62], white = [0.92, 0.93, 0.95], red = [0.85, 0.2, 0.18], wood = [0.46, 0.34, 0.21], dark = [0.2, 0.22, 0.25];
@@ -1197,8 +1196,8 @@ class WorldBuilder {
         for (const b of s.bays) for (const e of [-1.35, 1.35]) line(b.x + e - 0.05, zs(s.sd), b.x + e + 0.05, zs(s.sd + 4.9), w);
     }
 
-    // Peças soltas dos bairros (map/Bairros.js: `pieces` dos quarteirões): piscina, deck, varanda, horta/milharal, poço, cruz, traves
-    // do campinho, postes, bancos, mesas, chafariz, cocho, espantalho, espreguiçadeira, pilares de portão.
+    // Peças soltas dos bairros (map/Bairros.js: `pieces` dos quarteirões): piscina, deck, postes, bancos, mesas,
+    // chafariz, espreguiçadeira, pilares de portão.
     _pieces() {
         const C = (h) => { const c = Pixel.hex(h); return [c[0] / 255, c[1] / 255, c[2] / 255]; };
         const wood = [0.46, 0.32, 0.2], woodD = [0.32, 0.22, 0.14], white = [0.94, 0.94, 0.92], stone = [0.7, 0.68, 0.63], iron = [0.16, 0.17, 0.19], lampC = [1, 0.92, 0.7];
@@ -1219,47 +1218,6 @@ class WorldBuilder {
                     else for (let s = p.x0 + 0.5; s < p.x1; s += 0.7) t.solid(s, p.z0, s + 0.05, p.z1, 0.12, 0.125, woodD);
                     break;
                 }
-                case 'porch': {                                                      // varanda: esteios e telhadinho
-                    const c = p.color ? C(p.color) : wood;
-                    for (const [px, pz] of [[p.x0 + 0.2, p.z0 + 0.2], [p.x1 - 0.2, p.z0 + 0.2], [(p.x0 + p.x1) / 2, p.z0 + 0.2]]) t.solid(px - 0.13, pz - 0.13, px + 0.13, pz + 0.13, 0, p.h, woodD);
-                    t.solid(p.x0 - 0.2, p.z0 - 0.2, p.x1 + 0.2, p.z1, p.h, p.h + 0.18, c);
-                    t.solid(p.x0, p.z0, p.x1, p.z1, 0, 0.1, [0.62, 0.5, 0.4]);
-                    break;
-                }
-                case 'crops': {                                                      // canteiros de terra vermelha com as plantas em 3D (art/RuralArt.js)
-                    if (RuralArt.piece(this, t, p, rng)) break;
-                    t.solid(p.x0, p.z0, p.x1, p.z1, 0, 0.05, [0.36, 0.25, 0.16]);
-                    const corn = p.crop === 'corn', alongX = p.rows === 'x', gap = corn ? 1.4 : 1.1, a0 = alongX ? p.z0 : p.x0, a1 = alongX ? p.z1 : p.x1;
-                    for (let s = a0 + 0.6, r = 0; s < a1 - 0.3; s += gap, r++) {
-                        const step = corn ? 0.9 : 0.7, b0 = alongX ? p.x0 : p.z0, b1 = alongX ? p.x1 : p.z1;
-                        for (let u = b0 + 0.5; u < b1 - 0.3; u += step) {
-                            const h = corn ? 1.5 + rng() * 0.4 : 0.25 + rng() * 0.25, w = corn ? 0.2 : 0.28, g = corn ? [0.38 + rng() * 0.1, 0.6 + rng() * 0.1, 0.22] : [0.25 + rng() * 0.15, 0.55 + rng() * 0.2, 0.2 + rng() * 0.1];
-                            const [qx, qz] = alongX ? [u, s] : [s, u];
-                            t.solid(qx - w, qz - w, qx + w, qz + w, 0.05, h, g);
-                            if (corn && rng() < 0.35) t.solid(qx - 0.08, qz - 0.08, qx + 0.08, qz + 0.08, h, h + 0.15, [0.92, 0.8, 0.3]);       // pendão
-                            else if (!corn && rng() < 0.15) t.solid(qx - 0.12, qz - 0.12, qx + 0.12, qz + 0.12, h, h + 0.08, [0.85, 0.3, 0.2]);   // tomate
-                        }
-                    }
-                    break;
-                }
-                case 'well': {                                                       // poço de pedra com telhadinho e sarilho
-                    t.solid(x - 0.8, z - 0.8, x + 0.8, z + 0.8, 0, 0.9, stone); t.solid(x - 0.55, z - 0.55, x + 0.55, z + 0.55, 0.9, 0.92, [0.12, 0.18, 0.22]);
-                    for (const dx of [-0.75, 0.75]) t.solid(x + dx - 0.08, z - 0.08, x + dx + 0.08, z + 0.08, 0.9, 2.2, woodD);
-                    t.solid(x - 0.9, z - 0.7, x + 0.9, z + 0.7, 2.2, 2.32, [0.62, 0.32, 0.22]); t.solid(x - 0.7, z - 0.05, x + 0.7, z + 0.05, 1.6, 1.7, wood);
-                    break;
-                }
-                case 'cross': {                                                      // cruz da capela, no alto da fachada
-                    const y = p.y, d = p.face === 'S' ? -0.25 : 0.25;
-                    t.solid(x - 0.12, z + d - 0.1, x + 0.12, z + d + 0.1, y, y + 1.8, white); t.solid(x - 0.6, z + d - 0.1, x + 0.6, z + d + 0.1, y + 1.05, y + 1.3, white);
-                    break;
-                }
-                case 'field': {                                                      // campinho de várzea: terra, linhas de cal e traves de madeira
-                    t.solid(p.x0, p.z0, p.x1, p.z1, 0, 0.03, [0.6, 0.48, 0.32]);
-                    const L = (a, b, c, d) => t.solid(a, b, c, d, 0.03, 0.04, [0.93, 0.92, 0.88]), m = 1, mz = (p.z0 + p.z1) / 2, mx = (p.x0 + p.x1) / 2;
-                    L(p.x0 + m, p.z0 + m, p.x1 - m, p.z0 + m + 0.12); L(p.x0 + m, p.z1 - m - 0.12, p.x1 - m, p.z1 - m); L(p.x0 + m, p.z0 + m, p.x0 + m + 0.12, p.z1 - m); L(p.x1 - m - 0.12, p.z0 + m, p.x1 - m, p.z1 - m); L(mx - 0.06, p.z0 + m, mx + 0.06, p.z1 - m);
-                    for (const gx of [p.x0 + m, p.x1 - m]) { t.solid(gx - 0.1, mz - 2.5, gx + 0.1, mz - 2.3, 0, 2.2, woodD); t.solid(gx - 0.1, mz + 2.3, gx + 0.1, mz + 2.5, 0, 2.2, woodD); t.solid(gx - 0.1, mz - 2.5, gx + 0.1, mz + 2.5, 2.05, 2.25, woodD); }
-                    break;
-                }
                 case 'lamp': {                                                       // poste: de madeira (roça) ou de ferro com lanterna (serra)
                     if (p.style === 'iron') { t.solid(x - 0.1, z - 0.1, x + 0.1, z + 0.1, 0, 3.2, iron); t.solid(x - 0.28, z - 0.28, x + 0.28, z + 0.28, 3.2, 3.75, lampC); t.solid(x - 0.34, z - 0.34, x + 0.34, z + 0.34, 3.75, 3.9, iron); }
                     else { t.solid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 0, 4.2, woodD); t.solid(x - 0.08, z - 0.6, x + 0.08, z + 0.1, 4.0, 4.12, woodD); t.solid(x - 0.16, z - 0.7, x + 0.16, z - 0.4, 3.75, 3.95, lampC); }
@@ -1269,14 +1227,7 @@ class WorldBuilder {
                 case 'bench': { const ax = p.alongX; ax ? t.solid(x - 1, z - 0.25, x + 1, z + 0.25, 0.4, 0.5, wood) : t.solid(x - 0.25, z - 1, x + 0.25, z + 1, 0.4, 0.5, wood); for (const s of [-0.8, 0.8]) ax ? t.solid(x + s - 0.06, z - 0.2, x + s + 0.06, z + 0.2, 0, 0.4, iron) : t.solid(x - 0.2, z + s - 0.06, x + 0.2, z + s + 0.06, 0, 0.4, iron); break; }
                 case 'table': { t.solid(x - 0.06, z - 0.06, x + 0.06, z + 0.06, 0, 0.75, iron); t.solid(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 0.75, 0.8, [0.85, 0.2, 0.18]); for (const [dx, dz] of [[-0.8, 0], [0.8, 0]]) t.solid(x + dx - 0.22, z + dz - 0.22, x + dx + 0.22, z + dz + 0.22, 0, 0.45, [0.92, 0.9, 0.86]); break; }
                 case 'fountain': { t.solid(x - 2.2, z - 2.2, x + 2.2, z + 2.2, 0, 0.6, stone); t.solid(x - 1.8, z - 1.8, x + 1.8, z + 1.8, 0.6, 0.62, [0.3, 0.6, 0.78]); t.solid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 0.6, 1.8, stone); t.solid(x - 0.8, z - 0.8, x + 0.8, z + 0.8, 1.8, 1.95, stone); t.solid(x - 0.6, z - 0.6, x + 0.6, z + 0.6, 1.95, 1.97, [0.4, 0.7, 0.88]); break; }
-                case 'trough': { t.solid(x - 1.2, z - 0.4, x + 1.2, z + 0.4, 0, 0.55, woodD); t.solid(x - 1.05, z - 0.28, x + 1.05, z + 0.28, 0.5, 0.52, [0.3, 0.45, 0.4]); break; }
-                case 'scarecrow': { t.solid(x - 0.07, z - 0.07, x + 0.07, z + 0.07, 0, 2.0, woodD); t.solid(x - 0.9, z - 0.06, x + 0.9, z + 0.06, 1.45, 1.55, woodD); t.solid(x - 0.4, z - 0.2, x + 0.4, z + 0.2, 1.0, 1.65, [0.75, 0.3, 0.25]); t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 1.65, 2.0, [0.9, 0.8, 0.5]); t.solid(x - 0.42, z - 0.42, x + 0.42, z + 0.42, 2.0, 2.08, [0.85, 0.72, 0.35]); break; }
                 case 'lounger': { const ax = p.alongX; ax ? t.solid(x - 0.9, z - 0.35, x + 0.9, z + 0.35, 0.12, 0.4, white) : t.solid(x - 0.35, z - 0.9, x + 0.35, z + 0.9, 0.12, 0.4, white); break; }
-                case 'tractor': case 'cart': case 'wheelbarrow': case 'harvest': case 'firewood': case 'oven': case 'hives': case 'shed': {      // roça (art/RuralArt.js)
-                    RuralArt.piece(this, t, p, rng);
-                    if (p.solid) this._collider(`roca_${p.kind}_${Math.round(x || p.x0)}_${Math.round(z || p.z0)}`, p.solid[0], p.solid[1], p.solid[2], p.solid[3], p.solid[4]);
-                    break;
-                }
                 case 'pillar': { t.solid(x - 0.45, z - 0.45, x + 0.45, z + 0.45, 0, 2.1, [0.6, 0.58, 0.54]); t.solid(x - 0.55, z - 0.55, x + 0.55, z + 0.55, 2.1, 2.25, [0.84, 0.82, 0.78]); t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 2.25, 2.7, lampC); this._collider('pilar_' + x.toFixed(1) + '_' + z.toFixed(1), x - 0.45, z - 0.45, x + 0.45, z + 0.45, 2.1); (this.bairroLamps || (this.bairroLamps = [])).push({ x, z, y: 2.5 }); break; }
             }
         }

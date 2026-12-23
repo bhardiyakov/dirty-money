@@ -86,7 +86,7 @@ const Speedway = {
         console.log(`[AUTÓDROMO] ${this.NAME} em (${S.cx}, ${S.cz}) · circuito misto de ${this.L.toFixed(0)} m`);
     },
     _free(b, c) {
-        const B = WorldMap.B, ok = [B.GRASS, B.FARM, B.SCRUB, B.FOREST];
+        const B = WorldMap.B, ok = [B.GRASS, B.SCRUB, B.FOREST];
         const cut = (x, z) => (this.BOUNDS.cut || []).some((q) => x - c.x >= q[0] && x - c.x <= q[2] && z - c.z >= q[1] && z - c.z <= q[3]);
         for (let x = b.x0; x <= b.x1; x += 8) for (let z = b.z0; z <= b.z1; z += 8) {
             if (cut(x, z)) continue;
@@ -667,6 +667,33 @@ const Speedway = {
         }
         MeshBatch.anchor = null;
     },
+    // Roda e trator de resgate (`p`: x, z, direção fx/fz e cor).
+    _wheel(t, cx, cy, cz, ax, az, r, w, col = [0.1, 0.1, 0.1], hub = [0.7, 0.62, 0.2]) {
+        t.tube([cx - ax * w / 2, cy, cz - az * w / 2], [cx + ax * w / 2, cy, cz + az * w / 2], r, r, col, 10);
+        for (const s of [-1, 1]) {                                                    // calotas (faces)
+            const c = [cx + ax * w / 2 * s, cy, cz + az * w / 2 * s];
+            FavelaDetail.disc(t, c, [ax * s, 0, az * s], r * 0.98, col, 10);
+            FavelaDetail.disc(t, [c[0] + ax * s * 0.01, cy, c[2] + az * s * 0.01], [ax * s, 0, az * s], r * 0.45, hub, 8);
+        }
+    },
+    _tractor(t, p) {
+        const x = p.x, z = p.z, fx = p.fx || 0, fz = p.fz || 1, rx = fz, rz = -fx, red = p.color ? p.color : [0.72, 0.14, 0.1], dark = [0.16, 0.16, 0.17];
+        const P = (l, s) => [x + fx * l + rx * s, z + fz * l + rz * s];
+        let q = P(0.3, 0); t.obox(q[0], q[1], fx, fz, 1.15, 0.42, 0.55, 1.3, red, 1.05, 0.36);           // capô e motor
+        q = P(1.48, 0); t.obox(q[0], q[1], fx, fz, 0.06, 0.38, 0.6, 1.2, [0.5, 0.5, 0.52]);                // grade da frente
+        q = P(-1.05, 0); t.obox(q[0], q[1], fx, fz, 0.45, 0.55, 0.65, 0.95, red);                            // corpo traseiro
+        q = P(-1.15, 0); t.obox(q[0], q[1], fx, fz, 0.22, 0.25, 0.95, 1.35, dark);                           // banco
+        q = P(-0.75, 0); t.tube([q[0], 0.95, q[1]], [q[0] + fx * 0.2, 1.5, q[1] + fz * 0.2], 0.02, 0.02, dark, 3);       // coluna do volante
+        FavelaDetail.disc(t, [q[0] + fx * 0.2, 1.5, q[1] + fz * 0.2], [-fx * 0.3, 1, -fz * 0.3], 0.2, dark, 8);
+        q = P(0.75, 0.22); t.tube([q[0], 1.3, q[1]], [q[0], 2.1, q[1]], 0.045, 0.045, [0.22, 0.22, 0.22], 5);           // escapamento
+        for (const s of [-1, 1]) {
+            q = P(-1.05, s * 0.88); this._wheel(t, q[0], 0.78, q[1], rx, rz, 0.78, 0.42, dark, [0.85, 0.7, 0.15]);       // rodas traseiras
+            q = P(-1.05, s * 0.66); t.obox(q[0], q[1], fx, fz, 0.7, 0.08, 1.3, 1.36, red);                                // para-lamas
+            q = P(1.0, s * 0.6); this._wheel(t, q[0], 0.42, q[1], rx, rz, 0.42, 0.24, dark, [0.85, 0.7, 0.15]);          // rodas dianteiras
+        }
+        q = P(1.36, 0); t.obox(q[0], q[1], rx, rz, 0.08, 0.04, 1.0, 1.08, [0.95, 0.92, 0.7]);                         // faróis
+    },
+
     // PADDOCK atrás dos boxes: ambulância, bombeiros, trator de resgate com guindaste, geradores, banheiros químicos, tenda e bilheteria
     _paddock() {
         const b = this._b.solid, v = this.POLY[0][0] - this.PIT.bld1 + 4;           // (logo atrás do prédio)
@@ -683,7 +710,7 @@ const Speedway = {
         veh(-32, v + 4, [0.85, 0.12, 0.1], [0.98, 0.85, 0.2], 2.0);                   // bombeiros
         // trator de resgate com o braço do guindaste (laranja)
         const tr = this.local(-20, v + 5); this._anchorAt(tr.x, tr.z);
-        RuralArt._tractor(b, { x: tr.x, z: tr.z, fx: 0, fz: 1, color: [0.92, 0.5, 0.1] });
+        this._tractor(b, { x: tr.x, z: tr.z, fx: 0, fz: 1, color: [0.92, 0.5, 0.1] });
         b.tube([tr.x, 1.4, tr.z - 0.8], [tr.x, 3.6, tr.z + 2.6], 0.16, 0.12, [0.92, 0.5, 0.1], 6);
         b.tube([tr.x, 3.6, tr.z + 2.6], [tr.x, 2.6, tr.z + 2.8], 0.03, 0.03, [0.2, 0.2, 0.2], 3);
         // geradores, banheiros químicos, tenda e bilheteria

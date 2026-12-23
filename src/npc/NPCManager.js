@@ -24,10 +24,10 @@ class NPCManager {
     // parte corre na trilha da orla, parte toma sol, parte nada (só se há mar por perto); o resto perambula. A densidade
     // varia pelo lugar: cidade e favela cheias, ilha menos, estrada e campo quase vazios.
     _density(x, z) {
-        const L = typeof Landmarks !== 'undefined' ? Landmarks.crowd(x, z) : null;                  // (marcos: a esplanada do Colosso, o calçadão, o portão do Morro do Vigia)
+        const L = typeof Landmarks !== 'undefined' ? Landmarks.crowd(x, z) : null;                  // (marcos: o calçadão, o portão do Morro do Vigia)
         if (L !== null) return L;
         const zn = typeof Bairros !== 'undefined' ? Bairros.zoneAt(x, z) : null;
-        if (zn) return CityGrid._blockAtPoint(x, z) ? 0.9 : 0.4;                                  // (Vila da Roça e Alto da Serra: a vila cheia, o resto com gente)
+        if (zn) return CityGrid._blockAtPoint(x, z) ? 0.9 : 0.4;                                  // (Alto da Serra: a vila cheia, o resto com gente)
         const b = CityGrid._blockAtPoint(x, z);
         if (b) return b.district === 'favela' ? 1 : (b.district === 'island' ? 0.75 : (b.biome === 'downtown' || b.biome === 'commercial' ? 1 : 0.8));
         return RoadPlan.nearestRoadPoint(x, z, 40) ? 0.3 : 0.08;
@@ -53,7 +53,7 @@ class NPCManager {
         }
         for (let k = 0; k < 40; k++) {
             const p = nav.randomWalkable(rMin, rMax);
-            if (NPC.offRoad(p.x, p.z) && Math.random() < this._density(p.x, p.z)) return { pos: p, role: null };      // (na calçada, nunca na pista)
+            if (NPC.offRoad(p.x, p.z) && Math.random() < this._density(p.x, p.z) * Math.min(1, Population.people(p.x, p.z))) return { pos: p, role: null };      // (na calçada, nunca na pista)
         }
         return { pos: nav.randomWalkable(rMin, rMax), role: null };
     }
@@ -63,8 +63,7 @@ class NPCManager {
         if (role === 'sun' || role === 'swim') return 'beach';
         if (role === 'jog') return 'sport';
         const b = CityGrid._blockAtPoint(pos.x, pos.z), r = Math.random(), zn = typeof Bairros !== 'undefined' ? Bairros.zoneAt(pos.x, pos.z) : null;
-        if (zn === 'roca') return r < 0.75 ? 'poor' : 'casual';                                    // gente simples da roça
-        const lm = typeof Landmarks !== 'undefined' ? Landmarks.crowdStyle(pos.x, pos.z, r) : null;      // torcida no Colosso, turistas no Corcovado
+        const lm = typeof Landmarks !== 'undefined' ? Landmarks.crowdStyle(pos.x, pos.z, r) : null;      // turistas no Corcovado
         if (lm) return lm;
         if (zn === 'serra') return r < 0.35 ? 'biz' : (r < 0.6 ? 'tourist' : 'casual');           // rico de casaco e turista de inverno
         if (b && b.faction === 'cpc' && typeof NightLife !== 'undefined' && NightLife.on) return NightLife.crowdStyle();      // (a noite do Mirante)
@@ -119,7 +118,7 @@ class NPCManager {
         }
         const n = Math.min(far.length, far.length > 12 ? (Config.perf.halfFar ? 3 : 8) : 1), R = this._ring();       // (teleporte: 8 por vez — 3 no aparelho fraco, sem o pico; no dia a dia, um por vez)
         for (let i = 0; i < n; i++) {
-            const close = R[0] < 40 && Math.random() < 0.65;                                  // (2 em 3 bem perto: a gente se concentra em volta de você)
+            const close = R[0] < 40 && Math.random() < 0.65 * Math.min(1.3, Population.people(f.x, f.z));                                  // (2 em 3 bem perto: a gente se concentra em volta de você)
             const { pos, role } = this._hidden(this._roleFor(Math.random()), R[0], close ? Math.min(R[1], 65) : R[1]);
             far[i].relocate(pos, role, this._style(pos, role));
             this.recycled = (this.recycled || 0) + 1;
@@ -144,7 +143,7 @@ class NPCManager {
         const p = this._vp || (this._vp = new BABYLON.Vector3()), o = this._vo || (this._vo = new BABYLON.Vector3());
         p.set(x, (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0) + 1, z);
         BABYLON.Vector3.ProjectToRef(p, BABYLON.Matrix.IdentityReadOnly, V.M, V.vp, o);
-        return o.z > 0 && o.z < 1 && o.x > -mx && o.x < 1 + mx && o.y > -0.02 && o.y < 1.02;
+        return o.z > 0 && o.z < 1 && o.x > -mx && o.x < 1 + mx && o.y > -0.02 && o.y < 1.02 && !Occlusion.point(x, p.y, z);      // (atrás de um prédio não é visto)
     }
     // Lugar ESCONDIDO para alguém aparecer: fora da tela, ou ao fundo, além do esmaecer da vida. (Não achou em 10 tentativas: o último
     // lugar — e o nascimento esmaecido, SpriteActor._born, disfarça a entrada.)
@@ -166,8 +165,9 @@ class NPCManager {
         if (!g || !g.dayNight) return 10;
         const h = g.dayNight.hour, W = typeof Weather !== 'undefined' && Weather.cur, rain = W ? W.k : 0;
         const d = typeof StreetLife !== 'undefined' ? StreetLife.density(h, rain) : 1, life = typeof Life !== 'undefined' ? Life.mul() : 1;
-        let t = 10 * d * (0.6 + 0.4 * life);
-        if (h >= 6 && h < 22 && rain < 0.3) t = Math.max(10, t);                         // (de dia e sem chuva: nunca menos de 10)
+        const f = this.nav.focus, area = f ? Population.people(f.x, f.z, h) : 1;          // (o distrito nesta hora)
+        let t = 10 * d * area * (0.6 + 0.4 * life);
+        if (h >= 6 && h < 22 && rain < 0.3) t = Math.max(10 * Math.min(1, area), t);     // (de dia e sem chuva: nunca menos de 10 — no subúrbio, menos)
         return Math.max(2, Math.round(Math.min(t, this.npcs.length * 0.4)));
     }
     // Faltou gente na tela: traz quem está fora da vista (os mais longe primeiro) para a ENTRADA da cena — ao fundo, na névoa (vem
@@ -276,7 +276,8 @@ class NPCManager {
                     npc.update(Math.min(npc._lodDt, 1)); npc._lodDt = 0;
                     continue;
                 }
-                const tier = Zones.tier(npc.position.x, npc.position.z);
+                if (npc._fresh > 0) npc._fresh -= dt;                                  // (quem acabou de entrar em cena pelo _fillView: lógica inteira por 3 s)
+                const tier = npc._fresh > 0 ? Zones.tier(npc.position.x, npc.position.z) : Zones.tierSeen(npc.position.x, npc.position.z, fx, fz);
                 if (tier > 0) {
                     npc._lodDt = (npc._lodDt || 0) + dt;
                     if (!Zones.every(npc.id, tier)) continue;
@@ -287,8 +288,7 @@ class NPCManager {
                 // somado; o boneco segue o agente da navegação todo quadro (o passo continua liso, só a pose anda a 15 Hz)
                 if (halfFar && !npc.free) {
                     const dx = npc.position.x - fx, dz = npc.position.z - fz;
-                    if (npc._fresh > 0) npc._fresh -= dt;                              // (quem acabou de entrar em cena pelo _fillView: lógica inteira por 3 s)
-                    else if (dx * dx + dz * dz > hR2 && ((Zones.frame + (npc.id | 0)) & 1)) { npc._lodDt = (npc._lodDt || 0) + dt; npc.actor.setPosition(npc.transform.position.x, npc.transform.position.z); continue; }
+                    if (!(npc._fresh > 0) && dx * dx + dz * dz > hR2 && ((Zones.frame + (npc.id | 0)) & 1)) { npc._lodDt = (npc._lodDt || 0) + dt; npc.actor.setPosition(npc.transform.position.x, npc.transform.position.z); continue; }
                 }
             }
             if (npc._lodDt) { npc.update(npc._lodDt + dt); npc._lodDt = 0; } else npc.update(dt);

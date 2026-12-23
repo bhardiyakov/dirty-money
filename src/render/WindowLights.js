@@ -37,13 +37,14 @@ const WindowLights = {
         const [h0, a] = K[i], [h1, b] = K[i + 1], t = Math.max(0, Math.min(1, (h - h0) / (h1 - h0)));
         return a + (b - a) * t;
     },
-    // DayNight.apply (todo quadro): escuridão (0..1) e hora.
+    // DayNight.apply (todo quadro): escuridão (0..1) e hora. Em passos de 1/256: a hora anda um fio por quadro, e cada mudança fazia todo
+    // material de fachada reenviar o bloco inteiro de uniforms (~1,4 KB).
     update(night, hour) {
-        const s = this.state, k = Math.max(0, Math.min(1, (night - 0.12) / 0.7));
-        s[0] = k * k * (3 - 2 * k);
-        s[1] = this.frac(this.HOME, hour);
+        const q = (v) => Math.round(v * 256) / 256, s = this.state, k = Math.max(0, Math.min(1, (night - 0.12) / 0.7));
+        s[0] = q(k * k * (3 - 2 * k));
+        s[1] = q(this.frac(this.HOME, hour));
         s[2] = (performance.now() / 1000) % 600;
-        s[3] = this.frac(this.OFFICE, hour);
+        s[3] = q(this.frac(this.OFFICE, hour));
     },
 
     // Liga a luz num material: `tex` = ladrilho de luz, `grid` = [colunas, andares] ([0, 0]: tudo aceso), `occ` = 'home' | 'office' | 'shop'.

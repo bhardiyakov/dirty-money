@@ -352,27 +352,22 @@ class PoliceOfficer {
     //   • NA PERNA (abaixo de ~0,8 m): CAI com o corpo físico (Ragdoll 'trip': correndo atrás de alguém, o embalo leva o corpo por cima da
     //     perna presa), fica um instante no chão, levanta e o gerente o põe de volta na perseguição;
     //   • CORRENDO (acima de Config.art.flinch.stagger.minRun m/s), em outro lugar: CAMBALEIA (Flinch.stagger) e segue correndo — sem
-    //     parar no clipe 'hurt' (o tiro ainda atrasa o dele: fireCd).
+    //     parar (o tiro ainda atrasa o dele: fireCd).
     _shotReact(from, source) {
         const sh = this._shot;
         if (!sh || this.free || this.arrest || this.vaulting || this.index < 0) return false;
         const v = this.nav.crowd.getAgentVelocity(this.index), sp = v ? Math.hypot(v.x, v.z) : 0;
         const S = Config.art.flinch && Config.art.flinch.stagger, running = !!(S && sp >= (S.minRun || 3.2));
         if ((sh.region ? sh.region === 'leg' : sh.y < 0.8) && Config.police.legShotFall !== false) {
-            const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l, p = this.position;
+            const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l;
             const rx = Math.cos(this.heading || 0), rz = -Math.sin(this.heading || 0), side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L';
             this.hurtTimer = 0;
-            if (typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, p)) this.ragdoll({ dx: px, dz: pz, power: 1.4, kind: 'trip', side, run: sp > 0.5 ? { x: v.x, z: v.z } : null }, false, source);
-            else {
-                // (sem corpo físico — 2,5D, longe, sem vaga —: o tombo encenado curto, para a frente se corria)
-                const d = running ? { x: v.x / sp, z: v.z / sp } : { x: px, z: pz };
-                this.ragdoll({ dx: d.x, dz: d.z, power: running ? 3 : 1.5, kind: 'hit' }, false, source);
-            }
+            this.ragdoll({ dx: px, dz: pz, power: sh.imp ? Impact.dv(hypot(sh.imp.J.x, sh.imp.J.z)) : 0, kind: 'trip', side, imp: sh.imp, run: sp > 0.5 ? { x: v.x, z: v.z } : null }, false, source);
             return true;
         }
         if (!running || typeof Flinch === 'undefined' || this.action) return false;
         if (!Flinch.stagger(this, { dx: sh.dx, dz: sh.dz, power: sh.power, ox: sh.ox, oz: sh.oz })) return false;
-        this.fireCd = Math.max(this.fireCd, this.spec.hurt);           // (o tiro dele atrasa como no 'hurt', mas a corrida segue)
+        this.fireCd = Math.max(this.fireCd, this.spec.hurt);           // (o tiro dele atrasa, mas a corrida segue)
         this.hurtTimer = 0;
         return true;
     }
@@ -388,7 +383,7 @@ class PoliceOfficer {
         this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
         this.rag = new Ragdoll(
             { actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-            { dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lift: impact.lift, lethal, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); } });
+            Object.assign({}, impact, { lethal, onLand: () => AudioFX.thud(this.position.x, this.position.z) }));
         this.heading = this.rag.heading;
     }
 
@@ -414,9 +409,9 @@ class PoliceOfficer {
         this.alive = false;
         this.free = null; this.vaulting = null; this.actor.mesh.position.y = 0.5;
         this.shooting = false; this.action = null;
-        // (sem arremesso e com o corpo físico à mão: desaba — PhysRagdoll.collapseImpact)
+        // (sem arremesso e com o corpo físico à mão: desaba — Impact.collapse)
         if (!(impact && impact.power >= Config.ragdoll.minPower) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position))
-            impact = PhysRagdoll.collapseImpact(this.position, from, impact, 'gun', this.heading);
+            impact = Impact.collapse(this, from, impact, this.index >= 0 ? this.nav.crowd.getAgentVelocity(this.index) : null);
         if (impact && (impact.power >= Config.ragdoll.minPower || impact.kind === 'collapse')) { this.ragdoll(impact, true, source); return; }
         if (this.index >= 0) { this.nav.crowd.removeAgent(this.index); this.index = -1; }
         this.fsm.setState({ name: 'DEAD', update() {} });
@@ -496,7 +491,7 @@ class PoliceOfficer {
         const w = this.drawn ? this.spec.clip : 'none';
         const speed = Math.sqrt(sp2);
         let rate = 1;
-        if (this.hurtTimer > 0) this.actor.play('hurt');
+        if (this.hurtTimer > 0) this.actor.play('idle', w);
         else if (this.action) {
             if (this.actor.done) { const a = this.action; this.action = null; if (a.onDone) a.onDone(); }
         } else if (this.shooting) this.actor.play('aim', this.spec.clip);

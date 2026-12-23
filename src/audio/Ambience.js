@@ -142,7 +142,7 @@ const Ambience = {
         if (W.inside) {
             const st = W.shop.style;
             traffic = 0.012;
-            crowd = st === 'stadium' ? 0.11 : 0.075 * CW.k;                         // (lotação do salão: _crowdNow; o Colosso: a torcida)
+            crowd = 0.075 * CW.k;                         // (lotação do salão: _crowdNow)
             hum = ['mart', 'pharmacy', 'bank_branch', 'bank_hq', 'guns', 'clothes', 'jewelry'].includes(st) ? 0.006 : 0;
             radio = st === 'bar' ? 0.09 : ['burger', 'bakery', 'pizza'].includes(st) ? 0.045 : 0;
             music = st === 'gym' ? 0.08 : 0;
@@ -152,7 +152,6 @@ const Ambience = {
             const city = W.biome && ['downtown', 'commercial', 'port', 'plaza', 'residential', 'industrial'].includes(W.biome);
             traffic = (city ? 0.07 : W.district === 'favela' ? 0.03 : W.biome ? 0.035 : 0.012) * Math.min(1.4, dens) * (night ? 0.6 : 1) * up;      // (fora da cidade: a estrada, baixinho)
             crowd = 0.065 * CW.k;                                                    // (quem está perto de verdade: _crowdNow — rua vazia, silêncio)
-            if (typeof Landmarks !== 'undefined') crowd = Math.max(crowd, Landmarks.crowdSound(g.player.position.x, g.player.position.z, h));      // a torcida em volta do Colosso aberto
             if (typeof StandCrowd !== 'undefined') { const P = g.activeCar ? g.activeCar.position : g.player.position; crowd = Math.max(crowd, StandCrowd.sound(P.x, P.z)); }      // a arquibancada do autódromo na corrida
             crowd *= upCrowd;
             if (crowd > 0.065 * CW.k + 0.01) CW.party = Math.max(CW.party, Math.min(0.85, crowd * 8));          // (torcida: a gritaria por cima)
@@ -175,15 +174,14 @@ const Ambience = {
     //   rua: quem está a até 28 m (os de perto valem 1, os do anel de fora menos) — com 2 ou menos é silêncio, com ~22 é cheio;
     //   dentro: a ocupação do salão (clientes ÷ capacidade, ShopLife) × 1,25 (fechado, as vozes batem nas paredes e somam);
     //   festa: o baile funk no morro, o bloco de carnaval / a festa junina / o réveillon (Calendar.fest), a roda de samba (StreetLife),
-    //   a torcida do Colosso e da arquibancada — e qualquer aglomeração grande (mais de 18 pessoas em volta) também vira festa.
+    //   a torcida da arquibancada — e qualquer aglomeração grande (mais de 18 pessoas em volta) também vira festa.
     _crowdNow(g, W) {
         const out = { k: 0, party: 0, n: 0 }, P = AudioFX.listener;
         if (W.inside) {
             const S = typeof ShopLife !== 'undefined' && ShopLife.active ? ShopLife : null;
             const n = S ? S.agents.filter((a) => a.role === 'customer').length : 0, cap = S && S.capacity ? Math.max(4, S.capacity()) : 12;
             out.n = n; out.k = Math.min(1.25, (n / cap) * 1.25);
-            if (W.shop && W.shop.style === 'stadium') { out.k = 1; out.party = 0.9; }
-            else if (n >= 8 && n / cap > 0.7) out.party = Math.min(0.5, (n / cap - 0.7) * 1.5);       // (bar lotado: vira festa)
+            if (n >= 8 && n / cap > 0.7) out.party = Math.min(0.5, (n / cap - 0.7) * 1.5);       // (bar lotado: vira festa)
             return out;
         }
         let n = 0;

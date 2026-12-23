@@ -189,7 +189,7 @@ const TireTracks = {
                 if (blk.open && !blk.organic && inside) s = g === 'grass' ? 5 : g === 'sand' ? 6 : 0;
             } else if (typeof WorldMap !== 'undefined' && WorldMap.biomeAt) {
                 const B = WorldMap.B, v = WorldMap.biomeAt(x, z);
-                s = v === B.SAND ? 2 : v === B.SWAMP ? 3 : (v === B.GRASS || v === B.FOREST || v === B.SCRUB || v === B.FARM) ? 1 : 0;
+                s = v === B.SAND ? 2 : (v === B.GRASS || v === B.FOREST || v === B.SCRUB) ? 1 : 0;
             }
         }
         if (this._surf.size > 60000) this._surf.clear();

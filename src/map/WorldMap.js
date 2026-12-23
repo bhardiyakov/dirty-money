@@ -3,14 +3,14 @@
 //   altura (relevo VISUAL: a física e os sprites continuam planos) | bioma | terra/água | distância da margem.
 // Geografia (inspirada no mapa de referência; +Z = norte):
 //   • CENTRO: a cidade em grade (CityGrid) no meio.
-//   • CONTINENTE a oeste/norte/sul: fazendas e campos, florestas, pântano com lagos, serras com paredões e o morro da favela.
+//   • CONTINENTE a oeste/norte/sul: os bairros do oeste, campos, florestas, serras com paredões e o morro da favela.
 //   • ILHA DO ALMIRANTE a leste, do outro lado de um canal (3 pontes entram na Fase 2).
 // Tudo determinístico (Config.world.seed). O TerrainBuilder desenha isto em pedaços; MapGeo/MapRenderer consultam.
 // ============================================================================
 
 const WorldMap = {
     // Biomas (ids do campo `biome`).
-    B: { SEA: 0, SAND: 1, GRASS: 2, FOREST: 3, FARM: 4, SWAMP: 5, ROCK: 6, FAVELA: 7, SCRUB: 8, CITY: 9, RESORT: 10 },
+    B: { SEA: 0, SAND: 1, GRASS: 2, FOREST: 3, ROCK: 6, FAVELA: 7, SCRUB: 8, CITY: 9, RESORT: 10 },
 
     // Regiões nomeadas (rótulos do mapa). Coordenadas de mundo.
     regions: [],
@@ -60,9 +60,7 @@ const WorldMap = {
     // Faixa de terra da CIDADE (ao longo do canal, de ponta a ponta): caixa arredondada, costa leste só levemente ondulada.
     STRIP: { cx: -57, cz: 42, hx: 256, hz: 1115, r: 16 },
     LAKES: [
-        { x: -820, z: -420, rx: 150, rz: 105 },
-        { x: -1010, z: -140, rx: 85, rz: 65 },
-        { x: -680, z: -660, rx: 108, rz: 78 },
+        { x: -1003, z: -138, rx: 62, rz: 40 },                  // o Lago Azul (map/Suburbios.js: o anel de ruas em volta)
         { x: -430, z: 960, rx: 70, rz: 55 },
         // (a LAGOA, a oeste do Centro, tem forma própria — a beira lisa do aterro: map/Lagoa.js)
     ],
@@ -331,7 +329,7 @@ const WorldMap = {
             if (pao && hh > 6) b = hh > 30 || slope > 0.5 ? R.ROCK : R.FOREST;                                 // (a Pedra do Farol: mata no pé, pedra no alto)
             else if (typeof Corcovado !== 'undefined' && hypot(x - Corcovado.C.x, z - Corcovado.C.z) < Corcovado.R + 14) b = R.FOREST;     // (o morro do Cristo: mata fechada)
             else if (typeof Airport !== 'undefined' && Airport.blocks(x, z, 6)) b = R.GRASS;                  // (o aeroporto: gramado)
-            else if (typeof Maracana !== 'undefined' && x > Maracana.AREA[0] && x < Maracana.AREA[2] && z > Maracana.AREA[1] && z < Maracana.AREA[3] && hh < 20) b = R.GRASS;     // (o complexo do Colosso: gramados)
+            else if (Suburbios.zoneAt(x, z)) b = R.GRASS;                                                   // (os bairros a oeste: canteiro, parque do lago)
             else if (dSea[k] * c < 13 || (dSea[k] * c < 40 && x > 184 && x < 300 && Math.abs(z - this.STRIP.cz) < this.STRIP.hz + 60)) b = R.SAND;      // (orla da cidade: praia larga nas baías)
             else if (x > BE.x0 && x < BE.x1 && z < BE.z1 && hh < 8) b = R.SAND;                               // (a praia do sul)
             else if (typeof ZonaSul !== 'undefined' && ZonaSul.coastSand(x, z) && hh < 8) b = R.SAND;          // (a orla em diagonal: areia larga até a Atlântica)
@@ -342,9 +340,6 @@ const WorldMap = {
                 b = (flags[k] & 1) || slope > 0.95 || (hh > this.MASSIF.top * 0.82 && this._fbm(x / 40, z / 40, 2, 92) > 0.55) ? R.ROCK : R.FOREST;      //  pedra nos paredões e no alto)
             else if (hh > 36 || (hh > 20 && slope > 0.26) || (flags[k] & 1)) b = R.ROCK;
             else if (this._inFavela(x, z, hh)) b = R.FAVELA;
-            else if (typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'roca') b = this._fbm(x / 70, z / 70, 2, 46) > 0.52 ? R.FARM : R.GRASS;      // (a roça: pasto e lavoura, sem brejo)
-            else if (this._inSwamp(x, z, hh)) b = R.SWAMP;
-            else if (this._inFarm(x, z, hh)) b = R.FARM;
             else {
                 const f = this._fbm(x / 180, z / 180, 3, 41);
                 if (f > 0.55) b = R.FOREST;
@@ -376,14 +371,6 @@ const WorldMap = {
             if (u < 0.92 + (this._fbm(x / 50, z / 50, 2, 43) - 0.5) * 0.25 && hh > 1.5) return true;
         }
         return false;
-    },
-    _inSwamp(x, z, hh) {
-        const dx = (x + 820) / 380, dz = (z + 430) / 330, q = dx * dx + dz * dz;
-        return hh < 5 && q < 1.3 && q < 0.85 + (this._fbm(x / 110, z / 110, 2, 44) - 0.5) * 0.7;
-    },
-    _inFarm(x, z, hh) {
-        const dx = (x + 560) / 340, dz = (z - 150) / 430, q = dx * dx + dz * dz;
-        return hh < 6 && q < 1.1 && q < 0.9 + (this._fbm(x / 120, z / 120, 2, 45) - 0.5) * 0.35;
     },
 
     // Paredões -> retângulos sólidos (execuções horizontais de células) para a colisão a pé/de carro/tiro.
@@ -455,11 +442,8 @@ const WorldMap = {
             { name: 'SERRA DO NORTE', x: -950, z: 1040, size: 0.85 },
             { name: 'SERRA DO SUL', x: -900, z: -890, size: 0.85 },
             { name: 'SERRA DO MEIO', x: -910, z: 240, size: 0.7 },
-            { name: 'PÂNTANO', x: -820, z: -430, size: 0.8 },
-            { name: 'FAZENDAS', x: -560, z: 150, size: 0.85 },
             { name: 'CANAL', x: 315, z: 0, size: 0.6 },
             { name: 'MORRO DO MIRANTE', x: -250, z: -1050, size: 0.8 },
-            { name: 'LAGOA DA PRATA', x: -404, z: -560, size: 0.7 },
             { name: 'PEDRA DO FAROL', x: 338, z: -1150, size: 0.75 },
             { name: 'MORRO DO VIGIA · CRISTO PROTETOR', x: -978, z: 815, size: 0.7 },
             // (os bairros do esquema do Rio: ZonaSul)
@@ -470,6 +454,7 @@ const WorldMap = {
             { name: 'PRAIA BONITA', x: -30, z: -790, size: 0.75 },
             { name: 'RECANTO', x: -245, z: -880, size: 0.7 },
         ];
+        for (const Z of Suburbios.ZONES) this.regions.push({ name: Z.name.toUpperCase(), x: Z.lx, z: Z.lz, size: 0.75 });
         if (typeof Bairros !== 'undefined') for (const Z of Bairros.ZONES) this.regions.push({ name: Z.label, x: Z.lx, z: Z.lz, size: 0.8 });
     },
 

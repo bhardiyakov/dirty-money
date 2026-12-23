@@ -17,7 +17,7 @@ class PauseMenu {
 	}
 	static get SET_KEYS() { return ['volume', 'sfx', 'radio', 'minimap', 'prompts', 'camBounce', 'camSens', 'camInvX', 'camInvY', 'vibration', 'hudScale', 'keys', 'graphics', 'gfxMenu', 'fps', 'tvFilter', 'language', ...(NativeMobile.touch ? ['tiltSteer', 'touchSize'] : []), 'cars3d', 'life', 'screenFx', 'cleanHud', ...(typeof Tutorial !== 'undefined' && !Tutorial.done ? ['tutSkip'] : []), 'hints', 'autosave', ...(typeof SafeMode !== 'undefined' && (SafeMode.active || SafeMode.state) ? ['safe'] : []), 'diag', 'dev']; }      // linhas de Ajustes, na ordem (giroscópio: só em tela de toque)
 	static get KEYS_HTML() {
-		return '<b>WASD</b> mover (trote) · <b>SHIFT</b> sprint (tocar repetido = mais rápido) · <b>ESPAÇO/CLIQUE</b> atacar · <b>BOTÃO DIREITO</b> arrastando: gira a câmera 360° (com arma de fogo: o mouse fica travado e gira a câmera, o retículo fica no centro, <b>BOTÃO DIREITO</b> mira e <b>CLIQUE</b> atira) · <b>E</b> assaltar (com arma)/esconder · <b>C</b> furtar · <b>V</b> pular grade / rolar · <b>Q</b> agachar / cobertura · <b>F</b> veículo (no carro: <b>ESPAÇO</b> freio de mão · <b>R</b> rádio) · <b>G</b> arrombar · <b>R</b> recarregar · <b>M</b> kit médico · <b>I</b> inventário · <b>O</b> carreiras · <b>K</b> máscara · <b>G</b> gritar (no assalto) · <b>E</b> na frente/atrás do carro: capô/porta-malas · <b>ESC</b> menu · <b>1-9</b> armas';
+		return '<b>WASD</b> mover (trote) · <b>SHIFT</b> sprint (tocar repetido = mais rápido) · <b>ESPAÇO/CLIQUE</b> atacar (segurar: soco forte; no sprint: voadora) · <b>BOTÃO DIREITO</b> arrastando: gira a câmera 360° (com arma de fogo: o mouse fica travado e gira a câmera, o retículo fica no centro, <b>BOTÃO DIREITO</b> mira e <b>CLIQUE</b> atira) · <b>E</b> assaltar (com arma)/esconder · <b>C</b> furtar · <b>V</b> pular grade / rolar · <b>Q</b> agachar / cobertura · <b>F</b> veículo (no carro: <b>ESPAÇO</b> freio de mão · <b>R</b> rádio) · <b>G</b> arrombar · <b>R</b> recarregar · <b>M</b> kit médico · <b>I</b> inventário · <b>O</b> carreiras · <b>K</b> máscara · <b>G</b> gritar (no assalto) · <b>E</b> na frente/atrás do carro: capô/porta-malas · <b>ESC</b> menu · <b>1-9</b> armas';
 	}
 
 	// Legenda do mapa: tipos de lugar (a chave é o `type` dos POIs).
@@ -50,7 +50,6 @@ class PauseMenu {
 			boatshop: { label: 'Loja náutica (jet skis, lanchas, barcos)', icon: 'boat' },
 			tuning: { label: 'Loja de tunagem (motor, turbo, pintura, neon, aerofólio)', icon: 'tune' },
 			speedway: { label: 'Autódromo (corridas no oval, dinheiro limpo)', icon: 'stadium' },
-			estadio: { label: 'Estádio do Colosso', icon: 'arena' },
 			aeroporto: { label: 'Aeroporto (aviões, salto de paraquedas)', icon: 'plane' },
 			cristo: { label: 'Cristo Protetor (mirante do Morro do Vigia)', icon: 'cristo' },
 			bondinho: { label: 'Bondinho da Pedra do Farol', icon: 'cablecar' },
@@ -69,7 +68,7 @@ class PauseMenu {
 	// 3–4 = serviços, 2 = o resto, 0 = os tipos de monte (só com zoom — MASS_ZOOM).
 	static get POI_PRIO() {
 		return {
-			home: 6, negocio: 6, fachada: 6, persona: 5, hospital: 5, station: 5, speedway: 5, estadio: 5, aeroporto: 5, cristo: 5, bondinho: 5, lagoa: 5, marina: 5, village: 4,
+			home: 6, negocio: 6, fachada: 6, persona: 5, hospital: 5, station: 5, speedway: 5, aeroporto: 5, cristo: 5, bondinho: 5, lagoa: 5, marina: 5, village: 4,
 			gunshop: 4, chop: 4, paynspray: 4, dealer: 4, motodealer: 3, boatshop: 3, tuning: 3, racemeet: 4, helipad: 3, baile: 4, familia: 5, festa: 5, boca_rival: 4, mototaxi: 3,
 			joalheria: 3, academia: 3, boutique: 3, gas: 3, charge: 2, quadra: 2, clube: 2,
 			imovel: 0, conveniencia: 0, lanchonete: 0, busstop: 0,
@@ -352,7 +351,7 @@ class PauseMenu {
 		}
 		const keys = this.root.querySelector('.pm-keys');
 		if (keys) keys.innerHTML = pad
-			? `<b style="background:none;padding:0">A pé:</b> ${g('ls')} mover (pouco inclinado anda, inclinado trota) · ${g('l3')} sprint (tocar repetido = mais rápido) · ${g('a')} pular grade · ${g('rs')} agachar / cobertura · ${g('rb')} rolar · ${g('x')} interagir/assaltar/esconder · ${g('y')} veículo · ${g('rt')} atacar (sem arma: combo soco + soco + chute) · ${g('b')} recarregar · ${g('lt')} mirar (${g('rstick')} aponta) · ${g('down')} arrombar (carro trancado) / furtar · ${g('lb')} roda de armas (segurar) · ${g('dpadlr')} armas · ${g('up')} kit médico<br>`
+			? `<b style="background:none;padding:0">A pé:</b> ${g('ls')} mover (pouco inclinado anda, inclinado trota) · ${g('l3')} sprint (tocar repetido = mais rápido) · ${g('a')} pular grade · ${g('rs')} agachar / cobertura · ${g('rb')} rolar · ${g('x')} interagir/assaltar/esconder · ${g('y')} veículo · ${g('rt')} atacar (sem arma: toques = combo; segurar = soco forte; no sprint = voadora) · ${g('b')} recarregar · ${g('lt')} mirar (${g('rstick')} aponta) · ${g('down')} arrombar (carro trancado) / furtar · ${g('lb')} roda de armas (segurar) · ${g('dpadlr')} armas · ${g('up')} kit médico<br>`
 			+ `<b style="background:none;padding:0">Carro:</b> ${g('rt')} acelerar · ${g('lt')} freio/ré · ${g('rb')} freio de mão · ${g('dpadlr')} rádio · ${g('y')} sair · ${g('x')} abastecer/desmanchar · ${g('l3')} buzina (bicicleta: pedalar forte) · ${g('down')} faróis<br>`
 			+ `<b style="background:none;padding:0">Helicóptero:</b> ${g('rt')} sobe · ${g('lt')} desce · ${g('rstick')} gira · ${g('y')} descer/pular<br>`
 			+ `${g('back')} inventário · ${g('start')} menu · ${g('rstick')} câmera 360° (↔ gira, ↕ zoom; mirando com ${g('lt')} ou preparando a granada, aponta)`

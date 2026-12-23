@@ -19,13 +19,13 @@ const PESO = {
     sprites_hd: 464, modelo_base: 460, doors: 426, mapa_marcos: 398, lojas: 361, camera3p: 337, fachadas: 315, poligonos_resto: 295,
     aggression: 288, visual_ps3: 265, caos: 250, racha: 249, chao_luz: 239, corrida: 237, ceu_clima_voo: 233, transito: 231,
     desempenho: 226, suco_desafios: 203, transito_rio: 200, agua3d: 200, minimo: 182, postura: 178, dano_carros: 150, modo_seguro: 132,
-    luz: 125, graficos_menu: 120, ponte_niveis: 113, celular: 112, veiculos_vida: 111, relevo: 101, luta: 96, favela_roca: 95, chuva: 93,
+    luz: 125, graficos_menu: 120, ponte_niveis: 113, celular: 112, veiculos_vida: 111, relevo: 101, luta: 96, favela_detalhe: 95, chuva: 93,
     bairros: 91, assalto: 88, noite: 85, teste_desenho: 81, chao: 80, conversa: 80, agua: 77, graphics: 76, som_distancia: 75,
     aeroporto: 72, moto: 70, teto_divisas: 67, postes: 66, fumaca: 63, arvores: 61, sons: 60, armas: 60, variedade: 53,
     autodromo_torcida: 52, tutorial: 48, animacoes: 48, lagoa: 47, interiores: 47, barraco: 46, perspectiva: 45, bicicleta: 44, icones: 44,
     populacao: 43, corcovado: 43, roubo_furtivo: 43, flagrante: 42, inquerito_furtividade: 42, smoke: 40, invasao_casa: 40, mobile: 38,
     direcao: 38, rua_calma: 38, roupa: 37, controles: 36, systems: 36, perseguicao_furtividade: 36, medicao: 35, camera_ape: 33,
-    rua_reage: 33, pe_combate: 32, maracana: 31, hud: 29, cidade_hd: 23,
+    rua_reage: 33, pe_combate: 32, hud: 29, cidade_hd: 23,
 };
 const PESO_PADRAO = 120;
 // Parte k de n: o mais lento primeiro, sempre na parte com menos tempo somado (empate: a de menor número) — determinístico.

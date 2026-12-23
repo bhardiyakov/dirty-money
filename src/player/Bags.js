@@ -40,7 +40,7 @@ const Bags = {
         ['punch'], ['punchL'], ['kick'], ['carjack'], ['vault'], ['swim'], ['opendoor'], ['enter'], ['pick'], ['surrender'], ['kneel'], ['rummage'], ['pickpocket'],
         ...['pistol', 'smg', 'shotgun', 'bat'].flatMap((w) => [['idle', w], ['walk', w], ['run', w]]),
         ...['pistol', 'smg', 'shotgun'].flatMap((w) => [['draw', w], ['aim', w], ['shoot', w]]),
-        ['swing', 'bat'], ['hurt'], ['dead'], ['flail'], ['lie'], ['getup'], ['tumble'],
+        ['swing', 'bat'], ['dead'], ['flail'], ['lie'], ['getup'],
     ],
 
     def(inv) { return this.DEFS[(inv && inv.bag) || 'none'] || this.DEFS.none; },

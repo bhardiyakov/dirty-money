@@ -278,8 +278,6 @@ class NPC {
 	hurt(fromPos) {
 		if (this.rag) return;
 		this.threat.set(fromPos.x, 0, fromPos.z);
-		// a reação pelo lado de onde veio — decidida AGORA, com o rumo de antes do tranco (NpcSheet.hurtClip; o NPC.update toca)
-		this._hurtClip = typeof NpcSheet !== 'undefined' ? NpcSheet.hurtClip(this.heading, fromPos.x - this.position.x, fromPos.z - this.position.z) : 'hurt'; this._hurtNew = true;
 		if (this.fsm.current && this.fsm.current.onHurt) { this.fsm.current.onHurt(fromPos); return; }
 		this.waiting = null;
 		this.crossing = null;
@@ -313,23 +311,17 @@ class NPC {
 	//   • NA PERNA (abaixo de ~0,8 m): a perna falha e ele CAI — com o corpo físico (Ragdoll 'trip': correndo, o embalo leva o corpo para
 	//     a frente por cima da perna presa; parado, ela é varrida e ele desaba), fica um instante no chão, levanta e sai correndo;
 	//   • CORRENDO (acima de Config.art.flinch.stagger.minRun m/s), em outro lugar: CAMBALEIA (Flinch.stagger) e segue correndo, sem
-	//     parar no clipe 'hurt' (fugindo, renova a fuga para longe do tiro).
+	//     parar (fugindo, renova a fuga para longe do tiro).
 	// false = a reação de sempre (hurt).
 	_shotReact(from) {
 		const sh = this._shot;
 		if (!sh || this.rag || !this.alive || this._rage || this.fsm.name === 'SWIM' || this.free) return false;
 		const v = this._runVel(), S = Config.art.flinch && Config.art.flinch.stagger, running = !!(v && S && v.s >= (S.minRun || 3.2));
 		if ((sh.region ? sh.region === 'leg' : sh.y < 0.8) && Config.npc.legShotFall !== false) {
-			const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l, p = this.position;
+			const l = Math.hypot(sh.dx, sh.dz) || 1, px = sh.dx / l, pz = sh.dz / l;
 			const rx = Math.cos(this.heading || 0), rz = -Math.sin(this.heading || 0), side = (sh.ox * rx + sh.oz * rz) >= 0 ? 'R' : 'L';
 			if (from) this.threat.set(from.x, 0, from.z);
-			if (typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, p)) {
-				this.ragdoll(from, { dx: px, dz: pz, power: 1.4, kind: 'trip', side, run: v && v.s > 0.5 ? { x: v.x, z: v.z } : null }, false);
-			} else {
-				// (sem corpo físico — 2,5D, longe, sem vaga —: o tombo encenado curto, para a frente se corria)
-				const d = running ? { x: v.x / v.s, z: v.z / v.s } : { x: px, z: pz };
-				this.ragdoll(from, { dx: d.x, dz: d.z, power: running ? 3 : 1.5, kind: 'hit' }, false);
-			}
+			this.ragdoll(from, { dx: px, dz: pz, power: sh.imp ? Impact.dv(hypot(sh.imp.J.x, sh.imp.J.z)) : 0, kind: 'trip', side, imp: sh.imp, run: v && v.s > 0.5 ? { x: v.x, z: v.z } : null }, false);
 			return true;
 		}
 		if (!running || typeof Flinch === 'undefined') return false;
@@ -354,7 +346,7 @@ class NPC {
 		this._knock = !lethal && !this._rage && impact.kind !== 'trip' && typeof Injury !== 'undefined' ? Injury.knock(impact) : null;
 		this.rag = new Ragdoll(
 			{ actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
-			{ dx: impact.dx, dz: impact.dz, power: impact.power, kind: impact.kind, blast: impact.blast, side: impact.side, run: impact.run, lift: impact.lift, lethal, stay: !!this._knock, onLand: (p) => { if (p > 4) AudioFX.thud(this.position.x, this.position.z); }, onWall: (sp) => this._wallSplat(sp, impact) });
+			Object.assign({}, impact, { lethal, stay: !!this._knock, onLand: () => AudioFX.thud(this.position.x, this.position.z), onWall: (sp) => this._wallSplat(sp, impact) }));
 		this.heading = this.rag.heading;
 	}
 
@@ -364,13 +356,12 @@ class NPC {
 		if (S && S.name === 'FIGHT' && typeof FightState !== 'undefined') FightState.allyDown(this, S.foe);
 	}
 
-	// PRENSADO contra uma parede ou um carro (Ragdoll._move, Config.posture): dano extra pela velocidade, o estalo (faíscas, poeira, som,
+	// PRENSADO contra uma parede ou um carro (Ragdoll._move, Config.posture): dano extra pela velocidade, o estalo (som,
 	// tremor) e — se a vida acabar — termina caído morto (o crime é de quem arremessou).
 	_wallSplat(sp, impact) {
 		const S = Config.posture, g = this.ctx.game, p = this.position, dmg = S.splatDmg + S.splatK * (sp - S.splat);
 		this.hp -= dmg;
 		if (this.hp <= 0 && this.rag) { this.rag.lethal = true; this.alive = false; this._killSource = (impact && impact.by) || this._hitBy || 'player'; }
-		if (g && g.combat) for (let k = 0; k < 6; k++) g.combat.spark(p.x + (Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 0.9, p.z + (Math.random() - 0.5) * 0.6, k % 2 ? [0.85, 0.8, 0.7] : [1, 0.55, 0.4]);
 		AudioFX.thud(p.x, p.z);
 		if (g && g.camera && g.player && hypot(g.player.position.x - p.x, g.player.position.z - p.z) < 20) {
 			g.camera.shake(0.45, impact ? impact.dx : 0, impact ? impact.dz : 0);
@@ -431,9 +422,9 @@ class NPC {
 		this._clearActivity();
 		this.waiting = null; this.crossing = null;
 		const down = this._survives(kind, impact);           // false (morre na hora) | 'ko' (apaga) | 'agony' (agonizando) — Injury
-		// DESABA com o corpo físico (sem arremesso: tiro, facada, fogo, a borda da explosão) quando cabe — PhysRagdoll.collapseImpact
+		// DESABA com o corpo físico (sem arremesso: tiro, facada, fogo, a borda da explosão) quando cabe — Impact.collapse
 		if (!(impact && impact.power >= Config.ragdoll.minPower) && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position))
-			impact = PhysRagdoll.collapseImpact(this.position, from, impact, kind, this.heading);
+			impact = Impact.collapse(this, from, impact, this._runVel());
 		if (impact && (impact.power >= Config.ragdoll.minPower || impact.kind === 'collapse')) {
 			this._killSource = source;
 			this._downPending = down;                           // (arremessado: decide ao pousar — _ragEnd)
@@ -531,25 +522,23 @@ class NPC {
 		if (!D || D.rise) return;
 		if (kind === 'gun' && typeof Injury !== 'undefined') Injury.gunHit(this);
 		this.hp -= amount;
-		const sh = this._shot, J = Config.injury.jolt || {};
+		const sh = this._shot, imp = (sh && sh.imp) || this._blow || null;
 		const dying = this.hp <= 0 || !!(sh && sh.head);
 		let dx = impact && impact.dx, dz = impact && impact.dz;
 		if (!(dx || dz) && sh) { dx = sh.dx; dz = sh.dz; }
 		if (!(dx || dz) && from) { dx = this.position.x - from.x; dz = this.position.z - from.z; }
 		const l = Math.hypot(dx || 0, dz || 0) || 1;
 		dx = (dx || 0) / l; dz = (dz || 0) / l;
-		const power = kind === 'gun' ? J.gun || 2.2 : impact && impact.power ? Math.min(J.kick || 3.6, impact.power * 0.8) : J.kick || 3.6;
 		this.downHits = (this.downHits || 0) + 1;
 		if (dying) this._downKill = source || 'player';
 		const W = this.actor._writhe;
 		if (W) W.kick = 1;                                       // (o espasmo de quem levou: mesmo sem o corpo físico)
 		if (!this.rag && !this.actor._ragInst && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.can(this.actor, this.position)) {      // (segurado/assentando — Stealth —: o corpo já é físico)
-			const part = kind === 'gun' ? (sh && sh.region === 'leg' ? 'legs' : 'torso') : 'torso';
 			this.rag = new Ragdoll(
 				{ actor: this.actor, pos: this.transform.position, onEnd: () => this._joltEnd() },
-				{ dx, dz, power, kind: 'jolt', part, prone: this._lieProne, onLand: null });
+				{ dx, dz, power: imp ? Impact.dv(hypot(imp.J.x, imp.J.y, imp.J.z)) : 0, imp, burst: impact && impact.burst, kind: 'jolt', prone: this._lieProne });
 			this.jolts = (this.jolts || 0) + 1;
-		}
+		} else if (imp && this.actor._ragInst) this.actor._ragInst.impulse(imp.J, imp.at);
 		if (typeof Bubbles !== 'undefined' && !dying && D.mode === 'agony') Bubbles.say(this, ['AAAH!', 'Para! Para!', 'Não!'][Math.floor(Math.random() * 3)], { ms: 1100, key: 'down' + this.id });
 		if (dying && !this.rag) this._finishDown();
 	}
@@ -939,10 +928,7 @@ class NPC {
 		this._slopeTick(dt, v, speed);
 		const st = this.fsm.name;
 		let rate = 1;
-		if (st === 'HURT') {                                                       // (pelo lado de onde veio o golpe/tiro — NpcSheet.hurtClip)
-			if (!this.actor.play(this._hurtClip || 'hurt', 'none', { restart: !!this._hurtNew })) this.actor.play('hurt');
-			this._hurtNew = false;
-		}
+		if (st === 'HURT') this.actor.play('idle');                               // (o corpo reage ao momento do golpe/tiro por cima: art/Flinch.js)
 		else if (st === 'FIGHT') {                                                // brigando: golpe/tiro (o estado reinicia o clipe) ou guarda/avanço, com a arma na mão
 			const A = this.fsm.current.anim(speed);
 			if (!this.actor.play(A.clip, A.w)) this.actor.play(A.clip, 'none');

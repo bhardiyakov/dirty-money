@@ -16,24 +16,24 @@
 const Weapons = {
     fists:   { name: 'Punhos',          melee: true },
     bat:     { name: 'Taco',            melee: true, dmg: 34, range: 2.5, cooldown: 0.55 },
-    pistol:  { name: 'Pistola',         gun: true, dmg: 24, cal: '9×19 mm', E: 500, cls: 'semi', cooldown: 0.36, spread: 0.035, range: 44, speed: 74, mag: 12, pellets: 1, auto: false },
-    smg:     { name: 'Submetralhadora', gun: true, dmg: 19, cal: '9×19 mm (cano longo)', E: 560, cls: 'auto', cooldown: 0.105, spread: 0.08, range: 38, speed: 74, mag: 30, pellets: 1, auto: true },
-    shotgun: { name: 'Escopeta',        gun: true, dmg: 11, cal: '12 GA 00 (por bago)', E: 285, cls: 'pellet', cooldown: 0.95, spread: 0.17, range: 22, speed: 64, mag: 6, pellets: 8, auto: false },
+    pistol:  { name: 'Pistola',         gun: true, dmg: 24, cal: '9×19 mm', E: 500, g: 7.5, cls: 'semi', cooldown: 0.36, spread: 0.035, range: 44, speed: 74, mag: 12, pellets: 1, auto: false },
+    smg:     { name: 'Submetralhadora', gun: true, dmg: 19, cal: '9×19 mm (cano longo)', E: 560, g: 7.5, cls: 'auto', cooldown: 0.105, spread: 0.08, range: 38, speed: 74, mag: 30, pellets: 1, auto: true },
+    shotgun: { name: 'Escopeta',        gun: true, dmg: 11, cal: '12 GA 00 (por bago)', E: 285, g: 3.5, cls: 'pellet', cooldown: 0.95, spread: 0.17, range: 22, speed: 64, mag: 6, pellets: 8, auto: false },
     // Fuzil automático (polícia/exército e agora também achado no chão).
-    rifle:   { name: 'Fuzil',           gun: true, dmg: 34, cal: '5,56×45 mm', E: 1750, cls: 'auto', cooldown: 0.1, spread: 0.055, range: 46, speed: 82, mag: 30, pellets: 1, auto: true, look: 'smg' },
+    rifle:   { name: 'Fuzil',           gun: true, dmg: 34, cal: '5,56×45 mm', E: 1750, g: 3.6, cls: 'auto', cooldown: 0.1, spread: 0.055, range: 46, speed: 82, mag: 30, pellets: 1, auto: true, look: 'smg' },
     // Armas achadas no chão. `look` = qual arma do boneco é desenhada na mão (o revólver e a AK-47: os desenhos da folha de armas,
     // no atlas protagonista_armas).
-    revolver: { name: 'Revólver',       gun: true, dmg: 30, cal: '.357 Magnum', E: 800, cls: 'semi', cooldown: 0.55, spread: 0.03, range: 48, speed: 80, mag: 6, pellets: 1, auto: false },
-    ak47:    { name: 'AK-47',           gun: true, dmg: 36, cal: '7,62×39 mm', E: 2050, cls: 'auto', cooldown: 0.12, spread: 0.07, range: 46, speed: 80, mag: 30, pellets: 1, auto: true },
+    revolver: { name: 'Revólver',       gun: true, dmg: 30, cal: '.357 Magnum', E: 800, g: 10.2, cls: 'semi', cooldown: 0.55, spread: 0.03, range: 48, speed: 80, mag: 6, pellets: 1, auto: false },
+    ak47:    { name: 'AK-47',           gun: true, dmg: 36, cal: '7,62×39 mm', E: 2050, g: 7.9, cls: 'auto', cooldown: 0.12, spread: 0.07, range: 46, speed: 80, mag: 30, pellets: 1, auto: true },
     knife:   { name: 'Faca',            melee: true, dmg: 24, range: 2.0, cooldown: 0.32, look: 'knife' },     // (na mão: o desenho da faca; golpe: a facada — Melee.stab)
     // Armas novas (desenho no atlas protagonista_armas). silenced: o tiro só é percebido bem de perto (não chama a polícia de longe).
     // rocket: dispara um foguete (combat/Rockets.js) — dmg = acerto direto (o helicóptero tem Config.heli.hp: um acerto derruba).
     // heavy: pesada — anda mais devagar com ela na mão e não dá para correr no talo (Player). spinUp: a minigun gira os canos antes
     // de atirar (s). reload: tempo de recarga (s; padrão 1,25).
-    pistol_sil: { name: 'Pistola com silenciador', gun: true, dmg: 21, cal: '9×19 mm subsônica', E: 400, cls: 'semi', cooldown: 0.34, spread: 0.03, range: 42, speed: 74, mag: 15, pellets: 1, auto: false, silenced: true },
+    pistol_sil: { name: 'Pistola com silenciador', gun: true, dmg: 21, cal: '9×19 mm subsônica', E: 400, g: 9.5, cls: 'semi', cooldown: 0.34, spread: 0.03, range: 42, speed: 74, mag: 15, pellets: 1, auto: false, silenced: true },
     rpg:     { name: 'RPG',             gun: true, rocket: true, dmg: 520, cooldown: 0.9, spread: 0.02, range: 160, speed: 40, mag: 1, pellets: 1, auto: false, heavy: 0.9, reload: 2.2 },
     launcher: { name: 'Lança-foguetes', gun: true, rocket: true, dmg: 400, cooldown: 0.7, spread: 0.04, range: 200, speed: 20, mag: 4, pellets: 1, auto: false, heavy: 0.88, reload: 3.0 },
-    minigun: { name: 'Minigun',         gun: true, dmg: 32, cal: '7,62×51 mm', E: 3500, cls: 'minigun', cooldown: 0.05, spread: 0.08, range: 46, speed: 82, mag: 250, pellets: 1, auto: true, heavy: 0.84, spinUp: 0.5, reload: 3.4 },
+    minigun: { name: 'Minigun',         gun: true, dmg: 32, cal: '7,62×51 mm', E: 3500, g: 9.5, cls: 'minigun', cooldown: 0.05, spread: 0.08, range: 46, speed: 82, mag: 250, pellets: 1, auto: true, heavy: 0.84, spinUp: 0.5, reload: 3.4 },
     // Arremessáveis (combat/Throwables.js): contados em unidades (inventário: reserve). Segurar o botão = preparar (pino / acender) e
     // carregar a FORÇA com a linha tracejada mostrando onde cai; soltar = arremessar.
     grenade: { name: 'Granada',         throwable: true, look: 'none' },
@@ -47,19 +47,23 @@ const Weapons = {
 //   sweep  taco/cassetete: a ponta varre um arco de +sweep a −sweep rad (direita → esquerda) durante a janela (pega mais de um)
 //   push   empurrão de quem apanha (m)           fall: força (m/s) do arremesso; ≥ Config.ragdoll.minPower derruba (Ragdoll)
 //   shake  tremor de câmera quando o jogador acerta/apanha       car: fração do dano que a lataria leva (só o jogador bate em carro)
+//   dur  duração do clipe (s; tools/asset_baker/generator/NpcGenAnims.js — docs/golpes.md)
+//   v, me  velocidade no contato (m/s) e massa efetiva (kg) do golpe; y, at = altura e região; side/up = o arco (combat/Impact.js)
 // `range` = alcance da mira assistida do jogador (vira para o alvo mais perto à frente ao começar o golpe).
 const Melee = {
-    punch: { dmg: 9, t0: 0.09, t1: 0.25, reach: 1.15, w: 0.24, push: 0.35, fall: 0, shake: 0.12, car: 0.1, range: 1.9 },
-    punchL: { dmg: 8, t0: 0.05, t1: 0.2, reach: 1.1, w: 0.24, push: 0.3, fall: 0, shake: 0.1, car: 0.1, range: 1.9 },
-    hook: { dmg: 11, t0: 0.12, t1: 0.24, reach: 1.1, w: 0.28, push: 0.45, fall: 0, shake: 0.18, car: 0.1, range: 1.9 },       // gancho: arco largo de lado
-    uppercut: { dmg: 13, t0: 0.13, t1: 0.26, reach: 1.0, w: 0.24, push: 0.3, fall: 3.2, shake: 0.25, car: 0.1, range: 1.8 },  // cruzado de baixo p/ cima: levanta o queixo
-    elbow: { dmg: 12, t0: 0.08, t1: 0.18, reach: 0.9, w: 0.26, push: 0.3, fall: 0, shake: 0.18, car: 0.1, range: 1.6 },       // cotovelada curta
-    knee: { dmg: 15, t0: 0.13, t1: 0.28, reach: 0.95, w: 0.3, push: 0.5, fall: 3.6, shake: 0.28, car: 0.3, range: 1.7 },      // joelhada no corpo
-    roundhouse: { dmg: 18, t0: 0.21, t1: 0.35, reach: 1.4, w: 0.3, push: 0.7, fall: 5.2, shake: 0.4, car: 0.5, range: 2.2 },  // chute giratório (fecha o combo)
-    kick: { dmg: 14, t0: 0.12, t1: 0.33, reach: 1.3, w: 0.3, push: 0.6, fall: 4.4, shake: 0.3, car: 0.5, range: 2.1 },
-    swing: { dmg: 34, t0: 0.17, t1: 0.38, reach: 1.7, w: 0.26, sweep: 1.15, push: 0.8, fall: 6.0, shake: 0.4, car: 1, multi: true, range: 2.4 },
-    stab: { dmg: 24, t0: 0.12, t1: 0.32, reach: 1.3, w: 0.18, push: 0.25, fall: 0, shake: 0.2, car: 0.1, range: 1.9, cut: true },   // facada: corta (sangra)
-    baton: { dmg: 9, t0: 0.17, t1: 0.36, reach: 1.45, w: 0.26, sweep: 0.8, push: 0.45, fall: 0, shake: 0.25, car: 0.3, range: 2.0 },
+    punch: { v: 9, me: 3, y: 1.55, at: 'head', dmg: 9, t0: 0.17, t1: 0.27, dur: 0.6, reach: 1.15, w: 0.24, push: 0.35, fall: 0, shake: 0.12, car: 0.1, range: 1.9 },
+    punchL: { v: 8, me: 2.2, y: 1.55, at: 'head', dmg: 8, t0: 0.12, t1: 0.22, dur: 0.46, reach: 1.1, w: 0.24, push: 0.3, fall: 0, shake: 0.1, car: 0.1, range: 1.9 },
+    hook: { v: 10.5, me: 2.6, y: 1.55, at: 'head', side: -1, dmg: 11, t0: 0.17, t1: 0.28, dur: 0.62, reach: 1.1, w: 0.28, push: 0.45, fall: 0, shake: 0.18, car: 0.1, range: 1.9 },       // gancho: arco largo de lado
+    uppercut: { v: 9, me: 2.8, y: 1.5, at: 'head', up: 0.9, dmg: 13, t0: 0.19, t1: 0.3, dur: 0.64, reach: 1.0, w: 0.24, push: 0.3, fall: 3.2, shake: 0.25, car: 0.1, range: 1.8 },  // cruzado de baixo p/ cima: levanta o queixo
+    elbow: { v: 8, me: 4, y: 1.5, at: 'head', side: -0.8, dmg: 12, t0: 0.14, t1: 0.24, dur: 0.52, reach: 0.9, w: 0.26, push: 0.3, fall: 0, shake: 0.18, car: 0.1, range: 1.6 },       // cotovelada curta
+    knee: { v: 7, me: 12, y: 1.05, at: 'belly', up: 0.4, dmg: 15, t0: 0.21, t1: 0.33, dur: 0.64, reach: 0.95, w: 0.3, push: 0.5, fall: 3.6, shake: 0.28, car: 0.3, range: 1.7 },      // joelhada no corpo
+    roundhouse: { v: 14, me: 5.5, y: 1.3, at: 'chest', side: -0.9, dmg: 18, t0: 0.33, t1: 0.46, dur: 0.967, reach: 1.4, w: 0.3, push: 0.7, fall: 5.2, shake: 0.4, car: 0.5, range: 2.2 },  // chute giratório (fecha o combo)
+    power: { v: 11, me: 4.5, y: 1.55, at: 'head', side: -0.3, dmg: 26, t0: 0.38, t1: 0.52, dur: 1.0, reach: 1.35, w: 0.26, push: 0.7, fall: 4.6, shake: 0.45, car: 0.3, range: 2.2 },      // SOCO FORTE (segurar o ataque): o corpo todo atrás do punho
+    flykick: { v: 8, me: 35, y: 1.2, at: 'chest', dmg: 28, t0: 0.36, t1: 0.62, dur: 1.1, reach: 1.25, w: 0.32, push: 0.8, fall: 6.5, shake: 0.5, car: 0.8, range: 3.6 },      // VOADORA (correndo): v é a corrida de quem salta + a perna (Game._onAttack)
+    kick: { v: 8.5, me: 11, y: 1.1, at: 'belly', dmg: 14, t0: 0.26, t1: 0.39, dur: 0.867, reach: 1.3, w: 0.3, push: 0.6, fall: 4.4, shake: 0.3, car: 0.5, range: 2.1 },
+    swing: { v: 22, me: 1.1, y: 1.25, at: 'chest', side: -1, dmg: 34, t0: 0.17, t1: 0.38, dur: 0.6, reach: 1.7, w: 0.26, sweep: 1.15, push: 0.8, fall: 6.0, shake: 0.4, car: 1, multi: true, range: 2.4 },
+    stab: { v: 7, me: 2.5, y: 1.1, at: 'belly', dmg: 24, t0: 0.12, t1: 0.32, dur: 0.45, reach: 1.3, w: 0.18, push: 0.25, fall: 0, shake: 0.2, car: 0.1, range: 1.9, cut: true },   // facada: corta (sangra)
+    baton: { v: 20, me: 0.55, y: 1.3, at: 'chest', side: -0.8, dmg: 9, t0: 0.17, t1: 0.36, reach: 1.45, w: 0.26, sweep: 0.8, push: 0.45, fall: 0, shake: 0.25, car: 0.3, range: 2.0 },
 };
 const BODY_R = 0.32;          // raio do corpo de quem apanha (m)
 
@@ -127,7 +131,7 @@ class Combat {
             b.x = mx; b.z = mz; b.px = mx; b.pz = mz; b.y = my; b.py = my;
             b.follow = follow; b.rel = my - Combat.ground(mx, mz);
             b.vx = Math.sin(a) * sp * ch; b.vz = Math.cos(a) * sp * ch; b.vy = follow ? 0 : Math.sin(pitch) * sp;
-            b.dmg = W.dmg * (shooter.dmgMul || 1); b.left = W.range;
+            b.dmg = W.dmg * (shooter.dmgMul || 1); b.left = W.range; b.p = Impact.bullet(W);      // (p: o momento, N·s)
             const l3 = Math.hypot(b.vx, b.vy, b.vz) || 1;
             b.dirx = b.vx / l3; b.diry = b.vy / l3; b.dirz = b.vz / l3;
             b.trav = 0;                                                                  // (comprimento do traçante: cresce até o máximo)
@@ -477,7 +481,17 @@ class Combat {
             if (PH.heavy && (PH.broken || PH.stunned)) fall = { dx, dz, power: PC.knock * (0.9 + Math.random() * 0.25), by: s.source };
             t._postHit = PH;
         }
-        if (typeof Flinch !== 'undefined') Flinch.hit(t, { dx, dz, kind: s.kind, power: Math.min(1.2, 0.4 + dmg / 30) });      // (o tranco do golpe — art/Flinch.js)
+        // o MOMENTO do golpe (combat/Impact.js: massa × velocidade contra a região atingida): no corpo físico, se cai; em pé, o corpo
+        // balança com a velocidade angular que ele dá (Flinch.stagger) e a região atingida leva o tranco
+        const h = s.who.heading(), lying = Combat.lying(t), B = Impact.strikeAt(M, Math.sin(h), Math.cos(h), t.position, Combat.groundOf(t, t.position.x, t.position.z) + Combat.levelOf(t) - (lying ? M.y - 0.2 : 0), Math.min(2.5, s.dmgMul));
+        const Jh = hypot(B.J.x, B.J.z);
+        if (fall) { fall.imp = B; fall.vel = { x: 0, z: 0 }; }
+        t._blow = B;
+        if (typeof Flinch !== 'undefined' && !lying) {
+            const ball = { dx: B.J.x, dz: B.J.z, kind: s.kind };
+            Flinch.hit(t, Object.assign({ power: 0.3 + Jh / 90 }, ball));
+            Flinch.stagger(t, Object.assign({ omega: Impact.omega(Jh, M.y) }, ball));
+        }
         if (t === g.player) {
             // (luta nova: o chute de um pedestre não derruba o jogador à toa — só com a vida baixa; taco e cassetete, como sempre)
             const C = Config.melee, keep = !Combat.v2 || !M.fall || M.dmg >= 20 || s.kind === 'baton' || t.hp - dmg < t.maxHp * C.npcKnockHp;
@@ -498,8 +512,7 @@ class Combat {
                 Blood.wound(t, dmg * 0.4, false);
             }
         }
-        this.spark(cx, 1.15, cz, [1, 0.45, 0.35]);
-        if (Combat.v2 && s.source === 'player') for (let k = 0; k < 3; k++) this.spark(cx + (Math.random() - 0.5) * 0.3, 1.0 + Math.random() * 0.35, cz + (Math.random() - 0.5) * 0.3, [1, 0.85, 0.6]);      // (o estalo do impacto)
+        t._blow = null;
         AudioFX.thud(t.position.x, t.position.z);
         if ((s.source === 'player' || t === g.player) && g.camera) g.camera.shake(M.shake * (PH && (PH.broken || PH.counter) ? 1.6 : 1), dx, dz);      // (tremor na direção do golpe)
         if (PH && PH.broken && typeof Bubbles !== 'undefined') Bubbles.say(t, PH.heavy ? 'Ugh!' : 'Tô tonto…', { ms: 900, key: 'post' });
@@ -702,6 +715,18 @@ class Combat {
                 if (y < SP[0] || y > SP[1]) continue;                            // passou por cima (ou por baixo) dele
                 hit = t; hitT = u;
             }
+            // CORPO CAINDO OU CAÍDO SOB A FÍSICA que não é mais alvo (morto): a bala pega o pedaço que ela cruza e empurra
+            if (!hit && typeof PhysRagdoll !== 'undefined' && PhysRagdoll.live.size) {
+                for (const R of PhysRagdoll.live) {
+                    const q = R.hold || (b.ref && R.actor === b.ref.actor) ? null : R.ray(b.px, b.py, b.pz, b.x, b.y, b.z);
+                    if (!q) continue;
+                    R.impulse({ x: b.dirx * b.p, y: b.diry * b.p, z: b.dirz * b.p }, q.at);
+                    AudioFX.hit(q.at.x, q.at.z);
+                    if (typeof BulletHoles !== 'undefined') this._bloodBehind(b, q.at.x, q.at.y - Combat.ground(q.at.x, q.at.z), q.at.z);
+                    b.on = false; break;
+                }
+                if (!b.on) { g.off(base); g.off(base + 1); g.off(base + 2); continue; }
+            }
             // Jogador em COBERTURA e a bala vem do lado dela: para no obstáculo (levantado para mirar/atirar, parte passa).
             if (hit && hit.kind === 'player' && this._coverStops(hit.ref, b)) {
                 const C = hit.ref.cover;
@@ -724,16 +749,18 @@ class Combat {
                 }
                 else {
                     const wasAlive = hit.ref.alive !== false || !!hit.ref.downed;          // (caído e vivo também sangra e marca na mira)
+                    const pw = Math.min(1.5, 0.35 + b.p * 0.16), body = hit.ref.actor && hit.ref.actor._ragInst, at = { x: hx, y: b.py + sy * hitT, z: hz }, imp = { J: { x: b.dirx * b.p, y: b.diry * b.p, z: b.dirz * b.p }, at };
+                    if (body) body.impulse(imp.J, at);                                      // (já caindo: o corpo físico leva a bala)
                     // o TRANCO no ponto atingido (art/Flinch.js): a altura escolhe cabeça/peito/barriga/perna; o lado, o ombro ou a perna
                     if (typeof Flinch !== 'undefined' && hit.kind !== 'heli' && hit.kind !== 'chopper') {
                         const rp = hit.ref.position;
-                        Flinch.hit(hit.ref, { dx: b.vx, dz: b.vz, y: hy, ox: hx - rp.x, oz: hz - rp.z, power: Math.min(1.3, 0.35 + b.dmg / 40), kind: 'gun' });
+                        Flinch.hit(hit.ref, { dx: b.vx, dz: b.vz, y: hy, ox: hx - rp.x, oz: hz - rp.z, power: pw, kind: 'gun' });
                     }
                     // (onde a bala pegou, para quem leva: a perna derruba o NPC — NPC.takeDamage —, correndo cambaleia — Flinch.stagger)
                     let amount = b.dmg;
                     if (hit.kind !== 'heli' && hit.kind !== 'chopper') {
                         const rp = hit.ref.position;
-                        hit.ref._shot = { y: hy, ox: hx - rp.x, oz: hz - rp.z, dx: b.vx, dz: b.vz, power: Math.min(1.3, 0.35 + b.dmg / 40) };
+                        hit.ref._shot = { y: hy, ox: hx - rp.x, oz: hz - rp.z, dx: b.vx, dz: b.vz, power: pw, imp: body ? null : imp };
                         amount = Gunplay.damage(b.dmg, hit.ref, hit.kind, hy + Combat.ground(hx, hz), hx, hz, b.vx, b.vz, hit.ref._shot);      // (onde pegou e quem leva — Gunplay)
                     }
                     hit.ref.takeDamage(amount, { x: b.px, z: b.pz }, b.owner, undefined, 'gun');
@@ -744,7 +771,6 @@ class Combat {
                         Blood.hit(p.x, p.z, b.vx, b.vz, b.dmg, hit.ref);
                         Blood.wound(hit.ref, b.dmg);
                     }
-                    this.spark(hx, hy, hz, [1, 0.35, 0.3]);
                     AudioFX.hit(hx, hz);
                     if (wasAlive && hit.kind !== 'heli' && hit.kind !== 'chopper') this._bloodBehind(b, hx, hy, hz);      // sangue na parede/chão atrás de quem levou o tiro
                 }

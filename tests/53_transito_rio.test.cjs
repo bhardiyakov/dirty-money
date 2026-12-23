@@ -51,10 +51,10 @@ module.exports = {
             game.dayNight.hour = 13; game.dayNight.apply();
             return { stats: RioTraffic.stats, ow: ow.length, iso, twoWayAve, pairs, opp, trips: ok / (n || 1), aveShare: aveShare / (ok || 1), bad, gpsBad, pkM, pkT, night, deco: { noEntry: StreetDetail.stats.noEntry || 0, laneW: !!RoadArt.DECAL.laneW } };
         });
-        c.ok(st.ow > 300, `${st.ow} trechos de rua local em mão única (${st.stats.onewayLen} u)`);
+        c.ok(st.ow > 240 && st.stats.onewayLen > 10000, `${st.ow} trechos de rua local em mão única (${st.stats.onewayLen} u)`);
         c.ok(st.iso === 0, `nenhum trecho isolado pela mão única (${st.iso}; ${st.stats.reverted} voltaram a mão dupla)`);
         c.ok(st.twoWayAve === 0, 'avenidas, rodovias e a favela seguem de mão dupla');
-        c.ok(st.pairs > 4 && st.opp === st.pairs, `binários: ruas paralelas vizinhas em sentidos opostos (${st.opp}/${st.pairs})`);
+        c.ok(st.pairs >= 4 && st.opp === st.pairs, `binários: ruas paralelas vizinhas em sentidos opostos (${st.opp}/${st.pairs})`);
         c.ok(st.trips > 0.97, `viagens com rota: ${(st.trips * 100).toFixed(0)}%`);
         c.ok(st.aveShare > 0.25, `as rotas usam as avenidas (${(st.aveShare * 100).toFixed(0)}% do caminho em avenida/rodovia/ponte)`);
         c.ok(st.bad === 0, `nenhuma rota pela contramão (${st.bad})`);

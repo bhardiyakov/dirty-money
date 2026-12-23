@@ -922,7 +922,7 @@ Nesse modo a vigia do modo seguro fica travada: ela veria só o céu e desligari
 - **Mínimo, menos desenhos:** sem as antenas e os ar-condicionados instanciados da favela, sem a fiação e sem a faixa de sombra no pé
   dos prédios (8 a 15 desenhos a menos na favela).
 - **Mínimo, cenário e gestão em quadros alternados** (`Config.perf.halfLogic` → `Game._update`). Relógio do céu, clima, semáforos,
-  a rua viva, festas, poças, ronco dos motores, fome, Maracanã e aeroporto rodam a 15 Hz, em dois grupos alternados, com o dt somado.
+  a rua viva, festas, poças, ronco dos motores, fome e aeroporto rodam a 15 Hz, em dois grupos alternados, com o dt somado.
   O que se move na tela (pessoas, carros, bichos, partículas, marcas de pneu) e o que lê os controles continua a cada quadro.
 - **Interface: um módulo por quadro, em rodízio** no aparelho fraco (`UiLoop.flush(1)`). O minimapa e um painel nunca caem no mesmo
   quadro. No Mínimo a interface roda a 40% do ritmo (minimapa a 8 Hz).
@@ -1221,6 +1221,28 @@ A araucária sozinha caiu de ~126 mil para ~50 mil triângulos na mata.
 O filtro dos postes por distância (`Trees3D.cullAdd`, nível Mínimo) podia ler além da lista ao tirar uma malha descartada e
 derrubar a pré-carga: corrigido. Pendente: `tests/73_celular` acusa 231 MB de geometria para um teto de 230 — já no main de
 antes desta rodada.
+
+## Desenho da cena (dezembro de 2026)
+
+O gargalo do desenho é a CPU falando com a placa: chamadas e blocos de uniforms reenviados, mais que triângulos.
+
+- **Plantas do mesmo modelo num desenho só** (`src/render/ThinMerge.js`): a planta é uma malha por espécie, célula e nível de detalhe. Na
+  lista de candidatas do quadro, as que estão à vista e dividem os buffers viram um lote. As malhas das células não mudam (LOD, sombra e
+  streaming seguem com elas). O lote só sobe para a placa quando muda quem está nele. `?juntar=0` desliga.
+- **Blocos de uniforms que não mudam não sobem**: a hora do jogo mudava o sol e o céu um fio por quadro, e cada material reenviava ~1,4 KB.
+  A luz das superfícies anda em passos de 0,002 (`SurfaceLook.STEP`), a das janelas em 1/256, e as fachadas pararam de receber um relógio
+  que nenhum shader lia.
+
+| Centro, 640×360 (renderizador por software) | antes | depois |
+|---|---|---|
+| Médio: chamadas à placa por quadro | 1.870 | 1.624 |
+| Médio: envios de buffer (`bufferSubData`) | 106 | ≤ 65 |
+| Mínimo + 8×: chamadas por quadro | 871 | 809 |
+| Médio: desenhos de planta (teste `desenho_junto`) | 51 | 28 |
+| Médio: quadro completo, câmera parada | ~178 ms | ~181 ms (igual, dentro do ruído) |
+
+O tempo não mudou de forma mensurável no renderizador por software, que gasta quase tudo em pixels. O que caiu foram as chamadas; quanto
+isso vale em FPS só uma placa real diz (`?bench`, com e sem `juntar=0`).
 
 ## Faxina de dezembro de 2026
 

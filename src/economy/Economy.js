@@ -100,7 +100,6 @@ const Economy = {
     // hours: [abre, fecha] (fecha > 24 = passa da meia-noite) | tier: multiplicador do estilo | stock: [id, peso, qtdMax?]
     STYLES: {
         burger:   { label: 'Lanchonete', tier: 1.0, hours: [8, 26], stock: [['burger'], ['bacon'], ['fries'], ['soda'], ['shake'], ['lunch'], ['bottle']] },
-        stadium:  { label: 'Estádio', tier: 1.2, hours: [9, 24], stock: [['hotdog'], ['popcorn'], ['soda'], ['beer'], ['bottle']] },        // (o Colosso: map/Maracana.js)
         mart:     { label: 'Conveniência', tier: 1.0, hours: [0, 24], night: 1.2, stock: [['bottle'], ['soda'], ['snack'], ['lunch'], ['coffee'], ['cake'], ['patch'], ['bag_cross'], ['bag_pack']] },
         pharmacy: { label: 'Farmácia', tier: 1.1, hours: [7, 23], night: 1.2, stock: [['medkit'], ['patch'], ['bottle'], ['juice']] },
         bar:      { label: 'Bar', tier: 1.0, hours: [11, 28], happy: [17, 19], stock: [['beer'], ['shot'], ['snack'], ['fries'], ['soda']] },
@@ -134,13 +133,12 @@ const Economy = {
         residential: { mul: 0.95, label: 'Bairro residencial' },
         industrial: { mul: 0.9, label: 'Zona industrial' },
         city: { mul: 1.0, label: 'Cidade' },
-        roca: { mul: 0.75, label: 'Roça' },
         serra: { mul: 1.65, label: 'Alto da Serra' },
     },
     zoneOf(shop) {
         if (shop.district === 'favela') return this.ZONE.favela;
         if (shop.district === 'island') return this.ZONE.island;
-        if (shop.district === 'roca' || shop.district === 'serra') return this.ZONE[shop.district];
+        if (shop.district === 'serra') return this.ZONE[shop.district];
         return this.ZONE[shop.biome] || this.ZONE.city;
     },
 

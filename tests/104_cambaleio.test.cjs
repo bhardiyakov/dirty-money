@@ -1,7 +1,7 @@
 // CAMBALEIO NA CORRIDA E TIRO NA PERNA (art/Flinch.js — stagger —, player.takeDamage, NPC._shotReact, Ragdoll 'trip'):
 //   • o jogador correndo leva um tiro: NÃO para no clipe 'hurt' — segue correndo, o corpo balança (a mola do cambaleio) e o passo
 //     falha um instante; a pose continua lisa (sem salto entre quadros além do da própria corrida) e o balanço some sozinho;
-//   • parado, o tiro continua tocando o 'hurt' de sempre;
+//   • parado, o corpo balança do mesmo jeito;
 //   • o NPC fugindo leva um tiro no peito: cambaleia e continua fugindo (sem o estado HURT);
 //   • o NPC correndo leva um tiro na PERNA: cai pelo corpo físico (Ragdoll 'trip'), fica no chão, levanta e volta a fugir correndo;
 //   • parado, o tiro na perna também derruba;
@@ -17,7 +17,7 @@ module.exports = {
             Tutorial.skip(); game.player.invulnerable = false; game.player.hp = game.player.maxHp = 5000;
             const C = CityGrid.center(); game.player.teleport(new BABYLON.Vector3(C.x + 3, 0, C.z + 3));
             const M = game.player.char3d && game.player.char3d.model;
-            if (M && M.clip) for (const k of ['idle', 'walk', 'run', 'sprint', 'hurt', 'hurt_b', 'lie', 'lie_f', 'getup', 'getup_f']) M.clip(k + ':none');
+            if (M && M.clip) for (const k of ['idle', 'walk', 'run', 'sprint', 'lie', 'lie_f', 'getup', 'getup_f']) M.clip(k + ':none');
         });
         await gameWait(page, 2, 400000);
 
@@ -60,15 +60,15 @@ module.exports = {
         c.ok(pr.maxStg > 0.06 && pr.stgEnd, `o corpo balança (${(pr.maxStg * 57.3).toFixed(1)}°) e o balanço some sozinho`);
         c.ok(pr.jA < pr.jB + 4, `a pose segue lisa (cabeça ${pr.jA.toFixed(1)} cm/quadro, a corrida sozinha ${pr.jB.toFixed(1)})`);
 
-        // ------------------------------------------------------------------ parado: o 'hurt' de sempre
+        // ------------------------------------------------------------------ parado
         await gameWait(page, 1.2, 200000);
         const still = await page.evaluate(() => {
             const P = game.player, p = P.position;
             P._shot = { y: 1.2, ox: 0, oz: 0, dx: 1, dz: 0, power: 0.9 };
             P.takeDamage(10, { x: p.x - 6, z: p.z }); P._shot = null;
-            return { sp: P.speed, act: P.action ? P.action.name : null };
+            return { sp: P.speed, act: P.action ? P.action.name : null, stg: !!P.actor._stg };
         });
-        c.ok(still.sp < 1 && /^hurt/.test(still.act || ''), `parado, o tiro toca o '${still.act}' de sempre`);
+        c.ok(still.sp < 1 && !still.act && still.stg, 'parado, o corpo também balança (sem clipe de golpe)');
 
         // ------------------------------------------------------------------ NPCs (perto de um pedestre 3D)
         const pick = async (tries = 4) => {

@@ -1114,6 +1114,8 @@ class NpcSheet {
 			const def = CharacterRig.CLIPS[name];
 			if (def && !def.weapons) for (const id of L) if ((c = NpcArt.clip(id, this._key(name, 'none')))) break;
 		}
+		const D = NpcSheet.DUR[name];
+		if (c && D) { c = Object.assign(Object.create(Object.getPrototypeOf(c)), c); c.fps = c.frames / D; }
 		if (!c && w === 'knife') c = this.getClip(name, 'none');            // (faca sem o desenho dela neste atlas: o clipe de mãos livres)
 		if (!c && NpcSheet.ONLY3D[name]) c = this._only3d(name, w);
 		if (!c) c = this._subst(name, w);
@@ -1128,7 +1130,6 @@ class NpcSheet {
 	static get ONLY3D() {
 		return NpcSheet._o3 || (NpcSheet._o3 = {
 			lie_f: { as: 'lie', n: 1, fps: 1, loop: true }, getup_f: { as: 'getup', n: 12, fps: 10, loop: false },          // (de bruços: Ragdoll.prone)
-			hurt_b: { as: 'hurt', n: 6, fps: 12, loop: false }, hurt_l: { as: 'hurt', n: 6, fps: 12, loop: false }, hurt_r: { as: 'hurt', n: 6, fps: 12, loop: false },
 			leap: { as: 'scared', n: 9, fps: 14, loop: false }, limp: { as: 'walk', n: 12, fps: 9, loop: true },
 			takedown: { as: 'punch', n: 12, fps: 12, loop: false },
 			carry: { as: 'walk', n: 12, fps: 9, loop: true }, carry_idle: { as: 'idle', n: 6, fps: 6, loop: true },
@@ -1138,12 +1139,15 @@ class NpcSheet {
 			walk_umb: { as: 'walk', n: 12, fps: 9, loop: true }, idle_umb: { as: 'idle', n: 8, fps: 4, loop: true },
 			dance: { as: 'idle', n: 16, fps: 10, loop: true }, cheer: { as: 'handsup', n: 8, fps: 8, loop: true }, walk_drunk: { as: 'walk', n: 16, fps: 8, loop: true },
 			phone: { as: 'idle', n: 10, fps: 3, loop: true }, beg: { as: 'idle', n: 16, fps: 5, loop: true },
-			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 7, fps: 14, loop: false }, uppercut: { as: 'punchL', n: 7, fps: 14, loop: false }, elbow: { as: 'punch', n: 6, fps: 14, loop: false }, knee: { as: 'kick', n: 7, fps: 14, loop: false }, roundhouse: { as: 'kick', n: 8, fps: 12, loop: false }, rummage: { as: 'pick', n: 9, fps: 8, loop: true },
+			power: { as: 'punch', n: 30, fps: 30, loop: false }, flykick: { as: 'kick', n: 33, fps: 30, loop: false },      // (soco forte e voadora)
+			sprint: { as: 'run', n: 12, fps: 14, loop: true }, hook: { as: 'punch', n: 19, fps: 30, loop: false }, uppercut: { as: 'punchL', n: 19, fps: 30, loop: false }, elbow: { as: 'punch', n: 16, fps: 30, loop: false }, knee: { as: 'kick', n: 19, fps: 30, loop: false }, roundhouse: { as: 'kick', n: 29, fps: 30, loop: false }, rummage: { as: 'pick', n: 9, fps: 8, loop: true },
 			fr_idle: { as: 'idle', n: 16, fps: 5, loop: true }, fr_wave: { as: 'idle', n: 12, fps: 9, loop: true }, fr_take: { as: 'idle', n: 10, fps: 10, loop: false }, fr_pump: { as: 'idle', n: 14, fps: 6, loop: true },      // (frentista: world/GasStation.js)
 			fr_wipe: { as: 'idle', n: 14, fps: 9, loop: true }, fr_card: { as: 'idle', n: 12, fps: 6, loop: true }, fr_joia: { as: 'idle', n: 10, fps: 9, loop: false }, fr_brabo: { as: 'idle', n: 12, fps: 10, loop: true },
 			idle_look: { as: 'idle', n: 16, fps: 6, loop: false }, idle_stretch: { as: 'idle', n: 16, fps: 6, loop: false }, idle_watch: { as: 'idle', n: 14, fps: 6, loop: false },
 		});
 	}
+	// O TEMPO dos golpes refeitos (s; docs/golpes.md): o atlas 2,5D assado antes tem o mesmo clipe mais curto — toca no tempo do novo.
+	static DUR = { punch: 0.6, punchL: 0.46, kick: 26 / 30 };
 	// SUBSTITUTO DA MESMA PESSOA: o atlas deste tipo não tem o clipe (ex.: 'pick', 'vault', 'swing:bat', 'shoot:smg'). Antes caía na folha
 	// antiga (civA/civB) — outra roupa, outra pele, o NPC "trocava de skin" no meio da ação. Agora: o mesmo clipe com outra arma (a pistola,
 	// depois mãos livres) ou um parecido deste atlas, copiado com o NOME, a arma e o TEMPO do pedido (o 3D pede o de verdade pelo nome).
@@ -1179,14 +1183,6 @@ class NpcSheet {
 		const c = Object.assign(Object.create(Object.getPrototypeOf(b)), b);
 		c.name = name; c.loop = V.loop; c.fps = b.frames / (V.n / V.fps); c.only3d = V.as;
 		return c;
-	}
-	// Reação a um golpe/tiro pelo LADO de onde veio (dx, dz: de quem levou até quem acertou; heading: para onde ele olha): pela frente
-	// 'hurt', por trás 'hurt_b', pela direita 'hurt_r', pela esquerda 'hurt_l'.
-	static hurtClip(heading, dx, dz) {
-		if (!dx && !dz) return 'hurt';
-		let a = Math.atan2(dx, dz) - heading; a = Math.atan2(Math.sin(a), Math.cos(a));
-		const A = Math.abs(a);
-		return A < Math.PI / 4 ? 'hurt' : A > Math.PI * 0.75 ? 'hurt_b' : a > 0 ? 'hurt_r' : 'hurt_l';
 	}
 	// Troca o atlas / a lista de atlas (o jogador com outra roupa, machucado…): os clipes são procurados de novo.
 	setChain(list) { this.chain = list.filter(Boolean); this.atlasName = this.chain[0]; this.clips = {}; }

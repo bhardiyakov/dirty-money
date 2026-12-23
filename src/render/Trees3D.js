@@ -10,7 +10,7 @@
 // (a mesma luz do sol e do céu, a mesma sombra, o mesmo dia e noite) e a planta é ESTÁTICA em todos os
 // níveis gráficos (sem vento). As árvores projetam e recebem a sombra do sol e escrevem profundidade: quem passa atrás delas aparece como a
 // silhueta dourada (XRaySilhouette), como atrás dos prédios.
-// Onde entram: WorldBuilder._spriteQuad (as plantas da cidade, dos parques, do Morro do Vigia, do Colosso e do mundo grande —
+// Onde entram: WorldBuilder._spriteQuad (as plantas da cidade, dos parques, do Morro do Vigia e do mundo grande —
 // TerrainBuilder._plant) desvia as espécies daqui para batch.trees; quem monta a malha do batch chama build(). TODO tipo do PropSprites
 // tem modelo aqui (capim, samambaia, flores, juncos, mato seco, pedras, guarda-sol, lixo, entulho, fardo, silo e a mancha do chão):
 // o atlas dos props não é nem montado (PropSprites.lazy).
@@ -133,7 +133,8 @@ const Trees3D = {
             const model = key.slice(0, key.indexOf('@')), n = g.length / 5;
             const mesh = new BABYLON.Mesh(`${name}_${model}${key.slice(key.indexOf('@'))}`, scene);
             mesh._phCat = 2;                                                // (árvore: o teste de desempenho a esconde — render/TestHide.js)
-            this._share(mesh, this._gpu(scene, model, lod));
+            const gpu = this._gpu(scene, model, lod);
+            this._share(mesh, gpu); ThinMerge.join(mesh, gpu);                // (a mesma espécie de várias células sai num desenho só)
             mesh.material = this.material(scene);
             mesh.useVertexColors = true;
             const mats = new Float32Array(n * 16);
@@ -256,7 +257,7 @@ const Trees3D = {
         const F = this._gpu(scene, model, level), N = this._gpu(scene, model, lod);
         if (F.nI > N.nI * 0.75) return null;
         const f = new BABYLON.Mesh(mesh.name + (level < -1 ? '_manto' : '_longe'), scene);
-        this._share(f, F);
+        this._share(f, F); ThinMerge.join(f, F);
         f._phCat = 2;
         f.material = mesh.material; f.useVertexColors = true;
         f.thinInstanceSetBuffer('matrix', mats, 16, false);
@@ -472,7 +473,7 @@ const Trees3D = {
     _tiUpload(mesh, data, count) {
         if (!mesh._tiOn) { mesh._tiOn = true; mesh.thinInstanceSetBuffer('matrix', data, 16, false); }
         else if (count) mesh.thinInstancePartialBufferUpdate('matrix', data.subarray(0, count << 4), 0);
-        mesh.thinInstanceCount = count; mesh._tiX = undefined; mesh._tiFull = false;
+        mesh.thinInstanceCount = count; mesh._tiX = undefined; mesh._tiFull = false; ThinMerge.touch(mesh);
         mesh.isVisible = count > 0;
     },
     // (Ajustes de teste: `?plantaporplanta=0` volta à troca pelo pedaço inteiro, para comparar)
@@ -498,7 +499,7 @@ const Trees3D = {
         }
         if (!m._tiOn) { m._tiOn = true; m.thinInstanceSetBuffer('matrix', dst, 16, false); }
         else if (k) m.thinInstancePartialBufferUpdate('matrix', dst.subarray(0, k << 4), 0);
-        m.thinInstanceCount = k; m._tiX = undefined; m._tiFull = false;
+        m.thinInstanceCount = k; m._tiX = undefined; m._tiFull = false; ThinMerge.touch(m);
         this.culled = (this.culled || 0) + (n - k);
     },
     // Devolve a lista cheia a uma malha que foi filtrada (as que nunca foram seguem no buffer original, sem cópia)
@@ -506,7 +507,7 @@ const Trees3D = {
         if (!m || !m._tiOn || !m._tiSrc || m._tiFull) return;
         const src = m._tiSrc;
         m._tiDst.set(src); m.thinInstancePartialBufferUpdate('matrix', m._tiDst, 0);
-        m.thinInstanceCount = src.length >> 4; m._tiFull = true; m._tiX = undefined;
+        m.thinInstanceCount = src.length >> 4; m._tiFull = true; m._tiX = undefined; ThinMerge.touch(m);
     },
     cullAdd(mesh) { if (mesh) (this._extra || (this._extra = [])).push(mesh); },
     // As instâncias de uma malha de plantas a até R da câmera (as outras ficam fora do buffer da placa): refeito quando a câmera anda
@@ -528,7 +529,7 @@ const Trees3D = {
         }
         if (!m._tiOn) { m._tiOn = true; m.thinInstanceSetBuffer('matrix', dst, 16, false); }
         else if (k) m.thinInstancePartialBufferUpdate('matrix', dst.subarray(0, k << 4), 0);
-        m.thinInstanceCount = k;
+        m.thinInstanceCount = k; ThinMerge.touch(m);
         this.culled = (this.culled || 0) + (n - k);
     },
     _hash(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); },

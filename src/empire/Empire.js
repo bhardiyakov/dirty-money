@@ -20,13 +20,12 @@ class Empire {
             ilha: { name: 'Ilha do Almirante', rich: 1.6, police: 1.3 },
             periferia: { name: 'Periferia', rich: 0.7, police: 0.8 },
             mirante: { name: 'Morro do Mirante', rich: 0.9, police: 0.7 },        // favela do C.P.C (ver FavelaSul)
-            roca: { name: 'Vila da Roça', rich: 0.55, police: 0.55 },             // (map/Bairros.js)
             serra: { name: 'Alto da Serra', rich: 1.9, police: 1.15 },
         };
     }
-    // Distritos fora da gestão da cidade (sem fachada de luxo, extorsão nem domínio): as favelas, a periferia e os bairros do interior.
-    static get OUTSKIRTS() { return ['favela', 'mirante', 'periferia', 'roca', 'serra']; }
-    static get BIOME_DISTRICT() { return { downtown: 'centro', commercial: 'comercio', residential: 'residencial', park: 'residencial', forest: 'periferia', beach: 'orla', industrial: 'industrial', port: 'industrial', resort: 'ilha', favela: 'favela' }; }
+    // Distritos fora da gestão da cidade (sem fachada de luxo, extorsão nem domínio): as favelas, a periferia e o Alto da Serra.
+    static get OUTSKIRTS() { return ['favela', 'mirante', 'periferia', 'serra']; }
+    static get BIOME_DISTRICT() { return { downtown: 'centro', commercial: 'comercio', residential: 'residencial', park: 'residencial', forest: 'periferia', beach: 'orla', industrial: 'industrial', port: 'industrial', resort: 'ilha', lagoa: 'orla', favela: 'favela' }; }
 
     // Estações: [id, nome, dias, descrição, efeitos]
     static get SEASONS() {
