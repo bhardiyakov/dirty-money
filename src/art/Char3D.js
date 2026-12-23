@@ -1437,7 +1437,8 @@ class Char3DActor {
 		// os ossos dos quadros vizinhos misturados por QUATÉRNIO (a rotação gira; a mistura de matrizes encolhia o membro no meio). Com
 		// `cubic` (padrão), Catmull-Rom pelos 4 quadros em volta (C3Q.cubic): sem o tranco a cada quadro-chave; senão, linear entre os 2.
 		const NB = Char3D.BONES, B = K.B, out = this._B, Qk = K.Q || (K.Q = C3Q.ofClip(K)), q = C3Q._q;
-		const cub = this.C.cubic !== false && !Char3D.safe && n > 2 && t > 0;
+		// (K.exact: already sampled at 30/60 fps from the motion itself — a second spline would only round its peaks: linear, shortest path)
+		const cub = this.C.cubic !== false && !K.exact && !Char3D.safe && n > 2 && t > 0;
 		const fa = K.loop ? (f0 - 1 + n) % n : Math.max(0, f0 - 1), fd = K.loop ? (f1 + 1) % n : Math.min(n - 1, f1 + 1);
 		for (let i = 0; i < NB; i++) {
 			const o0 = (f0 * NB + i) * 12, o1 = (f1 * NB + i) * 12, d = i * 12;
@@ -1453,6 +1454,8 @@ class Char3DActor {
 			}
 		}
 		this._sc = K.sc[f0] + (K.sc[f1] - K.sc[f0]) * t;
+		const bind = this._fadeT >= 0 ? K.bind : null, hands = bind && (this._hands || (this._hands = new Float32Array(24)));
+		if (hands) for (let i = 0; i < 12; i++) { hands[i] = out[72 + i]; hands[12 + i] = out[144 + i]; }      // (both hands as the clip has them, before the fade)
 		this._fadeApply();
 		const fn = t < 0.5 ? f0 : f1;
 		this._expr = K.ex ? K.ex[fn] : 0;
@@ -1465,6 +1468,7 @@ class Char3DActor {
 			if (!P) continue;
 			on.add(name);
 			for (let r = 0; r < 3; r++) { P.B[r * 4] = X[r * 3]; P.B[r * 4 + 1] = X[r * 3 + 1]; P.B[r * 4 + 2] = X[r * 3 + 2]; P.B[r * 4 + 3] = X[9 + r]; }
+			if (hands && bind[name] && this._fadeT >= 0) this._carry(P.B, bind[name], hands);
 			if (!P.mesh.isEnabled()) P.mesh.setEnabled(true);
 		}
 		for (const [name, P] of this.props) if (P && !on.has(name) && P.mesh.isEnabled()) P.mesh.setEnabled(false);
@@ -1478,6 +1482,37 @@ class Char3DActor {
 		const L = this._Bl || (this._Bl = new Float32Array(this._B.length)), Pv = this._Bp || (this._Bp = new Float32Array(this._B.length));
 		this._Bp = L; this._Bl = Pv; Pv.set(this._B);
 		this._tp = this._tl; this._tl = Char3D.time;
+	}
+	// CROSS-FADE with a prop: the clip places it in ITS hand, but the hand on screen is still between two poses. Moves the prop (rows 3×4)
+	// by the same rigid motion as the hand that carries it; `kind` 'both' = a bar held by the two hands (their midpoint and direction).
+	/** @param {Float32Array} X @param {'R' | 'L' | 'both'} kind @param {Float32Array} from hands of the clip pose: R at 0, L at 12 */
+	_carry(X, kind, from) {
+		const B = this._B, D = this._cD || (this._cD = new Float32Array(9)), Y = this._cY || (this._cY = new Float32Array(12)), a = this._ca || (this._ca = [0, 0, 0]), b = this._cb || (this._cb = [0, 0, 0]);
+		if (kind === 'both') {
+			let la = 0, lb = 0, dot = 0;
+			const u = this._cu || (this._cu = [0, 0, 0]), v = this._cv || (this._cv = [0, 0, 0]);
+			for (let r = 0; r < 3; r++) {
+				const i = r * 4 + 3; a[r] = (from[i] + from[12 + i]) / 2; b[r] = (B[72 + i] + B[144 + i]) / 2;
+				u[r] = from[i] - from[12 + i]; v[r] = B[72 + i] - B[144 + i]; la += u[r] * u[r]; lb += v[r] * v[r];
+			}
+			la = Math.sqrt(la) || 1; lb = Math.sqrt(lb) || 1;
+			for (let r = 0; r < 3; r++) { u[r] /= la; v[r] /= lb; dot += u[r] * v[r]; }
+			// (smallest turn that takes direction u to v; nearly opposite hands: no turn)
+			const k = dot > -0.95 ? 1 / (1 + dot) : 0, x = k ? u[1] * v[2] - u[2] * v[1] : 0, y = k ? u[2] * v[0] - u[0] * v[2] : 0, z = k ? u[0] * v[1] - u[1] * v[0] : 0, c = k ? dot : 1;
+			D[0] = c + k * x * x; D[1] = k * x * y - z; D[2] = k * x * z + y; D[3] = k * x * y + z; D[4] = c + k * y * y; D[5] = k * y * z - x; D[6] = k * x * z - y; D[7] = k * y * z + x; D[8] = c + k * z * z;
+		} else {
+			const o = kind === 'L' ? 144 : 72, f = kind === 'L' ? 12 : 0;
+			for (let r = 0; r < 3; r++) {
+				a[r] = from[f + r * 4 + 3]; b[r] = B[o + r * 4 + 3];
+				for (let c = 0; c < 3; c++) D[r * 3 + c] = B[o + r * 4] * from[f + c * 4] + B[o + r * 4 + 1] * from[f + c * 4 + 1] + B[o + r * 4 + 2] * from[f + c * 4 + 2];
+			}
+		}
+		for (let i = 0; i < 12; i++) Y[i] = X[i];          // (X is a 4×4: its last row stays)
+		for (let r = 0; r < 3; r++) {
+			const p = D[r * 3], q = D[r * 3 + 1], w = D[r * 3 + 2];
+			for (let c = 0; c < 3; c++) X[r * 4 + c] = p * Y[c] + q * Y[4 + c] + w * Y[8 + c];
+			X[r * 4 + 3] = b[r] + p * (Y[3] - a[0]) + q * (Y[7] - a[1]) + w * (Y[11] - a[2]);
+		}
 	}
 	// TRANSIÇÃO entre clipes: guarda a pose de agora (rotação de cada osso em quatérnio, posição e escala) e, por fadeS segundos
 	// (Config.art.char3d.fade, 0,2 s), mistura a pose do clipe novo com ela — sem o "pulo" de uma pose para a outra.

@@ -182,7 +182,7 @@ function NpcGenAnims(G) {
                 const sh = mm4(B.chest, M4(loc(Bo.chest, Bo['uarm_' + sd]), [so[0] * (A.width || 1), so[1], so[2] * kt]));
                 if (arm[0] === 'ik') {                                           // IK de novo com os braços adultos, no alvo levado ao espaço adulto
                     const T = ikT[sd] = abs_['arm' + sd] ? arm[1] : armTarget(arm[1], arm[4], Bo['uarm_' + sd].t, sh.t, Bo.chest, B.chest, hc, dzW);
-                    const [Ru, Rf] = ik2(sh.t, T, UP2, LO2 - FIST[2] * (A.hand || 1), arm[2], true);
+                    const [Ru, Rf0] = ik2(sh.t, T, UP2, LO2 - FIST[2] * (A.hand || 1), arm[2], true), Rf = arm[5] ? mm3(Rf0, Rz(arm[5])) : Rf0;      // (arm[5]: forearm roll, gripArm)
                     B['uarm_' + sd] = M4(Ru, sh.t);
                     const E = V.add(sh.t, mv3(Ru, [0, 0, -UP2]));
                     B['farm_' + sd] = M4(Rf, E);
@@ -242,7 +242,8 @@ function NpcGenAnims(G) {
                     continue;
                 }
                 let T;
-                if (tag === 'ground') T = ground(Mp.t);
+                if (tag === 'adult') T = M4();                                    // (already authored on the adult skeleton)
+                else if (tag === 'ground') T = ground(Mp.t);
                 else if (tag) T = xf(tag);
                 else {
                     const gp = pt4(Mp, PROP_GRIP[name] ? PROP_GRIP[name][0] : [0, 0, 0]);
@@ -1443,77 +1444,182 @@ function NpcGenAnims(G) {
         return out;
     }
 
+    // ------------------------------------------------------------------ LOT "OTHER": clips authored on the ADULT skeleton
+    // pick, rummage, pickpocket and the gym exercises are closed-form functions of time, so they are sampled ONCE, at the rate the game
+    // asks for (30 or 60 fps): no key poses, no resampling. Feet, fists and props are placed in adult space (what is drawn), so a planted
+    // foot, a grip or a bar on the chest is exact instead of being carried over from the original short skeleton.
+    //
+    // LOT = length (s) and loop of each clip; the frame count at 30 and 60 fps is a whole number, so every frame is exactly 1/fps apart.
+    const LOT = {
+        pick: { seconds: 1.6, loop: true }, rummage: { seconds: 1.5, loop: true }, pickpocket: { seconds: 26 / 30, loop: false },
+        gym_curl: { seconds: 40 / 30, loop: true }, gym_bench: { seconds: 1.5, loop: true }, gym_squat: { seconds: 1.5, loop: true },
+    };
+    // CLIPS entry of a lot clip: 30 fps by default; `exact` tells the runtime that the frames are samples of the motion, not key poses.
+    const lotClip = (name, fn) => {
+        const L = LOT[name], n = Math.round(L.seconds * 30);
+        return { fps: 30, loop: L.loop, k: n, n, exact: true, fn: (w, o, count) => fn(w, count) };
+    };
+    // Bone(s) that carry each prop of the lot: the runtime keeps the prop in the BLENDED hand while two clips cross-fade.
+    const PROP_BIND = { pick: 'R', wallet: 'R', curlbar_w1: 'both', curlbar_w2: 'both', curlbar_w3: 'both', barbell_w1: 'both', barbell_w2: 'both', barbell_w3: 'both' };
+    const CONTACT_RAMP = 0.1;                                                 // s: 3 frames at 30 fps, 6 at 60
+    const smoother = (s) => { const u = clip(s, 0, 1); return u * u * u * (u * (6 * u - 15) + 10); };       // speed and acceleration 0 at both ends
+    // Constraint weight of a prop: 0 until `start`, 1 after `start + ramp` (s), smooth in between.
+    const bindWeight = (time, start, ramp = CONTACT_RAMP) => smoother((time - start) / ramp);
+    const blendM = (a, b, w) => M4(hermR(null, a.R, b.R, null, w), V.lerp(a.t, b.t, w));
+    const adultK = () => G.ADULT || { leg: 1, torso: 1, arm: 1, hand: 1, width: 1 };
+
+    // Hip centre (between the two hip joints) at an adult-space point.
+    function placeHips(p, hip) {
+        p.absPelvis = true;
+        p.pelvis_t = V.sub(V.add(hip, mv3(p.pelvis_R, [0, 0, 3.0])), RIG.pelvis[1]);
+    }
+    // Sole flat on the floor, ankle at [x, y] in adult space; the knee bends towards the toes (stable pole) unless `pole` is given.
+    function plantFoot(p, sd, [x, y], yawD, pole = null) {
+        p.abs = Object.assign(p.abs || {}, { ['leg' + sd]: true });
+        p.leg_ik(sd, [x, y, ANKLE_H], pole || [-sin(deg(yawD)), cos(deg(yawD)), 0], footRot(yawD, 0));
+    }
+    // FOOT LOCK. Frames where the ankle is within `contactThreshold` units of its resting height form a support phase; in it the foot is
+    // held at one anchor (the mean of the phase). The weight ramps in and out over CONTACT_RAMP, except where the phase touches the start
+    // or the end of a clip (or wraps around a loop): there the foot is planted already.
+    function lockFeet(poses, { fps = 30, loop = false, contactThreshold = 0.5 } = {}) {
+        const n = poses.length, ramp = max(2, Math.round(CONTACT_RAMP * fps));
+        for (const sd of ['R', 'L']) {
+            const target = (i) => poses[i].leg[sd][1], down = poses.map((p) => p.leg[sd][0] === 'ik' && !!(p.abs && p.abs['leg' + sd]) && target(poses.indexOf(p))[2] - ANKLE_H < contactThreshold);
+            const all = down.every(Boolean), first = all || !loop ? 0 : down.indexOf(false);      // (a loop starts reading in the air: no phase is cut in two)
+            for (let a = 0; a < n;) {
+                if (!down[(first + a) % n]) { a++; continue; }
+                let b = a;
+                while (b + 1 < n && down[(first + b + 1) % n]) b++;
+                const run = []; for (let k = a; k <= b; k++) run.push((first + k) % n);
+                const anchor = V.mul(run.reduce((acc, i) => V.add(acc, target(i)), [0, 0, 0]), 1 / run.length);
+                const open = all || (!loop && a === 0), close = all || (!loop && b === n - 1);
+                const goal = run.map((i, k) => {
+                    const w = min(open ? 1 : smoother((k + 1) / (ramp + 1)), close ? 1 : smoother((run.length - k) / (ramp + 1)));
+                    const q = target(i); return [q[0] + (anchor[0] - q[0]) * w, q[1] + (anchor[1] - q[1]) * w, q[2]];
+                });
+                run.forEach((i, k) => { poses[i].leg[sd][1] = goal[k]; });
+                a = b + 1;
+            }
+        }
+        return poses;
+    }
+    // Arm that puts the FIST exactly on `target` (adult space). `axis` = direction of the thumb side (a bar runs along it); `pole` = where
+    // the elbow points. Half of the turn between forearm and hand is given to the forearm, as pronation does. `B` = bones of the torso.
+    // `rest` = { R, w }: orientation of the hand to leave from and how much (0..1) of the grip is on.
+    function gripArm(p, sd, B, target, { pole, axis, roll = 0.5, rest = null }) {
+        const A = adultK(), J = B['uarm_' + sd].t, up = UPPER * A.arm, low = LOWER * A.arm, hand = A.hand || 1, reach = low - FIST[2] * hand;
+        const orient = (Rf) => {
+            const z = [Rf[2], Rf[5], Rf[8]], y = nrm(V.sub(axis, V.mul(z, V.dot(axis, z)))), R = G.fromCols(V.cross(y, z), y, z);
+            return rest ? hermR(null, rest.R, R, null, rest.w) : R;
+        };
+        let goal = target, Rf = null, Rh = null;
+        for (let k = 0; k < 3; k++) {                                         // the wrist sits off the fist by the hand's own turn: settles in 3 passes
+            const [Ru, F] = ik2(J, goal, up, reach, pole, true), E = V.add(J, mv3(Ru, [0, 0, -up]));
+            Rf = F; Rh = orient(F);
+            const W = V.sub(target, mv3(Rh, V.mul(FIST, hand))), d = nrm(V.sub(W, E));
+            goal = V.add(W, V.mul(d, reach - low));
+        }
+        const h = tmv3(Rf, [Rh[1], Rh[4], Rh[7]]);
+        p.abs = Object.assign(p.abs || {}, { ['arm' + sd]: true });
+        p.arm[sd] = ['ik', goal, pole.slice(), Rh, 'world', Math.atan2(-h[0], h[1]) * roll];
+    }
+    const fistOf = (B, sd) => pt4(B['hand_' + sd], V.mul(FIST, adultK().hand || 1));
+    // Pitch and yaw (deg) of the GAZE in the world, 0 = level: the neck takes out what pelvis and chest turned. (The game's bodies are drawn
+    // relative to the rest pose, whose head is HEAD_TILT up: that is the level gaze.)
+    function gaze(p, pitchD, yawD = 0) {
+        const T = mm3(p.pelvis_R, p.chest_R), tr = [T[0], T[3], T[6], T[1], T[4], T[7], T[2], T[5], T[8]];
+        p.head_R = mm3(tr, mm3(Rz(deg(yawD)), Rx(deg(pitchD + HEAD_TILT))));
+    }
+
     // ------------------------------------------------------------------ ACADEMIA (minigames/Gym.js): cada clipe é UMA repetição
     // (0 = posição inicial, meio = o ponto de esforço, fim = de volta). O jogador controla o quadro pelo mini-game; os frequentadores
-    // repetem em loop. A "arma" do clipe é a faixa de peso (w1 leve · w2 médio · w3 pesado): muda as anilhas desenhadas.
-    // Vistos de perto (128 px/m): u(t) de cada exercício = o ritmo do mini-game (os pontos de "empacar" de Gym.EX.stick dependem dele).
+    // repetem em loop. A "arma" do clipe é a faixa de peso (w1 leve · w2 médio · w3 pesado): muda as anilhas desenhadas e a carga no corpo.
+    // Os picos (0,42 · 0,5 · 0,55) são os de Gym.EX.stick (os pontos de "empacar").
     const gymTier = (w) => (w === 'w2' || w === 'w3' ? w : 'w1');
-    // Barra entre as duas mãos (ao longo da linha dos punhos).
-    function barInHands(p, prop) {
-        const B = p.bones(), fR = p.fist_world(B, 'R'), fL = p.fist_world(B, 'L');
-        const c = V.mul(V.add(fR, fL), 0.5), x = nrm(V.sub(fR, fL)), z0 = [0, 0, 1];
-        const y = nrm(V.cross(z0, x)), z = V.cross(x, y);
-        p.props.push([prop, M4(G.fromCols(x, y, z), c)]);
-        return c;
+    const LOAD = { w1: 0, w2: 0.5, w3: 1 };
+    // Progress 0 → 1 → 0 of a repetition with its extreme at `peak`. The LIFTING half slows down in the middle as the load grows (sticking
+    // point); the LOWERING half is always controlled. Speed is 0 at both ends: no snap at the lockout, none at the loop seam.
+    function repCurve(t, peak, load, liftFirst) {
+        const lift = (s) => ease(s) + 0.075 * load * sin(TAU * s) * sin(PI * s) ** 2, lower = (s) => lerp(ease(s), smoother(s), 0.35);
+        if (t < peak) return liftFirst ? lift(t / peak) : lower(t / peak);
+        return 1 - (liftFirst ? lower : lift)((t - peak) / (1 - peak));
     }
-    // Rosca direta: de pé, barra curta com pegada por baixo; os cotovelos colados no corpo dobram até a barra chegar ao peito e descem
-    // devagar (a descida é mais lenta que a subida). O tronco fica firme: um pouco à frente embaixo e só 2,5° para trás no topo.
-    function gymCurl(w, n = 12) {
-        const out = [], tier = gymTier(w);
-        for (let i = 0; i < n; i++) {
-            const t = i / n, u = t < 0.42 ? ease(t / 0.42) : 1 - ease((t - 0.42) / 0.58);       // sobe em 42% do ciclo, desce no resto
-            const p = base();
-            p.pelvis_t = [0, 0, -0.4];
-            standLegs(p, 13.6, [0.6, 0.6]);
-            p.chest_R = Rx(deg(-1.5 + 4 * u));
-            p.head_R = Rx(deg(HEAD_TILT - 3 * u));
-            for (const sd of ['R', 'L']) p.arm_fk(sd, { flex: 4 + 18 * u, abd: 9, elbow: 12 + 128 * u, twist: 90 });
-            barInHands(p, 'curlbar_' + tier);
-            out.push(p);
-        }
-        return out;
+    // Bar through both fists (both on the same horizontal line by construction).
+    const barAt = (p, prop, c) => p.props.push([prop, M4(I3(), c), 'adult']);
+    const sampled = (name, n, pose) => lockFeet(Array.from({ length: n }, (_, i) => pose(i / n)), { fps: n / LOT[name].seconds, loop: LOT[name].loop });
+
+    // Biceps curl: palms up, elbows pinned beside the ribs (the upper arm turns only 3°), the bar travels on the forearm's arc. The trunk
+    // answers the load: it leans back a little while the forearms are level (the longest lever) and is upright at both ends.
+    function gymCurl(w, n = 40) {
+        const tier = gymTier(w), load = LOAD[tier], A = adultK(), up = UPPER * A.arm, low = LOWER * A.arm - FIST[2] * (A.hand || 1);
+        return sampled('gym_curl', n, (t) => {
+            const u = repCurve(t, 0.42, load, true), lever = sin(PI * u), p = base();
+            p.pelvis_R = Rx(deg(-0.8 * (1 + load) * lever));
+            p.chest_R = Rx(deg(-1 + (2 + 1.6 * load) * lever));
+            placeHips(p, [0, 0.35 * lever * (1 + load), 43.9]);
+            gaze(p, 2 - 3 * u);
+            for (const [sd, s] of [['R', 1], ['L', -1]]) plantFoot(p, sd, [11.5 * s, 0.5], -12 * s);
+            const B = p.adult().B, C = B.chest, flex = deg(2 + 3 * u), bend = deg(25 + (111 - 6 * load) * u);
+            const x = min(16.4, B.uarm_R.t[0] + 1.6), hand = [];
+            for (const [sd, s] of [['R', 1], ['L', -1]]) {
+                const J = B['uarm_' + sd].t, E = V.add(J, mv3(C.R, [0.09 * s * up, sin(flex) * up, -cos(flex) * up]));
+                hand.push([sd, s, [x * s, E[1] + sin(bend) * low, E[2] - cos(bend) * low], E]);
+            }
+            const bar = V.mul(V.add(hand[0][2], hand[1][2]), 0.5);
+            for (const [sd, s, T, E] of hand) gripArm(p, sd, B, T, { pole: V.sub(E, B['uarm_' + sd].t), axis: [s, 0, 0] });
+            barAt(p, 'curlbar_' + tier, bar);
+            return p;
+        });
     }
-    // Supino: deitado no banco (cabeça para +y, junto ao suporte), pés no chão dos lados; a barra desce até o peito e sobe até os
-    // braços esticarem (travados, dentro do alcance). A barra é colocada pelas mãos (o banco e o suporte vêm no clipe).
-    function gymBench(w, n = 12) {
-        const out = [], tier = gymTier(w), BH = 22.0;                         // altura do estofado (unidades do pacote)
-        for (let i = 0; i < n; i++) {
-            const t = i / n, u = t < 0.5 ? 1 - ease(t / 0.5) : ease((t - 0.5) / 0.5);           // 1 = braços esticados (começa lá em cima)
-            const p = base();
-            p.pelvis_t = [0, -14.0, BH + 3.5 - SKEL.pelvis[1][2]];
-            p.pelvis_R = Rx(deg(-90));
-            p.chest_R = Rx(deg(4));
-            p.head_R = Rx(deg(-6 - 4 * (1 - u)));
-            for (const [sd, s] of [['R', 1], ['L', -1]]) placeFoot(p, sd, [s * 15.0, -34.0, 0], s * 10, 0, [s * 0.5, -0.2, 1.0]);
-            const co = chestOrg(p);
-            for (const [sd, s] of [['R', 1], ['L', -1]]) p.arm_ik(sd, inReach(p, sd, V.add(co, [s * 15.0, 9.0, 8.0 + 18.0 * u]), 0.985), [s * 1.0, -0.4, -0.3]);
-            barInHands(p, 'barbell_' + tier);
-            p.props.push(['gym_bench', M4(I3(), [0, co[1] - 4.0, 0])]);
-            out.push(p);
-        }
-        return out;
+    // Bench press: on the BACK, head towards the rack, shoulder blades and hips on the pad from the first to the last frame, feet flat on
+    // the floor beside the bench. The bar goes from above the shoulders (soft lockout) to the lower chest: a slightly diagonal path.
+    function gymBench(w, n = 45) {
+        const tier = gymTier(w), load = LOAD[tier], pad = 21.8 * G.propK('gym_bench'), hipY = -24.0;
+        return sampled('gym_bench', n, (t) => {
+            const u = 1 - repCurve(t, 0.5, load, false), p = base();               // 1 = arms straight
+            p.pelvis_R = mm3(Rz(PI), Rx(deg(86)));                             // (trunk level, chest a little up: the natural arch)
+            p.chest_R = I3();
+            p.head_R = Rx(deg(HEAD_TILT + 3 - 3 * (1 - u)));
+            placeHips(p, [0, hipY, pad + BENCH.hip]);
+            for (const [sd, s] of [['R', -1], ['L', 1]]) plantFoot(p, sd, [13.5 * s, hipY - 16.0], 180 + 12 * s, [0.25 * s, -0.25, 1.0]);
+            const B = p.adult().B, J = B.uarm_R.t, top = J[2] + BENCH.lockout, bar = [0, J[1] + lerp(-7.0, 0.8, u), lerp(pad + BENCH.touch + 0.9 * girth(), top, u)];
+            for (const sd of ['R', 'L']) {
+                const s = Math.sign(B['uarm_' + sd].t[0]);
+                gripArm(p, sd, B, [BENCH.grip * s, bar[1], bar[2]], { pole: [0.8 * s, -0.55, -0.55], axis: [-s, 0, 0] });
+            }
+            barAt(p, 'barbell_' + tier, bar);
+            p.props.push(['gym_bench', M4(I3(), [0, hipY + 26.5, 0]), 'adult']);
+            return p;
+        });
     }
-    // Agachamento: barra nas costas (sobre o trapézio, presa ao peito: arm_ik 'body'), pegada larga; o quadril vai para TRÁS e para
-    // baixo até as coxas ficarem paralelas ao chão, a pélvis e o tronco inclinam para a FRENTE (Rx(−): ~32° embaixo) com a cabeça olhando
-    // à frente, os joelhos seguem a ponta dos pés (abertos 22°); sobe empurrando. Pés plantados. A gaiola fica em volta.
-    function gymSquat(w, n = 12) {
-        const out = [], tier = gymTier(w);
-        for (let i = 0; i < n; i++) {
-            const t = i / n, u = t < 0.55 ? ease(t / 0.55) : 1 - ease((t - 0.55) / 0.45);       // 0 = de pé, 1 = embaixo (desce devagar)
-            const p = base();
-            p.pelvis_t = [0, -7.0 * u, -0.5 - 13.0 * u];
-            for (const [sd, s] of [['R', 1], ['L', -1]]) p.leg_ik(sd, [15.0 * s, 1.5, ANKLE_H], [0.37 * s, 0.93, 0], footRot(-22 * s, 0));
-            p.pelvis_R = Rx(deg(-18 * u));
-            p.chest_R = Rx(deg(-14 * u));
-            p.head_R = Rx(deg(HEAD_TILT + 24 * u));
-            const C = p.bones().chest;
-            for (const [sd, s] of [['R', 1], ['L', -1]]) p.arm_ik(sd, V.add(C.t, mv3(C.R, [s * 21.0, -4.5, 20.5])), mv3(C.R, [s * 1.0, -0.2, -1.0]), null, 'body');
-            barInHands(p, 'barbell_' + tier);
-            p.props.push(['gym_rack', M4(I3(), [0, 0, 0])]);
-            out.push(p);
-        }
-        return out;
+    // How much broader (+) or narrower (−) than the player's this body is: the bar clears a thicker chest, a thicker back or long hair.
+    const girth = () => RIG.uarm_R[1][0] * (adultK().width || 1) - 14.3;
+    const BENCH = { hip: 7.2, touch: 20.7, lockout: 34.6, grip: 23.0 };        // (units: hips over the pad, bar on the chest over the pad, bar over the shoulder joint, half grip)
+    // Back squat: the bar rests on the upper back and travels on a VERTICAL line over the ankle; the hips go back and down
+    // exactly as much as the lean needs for that. Knees track the toes. More load: a little less depth, a little more lean.
+    function gymSquat(w, n = 45) {
+        const tier = gymTier(w), load = LOAD[tier], ankleY = 3.0, rackY = 1.4;
+        const depth = 25.0 + 1.6 * load, lean = 31 + 5 * load;
+        return sampled('gym_squat', n, (t) => {
+            const u = repCurve(t, 0.55, load, false), p = base(), L = lerp(10, lean, u);
+            p.pelvis_R = Rx(deg(-0.62 * L));
+            p.chest_R = Rx(deg(-0.38 * L));
+            gaze(p, 4 - 9 * u);
+            const z = lerp(43.6, depth, u);
+            placeHips(p, [0, 0, z]);
+            for (const [sd, s] of [['R', 1], ['L', -1]]) plantFoot(p, sd, [14.0 * s, ankleY], -22 * s);
+            const at = (x) => pt4(p.adult().B.chest, [x, SQUAT.barY - 0.8 * abs(girth()), SQUAT.barZ]);
+            placeHips(p, [0, -pt4(p.adult().B.chest, SQUAT.drawn)[1], z]);
+            const B = p.adult().B, C = B.chest;
+            for (const [sd, s] of [['R', 1], ['L', -1]]) gripArm(p, sd, B, at(SQUAT.grip * s), { pole: mv3(C.R, [0.35 * s, -0.5, -1.0]), axis: [-s, 0, 0] });
+            barAt(p, 'barbell_' + tier, at(0));
+            p.props.push(['gym_rack', M4(I3(), [0, rackY, 0]), 'adult']);
+            return p;
+        });
     }
+    // Bar on the back in the chest's own axes, half grip, and where the bar ends up on the DRAWN body, whose arms are shorter than the
+    // generator's (measured on the GLB): that is the point kept on the vertical line, half way between the posts of the rack.
+    const SQUAT = { barY: -9.6, barZ: 21.8, grip: 22.0, drawn: [0, -13.1, 16.3] };
 
     // ------------------------------------------------------------------ reações
     // Levou um golpe: o tronco e a cabeça vão para trás (o máximo na 2ª chave), os braços abrem um pouco e tudo volta ao idle. Pés
@@ -2367,45 +2473,63 @@ function NpcGenAnims(G) {
         }
         return out;
     }
-    // NOVO: arrombar na manha — agachado e debruçado para a FRENTE sobre a fechadura, mexendo a gazua (loop). A fechadura é um ponto
-    // FIXO no mundo (arm_ik 'world': as mãos ficam nela enquanto o corpo respira e balança); a gazua anda numa elipse pequena (sem
-    // quadros parados) e a esquerda segura a tensão.
-    function pickLock(n = 6) {
-        const out = [], lean = 22, pz = -4.0;
-        const ref = base();
-        ref.pelvis_t = [0, 1.0, pz]; ref.pelvis_R = Rx(deg(-lean * 0.35)); ref.chest_R = Rx(deg(-lean * 0.65));
-        const lock = V.add(chestOrg(ref), [1.5, 19.0, 1.0]);                       // a fechadura (à frente do peito, na altura da cintura)
-        for (let i = 0; i < n; i++) {
-            const t = i / n, s = sin(TAU * t), c = cos(TAU * t), p = base();
-            p.leg_ik('R', [11.5, 0.0, ANKLE_H], null, footRot(-12, 0));
-            p.leg_ik('L', [-11.0, 4.5, ANKLE_H], null, footRot(10, 0));
-            p.pelvis_t = [0.4 * c, 1.0 + 0.3 * s, pz + 0.3 * s];
-            p.pelvis_R = mm3(Rz(deg(-2 * c)), Rx(deg(-lean * 0.35)));
-            p.chest_R = mm3(Rz(deg(3 * c)), Rx(deg(-lean * 0.65 - 1.2 * s)));
-            p.head_R = mm3(Rz(deg(4 * s)), Rx(deg(HEAD_TILT - 2 + 1.5 * c)));
-            p.arm_ik('R', V.add(lock, [3.0 + 0.9 * c, 0, 1.0 * s]), [1.0, -0.4, -0.8], null, 'world');
-            p.arm_ik('L', V.add(lock, [-3.5, 0.5, 1.6 - 0.5 * s]), [-1.0, -0.4, -0.8], null, 'world');
-            const B = p.bones(), hR = B.hand_R.R;
-            p.props.push(['pick', M4(mm3(hR, Rx(deg(-70))), V.add(p.fist_world(B, 'R'), mv3(hR, [0, 2.4, -0.4])))]);
-            out.push(p);
-        }
-        return out;
+    // LOCK PICKING (loop; car doors, safes, terminals): a deep staggered crouch with both feet planted, the eyes on the lock. The keyway is a
+    // point FIXED in the world: the pick's tip stays in it while the right hand rakes (two bursts per loop) and the left holds the tension;
+    // the trunk breathes and shifts weight around the hands, never the other way round.
+    function pickLock(n = 48) {
+        const keyway = [1.6, 42.0, 53.8];
+        return sampled('pick', n, (t) => {
+            const a = TAU * t, breath = sin(a), sway = cos(a), rake = sin(5 * a) * (0.55 - 0.45 * cos(2 * a)), p = base();
+            p.pelvis_R = mm3(Rz(deg(-4 - 1.0 * sway)), Rx(deg(-15)));
+            p.chest_R = mm3(Rz(deg(5 + 1.6 * sway)), Rx(deg(-11 - 0.9 * breath)));
+            placeHips(p, [0.5 * sway, -1.5 + 0.25 * breath, 33.0 + 0.35 * breath]);
+            plantFoot(p, 'R', [12.0, -8.0], -16);
+            plantFoot(p, 'L', [-11.5, 7.0], 12);
+            const D = V.sub(keyway, V.add(p.adult().B.head.t, [0, 4.0, 6.0]));
+            gaze(p, 0.85 * (Math.atan2(D[2], Math.hypot(D[0], D[1])) * 180) / PI, -3 + 1.5 * sway);
+            const B = p.adult().B, fist = V.add(keyway, [3.2 + 0.2 * sway, -8.6 + 0.8 * rake, -1.2 + 0.45 * sin(5 * a + 0.9)]);
+            gripArm(p, 'R', B, fist, { pole: [0.9, -0.35, -0.8 + 0.06 * rake], axis: [-0.45, 0.1, 1] });
+            gripArm(p, 'L', B, V.add(keyway, [-4.6, -5.6 + 0.12 * breath, 1.0 - 0.35 * max(0, rake)]), { pole: [-0.9, -0.35, -0.8], axis: [0.5, 0.1, 1] });
+            const grip = V.add(fistOf(p.adult().B, 'R'), [-0.6, 1.6, 0.4]);
+            p.props.push(['pick', M4(lookRot(nrm(V.sub(keyway, grip)), [0, 0, 1]), grip), 'adult']);
+            return p;
+        });
     }
-    // NOVO: furto (carteirada) — do repouso, chega o corpo para a frente e de lado, a direita mergulha baixa no bolso da vítima, pega a
-    // carteira (o jogo dispara o "pegou" na fase 0,5 — Player.YANK: a carteira aparece na mão a partir dali) e a leva ao próprio bolso;
-    // a cabeça olha para o outro lado, disfarçando. Volta ao repouso (sem a carteira: guardada). Pés plantados.
-    function pickpocket(K = 9) {
-        return standAct(K, {
-            lean: [[0, 0], [0.15, 6], [0.34, 15], [0.46, 18], [0.62, 8], [0.8, 1], [1, 0]],
-            yaw: [[0, 0], [0.15, 6], [0.34, 14], [0.46, 16], [0.62, 6], [0.8, -3], [1, 0]],
-            hy: [[0, 0], [0.2, -12], [0.46, -20], [0.7, -12], [1, 0]],
-            py: [[0, 0], [0.34, 1.6], [0.46, 2.0], [0.7, 0.4], [1, 0]], pz: [[0, 0], [0.34, -1.4], [0.46, -1.6], [0.7, -0.4], [1, 0]],
-            R: [[0, REST], [0.15, [10.0, 12.0, -14.0]], [0.34, [6.0, 23.0, -17.0]], [0.46, [5.0, 25.0, -18.0]], [0.62, [10.0, 14.0, -14.0]], [0.77, [14.0, 3.0, -15.0]], [1, REST]],
-            wR: [[0, 0], [0.15, 1], [0.8, 1], [1, 0]],
-        }, (p, t) => {
-            if (t < 0.5 || t >= (K - 1) / K) return;
-            const B = p.bones(), hR = B.hand_R.R;
-            p.props.push(['wallet', M4(hR, V.add(p.fist_world(B, 'R'), mv3(hR, [0, 2.6, -0.6])))]);
+    // PICKPOCKET: from rest, a contained step of the trunk towards the mark; the right hand sinks into the pocket, closes, and pulls at phase
+    // 0.5 (Player.YANK: the game says "got it" and the wallet appears) while the head looks away. The wallet leaves the pocket with a
+    // weight that goes 0 → 1 in CONTACT_RAMP, travels in the hand and is released the same way into the thief's own pocket. Every frame,
+    // rest included, solves the arms by IK from the same elbow plane: there is no FK → IK switch. Feet never leave the floor.
+    const PICKPOCKET = { rest: 0.96, yank: 0.5, stow: 0.8 };
+    function pickpocket(K = 26) {
+        const sec = LOT.pickpocket.seconds, still = idle(1)[0], S = still.adult().B, hip0 = pt4(S.pelvis, [0, 0, -3.0]), kv = (a, t) => keys(a, t), E = PICKPOCKET.rest;
+        const mark = [5.0, 33.0, 47.0], own = [15.2, 5.0, 45.5], home = {};
+        for (const sd of ['R', 'L']) {
+            const J = S['uarm_' + sd].t, f = fistOf(S, sd), d = nrm(V.sub(f, J)), e = V.sub(S['farm_' + sd].t, J);
+            home[sd] = { fist: tmv3(S.chest.R, V.sub(f, S.chest.t)), pole: tmv3(S.chest.R, nrm(V.sub(e, V.mul(d, V.dot(e, d))))), R: mm3([S.chest.R[0], S.chest.R[3], S.chest.R[6], S.chest.R[1], S.chest.R[4], S.chest.R[7], S.chest.R[2], S.chest.R[5], S.chest.R[8]], S['hand_' + sd].R) };
+        }
+        const inHand = (B) => M4(B.hand_R.R, V.add(fistOf(B, 'R'), mv3(B.hand_R.R, [0, 2.6, -0.6])));
+        const body = (t) => {
+            const p = base(), lean = kv([[0, 0], [0.16, 6], [0.36, 19], [0.5, 21], [0.68, 8], [0.84, 2], [E, 0]], t), yaw = kv([[0, 0], [0.16, 4], [0.36, 15], [0.5, 17], [0.68, 4], [0.84, -3], [E, 0]], t);
+            p.pelvis_R = mm3(Rz(deg(yaw * 0.35)), Rx(deg(-lean * 0.4)));
+            p.chest_R = mm3(Rz(deg(yaw * 0.65)), Rx(deg(-lean * 0.6)));
+            placeHips(p, V.add(hip0, [0, kv([[0, 0], [0.36, 2.6], [0.5, 3.0], [0.72, 0.4], [E, 0]], t), kv([[0, 0], [0.18, -0.9], [0.36, -3.2], [0.5, -3.6], [0.72, -0.8], [E, 0]], t)]));
+            gaze(p, kv([[0, 0], [0.4, -9], [0.7, -5], [E, 0]], t), kv([[0, 0], [0.2, -14], [0.48, -24], [0.72, -12], [E, 0]], t));
+            for (const sd of ['R', 'L']) { p.abs = Object.assign(p.abs || {}, { ['leg' + sd]: true }); p.leg_ik(sd, S['foot_' + sd].t, null, S['foot_' + sd].R); }
+            const B = p.adult().B, C = B.chest, rest = (sd) => pt4(C, home[sd].fist);
+            const on = kv([[0, 0], [0.3, 1], [0.62, 1], [E, 0]], t), leaveL = kv([[0, 0], [0.3, 1], [0.6, 1], [E, 0]], t);
+            const path = [[0, rest('R')], [0.16, [12.5, 14.0, 47.0]], [0.36, V.add(mark, [0.8, -3.4, 1.4])], [0.44, mark], [PICKPOCKET.yank, mark], [0.66, V.add(mark, [5.5, -17.0, 2.0])], [0.78, own], [0.85, own], [E, rest('R')]];
+            const arm = (sd, T, w, work) => gripArm(p, sd, B, T, { pole: nrm(V.lerp(mv3(C.R, home[sd].pole), work.pole, w)), axis: work.axis, rest: { R: mm3(C.R, home[sd].R), w } });
+            arm('R', kv(path, t), on, { pole: [0.55, -0.8, -0.2], axis: [-0.35, 0.8, 0.5] });
+            arm('L', V.add(rest('L'), [0.6 * leaveL, 2.4 * leaveL, 1.2 * leaveL]), 0.25 * leaveL, { pole: [-0.5, -0.8, 0], axis: [0.2, 1, 0.2] });
+            return p;
+        };
+        const pocket = inHand(body(PICKPOCKET.yank).adult().B), stowed = M4(inHand(body(0.82).adult().B).R, V.add(own, [-2.6, -1.6, -2.4]));
+        return sampled('pickpocket', K, (t) => {
+            const p = body(t);
+            if (t < PICKPOCKET.yank || t >= (K - 1) / K) return p;
+            const wIn = bindWeight(t * sec, PICKPOCKET.yank * sec - 1 / 60, CONTACT_RAMP), wOut = bindWeight(t * sec, PICKPOCKET.stow * sec);
+            p.props.push(['wallet', blendM(blendM(pocket, inHand(p.adult().B), wIn), stowed, wOut), 'adult']);
+            return p;
         });
     }
     // NOVO: anunciar o assalto — arma apontada (empurrada para a frente e de volta: ameaça), a mão livre faz sinal de "passa tudo"
@@ -2430,23 +2554,22 @@ function NpcGenAnims(G) {
         }
         return out;
     }
-    // NOVO: mexer na bolsa / jaqueta (inventário) — curvado um pouco para a FRENTE olhando para baixo; a esquerda abre a jaqueta e a direita
-    // remexe no bolso de dentro numa volta contínua (loop; sem quadros repetidos). Mãos presas ao peito (arm_ik 'body'), pés plantados.
-    function rummage(n = 9) {
-        const out = [];
-        for (let i = 0; i < n; i++) {
-            const a = TAU * (i / n), s = sin(a), c = cos(a), p = base();
-            standLegs(p, 11.0, [0.4, 1.0], 10);
-            p.pelvis_t = [0.3 * s, 0, -0.6 + 0.2 * c];
-            p.pelvis_R = Rx(deg(-3));
-            p.chest_R = mm3(Rz(deg(6 + 3 * s)), Rx(deg(-6 - 1.5 * c)));
-            p.head_R = mm3(Rz(deg(-6 + 2 * s)), Rx(deg(HEAD_TILT - 22)));
-            const C = p.bones().chest, at = (q) => V.add(C.t, mv3(C.R, q));          // (no referencial do peito)
-            p.arm_ik('L', at([-6.0 + 0.6 * s, 12.5, 9.0 + 0.5 * c]), [-1.0, -0.3, -0.8], null, 'body');
-            p.arm_ik('R', at([2.5 + 2.2 * c, 11.0 - 1.4 * s, 6.0 + 2.6 * s]), [1.0, -0.3, -0.8], null, 'body');
-            out.push(p);
-        }
-        return out;
+    // RUMMAGE (bag, jacket, drawer; loop): bent over a steady base, eyes down. The left hand holds the flap; the right searches on an uneven
+    // closed path (one wide turn plus a smaller, faster one), and shoulder and forearm follow it with small asymmetric swings. Both arms
+    // are IK in the chest's axes on every frame: no FK/IK switch.
+    function rummage(n = 45) {
+        return sampled('rummage', n, (t) => {
+            const a = TAU * t, s = sin(a), c = cos(a), s3 = sin(3 * a + 0.7), c2 = cos(2 * a - 0.4), p = base(), yaw = 5 + 2.4 * s + 0.6 * c2, lean = 15 + 1.1 * c + 0.4 * s3;
+            p.pelvis_R = mm3(Rz(deg(-0.25 * (yaw - 5))), Rx(deg(-0.4 * lean)));
+            p.chest_R = mm3(mm3(Rz(deg(yaw)), Rx(deg(-0.6 * lean))), Ry(deg(0.9 * s + 0.5 * s3)));
+            placeHips(p, [0.45 * s, -1.6, 42.6 + 0.25 * c]);
+            gaze(p, -34 + 1.5 * c2, 2 + 1.5 * s);
+            for (const [sd, k] of [['R', 1], ['L', -1]]) plantFoot(p, sd, [11.5 * k, k > 0 ? -1.5 : 2.0], -11 * k);
+            const B = p.adult().B, C = B.chest, at = (q) => pt4(C, q), dir = (q) => mv3(C.R, q);
+            gripArm(p, 'L', B, at([-6.4 + 0.35 * s, 17.6 + 0.2 * c2, 10.5 + 0.35 * c]), { pole: dir([-1.0, -0.25, -0.75]), axis: dir([0.55, 0.2, 0.9]) });
+            gripArm(p, 'R', B, at([3.4 + 2.3 * c + 0.6 * c2, 16.6 - 1.0 * s + 0.7 * s3, 3.6 + 2.5 * s + 0.7 * s3]), { pole: dir([1.0 + 0.1 * c, -0.25 + 0.1 * s3, -0.75]), axis: dir([-0.6 + 0.15 * s, 0.25, 0.85]) });
+            return p;
+        });
     }
     // NOVO: carregando (maleta / sacola) na mão ESQUERDA — a direita fica livre (ou com a pistola).
     function handBag(p, kind) {
@@ -3657,9 +3780,9 @@ function NpcGenAnims(G) {
         flykick: { fps: 30, loop: false, k: 33, n: 33, fn: seq(() => flyKick()) },
         power: { fps: 30, loop: false, k: 30, n: 30, fn: seq(() => powerPunch()) },
         throw: { fps: 12, loop: false, k: 7, n: 7, fn: seq(() => throwAnim()) },
-        gym_curl: { fps: 9, loop: true, k: 12, n: 14, fn: (w, o, n) => gymCurl(w, n) },               // academia: rosca direta (w1/w2/w3 = faixa de peso)
-        gym_bench: { fps: 8, loop: true, k: 12, n: 14, fn: (w, o, n) => gymBench(w, n) },             // supino
-        gym_squat: { fps: 8, loop: true, k: 12, n: 14, fn: (w, o, n) => gymSquat(w, n) },             // agachamento
+        gym_curl: lotClip('gym_curl', gymCurl),               // academia: rosca direta (w1/w2/w3 = faixa de peso)
+        gym_bench: lotClip('gym_bench', gymBench),            // supino
+        gym_squat: lotClip('gym_squat', gymSquat),            // agachamento
         grenade_pin: { fps: 14, loop: false, k: 10, n: 14, fn: (w, o, n) => grenadePin(n) },        // pegar a granada e puxar o pino
         grenade_hold: { fps: 6, loop: true, k: 6, n: 8, fn: (w, o, n) => holdLoop(n, 'grenade') },   // armada, mirando (a força carregando)
         grenade_throw: { fps: 16, loop: false, k: 7, n: 10, fn: seq(() => throwRelease('grenade')) },
@@ -3721,9 +3844,9 @@ function NpcGenAnims(G) {
         enter: { fps: 10, loop: false, k: 6, n: 9, fn: (w, o, n) => enterCar(n) },
         sitin: { fps: SIT_IN.fps, loop: false, k: SIT_IN.n, n: SIT_IN.n, fn: (w, o, n) => sitIn(w, n) },
         sitout: { fps: SIT_IN.fps, loop: false, k: SIT_IN.n, n: SIT_IN.n, fn: (w, o, n) => sitIn(w, n).reverse() },     // sair do carro: o sitin ao contrário (do banco à porta)          // (só o jogador: L/R = lado da frente do carro)
-        pick: { fps: 7, loop: true, k: 4, n: 6, fn: (w, o, n) => pickLock(n) },
-        pickpocket: { fps: 7, loop: false, k: 6, n: 9, fn: (w, o, n) => pickpocket(n) },
-        rummage: { fps: 8, loop: true, k: 6, n: 9, fn: (w, o, n) => rummage(n) },
+        pick: lotClip('pick', (w, n) => pickLock(n)),
+        pickpocket: lotClip('pickpocket', (w, n) => pickpocket(n)),
+        rummage: lotClip('rummage', (w, n) => rummage(n)),
         idle_hold: { fps: 4, loop: true, k: 4, n: 6, fn: (w, o, n) => holdAnim('idle', w, o && o.hand, n) },
         walk_hold: { fps: 10, loop: true, k: 8, n: 12, fn: (w, o, n) => holdAnim('walk', w, o && o.hand, n) },
         run_hold: { fps: 13, loop: true, k: 8, n: 12, fn: (w, o, n) => holdAnim('run', w, o && o.hand, n) },
@@ -3809,9 +3932,9 @@ function NpcGenAnims(G) {
             if (tagged.has(p) && p.expr !== e) poses[i] = p = clonePose(p);
             tagged.add(p); p.expr = e;
         });
-        return { poses, fps: Math.round(((fps0 * poses.length) / nFor(d.k, w)) * 1e4) / 1e4, loop: d.loopFor && w0 in d.loopFor ? d.loopFor[w0] : d.loop, dirs: d.dirs || 16, n: poses.length };
+        return { poses, fps: Math.round(((fps0 * poses.length) / nFor(d.k, w)) * 1e4) / 1e4, loop: d.loopFor && w0 in d.loopFor ? d.loopFor[w0] : d.loop, dirs: d.dirs || 16, n: poses.length, exact: !!d.exact };
     }
 
-    Object.assign(G, { Pose, setRig, RIG, ik2, armTarget, resample, clonePose, clipPoses, exprOf, HEAD_TILT, ANIMS, CLIPS, CTX, WEAPON_HOLD, SIT_IN, anim: { idle, walk, run, gunIdle, gunWalk, gunRun, gunDraw, holdWeapon, kneelPose, death, getUp } });
+    Object.assign(G, { Pose, setRig, RIG, ik2, armTarget, resample, clonePose, clipPoses, lockFeet, bindWeight, LOT, PROP_BIND, exprOf, HEAD_TILT, ANIMS, CLIPS, CTX, WEAPON_HOLD, SIT_IN, anim: { idle, walk, run, gunIdle, gunWalk, gunRun, gunDraw, holdWeapon, kneelPose, death, getUp } });
     return G;
 }

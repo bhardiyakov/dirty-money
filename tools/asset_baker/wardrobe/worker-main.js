@@ -306,7 +306,8 @@ function c3Clip(m) {
 	// (m.fps: o 3D pede o clipe com mais quadros — 30 por segundo, até 48 — e a mesma duração: o gerador recalcula os de ciclo e reamostra
 	// as sequências; o desenho 2,5D, que custa por quadro, segue com os poucos do atlas)
 	let cd = G.clipDef(name, w0, M.type, { hand: M.spec.hand || null });
-	const want = m.fps > 0 ? Math.min(48, Math.round((cd.poses.length / (cd.fps || 10)) * m.fps)) : 0;
+	// (at 60 fps the cap doubles: the same 1.6 s; a clip marked `exact` is a function of time, so this is its one and only sampling)
+	const want = m.fps > 0 ? Math.min(m.fps > 30 ? 96 : 48, Math.round((cd.poses.length / (cd.fps || 10)) * m.fps)) : 0;
 	if (want > cd.poses.length) { try { cd = G.clipDef(name, w0, M.type, { hand: M.spec.hand || null, n: want }); } catch (e) { /* (fica com os quadros do atlas) */ } }
 	const PR = G.bakeProps(M.spacing * 0.8);
 	const n = cd.poses.length, NB = C3.BONES.length, B = new Float32Array(n * NB * 12), sc = new Float32Array(n), props = [], newProps = {};
@@ -334,7 +335,10 @@ function c3Clip(m) {
 		}
 		props.push(fp);
 	});
-	return { key: m.key, fps: cd.fps, loop: !!cd.loop, n, B, sc, props, newProps, ex, fx };
+	// which hand carries each prop (G.PROP_BIND): Char3DActor keeps it in the blended hand during a cross-fade
+	let bind = null;
+	if (cd.exact) for (const [pn] of props.flat()) if (G.PROP_BIND[pn]) (bind = bind || {})[pn] = G.PROP_BIND[pn];
+	return { key: m.key, fps: cd.fps, loop: !!cd.loop, n, B, sc, props, newProps, ex, fx, exact: !!cd.exact, bind };
 }
 
 let chain = Promise.resolve();

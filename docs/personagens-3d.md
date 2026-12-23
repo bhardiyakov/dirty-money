@@ -744,3 +744,28 @@ A lista não é escrita à mão:
 - `src/tools/AnimCatalog.js` só dá o nome em português e a categoria.
 
 Clipe novo sem entrada no catálogo aparece em **Outros**. O teste `animacoes` exige que essa categoria fique vazia.
+
+## Lote "other": arrombar, revirar, furto e academia (dezembro/2026)
+
+`pick`, `rummage`, `pickpocket`, `gym_curl`, `gym_bench` e `gym_squat` (w1, w2, w3) são escritos direto no **esqueleto adulto** (o que é
+desenhado), como funções do tempo: uma amostragem só, a 30 ou 60 por segundo.
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| `LOT` | `NpcGenAnims.js` | duração e loop de cada clipe. O nº de quadros é inteiro a 30 e a 60. |
+| `Config.art.char3d.clipFps` | `config.js` | 30 (padrão) ou 60 com `?clipfps=60` (o dobro de memória por clipe). |
+| `exact` | clipe → `Char3D._pose` | não passa Catmull-Rom por cima: só a mistura linear pelo caminho mais curto. Os outros clipes seguem com `cubic`. |
+| `lockFeet` | gerador | trava o pé na fase de apoio (`contactThreshold`), com rampa de 0,1 s (3 quadros a 30, 6 a 60). |
+| `gripArm` | gerador | o **punho** exatamente no alvo, a mão alinhada à barra, cotovelo por polo estável, metade da torção no antebraço. |
+| `gaze` | gerador | olhar no mundo (0 = nível): o pescoço desconta o que a pélvis e o peito giraram. |
+| `bindWeight` | gerador | peso 0 → 1 da carteira ao sair do bolso da vítima e ao entrar no do ladrão. |
+| `PROP_BIND` | gerador → `Char3DActor._carry` | na mistura entre clipes, a barra, a gazua e a carteira ficam na mão que está na tela. |
+
+- `pick` é **arrombar fechadura** (carro, cofre, terminal), não pegar do chão. A ponta da gazua fica parada na fechadura.
+- A gaiola de agachamento ficou mais estreita (postes a ±0,54 m): por dentro das anilhas. Antes as anilhas atravessavam os postes.
+- `SQUAT.drawn` e `BENCH` foram ajustados pela malha GLB, que tem o braço mais curto e o tronco mais fino que o gerador.
+- Os picos de cada repetição (0,42 · 0,5 · 0,55) são os de `Gym.EX.stick`. Mudou um, mude o outro.
+- `NpcSheet.DUR` repete a duração de `pick`, `rummage` e `pickpocket`: é o relógio do jogo para esses clipes.
+
+Medir: `node tools/asset_baker/clip_metrics.cjs [--fps=60] [--type=academia_f] [--clips=gym_squat:w2]`. Teste: `tests/139_lote_other.test.cjs`
+(`SHOTS=<pasta>` grava uma foto por exercício).

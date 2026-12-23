@@ -712,9 +712,12 @@ class HeroGLBRig {
 			const g = this.Pc[k];          // glTF → corpo do gerador: (−x·S, z·S, y·S − lift) / u
 			D[0] = (-g[0] * S) / u - B[o + 3]; D[1] = (g[2] * S) / u - B[o + 7]; D[2] = (g[1] * S - (M.lift || 0)) / u - B[o + 11];
 		}
+		const bind = C._curK && C._curK.bind;
 		const near = (x, y, z, o) => { const a = x - B[o + 3], b = y - B[o + 7], c = z - B[o + 11]; return a * a + b * b + c * c; };
-		for (const P of C.props.values()) {
+		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;
+			// (a bar in both hands: its centre is between them — half of each hand's offset)
+			if (bind && bind[name] === 'both') { const X = P.B; for (let r = 0; r < 3; r++) X[r * 4 + 3] += (d.R[r] + d.L[r]) / 2; continue; }
 			const X = P.B, x = X[3], y = X[7], z = X[11], dr = near(x, y, z, 6 * 12), dl = near(x, y, z, 12 * 12);
 			if (Math.min(dr, dl) > 400) continue;               // (mais de 20 unidades de qualquer mão: no corpo)
 			const D = dr <= dl ? d.R : d.L;
@@ -732,8 +735,10 @@ class HeroGLBRig {
 		const B = C._B, c = C.actor.clip, fight = !!(c && /^(punch|kick|fight|brawl|block|guard|jab|hook|uppercut|elbow|knee$|roundhouse|power|flykick|grab|choke|climb|ride_|drive)/.test(c.name));
 		const want = { R: fight || (c && /^(walk_umb|idle_umb)$/.test(c.name)) ? 1 : 0, L: fight ? 1 : 0 }, fac = this.fac;      // (guarda-chuva: a direita fecha no cabo)
 		fac.R = fac.L = null;
+		const bind = C._curK && C._curK.bind;
 		for (const [name, P] of C.props) {
 			if (!P || !P.mesh.isEnabled()) continue;
+			if (bind && bind[name] === 'both') { want.R = want.L = 1; continue; }          // (a bar: both fists closed on it)
 			const X = P.B, dd = (o) => (X[3] - B[o + 3]) ** 2 + (X[7] - B[o + 7]) ** 2 + (X[11] - B[o + 11]) ** 2, dr = dd(72), dl = dd(144);
 			if (Math.min(dr, dl) < 400) {
 				const grip = dr <= dl ? 'R' : 'L', other = grip === 'R' ? 'L' : 'R';
