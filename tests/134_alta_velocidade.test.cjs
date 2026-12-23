@@ -67,6 +67,55 @@ module.exports = {
             return { n, bad, ms: +(ms / n).toFixed(2) };
         });
         c.ok(r.n > 20 && r.bad === 0, `rota válida e igual com os custos guardados (${r.n} rotas, ${r.ms} ms cada)`);
+
+        // a busca dirigida ao destino (A*) acha o MENOR custo: comparada com um Dijkstra simples, sem estimativa
+        const o = await page.evaluate(() => {
+            const R = RioTraffic, N = RoadPlan.edges.length * 2, D = R._dests().all, buf = [], out = { n: 0, pior: 0, falta: 0 };
+            const links = Array.from({ length: N }, (_, s) => R._costs(s, buf));
+            const spent = (s0, L) => { let s = s0, t = 0; for (const e of L) { const K = links[s]; let k = 0; while (k < K.length && RoadPlan.edges[K[k] >> 1] !== e) k += 2; if (k >= K.length) return Infinity; t += K[k + 1]; s = K[k]; } return t; };
+            for (let i = 0; i < 25; i++) {
+                const s0 = ((i * 61) % RoadPlan.edges.length) * 2, dest = D[(i * 29) % D.length];
+                if (!R._valid(s0, true)) continue;
+                const dist = new Float64Array(N).fill(Infinity), fila = [s0]; dist[s0] = 0;
+                while (fila.length) { const s = fila.shift(); for (let k = 0; k < links[s].length; k += 2) { const t = links[s][k], d = dist[s] + links[s][k + 1]; if (d < dist[t] - 1e-9) { dist[t] = d; fila.push(t); } } }
+                let best = Infinity;
+                for (let s = 0; s < N; s++) if (s !== s0 && R._head(s) === dest) best = Math.min(best, dist[s]);
+                const L = R.path(s0, dest);
+                if (!L !== !(best < Infinity)) { out.falta++; continue; }
+                out.n++; if (L) out.pior = Math.max(out.pior, spent(s0, L) - best);
+            }
+            return out;
+        });
+        c.ok(o.n > 15 && o.falta === 0 && o.pior < 1e-6, `a rota dirigida ao destino é a de menor custo: ${JSON.stringify(o)}`);
+
+        // quadros do meio do culling: malha criada entra na hora, destruída sai na hora, e um salto da câmera varre tudo
+        const q = await page.evaluate(() => {
+            const C = game.renderCuller, S = game.scene, has = (m) => { const L = C._candidates(); return L.data.slice(0, L.length).includes(m); };
+            while (C._tick % 3 !== 0) C._candidates();
+            const m = BABYLON.MeshBuilder.CreateBox('t_nova', { size: 1 }, S); m.position.set(Zones.cx, 1, Zones.cz);
+            const nova = has(m), meio = C._tick % 3 !== 0;
+            m.dispose();
+            const morta = has(m);
+            while (C._tick % 3 !== 0) C._candidates();
+            C._lx += 50; C._full = true;
+            const d = BABYLON.MeshBuilder.CreateBox('t_off', { size: 1 }, S); d.position.set(Zones.cx, 1, Zones.cz); d.setEnabled(false); C._candidates();
+            while (C._tick % 3 !== 0) C._candidates();
+            d.setEnabled(true); C._lx += 50;
+            const salto = has(d); d.dispose();
+            return { nova, meio, morta, salto };
+        });
+        c.ok(q.nova && q.meio && !q.morta && q.salto, `culling entre varreduras: ${JSON.stringify(q)}`);
+
+        // a cabine do atropelamento: a mesma forma serve de novo, e as em uso não são destruídas ao passar do limite
+        const k = await page.evaluate(() => {
+            const P = PhysRagdoll, S = game.scene, prof = [[-1, 0.5], [0, 1], [1, 0.5]], a = P.cabShape(S, 't0', prof, 0.8, 0.3, 0.4), same = P.cabShape(S, 't0', prof, 0.8, 0.3, 0.4) === a;
+            const uso = { cab: { shape: a.shape } }; P.live.add(uso);
+            for (let i = 1; i <= P.CABS + 5; i++) P.cabShape(S, 't' + i, prof, 0.8, 0.3, 0.4);
+            const fica = P._cabs.get('t0') === a, n = P._cabs.size; P.live.delete(uso);
+            const perfis = Object.values(CarArt3D._defs), prontos = perfis.filter((D) => D._prof).length;
+            return { same, fica, n, max: P.CABS, fatias: a.kids.length, prontos, perfis: perfis.length };
+        });
+        c.ok(k.same && k.fica && k.n <= k.max && k.fatias === 2 && k.prontos === k.perfis, `forma da cabine guardada e perfis dos carros prontos na carga: ${JSON.stringify(k)}`);
         c.noErrors(errors, 'alta velocidade');
         await close();
     },
