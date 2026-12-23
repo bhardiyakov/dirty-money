@@ -5,6 +5,12 @@
 // esqueleto e é animado pelo mesmo retarget (src/art/HeroGLB.js).
 //
 //   node tools/glb_rig/rig.cjs <entrada.glb> <saída.glb> [--ref assets/personagens/heroi.glb] [--preview prévia.json]
+//        [--cargo yMin,yMax,zMax]   a CARGA nas costas (o baú do entregador): a malha nessa faixa de altura e atrás de zMax fica fora do
+//                                   ajuste e vai inteira, rígida, para o osso do peito (Spine02); um tubo escuro
+//                                   fecha o tronco atrás dela
+//        [--hair 0]                 não procura cabelo comprido (boné, capacete, cabelo raspado): o colete ou o capuz escuro perto do
+//                                   ombro não é preso à cabeça
+//        [--params prévia.json]     pula o ajuste e usa o de uma prévia já feita (só refaz a pele)
 //
 // Como funciona:
 //   1. AJUSTE: o esqueleto da referência é deformado até a malha dela vestir a malha nova — cada osso principal (quadril, coluna, cabeça,
@@ -248,13 +254,18 @@ async function textureColors(img, uv) {
 async function main() {
     const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : d; };
     const refFile = opt('--ref', path.resolve(__dirname, '../../assets/personagens/heroi.glb')), previewFile = opt('--preview', null);
+    const cargo = (opt('--cargo', '') || '').split(',').filter(Boolean).map(Number);
+    const wantHair = opt('--hair', '1') !== '0', paramsFile = opt('--params', null);
     const [inFile, outFile] = args;
     if (!inFile || !outFile) { console.log('uso: node tools/glb_rig/rig.cjs <entrada.glb> <saída.glb> [--ref heroi.glb] [--preview prévia.json]'); process.exit(1); }
     const ref = loadRef(refFile), G = readGLB(inFile), J = G.J;
     const mi = J.nodes.findIndex((n) => n.mesh !== undefined), prim = J.meshes[J.nodes[mi].mesh].primitives[0], A = prim.attributes;
-    const pos = G.acc(A.POSITION), nrm = G.acc(A.NORMAL), uv = A.TEXCOORD_0 !== undefined ? G.acc(A.TEXCOORD_0) : null, idx = G.acc(prim.indices);
+    let pos = G.acc(A.POSITION), nrm = G.acc(A.NORMAL), uv = A.TEXCOORD_0 !== undefined ? G.acc(A.TEXCOORD_0) : null, idx = G.acc(prim.indices);
     const nv = pos.length / 3;
     console.log(`referência: ${ref.joints.length} ossos, ${ref.pos.length / 3} vértices · modelo: ${nv} vértices, ${idx.length / 3} triângulos`);
+
+    const isCargo = (i) => cargo.length === 3 && pos[i * 3 + 1] > cargo[0] && pos[i * 3 + 1] < cargo[1] && pos[i * 3 + 2] < cargo[2];
+    const bodyIdx = cargo.length ? idx.filter((_, k) => { const t = k - (k % 3); return !(isCargo(idx[t]) && isCargo(idx[t + 1]) && isCargo(idx[t + 2])); }) : idx;
 
     // alturas iguais: o modelo novo é medido em relação à referência (o esqueleto acompanha)
     let topR = -1e9, botR = 1e9, topM = -1e9, botM = 1e9;
@@ -268,7 +279,7 @@ async function main() {
         s.v.forEach((v, c) => { for (const [k, w, L] of inf[v]) { const e = m.get(k); const ww = w * s.w[c]; if (e) { e[1] += ww; for (let d = 0; d < 3; d++) e[2][d] += L[d] * ww; } else m.set(k, [k, ww, L.map((x) => x * ww)]); } });
         return [...m.values()].map(([k, w, L]) => [k, w, L.map((x) => x / w)]);
     });
-    const sM = samples(pos, idx, 4000, 2), mPts = new Float32Array(sM.length * 3);
+    const sM = samples(pos, bodyIdx, 4000, 2), mPts = new Float32Array(sM.length * 3);
     sM.forEach((s, i) => { for (let d = 0; d < 3; d++) mPts[i * 3 + d] = s.w[0] * pos[s.v[0] * 3 + d] + s.w[1] * pos[s.v[1] * 3 + d] + s.w[2] * pos[s.v[2] * 3 + d]; });
     const gM = new Grid(mPts, 0.03), rPts = new Float32Array(sR.length * 3);
     // escala inicial: a altura (o quadril fica no lugar, a escala do tronco sobe/desce o resto)
@@ -285,10 +296,10 @@ async function main() {
         for (let i = 0; i < mPts.length; i += 3) b += Math.min(cap, gR.near(mPts[i], mPts[i + 1], mPts[i + 2])[1]);
         return a / (rPts.length / 3) + b / (mPts.length / 3);
     };
-    let x = rig.x.slice(), best = cost(x);
+    let x = paramsFile ? JSON.parse(fs.readFileSync(paramsFile, 'utf8')).params : rig.x.slice(), best = cost(x);
     console.log(`ajuste: erro inicial ${(Math.sqrt(best) * 100).toFixed(2)} cm`);
     const vars = rig.vars;
-    for (let pass = 0; pass < 30; pass++) {
+    for (let pass = 0; pass < (paramsFile ? 0 : 30); pass++) {
         let moved = false;
         for (const v of vars) {
             for (const dir of [1, -1]) {
@@ -333,7 +344,7 @@ async function main() {
         const im = J.images[J.textures[pbr.baseColorTexture.index].source];
         return { mime: im.mimeType, bytes: G.view(im.bufferView) };
     })();
-    const col = uv ? await textureColors(img, uv) : null;
+    const col = uv && wantHair ? await textureColors(img, uv) : null;
     const head = ref.byName.get('Head'), neck = ref.byName.get('NeckTwist01'), sp2 = ref.byName.get('Spine02');
     const hy = jointsP[head][1], ny = jointsP[neck][1], shoulderY = jointsP[ref.byName.get('R_Upperarm')][1];
     let hair = 0;
@@ -385,8 +396,33 @@ async function main() {
         W = N;
         weld();
     }
+    for (let i = 0; i < nv; i++) if (isCargo(i)) { W.fill(0, i * nj, (i + 1) * nj); W[i * nj + sp2] = 1; }
+    // MÃO ou QUADRIL, nunca os dois: o pano pendurado no cinto e a barra da bermuda ficam a um dedo da mão, e esticavam quando o braço sobe.
+    // Vale o que estiver mais perto ANDANDO PELA MALHA: o braço ou o quadril/a coxa.
+    const side = Jr.map((j) => (/Forearm|Hand|Thumb|Index|Mid|Ring|Pinky/.test(j.name) ? 1 : /Hip|Pelvis|Waist|Thigh|Knee|Calf/.test(j.name) ? -1 : 0));
+    const sum = (i, f) => { let s = 0; for (let k = 0; k < nj; k++) if (f(k)) s += W[i * nj + k]; return s; };
+    const walk = (seed) => {
+        const D = new Float32Array(nv).fill(1e9), Q = [];
+        for (let i = 0; i < nv; i++) if (seed(i)) { D[i] = 0; Q.push(i); }
+        for (let q = 0; q < Q.length; q++) for (const j of [...adj[Q[q]], ...members[grp[Q[q]]]]) {
+            const i = Q[q], d = D[i] + Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
+            if (d < D[j] - 1e-6) { D[j] = d; Q.push(j); }
+        }
+        return D;
+    };
+    const toArm = walk((i) => sum(i, (k) => /Upperarm|Elbow/.test(Jr[k].name)) > 0.4), toHip = walk((i) => sum(i, (k) => side[k] < 0) > 0.95);
+    let split = 0;
+    for (let i = 0; i < nv; i++) {
+        if (sum(i, (k) => side[k] > 0) < 0.02 || !(toHip[i] < 1e9 && toArm[i] < 1e9)) continue;
+        const lose = toArm[i] < toHip[i] ? -1 : 1, left = sum(i, (k) => side[k] !== lose);
+        if (left > 0.999) continue;
+        side.forEach((q, k) => { if (q === lose) W[i * nj + k] = 0; });
+        if (left < 0.02) W[i * nj + (lose > 0 ? ref.byName.get('Hip') : ref.byName.get(pos[i * 3] > 0 ? 'L_Hand' : 'R_Hand'))] = 1;
+        split++;
+    }
+    console.log(`mão × quadril: ${split} vértices separados`);
     // os 4 maiores, normalizados
-    const ji = new Uint8Array(nv * 4), jw = new Float32Array(nv * 4);
+    let ji = new Uint8Array(nv * 4), jw = new Float32Array(nv * 4);
     for (let i = 0; i < nv; i++) {
         const o = i * nj, top = [];
         for (let k = 0; k < nj; k++) if (W[o + k] > 1e-4) top.push([W[o + k], k]);
@@ -394,6 +430,55 @@ async function main() {
         const T = top.slice(0, 4), s = T.reduce((a, t) => a + t[0], 0) || 1;
         T.forEach(([w, k], c) => { ji[i * 4 + c] = k; jw[i * 4 + c] = w / s; });
         if (!T.length) { ji[i * 4] = ref.byName.get('Hip'); jw[i * 4] = 1; }
+    }
+
+    // AS COSTURAS coladas: o antebraço no tronco. O triângulo que liga os dois lados fica inteiro no tronco: não estica quando o braço
+    // sobe. Com carga há o miolo por trás: o que estica com o braço à frente (a pose de quem pilota) sai de vez.
+    {
+        const share = (re) => { const on = Jr.map((j) => re.test(j.name)); return (i) => { let s = 0; for (let c = 0; c < 4; c++) if (on[ji[i * 4 + c]]) s += jw[i * 4 + c]; return s; }; };
+        const armOf = share(/Upperarm|Elbow|Forearm|Hand|Thumb|Index|Mid|Ring|Pinky/), foreOf = share(/Forearm|Hand|Thumb|Index|Mid|Ring|Pinky/), trunkOf = share(/Hip|Pelvis|Waist|Spine|Thigh/);
+        const inA = (i) => trunkOf(i) > 0.5, inB = (i) => foreOf(i) > 0.4;
+        const ahead = (i) => {                                               // (o vértice com o braço inteiro girado para a frente, no ombro)
+            const J0 = jointsP[ref.byName.get(pos[i * 3] > 0 ? 'L_Upperarm' : 'R_Upperarm')], w = armOf(i), y = pos[i * 3 + 1] - J0[1], z = pos[i * 3 + 2] - J0[2], a = -1.2, c = Math.cos(a), s = Math.sin(a);
+            return [pos[i * 3], pos[i * 3 + 1] + w * (y * c - z * s - y), pos[i * 3 + 2] + w * (y * s + z * c - z)];
+        };
+        const grows = (T) => T.some((i, c) => { const k = T[(c + 1) % 3], A = ahead(i), B = ahead(k); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) > Math.hypot(pos[i * 3] - pos[k * 3], pos[i * 3 + 1] - pos[k * 3 + 1], pos[i * 3 + 2] - pos[k * 3 + 2]) + 0.03; });
+        const from = Array.from({ length: nv }, (_, i) => i), bind = from.slice(), out = Array.from(idx), copy = new Map();
+        const dup = (i, w) => { const k = i + ':' + w; if (!copy.has(k)) { copy.set(k, from.length); from.push(i); bind.push(w); } return copy.get(k); };
+        let cut = 0;
+        for (let t = 0; t < idx.length; t += 3) {
+            const T = [idx[t], idx[t + 1], idx[t + 2]];
+            if (cargo.length) { if (grows(T)) { out[t] = out[t + 1] = out[t + 2] = -1; cut++; } continue; }
+            if (!T.some(inA) || !T.some(inB)) continue;
+            const a = T.find(inA);
+            T.forEach((i, c) => { out[t + c] = inA(i) ? i : dup(i, a); });
+            cut++;
+        }
+        const grow = (a, n, by) => { const r = new a.constructor(by.length * n); by.forEach((v, i) => { for (let c = 0; c < n; c++) r[i * n + c] = a[v * n + c]; }); return r; };
+        const join = (a, b) => { const r = new a.constructor(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
+        // O MIOLO: atrás da carga o modelo é oco (via-se a rua entre ela e a roupa). Um tubo escuro fecha o tronco por dentro.
+        const core = { pos: [], nrm: [], uv: [], ji: [], jw: [], idx: [] };
+        if (cargo.length && uv) {
+            const rgb = await textureColors(img, uv), front = [], N = 10, base = from.length;
+            for (let i = 0; i < nv; i++) if (!isCargo(i) && trunkOf(i) > 0.6 && pos[i * 3 + 2] > 0) front.push(i);
+            const dark = front.reduce((a, b) => (rgb[a * 3] + rgb[a * 3 + 1] + rgb[a * 3 + 2] <= rgb[b * 3] + rgb[b * 3 + 1] + rgb[b * 3 + 2] ? a : b));
+            const y0 = cargo[0] - 0.02, y1 = cargo[1] - 0.06, R = 6;
+            for (let r = 0; r < R; r++) {
+                const y = y0 + (y1 - y0) * r / (R - 1), L = front.slice().sort((a, b) => Math.abs(pos[a * 3 + 1] - y) - Math.abs(pos[b * 3 + 1] - y)).slice(0, 12);
+                const zf = Math.min(...L.map((i) => pos[i * 3 + 2]).sort((a, b) => b - a).slice(0, 6)) - 0.012, zb = cargo[2] - 0.02, w = new Map();
+                for (const i of L) for (let c = 0; c < 4; c++) if (/Hip|Pelvis|Waist|Spine/.test(Jr[ji[i * 4 + c]].name)) w.set(ji[i * 4 + c], (w.get(ji[i * 4 + c]) || 0) + jw[i * 4 + c]);
+                const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), sw = top.reduce((a, t) => a + t[1], 0);
+                for (let q = 0; q < N; q++) {
+                    const a = q / N * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a), sq = (v) => Math.sign(v) * Math.sqrt(Math.abs(v));      // (seção de cantos redondos)
+                    core.pos.push(sq(cx) * 0.092, y, (zf + zb) / 2 + sq(cz) * (zf - zb) / 2); core.nrm.push(cx, 0, cz); core.uv.push(uv[dark * 2], uv[dark * 2 + 1]);
+                    for (let c = 0; c < 4; c++) { core.ji.push(top[c] ? top[c][0] : 0); core.jw.push(top[c] ? top[c][1] / sw : 0); }
+                    if (r) { const p = base + r * N + q, n = base + r * N + (q + 1) % N; core.idx.push(p, p - N, n, n, p - N, n - N); }
+                }
+            }
+        }
+        pos = join(grow(pos, 3, from), core.pos); nrm = join(grow(nrm, 3, from), core.nrm); if (uv) uv = join(grow(uv, 2, from), core.uv);
+        ji = join(grow(ji, 4, bind), core.ji); jw = join(grow(jw, 4, bind), core.jw); idx = new idx.constructor(out.filter((i) => i >= 0).concat(core.idx));
+        console.log(`costuras: ${cut} triângulos soltos · miolo: ${core.idx.length / 3} triângulos`);
     }
 
     // 3. SAÍDA: o esqueleto ajustado (rotação de bind = a da referência girada pelo ajuste; posição = a junta na malha nova)

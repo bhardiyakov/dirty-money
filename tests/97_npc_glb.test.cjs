@@ -104,7 +104,7 @@ module.exports = {
             return null;
         });
         c.ok(lite && lite.bones < lite.full && lite.cm < 0.01, `esqueleto enxuto deforma igual (${lite ? lite.bones + ' de ' + lite.full + ' ossos, diferença ' + lite.cm.toFixed(4) + ' cm' : 'sem NPC'})`);
-        const dr = st.filter((o) => /^(homem_magro_|mulher_(bikini|vestido|casaco|shorts|careca)|soldado_|pm_|mototaxi|bandido_)/.test(o.model));
+        const dr = st.filter((o) => /^(homem_magro_|mulher_(bikini|vestido|casaco|shorts|careca)|soldado_|pm_|mototaxi|bandido_|socorrista|flanelinha|motoboy)/.test(o.model));
         c.ok(dr.length >= 16, `homens e mulheres já vestidos em pé e pintados (${dr.map((o) => o.model).join(', ')})`);
         // o traje pelo contexto: quem nada vai de sunga ou sem camisa, quem corre de regata, no frio de casaco, indo trabalhar de bermuda
         // e camiseta; o sorteio fica guardado (a mesma pessoa não troca de roupa)
@@ -136,7 +136,7 @@ module.exports = {
             }
             // FARDAS: o tipo → o modelo; na operação metade de balaclava; o mototaxista de colete
             const f = (a, type) => { const P = NpcGLB._forced(a, { type, v: 0 }); return P && P.model; };
-            r.farda = [f({}, 'exercito'), f({}, 'bope_capacete'), f({}, 'bope_touca'), f({}, 'pm_policial_f'), f({}, 'pm_policial'), f({ _mototaxi: true }, 'civil_mano')];
+            r.farda = [f({}, 'exercito'), f({}, 'bope_capacete'), f({}, 'bope_touca'), f({}, 'pm_policial_f'), f({}, 'pm_policial'), f({ _mototaxi: true }, 'civil_mano'), f({}, 'socorrista'), f({}, 'civil_motoboy'), f({ _flanelinha: true }, 'civil_ambulante')];
             let b = 0;
             for (let i = 0; i < 200; i++) if (f({ _op: true }, 'pm_policial') === 'pm_balaclava') b++;
             r.op = b / 200;
@@ -146,9 +146,10 @@ module.exports = {
             return r;
         });
         c.ok(ctxR.sandM >= 0.8 && ctxR.sandF === 1 && ctxR.sandG >= 0.8, `na areia: homens ${Math.round(ctxR.sandM * 100)}% de sunga/sem camisa · mulheres ${Math.round(ctxR.sandF * 100)}% de biquíni · gordo ${Math.round(ctxR.sandG * 100)}% de sunga`);
-        c.ok(ctxR.farda.join() === 'soldado_exercito,pm_bope,pm_balaclava,pm_mulher,pm_homem,mototaxi' && ctxR.op > 0.35 && ctxR.op < 0.65, `fardas (${ctxR.farda.join(', ')}) · operação ${Math.round(ctxR.op * 100)}% de balaclava`);
+        c.ok(ctxR.farda.join() === 'soldado_exercito,pm_bope,pm_balaclava,pm_mulher,pm_homem,mototaxi,socorrista,motoboy,flanelinha' && ctxR.op > 0.35 && ctxR.op < 0.65, `fardas (${ctxR.farda.join(', ')}) · operação ${Math.round(ctxR.op * 100)}% de balaclava`);
+        const NpcFavela = ['bandido_flamengo', 'bandido_vasco', 'bandido_01', 'bandido_02'];
         const gi = ctxR.gIn.n, ge = ctxR.gEdge.n, pIn = (gi.bandido_playboy || 0) / 400, pEdge = (ge.bandido_playboy || 0) / 400;
-        c.ok(pIn < 0.3 && pEdge > 0.35 && pEdge < 0.65 && gi.bandido_flamengo > 100 && gi.bandido_vasco > 100 && ctxR.gIn.green === 1 && ctxR.gEdge.green === 0, `bandidos: no fundo ${Math.round(pIn * 100)}% playboy (Flamengo ${gi.bandido_flamengo}, Vasco ${gi.bandido_vasco}) · na borda ${Math.round(pEdge * 100)}% playboy · pano verde no C.V ${Math.round(ctxR.gIn.green * 100)}%, no C.P.C ${Math.round(ctxR.gEdge.green * 100)}%`);
+        c.ok(pIn < 0.3 && pEdge > 0.35 && pEdge < 0.65 && NpcFavela.every((m) => gi[m] > 50) && ctxR.gIn.green === 1 && ctxR.gEdge.green === 0, `bandidos: no fundo ${Math.round(pIn * 100)}% playboy (${NpcFavela.map((m) => m + ' ' + gi[m]).join(', ')}) · na borda ${Math.round(pEdge * 100)}% playboy · pano verde no C.V ${Math.round(ctxR.gIn.green * 100)}%, no C.P.C ${Math.round(ctxR.gEdge.green * 100)}%`);
         c.ok(ctxR.bikini > 0.7 && ctxR.run > 0.7, `mulheres: nadando ${Math.round(ctxR.bikini * 100)}% de biquíni · correndo ${Math.round(ctxR.run * 100)}% de shorts`);
         c.ok(ctxR.swim > 0.8 && ctxR.jog > 0.5 && ctxR.work > 0.45 && ctxR.cold > 0.3 && ctxR.keep, `traje pelo contexto (nadando ${Math.round(ctxR.swim * 100)}% praia · correndo ${Math.round(ctxR.jog * 100)}% regata · 8h ${Math.round(ctxR.work * 100)}% bermuda e camiseta · noite ${Math.round(ctxR.cold * 100)}% casaco) e guardado na pessoa`);
 

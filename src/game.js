@@ -1116,6 +1116,7 @@ class Game {
 			if (dB) StreetLife.update(this, dB);                                // a rua viva: movimento por hora, acontecimentos, conversas
 			Chaos.update(this, dt);                                       // pedestres entre si: esbarrão, roda de briga, dominó, bêbado, dança, desmaio, dinheiro voando
 			if (typeof StreetIdle !== 'undefined' && dB) StreetIdle.update(this, dB);
+			if (dB) Flanelinhas.update(this, dB);                         // os guardadores de carro da rua
 			if (typeof Bonds !== 'undefined') Bonds.update(this, dt);                  // o olheiro amigo de vigia (npc/Bonds.js)
 			if (typeof Talk !== 'undefined') Talk.update(this, dt);                   // um pedestre puxa assunto com você, e você responde (npc/Talk.js)     // mendigos no centro e na periferia (sentar, ponto e conversa: WanderState)
 			Rescue.update(this, dt);                                      // feridos sangrando, quem liga para o 192 e as ambulâncias

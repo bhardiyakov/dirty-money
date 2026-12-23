@@ -654,6 +654,7 @@ class NPC {
 		if (this.index < 0) this.index = this.nav.crowd.addAgent(pos, this.params, this.transform);
 		else { this.nav.crowd.agentTeleport(this.index, pos); this.nav.crowd.updateAgentParameters(this.index, this.params); }
 		this.role = role;
+		this.flanelinha = null; this.actor._flanelinha = false;
 		this.actor._glbOut = null;                             // (outra pessoa: o traje do modelo GLB é sorteado de novo — NpcGLB.dressFor)
 		if (style) this.setStyle(style);
 		this.target = pos.clone();
