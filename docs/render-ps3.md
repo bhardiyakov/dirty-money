@@ -192,6 +192,9 @@ borda virava uma faixa sem fim, na direção do eixo do mapa (nem era a do sol).
 | Posição | livre: a borda tremia | presa ao texel, nos eixos da luz |
 | Refazer o mapa | todo quadro (Medium: 1 em 2) | só se a janela, o sol, um projetor ou um veículo mudou; no máximo a cada 20 quadros |
 
+Custo medido no Medium (SwiftShader, 60 quadros, centro): 61–62 desenhos por mapa (antes 67–69), mesmo com a janela maior, porque o corte dos
+projetores agora é feito no espaço da luz. Com a câmera parada, 21 mapas refeitos (antes 30). Andando, 30 nos dois.
+
 ### Ar: a causa do corte no horizonte
 A névoa só contava a distância e parava em 76%. O mar e a base dos prédios chegavam ao fim do alcance ainda com cor própria, contra um céu
 que mudava de tom logo acima da linha.
@@ -208,6 +211,7 @@ que mudava de tom logo acima da linha.
 | `maxFogFactor` | 0,76 | 0,76 nos topos, 1 na cota da água |
 | `sunScatteringWeight` | 0,55, só no céu | 0,55, no céu e na névoa |
 
+- A torre alta some na cor do céu que está atrás dela (`atmoSky`), não na da base.
 - O longe perde até 45% da saturação e o branco não fura a névoa.
 - A água vista rasante se dissolve antes da linha do horizonte (`atmoSea`).
 - **Uniforms:** a altura da névoa vai nos que o Babylon já envia (`vFogInfos.w` guarda o teto e o véu) e o sol, em dois `vec4` do bloco do
