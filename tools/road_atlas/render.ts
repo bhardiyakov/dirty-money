@@ -119,7 +119,7 @@ function drawSockets(S: Sheet, A: RoadAtlas, b: Bounds, labels: boolean, k: numb
 		const q = t.bounds;
 		S.add(`<rect x="${S.x(q.minX)}" y="${S.y(q.maxZ)}" width="${S.size(q.maxX - q.minX)}" height="${S.size(q.maxZ - q.minZ)}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="10 6"/>`);
 		for (const side of ['N', 'S', 'L', 'O'] as const) for (const s of t.sockets[side]) socketMark(S, s, side, t.bounds, labels, k);
-		if (q.minX < b.maxX && q.maxX > b.minX) S.text(q.minX + 14 / k, q.maxZ - 34 / k, t.id, 25, `font-weight="700" fill="${INK}" paint-order="stroke" stroke="#ffffff" stroke-width="5"`);
+		if (!labels && q.minX < b.maxX && q.maxX > b.minX) S.text(q.minX + 14 / k, q.maxZ - 34 / k, t.id, 25, `font-weight="700" fill="${INK}" paint-order="stroke" stroke="#ffffff" stroke-width="5"`);
 	}
 }
 
@@ -149,7 +149,7 @@ function drawNames(S: Sheet, edges: readonly Edge[], k: number): void {
 const isShort = (e: Edge, size: number, k: number): boolean => e.lengthM * k < e.name.length * size * 0.58;
 
 const PANEL = 372;                                                                                            // legend beside the map, never over a street
-function legend(x: number, k: number): string {
+function legend(x: number, k: number, title: string): string {
 	const rows = Object.values(CLASS_STYLE).slice().sort((a, b) => b.order - a.order), marks: [string, string][] = [
 		[`<path d="M0 0H34" stroke="${CLASS_STYLE.collector.color}" stroke-width="10"/><path d="M0 -3H34M0 3H34" stroke="#fff" stroke-width="1"/>`, 'rodovia de pista simples com acostamento'],
 		[`<path d="M10 -6L22 0L10 6" fill="none" stroke="${INK}" stroke-width="2.4"/>`, 'sentido das vias de mão única'],
@@ -159,7 +159,7 @@ function legend(x: number, k: number): string {
 		[`<circle cx="17" cy="0" r="8" fill="#fff" stroke="${CLASS_STYLE.collector.color}" stroke-width="3.4"/>`, 'conector de borda (cor = classe, seta = sentido)'],
 	];
 	const h = (rows.length + marks.length) * 24;
-	let out = `<g transform="translate(${x} 0)"><rect width="${PANEL}" height="100%" fill="#ffffff"/><g transform="translate(8 16)">`;
+	let out = `<g transform="translate(${x} 0)"><rect width="${PANEL}" height="100%" fill="#ffffff"/>${title ? `<text x="20" y="32" font-size="20" font-weight="700" fill="${INK}">${title}</text>` : ''}<g transform="translate(8 ${title ? 40 : 16})">`;
 	rows.forEach((r, i) => { out += `<g transform="translate(12 ${22 + i * 24})"><path d="M0 0H34" stroke="${r.color}" stroke-width="8"/><text x="44" y="4" font-size="13" fill="${INK}">${r.label}</text></g>`; });
 	marks.forEach((m, i) => { out += `<g transform="translate(12 ${22 + (rows.length + i) * 24})">${m[0]}<text x="44" y="4" font-size="13" fill="${INK}">${m[1]}</text></g>`; });
 	const bar = 200 * k;
@@ -171,7 +171,7 @@ export function renderSvg(A: RoadAtlas, o: RenderOptions): string {
 	const seen = A.edges.filter((e) => touches(e, o.bounds)), edges = new Map(A.edges.map((e) => [e.id, e])), nodes = new Map(A.nodes.map((n) => [n.id, n]));
 	if (o.terrain) drawTerrain(S, o.terrain, o.bounds); else S.add(`<rect width="100%" height="100%" fill="${LAND}"/>`);
 	drawRoads(S, seen); drawDevices(S, A, edges, nodes); drawArrows(S, seen); drawSockets(S, A, o.bounds, o.labels, o.scale); drawNames(S, seen, o.scale);
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${(W + PANEL).toFixed(0)}" height="${H.toFixed(0)}" viewBox="0 0 ${(W + PANEL).toFixed(0)} ${H.toFixed(0)}" font-family="system-ui, 'Segoe UI', Roboto, sans-serif"><title>${o.title}</title>\n${S}\n${legend(W, o.scale)}</svg>\n`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${(W + PANEL).toFixed(0)}" height="${H.toFixed(0)}" viewBox="0 0 ${(W + PANEL).toFixed(0)} ${H.toFixed(0)}" font-family="system-ui, 'Segoe UI', Roboto, sans-serif"><title>${o.title}</title>\n${S}\n${legend(W, o.scale, o.labels ? o.title : '')}</svg>\n`;
 }
 
 // ---- cross-sections ---------------------------------------------------------------------------------------------------------------
