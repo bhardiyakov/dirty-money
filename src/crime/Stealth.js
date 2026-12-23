@@ -602,11 +602,13 @@ const Stealth = {
 		V.F.set(fx * Math.cos(t), -Math.sin(t), fz * Math.cos(t));
 		I.poseOf(1, anchor, V.U, V.F, V.pos, V.q);
 		I.movePin('pel', V.pos, V.q);
-		// os joelhos: dos quadris (na pose rígida) uma coxa à frente e para baixo
-		const L = D.thigh || 0.4, b = CC.legTilt == null ? 0.6 : CC.legTilt;
+		// os joelhos: dos quadris (na pose rígida) uma coxa à frente e para baixo. O quadril herda a dobra de como o corpo caiu: se ficou
+		// para trás, a coxa abre mais, até o joelho passar `legFwd` à frente do ombro (senão a perna entrava no peito do jogador)
+		const L = D.thigh || 0.4, tilt = CC.legTilt == null ? 0.6 : CC.legTilt, fwd = CC.legFwd == null ? 0.14 : CC.legFwd;
 		for (const [k, bone] of [['kR', 7], ['kL', 13]]) {
 			if (!I.pins.has(k)) continue;
 			I.posePt(bone, anchor, V.U, V.F, V.hip);
+			const back = (anchor.x - V.hip.x) * fx + (anchor.z - V.hip.z) * fz, b = Math.max(tilt, Math.asin(Math.min(0.9, Math.max(0, (back + fwd) / L))));
 			V.k.set(V.hip.x + fx * Math.sin(b) * L, V.hip.y - Math.cos(b) * L, V.hip.z + fz * Math.sin(b) * L);
 			I.movePin(k, V.k);
 		}
