@@ -17,8 +17,26 @@ export type Channelization = 'refuge_island' | 'painted_gore' | 'closed_median' 
 export type RampKind = 'deceleration' | 'acceleration' | 'terminal';
 export type UTurnKind = 'median_needle' | 'roundabout' | 'block_loop' | 'cul_de_sac';
 export type RestrictionKind = 'no_left_turn' | 'no_right_turn' | 'no_straight_on' | 'no_u_turn';
+export type StripKind =
+	| 'sand' | 'verge' | 'promenade' | 'cycleway' | 'sidewalk' | 'bay'                                  // outside the kerbs
+	| 'edge' | 'shoulder' | 'parking' | 'lane' | 'bus_lane' | 'median' | 'barrier';                     // between the kerbs
 
 export interface Bounds { readonly minX: number; readonly minZ: number; readonly maxX: number; readonly maxZ: number }
+
+export interface Strip {
+	readonly kind: StripKind;
+	readonly widthM: number | null;      // null: open strip, up to the water (sand, lawn of the Lagoa)
+	readonly flow: -1 | 0 | 1;           // 1: from fromNode to toNode, -1: the other way, 0: nobody drives on it
+}
+
+// Cross-section of a street, looking from fromNode to toNode. Each list goes from left to right.
+export interface CrossSection {
+	readonly id: string;
+	readonly label: string;
+	readonly left: readonly Strip[];             // from the lots (or the water) to the left kerb
+	readonly carriageway: readonly Strip[];      // from kerb to kerb: adds up to widthM
+	readonly right: readonly Strip[];            // from the right kerb to the lots
+}
 
 export interface Socket {
 	readonly id: string;                 // <tile>.<side>.<n>, n counted from the west (N, S) or from the south (L, O)
@@ -62,6 +80,7 @@ export interface Edge {
 	readonly name: string;
 	readonly class: RoadClass;
 	readonly ctbClass: CtbClass;
+	readonly profile: string;            // CrossSection.id
 	readonly oneWay: boolean;            // true: from fromNode to toNode only
 	readonly lanes: number;              // moving lanes, both ways together
 	readonly speedLimitKmh: number;
@@ -152,6 +171,7 @@ export interface RoadAtlas {
 	readonly grid: { readonly rows: 2; readonly cols: 3; readonly originX: number; readonly originZ: number; readonly tileWidth: number; readonly tileHeight: number };
 	readonly defaults: { readonly uTurnAtNodes: 'prohibited_unless_listed'; readonly drivingSide: 'right' };
 	readonly notes: readonly string[];
+	readonly crossSections: readonly CrossSection[];
 	readonly tiles: readonly Tile[];
 	readonly nodes: readonly AtlasNode[];
 	readonly edges: readonly Edge[];

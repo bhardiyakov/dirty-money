@@ -1,8 +1,9 @@
-// Vector preview of the atlas: `node render.ts atlas.json out.svg [--tile tile_1_1] [--scale 1.2] [--terrain terrain.json] [--labels]`.
+// Vector preview of the atlas: `node render.ts atlas.json out.svg [--tile tile_1_1] [--scale 1.2] [--terrain terrain.json] [--labels]`,
+// or the cross-section of every street type: `node render.ts atlas.json out.svg --sections`.
 // Reads only the JSON contract, so it also draws an atlas that failed the validator (that is when a picture helps most).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { lengthOf, placeAt, slice } from './geometry.ts';
-import { type AtlasNode, type Bounds, type Edge, type Point, type RoadAtlas, type RoadClass, type Side, type Socket } from './types.ts';
+import { type AtlasNode, type Bounds, type CrossSection, type CtbClass, type Edge, type Point, type RoadAtlas, type RoadClass, type Side, type Socket, type Strip, type StripKind } from './types.ts';
 
 // Five hues that stay apart for colour-blind readers (all pairs, OKLab dE >= 8); the local streets are the grey context.
 export const CLASS_STYLE: Readonly<Record<RoadClass, { readonly color: string; readonly label: string; readonly order: number }>> = {
@@ -173,6 +174,36 @@ export function renderSvg(A: RoadAtlas, o: RenderOptions): string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${(W + PANEL).toFixed(0)}" height="${H.toFixed(0)}" viewBox="0 0 ${(W + PANEL).toFixed(0)} ${H.toFixed(0)}" font-family="system-ui, 'Segoe UI', Roboto, sans-serif"><title>${o.title}</title>\n${S}\n${legend(W, o.scale)}</svg>\n`;
 }
 
+// ---- cross-sections ---------------------------------------------------------------------------------------------------------------
+
+const ASPHALT = '#6b6d70';
+const CTB_LABEL: Readonly<Record<CtbClass, string>> = { transito_rapido: 'trânsito rápido', arterial: 'arterial', coletora: 'coletora', local: 'local' };
+const STRIP_STYLE: Readonly<Record<StripKind, { readonly fill: string; readonly label: string; readonly top: number }>> = {      // top: px above the road level
+	sand: { fill: '#e6d6ab', label: 'areia', top: 4 }, verge: { fill: PARK, label: 'gramado', top: 4 }, promenade: { fill: '#cfccc4', label: 'calçadão', top: 6 },
+	cycleway: { fill: '#b4654f', label: 'ciclovia', top: 6 }, sidewalk: { fill: '#cfccc4', label: 'calçada', top: 6 }, bay: { fill: '#8b8d90', label: 'baia', top: 0 },
+	edge: { fill: '#8b8d90', label: '', top: 0 }, shoulder: { fill: '#8b8d90', label: 'acost.', top: 0 }, parking: { fill: '#8b8d90', label: 'estac.', top: 0 },
+	lane: { fill: ASPHALT, label: 'faixa', top: 0 }, bus_lane: { fill: '#2f6fb3', label: 'ônibus', top: 0 }, median: { fill: PARK, label: 'canteiro', top: 6 }, barrier: { fill: INK, label: '', top: 16 },
+};
+
+export function renderSections(A: RoadAtlas): string {
+	const K = 25, OPEN = 3, ROW = 112, W = 1000, sizeOf = (s: Strip): number => (s.widthM ?? OPEN) * K, metres = (v: number): string => v.toFixed(1).replace('.', ',');
+	const rows = A.crossSections.map((c: CrossSection, i): string => {
+		const strips = [...c.left, ...c.carriageway, ...c.right], e = A.edges.find((q) => q.profile === c.id), left = c.left.reduce((w, s) => w + sizeOf(s), 0), road = c.carriageway.reduce((w, s) => w + (s.widthM ?? 0), 0);
+		let x = 360 - left, out = '';
+		for (const s of strips) {
+			const w = sizeOf(s), t = STRIP_STYLE[s.kind], dark = s.flow !== 0, mid = x + w / 2;
+			out += `<rect x="${x.toFixed(1)}" y="${40 - t.top}" width="${w.toFixed(1)}" height="${22 + t.top}" fill="${t.fill}" stroke="#ffffff" stroke-width="1.5"/>`;
+			if (s.flow) out += `<path d="M${mid.toFixed(1)} ${s.flow > 0 ? '57V45M' : '45V57M'}${(mid - 4).toFixed(1)} ${s.flow > 0 ? 49.5 : 52.5}L${mid.toFixed(1)} ${s.flow > 0 ? 45 : 57}L${(mid + 4).toFixed(1)} ${s.flow > 0 ? 49.5 : 52.5}" fill="none" stroke="#ffffff" stroke-width="2"/>`;
+			if (t.label) out += `<text x="${mid.toFixed(1)}" y="77" font-size="11.5" text-anchor="middle" fill="${INK}"${dark ? ' font-weight="600"' : ''}>${t.label}</text><text x="${mid.toFixed(1)}" y="91" font-size="11.5" text-anchor="middle" fill="${MUTED}">${s.widthM === null ? 'livre' : metres(s.widthM)}</text>`;
+			x += w;
+		}
+		const style = e ? CLASS_STYLE[e.class] : CLASS_STYLE.local;
+		return `<g transform="translate(16 ${54 + i * ROW})"><rect x="0" y="2" width="6" height="16" fill="${style.color}"/><text x="14" y="15" font-size="14" font-weight="600" fill="${INK}">${c.label}</text><text x="360" y="15" font-size="12.5" fill="${MUTED}">${c.id} · ${metres(road)} m entre meios-fios${e ? ` · ${e.speedLimitKmh} km/h · ${CTB_LABEL[e.ctbClass]}` : ''}</text>${out}</g>`;
+	});
+	const H = 54 + rows.length * ROW;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, 'Segoe UI', Roboto, sans-serif"><title>Seções transversais</title><rect width="100%" height="100%" fill="#ffffff"/><text x="16" y="30" font-size="17" font-weight="700" fill="${INK}">Seções transversais do atlas</text><text x="376" y="30" font-size="12.5" fill="${MUTED}">larguras em metros; seta para cima = sentido do traçado (de fromNode a toNode)</text>\n${rows.join('\n')}\n</svg>\n`;
+}
+
 export function atlasBounds(A: RoadAtlas, tileId?: string): Bounds {
 	const T = A.tiles.filter((t) => !tileId || t.id === tileId);
 	if (!T.length) throw new Error(`unknown tile ${tileId}`);
@@ -182,9 +213,9 @@ export function atlasBounds(A: RoadAtlas, tileId?: string): Bounds {
 function main(argv: readonly string[]): void {
 	const value = (flag: string): string | undefined => { const i = argv.indexOf(flag); return i < 0 ? undefined : argv[i + 1]; };
 	const [input, output] = argv;
-	if (!input || !output) { console.error('usage: node render.ts atlas.json out.svg [--tile id] [--scale px_per_m] [--terrain file] [--labels]'); process.exit(2); }
+	if (!input || !output) { console.error('usage: node render.ts atlas.json out.svg [--tile id] [--scale px_per_m] [--terrain file] [--labels] | --sections'); process.exit(2); }
 	const atlas = JSON.parse(readFileSync(input, 'utf8')) as RoadAtlas, tile = value('--tile'), terrain = value('--terrain');
-	const svg = renderSvg(atlas, {
+	const svg = argv.includes('--sections') ? renderSections(atlas) : renderSvg(atlas, {
 		bounds: atlasBounds(atlas, tile), scale: Number(value('--scale') ?? (tile ? 1.6 : 0.9)), labels: argv.includes('--labels'), title: tile ?? 'Atlas viário 3 x 2',
 		...(terrain ? { terrain: JSON.parse(readFileSync(terrain, 'utf8')) as Terrain } : {}),
 	});

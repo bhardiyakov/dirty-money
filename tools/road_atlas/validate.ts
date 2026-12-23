@@ -2,13 +2,13 @@
 // It trusts nothing from the compiler: it reads the JSON, measures the geometry again and drives the graph state by state.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { bendAround, dist, lengthOf, nearestOn, placeAt, turnDeg } from './geometry.ts';
-import { OPPOSITE, type AtlasNode, type CtbClass, type Edge, type RoadAtlas, type RoadClass, type Side, type Socket, type TileId } from './types.ts';
+import { OPPOSITE, type AtlasNode, type CrossSection, type CtbClass, type Edge, type RoadAtlas, type RoadClass, type Side, type Socket, type Strip, type StripKind, type TileId } from './types.ts';
 
 export interface Violation { readonly where: string; readonly message: string }
 export interface RuleResult { readonly id: string; readonly title: string; readonly checked: number; readonly violations: readonly Violation[] }
 export interface TileMetrics {
 	readonly km: number; readonly kmByClass: Readonly<Partial<Record<RoadClass, number>>>; readonly oneWayPct: number; readonly dualPct: number;
-	readonly singlePerDual: number; readonly xPct: number; readonly junctions: number; readonly crossings: number;
+	readonly singlePerDual: number | null; readonly xPct: number; readonly junctions: number; readonly crossings: number;
 }
 export interface Report { readonly ok: boolean; readonly rules: readonly RuleResult[]; readonly metrics: Readonly<Record<string, TileMetrics>> }
 
@@ -24,6 +24,11 @@ export const LIMITS = {
 	crossingBendDeg: 12,            // turn of the road within 9 m of the stripes
 	bridgeClearM: 25,               // from the bridge head to the next junction
 	returnToCrossingM: 12,
+	laneM: [2.7, 3.9],              // moving lane
+	busLaneM: 3.2,
+	parkingM: 2.1,
+	cyclewayM: 2.5,                 // both ways
+	sidewalkM: 1.5,
 } as const;
 const SPEED: Readonly<Record<CtbClass, number>> = { transito_rapido: 80, arterial: 60, coletora: 40, local: 30 };       // CTB art. 61, par. 1
 const DUAL_ALLOWED = new Set<RoadClass>(['expressway', 'coastal_arterial', 'bridge_approach']);
@@ -127,6 +132,47 @@ function checkContract(A: Atlas): RuleResult {
 	return R.result();
 }
 
+// Strip by strip: what the edge says about itself is what its cross-section draws.
+function checkSections(A: Atlas): RuleResult {
+	const R = new Rule('sections', 'Seção transversal: faixas, canteiro, baias, ciclovia e calçadas somam a largura da via'), byId = new Map(A.raw.crossSections.map((c) => [c.id, c]));
+	const has = (S: readonly Strip[], ...kinds: readonly StripKind[]): boolean => S.some((s) => kinds.includes(s.kind)), wide = (s: Strip, m: number): boolean => s.widthM !== null && s.widthM >= m - 1e-9;
+	for (const c of A.raw.crossSections) {
+		const moving = c.carriageway.filter((s) => s.flow !== 0), outside = [...c.left, ...c.right], order = moving.map((s) => s.flow);
+		R.check(moving.length > 0 && moving.every((s) => s.kind === 'lane' || s.kind === 'bus_lane') && [...c.carriageway, ...outside].every((s) => s.flow !== 0 || (s.kind !== 'lane' && s.kind !== 'bus_lane')), c.id, 'sentido fora de uma faixa de rolamento');
+		R.check(order.every((f, i) => i === 0 || f >= order[i - 1]), c.id, 'mão inglesa: quem vem do outro lado tem de estar à esquerda');
+		R.check(moving.every((s) => wide(s, s.kind === 'bus_lane' ? LIMITS.busLaneM : LIMITS.laneM[0]) && (s.widthM as number) <= LIMITS.laneM[1]), c.id, 'largura de faixa fora do padrão');
+		R.check(c.carriageway.every((s) => s.widthM !== null), c.id, 'pista sem largura definida');
+		R.check(!has(c.carriageway, 'sand', 'verge', 'promenade', 'cycleway', 'sidewalk', 'bay') && !has(outside, 'edge', 'shoulder', 'parking', 'lane', 'bus_lane', 'median', 'barrier'), c.id, 'calçada, ciclovia ou baia no meio da pista');
+		const split = c.carriageway.findIndex((s) => s.kind === 'median' || s.kind === 'barrier');
+		R.check(split < 0 || (c.carriageway.slice(0, split).every((s) => s.flow !== 1) && c.carriageway.slice(split).every((s) => s.flow !== -1)), c.id, 'separador fora do meio dos dois sentidos');
+		for (const s of [...c.carriageway, ...outside]) {
+			if (s.kind === 'parking') R.check(wide(s, LIMITS.parkingM) && besideKerb(c, s), c.id, 'estacionamento estreito ou longe do meio-fio');
+			if (s.kind === 'cycleway') R.check(wide(s, LIMITS.cyclewayM), c.id, 'ciclovia estreita');
+			if (s.kind === 'sidewalk' || s.kind === 'promenade') R.check(wide(s, LIMITS.sidewalkM), c.id, 'calçada estreita');
+		}
+	}
+	for (const e of A.raw.edges) {
+		const c = byId.get(e.profile);
+		R.check(!!c, e.id, `seção ${e.profile} inexistente`);
+		if (!c) continue;
+		const moving = c.carriageway.filter((s) => s.flow !== 0), width = c.carriageway.reduce((w, s) => w + (s.widthM ?? 0), 0);
+		R.check(Math.abs(width - e.widthM) < 0.05, e.id, `a seção soma ${width.toFixed(2)} m e a via tem ${e.widthM} m`);
+		R.check(moving.length === e.lanes, e.id, `${moving.length} faixas na seção e ${e.lanes} na via`);
+		R.check(e.oneWay ? moving.every((s) => s.flow === 1) : moving.some((s) => s.flow === 1) && moving.some((s) => s.flow === -1), e.id, 'o sentido das faixas não é o da via');
+		R.check(has(c.carriageway, 'median') === (e.median === 'planted_median') && has(c.carriageway, 'barrier') === (e.median === 'jersey_barrier'), e.id, 'canteiro diferente do declarado');
+		R.check(has(c.carriageway, 'bus_lane') === e.hasBusLane, e.id, 'faixa de ônibus diferente da declarada');
+		R.check(has(c.carriageway, 'parking') === (e.shoulderType === 'parking_lane') && has([...c.left, ...c.right], 'bay') === (e.shoulderType === 'bus_bay') && has(c.carriageway, 'shoulder') === (e.shoulderType === 'paved_shoulder'), e.id, `lateral diferente de ${e.shoulderType}`);
+		const l = has(c.left, 'sidewalk', 'promenade'), r = has(c.right, 'sidewalk', 'promenade');
+		R.check(e.sidewalks === (l && r ? 'both' : l ? 'left' : r ? 'right' : 'none'), e.id, 'calçadas diferentes das declaradas');
+		if (e.class === 'expressway') R.check(!has([...c.left, ...c.carriageway, ...c.right], 'sidewalk', 'promenade', 'cycleway', 'bay', 'parking'), e.id, 'via expressa com acesso a pé ou parada');
+	}
+	return R.result();
+}
+function besideKerb(c: CrossSection, s: Strip): boolean {
+	const inner = c.carriageway.filter((q) => q.kind !== 'edge');
+	return inner[0] === s || inner[inner.length - 1] === s;
+}
+
 // ---- 2. sockets -------------------------------------------------------------------------------------------------------------------
 
 function checkSockets(A: Atlas): RuleResult {
@@ -179,7 +225,7 @@ function checkMedians(A: Atlas): RuleResult {
 	}
 	const all = metricsOf(A, A.raw.edges.map((e) => e.id), null);
 	R.check(all.dualPct <= LIMITS.maxDualPct, 'atlas', `${all.dualPct}% da malha em pista dupla`);
-	R.check(all.singlePerDual >= LIMITS.minSinglePerDual, 'atlas', `só ${all.singlePerDual} km de pista única por km de pista dupla`);
+	R.check(all.singlePerDual === null || all.singlePerDual >= LIMITS.minSinglePerDual, 'atlas', `só ${all.singlePerDual} km de pista única por km de pista dupla`);
 	return R.result();
 }
 
@@ -395,14 +441,14 @@ function metricsOf(A: Atlas, ids: readonly string[], tile: TileId | null): TileM
 	for (const k of Object.keys(by) as RoadClass[]) by[k] = Math.round((by[k] as number) * 100) / 100;
 	const dual = km(E.filter(isDual)), I = A.raw.intersections.filter((i) => !tile || i.tileId === tile);
 	return {
-		km: Math.round(km(E) * 100) / 100, kmByClass: by, oneWayPct: r1(km(E.filter((e) => e.oneWay)) / all * 100), dualPct: r1(dual / all * 100), singlePerDual: dual ? r1((km(E) - dual) / dual) : Infinity,
+		km: Math.round(km(E) * 100) / 100, kmByClass: by, oneWayPct: r1(km(E.filter((e) => e.oneWay)) / all * 100), dualPct: r1(dual / all * 100), singlePerDual: dual ? r1((km(E) - dual) / dual) : null,
 		xPct: r1(I.filter((i) => i.shape === 'X').length / (I.length || 1) * 100), junctions: I.length, crossings: A.raw.pedestrianCrossings.filter((c) => !tile || c.tileId === tile).length,
 	};
 }
 
 export function validate(raw: RoadAtlas): Report {
 	const A = new Atlas(raw);
-	const rules = [checkContract, checkSockets, checkBorders, checkMedians, checkGrid, checkAngles, checkRamps, checkRoundabouts, checkBridges, checkCrossings, checkSpeeds, checkReturns, checkFlow].map((f) => f(A));
+	const rules = [checkContract, checkSections, checkSockets, checkBorders, checkMedians, checkGrid, checkAngles, checkRamps, checkRoundabouts, checkBridges, checkCrossings, checkSpeeds, checkReturns, checkFlow].map((f) => f(A));
 	const metrics: Record<string, TileMetrics> = { atlas: metricsOf(A, raw.edges.map((e) => e.id), null) };
 	for (const t of raw.tiles) metrics[t.id] = metricsOf(A, raw.edges.filter((e) => e.tileId === t.id).map((e) => e.id), t.id);
 	return { ok: rules.every((r) => r.violations.length === 0), rules, metrics };
@@ -411,7 +457,7 @@ export function validate(raw: RoadAtlas): Report {
 export function printReport(report: Report): string {
 	const lines = report.rules.map((r) => `${r.violations.length ? 'FALHA' : 'ok   '} ${r.id.padEnd(12)} ${String(r.checked).padStart(6)} verificações  ${r.title}${r.violations.slice(0, 12).map((v) => `\n        ${v.where}: ${v.message}`).join('')}${r.violations.length > 12 ? `\n        ... mais ${r.violations.length - 12}` : ''}`);
 	lines.push('', 'setor         km   mão única  pista dupla  pista única por km de dupla  X    cruzamentos  faixas');
-	for (const [id, m] of Object.entries(report.metrics)) lines.push(`${id.padEnd(10)} ${m.km.toFixed(1).padStart(5)}  ${`${m.oneWayPct}%`.padStart(8)}  ${`${m.dualPct}%`.padStart(11)}  ${String(m.singlePerDual).padStart(27)}  ${`${m.xPct}%`.padStart(5)}  ${String(m.junctions).padStart(8)}  ${String(m.crossings).padStart(6)}`);
+	for (const [id, m] of Object.entries(report.metrics)) lines.push(`${id.padEnd(10)} ${m.km.toFixed(1).padStart(5)}  ${`${m.oneWayPct}%`.padStart(8)}  ${`${m.dualPct}%`.padStart(11)}  ${String(m.singlePerDual ?? 'sem pista dupla').padStart(27)}  ${`${m.xPct}%`.padStart(5)}  ${String(m.junctions).padStart(8)}  ${String(m.crossings).padStart(6)}`);
 	return `${lines.join('\n')}\n\n${report.ok ? 'ATLAS VÁLIDO' : 'ATLAS REJEITADO'}`;
 }
 

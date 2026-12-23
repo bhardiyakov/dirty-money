@@ -34,7 +34,7 @@ export const FRAME: readonly StreetSpec[] = [
 	street('ve_lo', 'Acesso Lagoa', 'needle', '>', [[-535, -682], [-528, -652], [-512, -622], [-491, -604]]),
 	street('ve_li', 'Acesso Lagoa', 'needle', '>', [[-492, -534], [-510, -520], [-527, -490], [-535, -458]]),
 	street('ve_ao', 'Acesso Acácias', 'needle', '>', [[-535, -440], [-541, -464], [-550, -495], [-551, -512]]),
-	street('ma_a', 'Marginal Acácias', 'frontage', '>', [[-551, -512], [-551, -598]], { sidewalks: 'right' }),
+	street('ma_a', 'Marginal Acácias', 'frontage_wall', '>', [[-551, -512], [-551, -598]]),
 	street('ve_ai', 'Acesso Acácias', 'needle', '>', [[-551, -598], [-550, -614], [-541, -648], [-535, -668]]),
 
 	// ---- Avenida dos Lagos: the east-west BRT avenue of the west side

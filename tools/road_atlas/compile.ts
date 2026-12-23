@@ -1,8 +1,8 @@
 // Turns the design (streets as centre lines) into the atlas graph: junctions, tiles, sockets, controls, ramps, returns and crossings.
-import { bendAround, crossingsOf, degrees, dist, fillet, lengthOf, nearestOn, placeAt, round2, slice, turnDeg } from './geometry.ts';
-import { SECTIONS, type Design, type RoundaboutSpec, type Section, type StreetSpec } from './design/spec.ts';
+import { bendAround, crossingsOf, dist, fillet, lengthOf, nearestOn, placeAt, round2, slice, turnDeg } from './geometry.ts';
+import { hasBusLane, lanesOf, SECTIONS, sidewalksOf, widthOf, type Design, type RoundaboutSpec, type Section, type SectionId, type StreetSpec } from './design/spec.ts';
 import {
-	GRID, OPPOSITE, type AtlasNode, type Bounds, type Channelization, type Control, type Direction, type Edge, type Intersection, type JunctionShape, type NodeKind,
+	GRID, OPPOSITE, type AtlasNode, type Bounds, type Channelization, type Control, type CrossSection, type Direction, type Edge, type Intersection, type JunctionShape, type NodeKind,
 	type PedestrianCrossing, type Point, type Ramp, type RestrictionKind, type RoadAtlas, type Roundabout, type Side, type Socket, type Tile, type TileId, type TurnRestriction, type UTurn,
 } from './types.ts';
 
@@ -169,9 +169,9 @@ export function compile(design: Design): CompileReport {
 	const edges: Edge[] = pieces.map((p): Edge => {
 		const k = (seq.get(p.line.id) ?? 0) + 1, { spec, sec } = p.line; seq.set(p.line.id, k);
 		return {
-			id: `${p.line.id}.${k}`, tileId: p.tile, street: p.line.id, name: spec.name, class: sec.class, ctbClass: sec.ctbClass, oneWay: spec.flow === '>', lanes: sec.lanes,
-			speedLimitKmh: spec.speedLimitKmh ?? sec.speedLimitKmh, hasBusLane: sec.hasBusLane, shoulderType: sec.shoulderType, fromNode: p.a.id, toNode: p.b.id, median: sec.median,
-			widthM: sec.widthM, sidewalks: spec.sidewalks ?? sec.sidewalks, layer: sec.layer, lengthM: round2(lengthOf(p.pts)), points: p.pts,
+			id: `${p.line.id}.${k}`, tileId: p.tile, street: p.line.id, name: spec.name, class: sec.class, ctbClass: sec.ctbClass, profile: spec.section, oneWay: spec.flow === '>', lanes: lanesOf(sec),
+			speedLimitKmh: spec.speedLimitKmh ?? sec.speedLimitKmh, hasBusLane: hasBusLane(sec), shoulderType: sec.shoulderType, fromNode: p.a.id, toNode: p.b.id, median: sec.median,
+			widthM: widthOf(sec), sidewalks: sidewalksOf(sec), layer: sec.layer, lengthM: round2(lengthOf(p.pts)), points: p.pts,
 		};
 	});
 	return assemble(design, lines, order, edges, problems);
@@ -246,9 +246,14 @@ function assemble(design: Design, lines: readonly Line[], order: readonly RawNod
 			'Estradas de terra e trilhas (CTB, Anexo I: ESTRADA = via rural não pavimentada) ficam fora do atlas; onde uma via pavimentada continua em terra o nó é dead_end.',
 			'Os últimos metros de cada via expressa, antes da rotatória, têm ctbClass arterial e 50 km/h: a definição de trânsito rápido não admite interseção em nível.',
 		],
-		tiles, nodes, edges, intersections, turnRestrictions, uTurns, roundabouts, ramps, pedestrianCrossings,
+		crossSections: sectionsOf(edges), tiles, nodes, edges, intersections, turnRestrictions, uTurns, roundabouts, ramps, pedestrianCrossings,
 	};
 	return { atlas, problems };
+}
+
+function sectionsOf(edges: readonly Edge[]): CrossSection[] {
+	const used = new Set(edges.map((e) => e.profile));
+	return (Object.keys(SECTIONS) as SectionId[]).filter((id) => used.has(id)).map((id) => ({ id, ...SECTIONS[id].profile }));
 }
 
 function phases(j: Junction): number {
@@ -401,5 +406,3 @@ function makeTiles(edges: readonly Edge[], nodes: ReadonlyMap<string, AtlasNode>
 	const toSocket = (d: Draft): Socket => ({ id: nameOf.get(d) as string, tileId: d.tile, side: d.side, at: d.at, roadClass: d.edge.class, lanes: d.edge.lanes, direction: d.direction, median: d.edge.median, widthM: d.edge.widthM, speedLimitKmh: d.edge.speedLimitKmh, edgeId: d.edge.id, nodeId: d.node, mate: mate(d), street: d.edge.name });
 	return all.map(({ tile, row, col }): Tile => ({ id: tile, row, col, bounds: tileBounds(row, col), role: ROLES[tile], sockets: { N: group(tile, 'N').map(toSocket), S: group(tile, 'S').map(toSocket), L: group(tile, 'L').map(toSocket), O: group(tile, 'O').map(toSocket) } }));
 }
-
-export const angleBetween = (a: Point, b: Point): number => degrees(Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))));
