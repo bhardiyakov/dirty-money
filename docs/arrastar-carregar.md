@@ -56,7 +56,7 @@ Nesse modo segurado:
 - **A pose fixa do ombro** (`Stealth._carryPose`, `PhysRagdoll.poseOf`): o corpo da montagem (deitado) é girado inteiro do quadro
   anatômico dele (bacia→pescoço, barriga) para o do ombro (`tone.carry.tilt` do vertical para trás, a barriga virada para a frente)
   e o ponto da barriga vai para o alto do ombro. Só o tronco é soldado; a bacia dobra na cintura e nos quadris (os joelhos presos à
-  frente, `legTilt`). A cabeça, as canelas e os braços ficam soltos: os braços pendem (`limp`), joelhos e pescoço têm uma mola
+  frente, `legTilt`, e nunca a menos de `legFwd` à frente do ombro: o quadril herda a dobra de como o corpo caiu). A cabeça, as canelas e os braços ficam soltos: os braços pendem (`limp`), joelhos e pescoço têm uma mola
   própria (`firm`) e o **balanço** no ritmo dos passos (`swing`). Ao pôr no chão, jogar dentro ou arremessar, a solda vira o pino da
   bacia e o fluxo segue como antes.
 

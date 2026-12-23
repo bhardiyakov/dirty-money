@@ -817,9 +817,10 @@ const Config = {
 				// `kneeBend` = dobra (rad) dos joelhos pendurados; `limp` = grupos de junta soltos no ombro (os braços pendem), × `limpK` no
 				// tônus e no atrito; `firm` = × na mola (rigidez e teto) por grupo no ombro — o joelho e o pescoço voltam ao lugar e balançam
 				// em volta dele.
+				// `legFwd` (m) = o joelho passa pelo menos isto à frente do ombro, seja qual for a pose em que o corpo caiu.
 				// `swing` — o BALANÇO do que fica solto (cabeça, canelas): `legs`/`head` = amplitude (rad) do pêndulo no ritmo dos passos,
 				// `rate` = passos por metro andado, `ang` = amortecimento angular da cabeça, canelas e braços (mais = balança menos).
-				carry: { noBlock: ['pelvis', 'torso', 'thighR', 'thighL'], tilt: 0.5, legTilt: 0.3, kneeBend: 0.08, belly: [0.1, 0.13], lift: 0.02, smooth: 0.06,
+				carry: { noBlock: ['pelvis', 'torso', 'thighR', 'thighL'], tilt: 0.5, legTilt: 0.3, legFwd: 0.14, kneeBend: 0.08, belly: [0.1, 0.13], lift: 0.02, smooth: 0.06,
 					limp: ['shoulder', 'elbow'], limpK: 0.1, firm: { knee: 6, neck: 3 }, swing: { legs: 0.16, head: 0.08, rate: 0.75, ang: 5 } },
 			} },
 	},

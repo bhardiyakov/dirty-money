@@ -213,6 +213,7 @@ module.exports = {
                     const a = k * Math.PI / 4, r = Math.max(h.w, h.d) / 2 + 1.0, x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r;
                     const q = new BABYLON.Vector3(x, 0, z); MapGeo.resolveCircle(q, 0.5);
                     if (Math.hypot(q.x - x, q.z - z) > 0.01 || !MapGeo.isLand(x, z)) continue;
+                    if (CityGrid.hideSpots.some((o) => o !== h && Math.hypot(o.x - h.x, o.z - h.z) < 9)) continue;      // (outra lixeira perto: o E iria para ela)
                     // o corpo deitado ao lado da lixeira (a pose congelada no lugar antigo sai), o jogador junto
                     const bx = x + Math.sin(a) * 0.9, bz = z + Math.cos(a) * 0.9;
                     t.actor._ragPose = null; t.transform.position.x = bx; t.transform.position.z = bz; t.actor.setPosition(bx, bz); t.actor.play('lie', 'none', { restart: true });
@@ -241,7 +242,11 @@ module.exports = {
             const b3 = await page.evaluate(() => { const g = game, p = g.player; p.action = null; const pr = Stealth.prompt(g).replace(/<[^>]+>/g, ' '); Stealth.interact(g); const t = window._t; return { pr, held: !!(Stealth.drag && Stealth.drag.b === t), inBin: !!t._inBin, vis: t.actor.visible !== false }; });
             c.ok(/tirar o corpo da lixeira/.test(b3.pr) && b3.held && !b3.inBin && b3.vis, `E de novo: "${b3.pr.trim()}" — vai para o ombro`);
             await gameWait(page, 1.9, 100000);
-            await walk(await page.evaluate(() => { const p = game.player.position, h = window.__bin; return Math.atan2(p.x - h.x, p.z - h.z); }), 1.6);      // (longe da lixeira: o E põe no chão)
+            // longe da lixeira, até o aviso virar "pôr no chão": reto para longe dela; se um muro segura, para os lados
+            for (const k of [0, 0, 0.25, -0.5, 0.5, -0.25]) {
+                await walk(await page.evaluate((k) => { const p = game.player.position, h = window.__bin; return Math.atan2(p.x - h.x, p.z - h.z) + k * Math.PI; }, k), 1.2);
+                if (await page.evaluate(() => /pôr no chão/.test(Stealth.prompt(game)))) break;
+            }
             const pd = await page.evaluate(() => { const D = Stealth.drag; const o = { anim: D && D.anim && D.anim.name, mode: D && D.mode, inst: !!(D && D.inst), act: game.player.action && game.player.action.name }; Stealth.interact(game); o.after = game.player.action && game.player.action.name; return o; });          // (põe no chão: carry_drop)
             await gameWait(page, 1.6, 100000);
             await settle();
@@ -277,6 +282,7 @@ module.exports = {
             p.action = null; p.setCrouch(true);
             const d = Math.hypot(t.position.x - p.position.x, t.position.z - p.position.z);
             if (d > 1.3) { const k = (d - 1.0) / d; p.teleport(new BABYLON.Vector3(p.position.x + (t.position.x - p.position.x) * k, 0, p.position.z + (t.position.z - p.position.z) * k)); }
+            p.setCrouch(true);                                                                 // (o teleport levanta do agachado)
             const r0 = Rescue.list.has(t), pr = Stealth.prompt(g).replace(/<[^>]+>/g, ' ');
             Stealth.interact(g);
             const dbg = Stealth.drag && Stealth.drag.b === t ? '' : JSON.stringify({ d: +Math.hypot(t.position.x - p.position.x, t.position.z - p.position.z).toFixed(2), rag: !!t.rag, alive: t.alive, rise: !!(t.downed && t.downed.rise), shown: Stealth._shown(t.actor), can: Stealth._canAct(g), busy: p.busy, grab: Stealth._grabbable(g, t), lvl: Vehicle.sameLevel(t, p) });
