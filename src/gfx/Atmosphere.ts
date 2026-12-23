@@ -39,7 +39,8 @@ const Atmosphere = {
 
     // atmoHaze: quanto do ar cobre um ponto a d metros do olho, na altura y. F = começo, fim, teto dos topos, véu baixo.
     // atmoSea: a água vista rasante (rise = quanto o raio desce por metro) se dissolve antes de virar uma linha no horizonte.
-    // atmoGlow: o lobo do sol na direção v. atmoTint: a cor vista através do ar.
+    // atmoGlow: o lobo do sol na direção v. atmoSky: o que o céu soma à cor do horizonte nessa direção — a torre alta some na cor do
+    // céu que está atrás dela, não na da base. atmoTint: a cor vista através do ar.
     glsl(): string {
         const A = Config.light.air, f = (v: number): string => v.toFixed(8);
         return `
@@ -53,6 +54,10 @@ const Atmosphere = {
             float s = max(dot(v, sun), 0.0);
             return light * (s * s * s * s);
         }
+        vec3 atmoSky(vec3 v, vec3 hor, vec3 zen, vec3 sun, vec3 light) {
+            float up = clamp(v.y, 0.0, 1.0), t = 1.08 * (1.0 - exp2(-3.7 * up * smoothstep(-0.02, 0.14, up)));
+            return (zen - hor) * t + atmoGlow(v, sun, light) * ((1.0 - up) * (1.0 - up) * (1.0 - up));
+        }
         float atmoSea(float rise, float d) {
             return exp2(-rise * rise * 2500.0) * smoothstep(20.0, 260.0, d);
         }
@@ -63,7 +68,7 @@ const Atmosphere = {
     },
 
     // Os includes de névoa do Babylon (StandardMaterial, água, sprites): a altura do ponto entra num varying ao lado da distância.
-    // atmoSun (o lobo do sol naquele pixel) e atmoEdge (o atmoSea dele): quem tem o sol à mão e quem é água escreve antes da névoa.
+    // atmoSun (o que somar à cor da névoa naquele pixel: atmoSky ou atmoGlow) e atmoEdge (o atmoSea dele): quem tem o sol à mão e quem é água escreve antes da névoa.
     install(): void {
         const I = BABYLON.Effect.IncludesShadersStore, S = BABYLON.Effect.ShadersStore;
         this.plain = I.fogFragmentDeclaration + `#ifdef FOG
@@ -71,6 +76,7 @@ const Atmosphere = {
         float atmoEdge = 0.0;
         float atmoSea(float rise, float d) { return 0.0; }
         vec3 atmoGlow(vec3 v, vec3 sun, vec3 light) { return vec3(0.0); }
+        vec3 atmoSky(vec3 v, vec3 hor, vec3 zen, vec3 sun, vec3 light) { return vec3(0.0); }
         vec3 atmoTint(vec3 c, vec3 air, float k) { return mix(c, air, k); }
         #endif\n`;
         I.fogVertexDeclaration = '#ifdef FOG\nvarying vec3 vFogDistance;\nvarying float vFogY;\n#endif\n';

@@ -48,7 +48,7 @@ module.exports = {
             sm.onBeforeRenderObservable.remove(o);
 
             // 4) a foto: do alto, sombra preta e sem sombra só podem diferir DENTRO da janela
-            const shot = async (d) => { sg.setDarkness(d); for (let i = 0; i < 3; i++) { ge.update(0, F, G, F); SurfaceLook.update(game); sc.render(); await next(); } return eng.readPixels(0, 0, eng.getRenderWidth(), eng.getRenderHeight()); };
+            const shot = async (d) => { sg.setDarkness(d); for (let i = 0; i < 3; i++) { ge.update(0, F, G, F); SurfaceLook.update(game); sc.render(); if (i < 2) await next(); } return eng.readPixels(0, 0, eng.getRenderWidth(), eng.getRenderHeight()); };      // (lê antes de devolver o quadro: depois o navegador limpa a tela)
             F.x = -150; cam.position.set(-150, 330, -61); cam.setTarget(new BABYLON.Vector3(-150, 0, -60)); cam.computeWorldMatrix(true); S.half = 0;
             const W = eng.getRenderWidth(), H = eng.getRenderHeight(), a = await shot(0), b = await shot(1), M = BABYLON.Matrix.Identity(), VP = new BABYLON.Viewport(0, 0, W, H), P = cam.getTransformationMatrix();
             let inside = 0, outside = 0;
@@ -65,14 +65,14 @@ module.exports = {
             // 5) horizonte: céu → névoa → mar sem degrau (à beira d'água, olhando para o mar aberto)
             const sky = SkyDome.frame; SkyDome.frame = (g, q) => sky.call(SkyDome, g, sc.activeCamera === cam ? cam : q);
             cam.position.set(300, 4, -1000); cam.setTarget(new BABYLON.Vector3(300, 4, -2000)); cam.fov = 0.3;
-            game.camera._applyFog(); for (let i = 0; i < 3; i++) { SurfaceLook.update(game); sc.render(); await next(); }
+            game.camera._applyFog(); for (let i = 0; i < 3; i++) { SurfaceLook.update(game); sc.render(); if (i < 2) await next(); }
             const px = await eng.readPixels(0, 0, W, H), col = (y) => { let s = 0; for (let x = 0; x < W; x += 8) { const k = (y * W + x) * 4; s += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11; } return s / Math.ceil(W / 8); };
             let jump = 0; for (let y = 1; y < H; y++) jump = Math.max(jump, Math.abs(col(y) - col(y - 1)));
             out.sea = { jump: +jump.toFixed(1), sky: +col(H - 5).toFixed(0), low: +col(5).toFixed(0) };
             out.fog = { d: sc.fogDensity, same: SkyDome.hor.every((v, i) => Math.abs(v - [sc.fogColor.r, sc.fogColor.g, sc.fogColor.b][i]) < 0.01) };
             return out;
         });
-        c.log(JSON.stringify(r));
+        c.note(JSON.stringify(r));
         c.ok(r.snap.off < 0.01 && r.snap.steps > 5, `a janela anda de texel em texel (${r.snap.steps} posições, resto ${r.snap.off.toFixed(4)})`);
         c.ok(r.street < 100 && r.air > r.street * 1.5 && r.sizes === 1, `janela de ${r.street} m na rua e ${r.air.toFixed(0)} m a 110 m de altura, estável`);
         c.ok(r.depth.every((d) => d.ok && d.bias > 0.08 && d.bias < 0.4), `topo das torres e chão da borda cabem no fundo, com sol baixo e alto (folga ${r.depth.map((d) => d.bias).join(' / ')} m)`);

@@ -151,7 +151,7 @@ const SurfaceLook = {
         vec4 slOut = surfaceLook(vPositionW, normalW, viewDirectionW, baseColor.rgb, slSunDir.w > 0.985 ? 1.0 : slLit);
         color.rgb = color.rgb * slOut.a + slOut.rgb;
         #ifdef FOG
-        atmoSun = atmoGlow(-viewDirectionW, slAirDir.xyz, slAirSun.rgb);
+        atmoSun = atmoSky(-viewDirectionW, slHorizon.rgb, slZenith.rgb, slAirDir.xyz, slAirSun.rgb);
         #endif
         #endif`,
 };

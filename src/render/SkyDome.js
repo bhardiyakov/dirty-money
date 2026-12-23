@@ -174,11 +174,11 @@ const SkyDome = {
 				vec3 d = normalize(vDir);
 				float y = d.y, up = clamp(y, 0.0, 1.0);
 				// faixa do horizonte: parte da cor da névoa sem degrau e abre para o zênite
-				vec3 c = mix(hor, zen, 1.08 * (1.0 - exp2(-3.7 * up * smoothstep(-0.02, 0.14, up))));
-				float sd = max(dot(d, sunDir), 0.0);
+				vec3 air = sunCol * (sky.w * ${Config.light.air.sunScatter.toFixed(3)}), glow = atmoGlow(d, sunDir, air);
+				vec3 c = hor + atmoSky(d, hor, zen, sunDir, air);
 				// o brilho do sol espalhado no ar: halo largo perto do horizonte (o pôr do sol) e o halo justo em volta do disco
-				vec3 glow = atmoGlow(d, sunDir, sunCol * (sky.w * ${Config.light.air.sunScatter.toFixed(3)}));
-				c += glow * pow(1.0 - up, 3.0) + sunCol * pow(sd, 60.0) * 0.4 * sky.w;
+				float sd = max(dot(d, sunDir), 0.0);
+				c += sunCol * pow(sd, 60.0) * 0.4 * sky.w;
 				// nuvens: o céu projetado num plano alto (perto do horizonte elas se achatam e somem na névoa)
 				vec2 uv = d.xz / (up + 0.14) * 0.11;
 				float n = texture2D(noise, uv + vec2(sky.z * 0.0016, sky.z * 0.0006)).r * 0.62
