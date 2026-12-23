@@ -700,7 +700,7 @@ const CityGrid = {
     _faces(maxA = 60000) {
         const P = RoadPlan, seen = new Set(), out = [];
         this.openFaces = [];
-        const armsOf = (n) => n._farms || (n._farms = n.arms.filter((a) => !a.e.layer));
+        const armsOf = (n) => n._farms || (n._farms = n.arms.map((a) => (a.e.layer ? this._abutment(a, n) : a)));
         for (const n0 of P.nodes) for (const a0 of armsOf(n0)) {
             if (seen.has(a0.e.id * 2 + (a0.e.a === n0 ? 0 : 1))) continue;
             const half = [], pts = [];
@@ -731,6 +731,16 @@ const CityGrid = {
             out.push({ half, pts, area, urban, rect });
         }
         return out;
+    },
+
+    // The foot of a viaduct, for the blocks around it: a dead-end street as long as the solid part of the ramp and as wide as the deck.
+    _abutment(arm, n) {
+        const { foot, side } = RoadPlan.deckFoot(arm.e), end = { x: n.x + arm.dx * foot, z: n.z + arm.dz * foot };
+        const e = { id: RoadPlan.edges.length + arm.e.id * 2 + (arm.e.a === n ? 0 : 1), a: n, b: end, pts: [[n.x, n.z], [end.x, end.z]], len: foot, w: side * 2,
+            cls: 'exp', express: true, free: true, abutment: true, street: arm.e.street, sec: { id: 'abutment', left: [], right: [] } };
+        end.arms = [{ e, to: n, dx: -arm.dx, dz: -arm.dz }];
+        end._farms = end.arms;
+        return { e, to: end, dx: arm.dx, dz: arm.dz };
     },
 
     // Distrito de um ponto (para as faces): a ilha fica a leste do canal.
@@ -786,6 +796,8 @@ const CityGrid = {
         const len = (Q, i) => hypot(Q[i + 1][0] - Q[i][0], Q[i + 1][1] - Q[i][1]), joints = [];
         for (let i = 0; i < (closed ? N : N - 1); i++) {
             const A = L[i], B = L[(i + 1) % N], node = H[(i + 1) % N].n, hwM = Math.max(H[i].e.w, H[(i + 1) % N].e.w) / 2;
+            const deckA = !!H[i].e.abutment, deckB = !!H[(i + 1) % N].e.abutment;
+            if (node.fork && deckA !== deckB) { joints.push(this._forkJoint(A, B, node.fork, deckB)); continue; }
             let best = null;
             for (let a = A.length - 2, la = 0; a >= 0 && la < 70; la += len(A, a), a--) {
                 for (let b = 0, lb = 0; b + 1 < B.length && lb < 70; lb += len(B, b), b++) {
@@ -808,6 +820,15 @@ const CityGrid = {
             if (to && !to.X) out.push(to.A1);
         }
         return out;
+    },
+
+    // From the side of the deck of a viaduct straight to the kerb of the needle, `m` u away from the node (RoadPlan._deckEnd).
+    _forkJoint(A, B, m, needleFirst) {
+        const P = needleFirst ? A.slice().reverse() : B, len = (k) => hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]);
+        let k = 0, left = m;
+        while (k < P.length - 2 && left > len(k)) left -= len(k++);
+        const t = Math.min(1, left / len(k)), q = [P[k][0] + (P[k + 1][0] - P[k][0]) * t, P[k][1] + (P[k + 1][1] - P[k][1]) * t];
+        return needleFirst ? { s: A.length - 2 - k, t: 0, X: null, A1: q, B0: B[0] } : { s: A.length - 2, t: k, X: null, A1: A[A.length - 1], B0: q };
     },
 
     // Kerb outlines (counter-clockwise, the largest first) of what the streets around a face leave free. A face with a narrow waist gives

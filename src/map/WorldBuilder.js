@@ -286,7 +286,10 @@ class WorldBuilder {
             const key = KEY[S] || 'road_earth';
             if (n.round) { this._roundabout(n, y); continue; }
             if (n.uturn) continue;                                                     // retorno: o asfalto dos trechos segue direto
-            if (n.arms.length === 2 && n.arms.some((a) => a.e.layer)) continue;         // (the foot of a viaduct: its deck starts where the street ends)
+            if (n.arms.length === 2 && n.arms.some((a) => a.e.layer)) {                 // the foot of a viaduct: the deck starts right here, over what the bend leaves at its sides
+                if (n.poly) this._fill('asphalt_low', n.poly, 0.012, (x, z) => [x / 4, -z / 4]);
+                continue;
+            }
             if (RoadPlan.headOf(n)) { this._disc(key, n.x, n.z, n.head, y, 32); continue; }      // praça de retorno da rua sem saída
             if (n.poly) {                                                              // nó com perna livre: o polígono do cruzamento
                 const P = n.poly, uv = (p) => [p[0] / 4, -p[1] / 4];
@@ -559,52 +562,67 @@ class WorldBuilder {
         this.colliders.push({ name, x: cx, z: cz, rotY, sx, sy: h, sz, mask });
     }
 
-    // VIADUTOS: tabuleiro elevado (rampas nas pontas), pista com faixas, guarda-corpos e pilares. O tabuleiro cobre as ruas que
-    // passam por baixo; os carros daqui de cima sobem junto (Vehicle.syncVisual) e ficam em outra camada de colisão.
+    // THE VIADUCTS: deck, parapets, the barrier in the middle, pillars. The deck starts where the street ends and climbs (RoadPlan.elevAt);
+    // while there is no room to walk under it (RoadPlan.deckFoot), the ramp is solid, with walls on the sides. The physics is flat: from
+    // 2.2 u of height on, the cars up there are on layer 1 (Vehicle) and only see the parapets of that layer.
     _viaducts() {
-        const conc = [0.6, 0.6, 0.58], rail = [0.72, 0.72, 0.7], dark = [0.25, 0.26, 0.29], stripe = [0.8, 0.65, 0.2];
+        const conc = [0.6, 0.6, 0.58], rail = [0.68, 0.68, 0.66], dark = [0.25, 0.26, 0.29], STEP = 4, { slab: SLAB, clear: CLEAR } = RoadPlan.DECK;
         for (const e of RoadPlan.viaducts || []) {
             if (!e.v) continue;
-            const hw = e.w / 2, SW = 1.2, xk = e.a.x, H = e.elev, R = e.ramp, L = e.len;
-            const yAt = (z) => { const s = z - e.a.z; return Math.max(0, Math.min(H, s / R * H, (L - s) / R * H)); };
-            const z0 = e.a.z + e.a.hwEW, z1 = e.b.z - e.b.hwEW, step = 4;
+            const { foot, side: out } = RoadPlan.deckFoot(e), hw = e.w / 2, xk = e.a.x, z0 = e.a.z, z1 = e.b.z, fa = z0 + foot, fb = z1 - foot;
+            const elev = (z) => RoadPlan.rampH(e, z - z0), yAt = (z) => elev(z) + 0.02;
             // Quem passa por baixo vê sumir o trecho do tabuleiro em cima dele (trechos de 12 u, ativados a até 9 u): pista, viga,
             // muretas e cabeçote do pilar; o pilar fica. Nas rampas, baixas demais para passar por baixo, nada some.
-            const xw = Math.max(hw + SW, 5) + 0.2;
             for (let zs = z0; zs < z1 - 0.01; zs += 12) {
-                const ze = Math.min(z1, zs + 12), yc = Math.min(yAt(zs), yAt(ze)) + 0.2 - 1.6;
-                if (yc > 2.2) RoofCut.add([xk - xw, zs, xk + xw, ze], [xk - xw - 1, zs - 9, xk + xw + 1, ze + 9], yc, yc);
+                const ze = Math.min(z1, zs + 12), yc = Math.min(yAt(zs), yAt(ze)) - 1.6;
+                if (yc > CLEAR) RoofCut.add([xk - out - 0.2, zs, xk + out + 0.2, ze], [xk - out - 1.2, zs - 9, xk + out + 1.2, ze + 9], yc, yc);
             }
-            for (let z = z0; z < z1 - 0.01; z += step) {
-                const zb = Math.min(z1, z + step), ya = yAt(z) + 0.2, yb = yAt(zb) + 0.2;
-                const bt = this._batch('xroad', xk, z);
-                // pista (quad inclinado nas rampas) com o UV da rua; calçadinha lateral e muretas em caixas escalonadas
-                bt.quad([xk - hw, yb, zb], [xk + hw, yb, zb], [xk - hw, ya, z], [xk + hw, ya, z], [0, 1, 0], [[z / 8 * 0 + zb / 8, 0], [zb / 8, 1], [z / 8, 0], [z / 8, 1]]);
-                const tr = this._batch('xtrim', xk, z), ym = Math.max(ya, yb), yn = Math.min(ya, yb);
-                // viga sob a pista: topo abaixo do ponto MAIS BAIXO do degrau (com o mais alto, nas rampas a viga furava o asfalto
-                // na metade de baixo de cada degrau de 4 u — faixas cinza atravessando a pista)
-                tr.solid(xk - hw - SW, z, xk + hw + SW, zb, yn - 1.0, yn - 0.12, conc);
-                for (const s of [-1, 1]) {
-                    const rx = xk + s * (hw + SW * 0.5);
-                    tr.solid(rx - SW * 0.5, z, rx + SW * 0.5, zb, ym - 0.12, ym + 1.0, rail);                                 // mureta
-                    tr.solid(rx - SW * 0.5 - 0.02, z, rx + SW * 0.5 + 0.02, zb, ym + 0.92, ym + 1.0, stripe);
-                }
+            for (let z = z0; z < z1 - 0.01;) {
+                let zb = Math.min(z1, z + STEP, ...[fa, fb].filter((f) => f > z + 0.01));
+                while (zb < z1 - 0.01 && elev(z) === e.elev && elev(Math.min(z1, zb + STEP)) === e.elev && zb - z < 48) zb = Math.min(z1, zb + STEP);      // (the level part: longer pieces)
+                const ya = yAt(z), yb = yAt(zb), tr = this._batch('xtrim', xk, z), solid = zb < fa + 0.01 || z > fb - 0.01;
+                this._batch('xroad', xk, z).quad([xk - hw, yb, zb], [xk + hw, yb, zb], [xk - hw, ya, z], [xk + hw, ya, z], [0, 1, 0], [[(xk - hw) / 4, -zb / 4], [(xk + hw) / 4, -zb / 4], [(xk - hw) / 4, -z / 4], [(xk + hw) / 4, -z / 4]]);
+                this._beam(tr, true, z, zb, xk - out, xk + out, solid ? 0 : ya - SLAB, ya - 0.05, solid ? 0 : yb - SLAB, yb - 0.05, conc);
+                for (const s of [-1, 1]) this._beam(tr, true, z, zb, xk + (s < 0 ? -out : hw), xk + (s < 0 ? -hw : out), ya - 0.06, ya + 0.9, yb - 0.06, yb + 0.9, rail);
                 this._deckBarrier(tr, [xk, ya, z], [xk, yb, zb], rail);
+                z = zb;
             }
             // Pilares a cada 28 u onde o tabuleiro já está alto.
             for (let zp = z0 + 14; zp < z1 - 8; zp += 28) {
-                const z = [0, 4, -4, 8, -8, 12].map((d) => zp + d).find((q) => !RoadPlan.onAsphalt(xk + 7, q, 1.2) && !RoadPlan.onAsphalt(xk - 7, q, 1.2)) || zp, y = yAt(z);      // (fora da rua que passa por baixo)
-                if (y < 1.4) continue;
+                const z = [0, 4, -4, 8, -8, 12].map((d) => zp + d).find((q) => !RoadPlan.onAsphalt(xk + 7, q, 1.2) && !RoadPlan.onAsphalt(xk - 7, q, 1.2)) || zp, y = yAt(z) - SLAB;      // (fora da rua que passa por baixo)
+                if (y < CLEAR + 0.4) continue;
                 const tr = this._batch('xtrim', xk, z);
-                tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.8, dark);
-                tr.solid(xk - hw + 0.6, z - 0.9, xk + hw - 0.6, z + 0.9, y - 1.4, y - 0.8, conc);                            // cabeçote do pilar
+                tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.6, dark);
+                tr.solid(xk - hw + 0.6, z - 0.9, xk + hw - 0.6, z + 0.9, y - 0.6, y, conc);                                   // cabeçote do pilar
                 CityGrid.addObstacles([{ x0: xk - 0.9, z0: z - 0.9, x1: xk + 0.9, z1: z + 0.9, h: y }]);
                 this._collider('via_pil', xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, y);
             }
-            // Guarda-corpos físicos (só a camada do viaduto colide com eles).
-            for (const s of [-1, 1]) { const rx = xk + s * (hw + SW * 0.5); this._collider('via_rail', rx - SW * 0.5, z0 + 40, rx + SW * 0.5, z1 - 40, 1.0, 2); }
-            this._collider('via_mid', xk - 0.3, z0 + 40, xk + 0.3, z1 - 40, 1.0, 2);
+            // The walls of the solid foot stand on the ground: one on each side, the barrier, and one across, under the deck. From where
+            // the cars change layer on, the parapets and the barrier are only for who is up there.
+            const high = 2.2 / e.elev * e.ramp - 2.5;
+            for (const [za, zb, across] of [[z0, fa, fa - 0.3], [fb, z1, fb]]) {
+                const W = [[xk - out, za, xk - hw, zb], [xk + hw, za, xk + out, zb], [xk - 0.3, za, xk + 0.3, zb], [xk - out, across, xk + out, across + 0.3]];
+                for (const [x0, a, x1, b] of W) { CityGrid.addObstacles([{ x0, z0: a, x1, z1: b, h: 1.2 }]); this._collider('via_foot', x0, a, x1, b, 1.2); }
+            }
+            for (const [x0, x1] of [[xk - out, xk - hw], [xk - 0.3, xk + 0.3], [xk + hw, xk + out]]) this._collider('via_rail', x0, z0 + high, x1, z1 - high, 1.0, 2);
         }
+    }
+
+    // A box along the x axis (alongZ: the z axis) from a to b, between `lo` and `hi` across it, with the bottom and the top inclined: heights
+    // A0 to A1 at a, B0 to B1 at b.
+    _beam(bt, alongZ, a, b, lo, hi, A0, A1, B0, B1, col) {
+        const uv = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        const face = (A, B, C, D, n) => {
+            if (!alongZ) { bt.quad(A, B, C, D, n, uv, col); return; }
+            const T = ([l, y, c]) => [c, y, l];                                              // (the mirror image: left and right change places)
+            bt.quad(T(B), T(A), T(D), T(C), T(n), uv, col);
+        };
+        face([a, A1, hi], [b, B1, hi], [a, A1, lo], [b, B1, lo], [0, 1, 0]);
+        face([a, A0, lo], [b, B0, lo], [a, A0, hi], [b, B0, hi], [0, -1, 0]);
+        face([b, B1, hi], [a, A1, hi], [b, B0, hi], [a, A0, hi], [0, 0, 1]);
+        face([a, A1, lo], [b, B1, lo], [a, A0, lo], [b, B0, lo], [0, 0, -1]);
+        face([b, B1, lo], [b, B1, hi], [b, B0, lo], [b, B0, hi], [1, 0, 0]);
+        face([a, A1, hi], [a, A1, lo], [a, A0, hi], [a, A0, lo], [-1, 0, 0]);
     }
 
     // One module of the concrete barrier on a deck, from p to q ([x, y, z], along x or z): the foot and the narrow top follow the ramp.

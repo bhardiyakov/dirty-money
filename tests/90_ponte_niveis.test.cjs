@@ -15,7 +15,7 @@ module.exports = {
             const idle = (n) => { n.setSpeed && n.setSpeed(0); n.fsm && n.fsm.setState({ name: 'IDLE', update() {} }); };
             const n = game.npcManager.npcs.find((q) => q.alive);
             n.position.x = x; n.position.z = zm - 1; idle(n);
-            const car = dbg.car(0); car.mode = 'abandoned'; car.setControlled(true); car.teleport(x + 6, zm, Math.PI / 2);
+            const car = dbg.car(0); car.mode = 'abandoned'; car.setControlled(true); car.teleport(x + 6, zm - 3.3, Math.PI / 2);
             const boats = game.boats.boats.filter((b) => b.spec && b.spec.id !== 'jetski');
             const out = { boats: [] };
             for (const [k, bx] of [[0, x + 0.3], [1, x + 6]]) {

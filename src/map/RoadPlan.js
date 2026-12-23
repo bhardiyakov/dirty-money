@@ -361,10 +361,27 @@ const RoadPlan = {
         }
         for (const n of this.nodes) { const k = key(Math.floor(n.x / S), Math.floor(n.z / S)); let c = this._ng.get(k); if (!c) this._ng.set(k, c = []); c.push(n); }
         this._clearCuts();
+        for (const n of this.nodes) if (n.arms.some((a) => a.e.layer)) this._deckEnd(n);
         for (const n of this.nodes) for (const a of n.arms) { if (a.e.a === n) a.e.cutA = a.cut; if (a.e.b === n) a.e.cutB = a.cut; }
         // Comprimento total (sorteio de pontos de rua ponderado).
         this.totalLen = this.edges.reduce((s, e) => s + e.len, 0);
         this.viaducts = this.edges.filter((e) => e.layer);
+    },
+
+    // The node at the foot of a viaduct. The deck starts right there; where it splits into two needles, each one opens little by little from
+    // its own width to its half of the deck (n.fork: metres from the node to where the needles have their normal width).
+    FORK: 17,
+    _deckEnd(n) {
+        const A = n.arms, deck = A.find((a) => a.e.layer), poly = [];
+        deck.cut = 0;
+        if (A.length < 3) return;
+        n.fork = this.FORK;
+        for (const a of A) {
+            if (a !== deck) a.cut = Math.max(a.cut, Math.min(n.fork, a.e.len / 2));
+            const out = a.e.a === n, p = this.at(a.e, out ? a.cut : a.e.len - a.cut), k = out ? 1 : -1, tx = p.tx * k, tz = p.tz * k;
+            poly.push([p.x + tz * a.hw, p.z - tx * a.hw], [p.x - tz * a.hw, p.z + tx * a.hw]);
+        }
+        n.poly = poly;
     },
 
     // The straight stretch of an arm starts where its two kerbs are clear of every other street: beyond the corner when the street leaves at
@@ -466,11 +483,16 @@ const RoadPlan = {
             if (x < x0 - hw || x > x1 + hw || z < z0 - hw || z > z1 + hw) continue;
             if (e.v ? Math.abs(x - e.a.x) > hw : Math.abs(z - e.a.z) > hw) continue;
             if (hx !== null && (e.v ? Math.abs(hz) < Math.abs(hx) : Math.abs(hx) < Math.abs(hz))) continue;
-            const s = e.v ? z - e.a.z : x - e.a.x, r = e.ramp || 50, H = e.elev || 6;
-            return Math.max(0, Math.min(H, s / r * H, (e.len - s) / r * H));
+            return this.rampH(e, e.v ? z - e.a.z : x - e.a.x);
         }
         return 0;
     },
+    // Height of the deck of the viaduct e, s u after its node a: a straight ramp at each end.
+    rampH(e, s) { return Math.max(0, Math.min(e.elev, s / e.ramp * e.elev, (e.len - s) / e.ramp * e.elev)); },
+    // The deck: width of a parapet, thickness of the slab, and the free height from which there is a way under it (before that, the ramp
+    // is solid ground). deckFoot: the length of the solid part and the half width of the deck, parapet included.
+    DECK: { parapet: 0.45, slab: 1, clear: 2.2 },
+    deckFoot(e) { const D = this.DECK; return { foot: (D.clear + D.slab) / e.elev * e.ramp, side: e.w / 2 + D.parapet }; },
 
     // ALTURA DAS PONTES (Relief.deck): o tabuleiro sobe em rampa (BRIDGE_RAMP u) a partir de onde a ÁGUA começa — a cabeceira em
     // terra fica no chão, a orla segue passando rente — até BRIDGE_H no vão (barcos passam por baixo). 0 fora do tabuleiro

@@ -1052,9 +1052,10 @@ class Player {
             if (!e.v) continue;
             const z0 = Math.min(e.a.z, e.b.z), z1 = Math.max(e.a.z, e.b.z);
             if (p.z < z0 || p.z > z1) continue;
-            const hw = e.w / 2 - r, cx = e.a.x;
+            const hw = e.w / 2 - r, cx = e.a.x, mid = r + 0.3;                 // (mid: a barreira de concreto entre os dois sentidos)
             if (p.x < cx - hw) { p.x = cx - hw; this.velocity.x = 0; }
             else if (p.x > cx + hw) { p.x = cx + hw; this.velocity.x = 0; }
+            else if (Math.abs(p.x - cx) < mid) { p.x = cx + (p.x < cx ? -mid : mid); this.velocity.x = 0; }
             return;
         }
     }
