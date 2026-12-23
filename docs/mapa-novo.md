@@ -33,3 +33,15 @@ expediente e esvazia à noite; o comércio enche no almoço e no fim da tarde; a
 - **Sombra curta**: carro, poste e placa só projetam sombra nos 60% de perto da janela (`Config.perf.smallShadowR`).
 - O que já existia e continua: prédios e mobiliário em lotes por pedaço do mapa, instâncias para plantas, janelas e telhados, 5 níveis de detalhe,
   pool de pedestres e veículos, multidão num Worker.
+
+### Antes e depois (preset Médio, 12h, média de 4 direções da câmera)
+
+| Lugar | Malhas desenhadas | Mil triângulos | `_update` (ms, mediana) | Pedestres a 60 m |
+|---|---|---|---|---|
+| Centro | 213 → 151 | 592 → 433 | 4,3 → 5,5 | 6 → 55 |
+| Lagoa | 175 → 145 | 752 → 665 | 3,9 → 5,8 | 10 → 40 |
+| Oeste | 169 → 196 | 625 → 564 | 2,5 → 4,4 | 11 → 53 |
+
+Medido em renderização por software, uma vez, com outros testes rodando: serve para comparar, não é FPS de placa de vídeo. O desenho ficou mais leve
+no Centro e na Lagoa; no oeste há mais malhas (eram fazendas). A CPU da simulação subiu 1 a 2 ms por causa de 4 a 9 vezes mais gente por perto.
+Pedestre escondido atrás de um prédio não conta na meta da tela (`Occlusion.point`).

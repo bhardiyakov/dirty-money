@@ -1583,30 +1583,36 @@ const CityGrid = {
                     const a = Q[i], b = Q[(i + 1) % Q.length], dx = b[0] - a[0], dz = b[1] - a[1], l = hypot(dx, dz);
                     for (let s = l / Math.ceil(l / 14) / 2; l > 6 && s < l; s += l / Math.ceil(l / 14)) L.push([a[0] + dx * s / l - dz / l * 2.5, a[1] + dz * s / l + dx / l * 2.5, Math.abs(dx) > Math.abs(dz)]);
                 }
-            } else L.push([cx, rect[3] - 0.6, true], [cx, rect[1] + 0.6, true], [rect[0] + 0.6, cz, false], [rect[2] - 0.6, cz, false], [(rect[0] + cx) / 2, rect[3] - 0.6, true], [(cx + rect[2]) / 2, rect[1] + 0.6, true]);
+            } else {
+                const nx = Math.max(2, Math.round((rect[2] - rect[0]) / 14)), nz = Math.max(1, Math.round((rect[3] - rect[1]) / 14));
+                for (let i = 0; i < nx; i++) { const x = rect[0] + (i + 0.5) / nx * (rect[2] - rect[0]); L.push([x, rect[3] - 0.6, true], [x, rect[1] + 0.6, true]); }
+                for (let i = 0; i < nz; i++) { const z = rect[1] + (i + 0.5) / nz * (rect[3] - rect[1]); L.push([rect[0] + 0.6, z, false], [rect[2] - 0.6, z, false]); }
+            }
             for (const [bx, bz, ax] of L) {
-                if (!free(bx, bz, 0) || !spaced(bx, bz, 1.8)) continue;
+                if (!free(bx, bz, 0) || !spaced(bx, bz, 3)) continue;
                 P.push({ kind: 'bench', x: bx, z: bz, alongX: ax, fx: ax ? 0 : Math.sign(cx - bx), fz: ax ? Math.sign(cz - bz) : 0, seat: true });
             }
         };
+        // (as quantidades são de uma quadra de ~40 × 40 u: praça e parque maiores ganham na proporção)
+        const K = Math.max(1, Math.min(4, Math.round((x1 - x0) * (z1 - z0) / 1500)));
         switch (block.biome) {
             case 'park': {
                 const inner = [x0 + 3, z0 + 3, x1 - 3, z1 - 3];
-                scatter('tree', 'oak', 18, inner, 4.0, 0);
-                scatter('tree', 'ipe', 6, inner, 4.5, 0);
-                scatter('tree', 'jungle', 4, inner, 5.0, 0);
-                scatter('tree', 'bush', 14, inner, 2.2, 0);
-                scatter('tree', 'flowers', 10, inner, 2.4, 0);
-                scatter('tree', 'fern', 6, inner, 2.0, 0);
+                scatter('tree', 'oak', 18 * K, inner, 4.0, 0);
+                scatter('tree', 'ipe', 6 * K, inner, 4.5, 0);
+                scatter('tree', 'jungle', 4 * K, inner, 5.0, 0);
+                scatter('tree', 'bush', 14 * K, inner, 2.2, 0);
+                scatter('tree', 'flowers', 10 * K, inner, 2.4, 0);
+                scatter('tree', 'fern', 6 * K, inner, 2.0, 0);
                 benches(inner);
                 break;
             }
             case 'plaza': {                                                          // pracinha (quarteirão cortado por diagonal)
                 const inner = [x0 + 2, z0 + 2, x1 - 2, z1 - 2];
-                scatter('tree', 'ipe', 2, inner, 6.0, 0);
-                scatter('tree', 'cypress', 3, inner, 3.5, 0);
-                scatter('tree', 'palm', 1, inner, 5.0, 0);
-                scatter('tree', 'flowers', 8, inner, 2.2, 0);
+                scatter('tree', 'ipe', 2 * K, inner, 6.0, 0);
+                scatter('tree', 'cypress', 3 * K, inner, 3.5, 0);
+                scatter('tree', 'palm', 1 * K, inner, 5.0, 0);
+                scatter('tree', 'flowers', 8 * K, inner, 2.2, 0);
                 benches(inner);
                 break;
             }

@@ -15,6 +15,7 @@ const Occlusion = {
 	BINS: 720, STEPS: 5, RANGE: 260, SHRINK: 0.25, NEAR: 14, MIN_H: 6,
 	on: !(typeof location !== 'undefined' && /[?&]oclusao=0\b/.test(location.search)),
 	stats: { occluders: 0, tested: 0, hidden: 0 },
+	live: false,                                         // o horizonte vale para a câmera de agora
 	_out: { data: [], length: 0 },
 	_grid: null, _ex: 1e9, _ey: 0, _ez: 0, _yaw: 0,
 
@@ -94,11 +95,15 @@ const Occlusion = {
 		return true;
 	},
 
+	// Uma pessoa de pé em (x, z), com o meio do corpo na altura y, está atrás dos prédios? (Pelo horizonte do último quadro.)
+	point(x, y, z) { return this.live && this.hides(x - 0.4, y - 1, z - 0.4, x + 0.4, y + 1, z + 0.4); },
+
 	filter(scene, list) {
 		const cam = scene.activeCamera, st = this.stats;
-		if (!this.on || cam !== Zones.camera || !(cam.position.y < 400) || (typeof Interiors !== 'undefined' && Interiors.active)) { st.hidden = 0; return list; }
+		if (!this.on || cam !== Zones.camera || !(cam.position.y < 400) || (typeof Interiors !== 'undefined' && Interiors.active)) { st.hidden = 0; this.live = false; return list; }
 		const E = cam.globalPosition, P = scene.frustumPlanes, out = this._out.data, A = list.data;
 		if (Math.abs(E.x - this._ex) + Math.abs(E.y - this._ey) + Math.abs(E.z - this._ez) > 0.02) this._horizon(E.x, E.y, E.z);
+		this.live = true;
 		out.length = 0; st.tested = st.hidden = 0;
 		for (let i = 0; i < list.length; i++) {
 			const m = A[i];

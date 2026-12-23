@@ -143,7 +143,7 @@ class NPCManager {
         const p = this._vp || (this._vp = new BABYLON.Vector3()), o = this._vo || (this._vo = new BABYLON.Vector3());
         p.set(x, (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0) + 1, z);
         BABYLON.Vector3.ProjectToRef(p, BABYLON.Matrix.IdentityReadOnly, V.M, V.vp, o);
-        return o.z > 0 && o.z < 1 && o.x > -mx && o.x < 1 + mx && o.y > -0.02 && o.y < 1.02;
+        return o.z > 0 && o.z < 1 && o.x > -mx && o.x < 1 + mx && o.y > -0.02 && o.y < 1.02 && !Occlusion.point(x, p.y, z);      // (atrás de um prédio não é visto)
     }
     // Lugar ESCONDIDO para alguém aparecer: fora da tela, ou ao fundo, além do esmaecer da vida. (Não achou em 10 tentativas: o último
     // lugar — e o nascimento esmaecido, SpriteActor._born, disfarça a entrada.)
