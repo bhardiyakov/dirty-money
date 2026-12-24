@@ -45,14 +45,6 @@ const PolyKit = {
 		const t = ((a[0] - p[0]) * sz - (a[1] - p[1]) * sx) / den, u = ((a[0] - p[0]) * rz - (a[1] - p[1]) * rx) / den;
 		return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { t, u, x: p[0] + rx * t, z: p[1] + rz * t } : null;
 	},
-	isSimple(P) {
-		const n = P.length;
-		for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
-			if (i === 0 && j === n - 1) continue;
-			if (this.cross(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return false;
-		}
-		return true;
-	},
 	// Without points closer than `minEdge` to the previous one nor points that bend less than `flat` u off the line of their neighbours.
 	tidy(P, minEdge = 0.05, flat = 0.004) {
 		const Q = [];

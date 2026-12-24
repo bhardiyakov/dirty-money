@@ -360,7 +360,7 @@ const Landform = {
 			if (!d) { sum += H[k]; n++; wall = wall || held[k] === 2; }
 			if (held[k] === 0 && d > B - 1.5 * c) { least = Math.min(least, H[k]); most = Math.max(most, H[k]); }
 			if (held[k] !== 1 && !(done && done.has(k))) return;
-			const v = held[k] === 1 ? H[k] : done.get(k), bank = S * Math.max(d, c);
+			const v = held[k] === 1 ? H[k] : done.get(k), bank = S * (held[k] === 1 ? Math.max(d, c) : d);          // (two sites that touch: one level)
 			if (held[k] === 1 && d <= 12) { const w = 1 / (4 + d * d); gate += v * w; m += w; }
 			lo = Math.max(lo, v - bank); hi = Math.min(hi, v + bank);
 		});
