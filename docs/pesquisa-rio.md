@@ -68,6 +68,10 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
 
 - Loja aberta para a calçada, com fundo visível; marquise de concreto corrida nos prédios velhos e toldo de lona; letreiro ocupando a testeira.
   → `Shops3D`: vão aberto com o interior em profundidade, marquises, toldos e letreiros no estilo de cada ramo. As marcas são inventadas.
+- Fiação aérea embolada nos postes dos bairros. A rede enterrada passa "pelo Centro do Rio e toda a parte litorânea (…) até atingir a área da
+  Barra" ([nota da Light na Câmara dos Deputados, 2011](https://www2.camara.leg.br/atividade-legislativa/comissoes/comissoes-permanentes/cme/apresentacoes-em-eventos/anos-anteriores/2011/08-06-2011-discussao-sobre-a-situacao-em-que-se-encontra-a-rede-subterranea-da-light-s.a/nt-08jun2011));
+  a nota não diz que todas as ruas de lá são assim. → `StreetDetail._powerLines`: fios nas ruas residenciais, industriais e do porto, nas favelas
+  e nas estradas de terra; Centro e orla sem fios.
 - Quiosques e postos de salva-vidas na orla, guarda-sóis desbotados, pontos de ônibus, bancos. → `StreetFurniture`.
 - Amendoeira, oiti, mangueira e palmeira; copas que se fecham sobre a rua, verde escuro e puxado para o oliva. → `Trees3D`, `Foliage`: galhos com
   folhas recortadas, montados com folhas fotografadas (CC0), e as cores das copas medidas nas fotos (L 0,42, C 0,035, matiz 127°).
@@ -93,7 +97,6 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
 ## 5. O que continua diferente do Rio
 
 - As calçadas têm 4 m em toda a cidade; no Rio variam muito, e no subúrbio são mais estreitas.
-- A fiação aérea embolada só existe nas ruas pobres, nas favelas e nas estradas de terra; nas fotos ela aparece em muito mais lugares.
 - O desenho das ruas é inventado: tem as proporções do Rio (mão única, cruzamentos, distância entre esquinas), não o mapa dele.
 
 ## Fontes

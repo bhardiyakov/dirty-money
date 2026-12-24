@@ -1,4 +1,4 @@
-// GERADO de src/water/waterShader.ts (sha1 f927110b3b50a45337f2d873b376a51210656c94) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterShader.ts (sha1 68c643863e92e25eb75e732087e954468872f6c1) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterShader: o GLSL da água perto da câmera (a malha do WaterSystem). Mar, orla e água doce no mesmo material.
 //
@@ -81,7 +81,7 @@ const WaterShader = {
             ${SeaShading.mask(M)}${SeaShading.waves('uniform')}
             ${WaterMath.profileGlsl()}
             ${WaterMath.beyondGlsl()}
-            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M) { return 0.0; }'}
+            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) { return 0.0; } float surfBlur(float foot) { return 0.0; }'}
             // marolas curtas: inclinação (x, z) de cinco ondinhas, com o passo entortado por ruído para não virar grade
             vec2 ripples(vec2 p, float fp) {
                 vec2 r = vec2(0.0);
@@ -148,10 +148,10 @@ const WaterShader = {
                 vec3 glint = sunColor * (pow(max(dot(N, H), 0.0), specPower) * seaLight.a * smoothstep(0.02, 0.3, column));
 
                 // espuma
-                float foam = surfFoam(vPos.xz, s, surf.x, surf.y, surf.z) * (1.0 - fresh);
+                float foam = surfFoam(vPos.xz, s, surf.x, surf.y, surf.z, fp) * (1.0 - fresh);
                 float crest = smoothstep(0.5, 0.95, nh.w / sumA) * smoothstep(1.1, 2.0, surf.z) * m;
                 float froth = max(contact * 0.8, crest * 0.8);
-                if (froth > 0.01) foam = max(foam, froth * smoothstep(1.0 - froth, 1.3 - froth, 0.6 * wLace(vPos.xz * 2.1, surf.x) + 0.6 * wNoise(vPos.xz * 7.0)));
+                if (froth > 0.01) foam = max(foam, froth * smoothstep(1.0 - froth, 1.3 - froth, mix(0.6 * wLace(vPos.xz * 2.1, surf.x) + 0.6 * wNoise(vPos.xz * 7.0), 0.56, surfBlur(fp))));
                 foam = clamp(foam * optics.z, 0.0, 1.0);
                 vec3 foamC = vec3(0.96, 0.98, 0.98) * seaLight.rgb;
 

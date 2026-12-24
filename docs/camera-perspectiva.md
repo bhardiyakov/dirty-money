@@ -100,7 +100,7 @@ com o horizonte, de 0,6× a 1,5× do começo do nível.
 | mid | `R.mid` | vegetação da cidade e do terreno, pátios, degradês, pedras |
 | big | `R.big` | paredes, telhados, ruas, calçadas, o chão do terreno, as copas de longe (manto); telhados e paredes 3D (`Roofs3D`, `Walls3D`) cortam aqui também |
 | (longe) | horizonte | o **mapa de longe**: relevo grosso, quadras e cada prédio numa caixa (83 mil triângulos o mapa inteiro) |
-| far | horizonte | os marcos que são o horizonte: o Cristo e o morro dele, o Pão de Açúcar, o autódromo |
+| far | horizonte | os marcos que são o horizonte: o Cristo e o morro dele, o Pão de Açúcar, e as pontes inteiras (tabuleiro, muretas, laje e pilares: o mapa de longe não tem nada sobre o mar, e delas só sobrava a sombra) |
 
 Cada faixa usa a distância do **olho** até a caixa da malha. A malha escondida ganha `layerMask = 0` e sai até da avaliação de
 malhas ativas. Toda borda tem 8% de histerese. A avaliação roda a cada 0,25 s, ou quando o olho anda 4 m, ou quando o horizonte

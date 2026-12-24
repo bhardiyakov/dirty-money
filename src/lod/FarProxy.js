@@ -35,8 +35,9 @@ class FarProxy {
 	static INSET = 0.6;               // m: a caixa do prédio entra para dentro das paredes
 	static EAVES = 0.55;              // m: how far the roof of a house reaches past its walls (WorldBuilder.hip)
 	// w do ffA nas superfícies que não são parede (x, y, z: o que cada uma guarda)
-	static KIND = { ground: -1, slab: -2, park: -3, flat: -11, tile: -12, sheet: -13, tar: -14, garden: -15 };      // chão: x = subida até o relevo, y = quão íngreme, z = altura da mata (só em ground) · telhado: x, y = metros desde o canto, z = largura e fundo
+	static KIND = { ground: -1, slab: -2, park: -3, flat: -11, tile: -12, sheet: -13, tar: -14, garden: -15 };      // chão: x = subida até o relevo, y = quão íngreme, z = altura da mata (só em ground) · telhado: x, y = metros desde o canto, z = largura e fundo (a house, z = 0: x, y = how far the corner comes out beyond nearR)
 	static liftR = Infinity;          // m do olho: daqui até 1,35 × isto o chão grosso sobe até o relevo de verdade (lod/AirLod.js: pronto antes de o terreno carregado acabar)
+	static nearR = Infinity;          // m from the eye: up to here the real buildings are drawn over these boxes (lod/AirLod.js: R.big)
 	static BIOME = null;              // cor por bioma (WorldMap.B), preenchida em _colors()
 	static BLUR = 1.5;                // pegada do pixel × isto: o leve desfoque das janelas de longe (1 = só o antisserrilhado)
 	static get facade() { return !(typeof location !== 'undefined' && /[?&]fachadaLonge=0\b/.test(location.search)); }
@@ -255,7 +256,7 @@ class FarProxy {
 			const A = WorldBuilder.lotAnchor(lot), I = FarProxy.INSET, X0 = lot.x0 + I, X1 = lot.x1 - I, Z0 = lot.z0 + I, Z1 = lot.z1 - I;
 			if (X1 - X0 < 0.5 || Z1 - Z0 < 0.5) continue;
 			const base = A ? A.h : R((X0 + X1) / 2, (Z0 + Z1) / 2), top = base + lot.height - 0.5, bot = Math.min(R(X0, Z0), R(X1, Z1), R(X0, Z1), R(X1, Z0)) - FarProxy.SINK;
-			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.colorOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof), rw = X1 - X0, rd = Z1 - Z0;
+			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.meanOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof), rw = X1 - X0, rd = Z1 - Z0;
 			const sh = (k) => [wc[0] * k, wc[1] * k, wc[2] * k], fa = FarProxy._facadeOf(lot, w3, base);
 			const rv = 0.93 + 0.14 * FarProxy._h(lot.x0, lot.z1);                     // (o telhado de cada prédio num tom: a laje velha, a nova)
 			if (lot.casa) {
@@ -295,7 +296,8 @@ class FarProxy {
 	//        está além do terreno carregado (o vértice sobe no shader): numa encosta `low` fica dezenas de metros abaixo, e as árvores
 	//        de longe apareciam no ar.
 	// pad: células a mais em volta (o pedaço vizinho calcula a mesma altura na divisa: sem fresta).
-	// rough: the cells that miss the ground by more than this are to be cut by the caller (fine(a, b)), and do not pull their corners down.
+	// rough: the cells that miss the ground by more than this are to be cut by the caller (fine(a, b)), and do not pull their corners down; nor do
+	// those that would take dry land under the water (the plane of the sea lies beneath the whole map: it showed beside the runway).
 	static heightGrids(x0, z0, x1, z1, sx, sz = sx, pad = 0, rough = Infinity) {
 		const R = FarProxy.heightAt;
 		const nx = Math.max(1, Math.ceil((x1 - x0) / sx - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / sz - 1e-6)), row = nx + 1, cr = nx + 2 * pad;
@@ -310,7 +312,8 @@ class FarProxy {
 				const u = i / kx, v = j / kz, h = u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
 				o = Math.max(o, h - smp[j * (kx + 1) + i]); miss = Math.max(miss, Math.abs(h - smp[j * (kx + 1) + i]));
 			}
-			const c = (b + pad) * cr + a + pad; cell[c] = m; rugged[c] = miss > rough ? 1 : 0; over[c] = rugged[c] ? 0 : o;
+			const c = (b + pad) * cr + a + pad, dry = Math.min(...[h00, h10, h01, h11].map((h) => (h < 0 ? Infinity : h)));
+			cell[c] = m; rugged[c] = miss > rough || (rough < Infinity && o - dry > 0.25) ? 1 : 0; over[c] = rugged[c] ? 0 : o;
 		}
 		const low = new Float32Array(row * (nz + 1)), fit = new Float32Array(low.length);
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
@@ -336,7 +339,7 @@ class FarProxy {
 		const M = WorldMap, W = Config.world, T = this._woods || (this._woods = new Int8Array(M.biome.length).fill(-1));
 		if (x < W.minX || z < W.minZ || x >= W.maxX || z >= W.maxZ) return false;
 		const k = M.index(x, z);
-		if (T[k] < 0) T[k] = M.biome[k] === M.B.FOREST && !(M.flags[k] & 1) && !RoadPlan.onPavement(x, z, 3) && !CityGrid._blockAtPoint(x, z) && ![Landmarks, Lagoa, Speedway].some((o) => o.covers(x, z, 4)) ? 1 : 0;
+		if (T[k] < 0) T[k] = M.biome[k] === M.B.FOREST && !M.flags[k] && !RoadPlan.onPavement(x, z, 3) && !CityGrid._blockAtPoint(x, z) && ![Landmarks, Lagoa, Speedway].some((o) => o.covers(x, z, 4)) ? 1 : 0;
 		return T[k] === 1;
 	}
 	// How high the wood stands over the corner (x, z) of the cells of the terrain: 0 where one of those within r m of it has no trees.
@@ -376,7 +379,7 @@ class FarProxy {
 	}
 
 	// O plugin da fachada de longe (no material único das caixas): pinta antes da luz (baseColor), então o sol, o céu e a névoa da
-	// cena valem por cima, como na parede de verdade. ffP = metros por pixel a 1 m · o desfoque (BLUR) · a força · —
+	// cena valem por cima, como na parede de verdade. ffP = metros por pixel a 1 m · o desfoque (BLUR) · a força · nearR
 	// Deixa ffWin (quanto do pixel é janela, já filtrado) e ffCell (a janela) para o plugin das janelas acesas (CityLights).
 	static _facadeClass() {
 		const photo = TerrainSplat.photo;                                    // (the photos of the ground near by: the walls of rock are the same)
@@ -389,10 +392,10 @@ class FarProxy {
 			prepareDefines(defines) { defines.FARFAC = true; }
 			getAttributes(attributes) { attributes.push('ffA'); }
 			getSamplers(samplers) { if (photo) samplers.push('splatArr'); }
-			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }, { name: 'ffL', size: 4, type: 'vec4' }], vertex: 'uniform vec4 ffL;', fragment: 'uniform vec4 ffP;' }; }
+			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }, { name: 'ffL', size: 4, type: 'vec4' }], vertex: 'uniform vec4 ffL;\nuniform vec4 ffP;', fragment: 'uniform vec4 ffP;' }; }
 			bindForSubMesh(ub) {
 				const sc = this._material.getScene(), cam = sc.activeCamera, H = sc.getEngine().getRenderHeight();
-				ub.updateFloat4('ffP', cam ? 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H) : 0.001, FarProxy.BLUR, 1, 0);
+				ub.updateFloat4('ffP', cam ? 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H) : 0.001, FarProxy.BLUR, 1, Math.min(1e6, FarProxy.nearR));
 				const e = cam ? cam.globalPosition : BABYLON.Vector3.ZeroReadOnly;
 				ub.updateFloat4('ffL', e.x, e.y, e.z, Math.min(1e6, FarProxy.liftR));
 				if (photo) ub.setTexture('splatArr', photo.tex);
@@ -402,7 +405,7 @@ class FarProxy {
 					return {
 						CUSTOM_VERTEX_DEFINITIONS: '#ifdef FARFAC\nattribute vec4 ffA;\nvarying vec4 vFfA;\n#endif',
 						// o chão grosso além do terreno carregado: do mínimo da vizinhança (escondido) até o relevo de verdade
-						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\nif (ffA.w < -11.5 && ffA.w > -12.5 && ffA.z < 0.5) positionUpdated.xz += ffA.xy * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\n#endif',
+						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\nif (ffA.w < -11.5 && ffA.w > -12.5 && ffA.z < 0.5) positionUpdated.xz += ffA.xy * smoothstep(ffP.w * 0.85, ffP.w, length(positionUpdated.xz - ffL.xz));\n#endif',
 						CUSTOM_VERTEX_MAIN_END: '#ifdef FARFAC\nvFfA = ffA;\n#endif',
 					};
 				}

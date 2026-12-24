@@ -118,7 +118,7 @@ const RuralPlan = {
                 this.prop('dry', tx + 10.5, tz + 1.5, 0.7);
             }
             this.fenceLine(true, z0, x0, x1, x0 + 30); this.fenceLine(true, z1, x0, x1); this.fenceLine(false, x0, z0, z1); this.fenceLine(false, x1 - 0.3, z0, z1);
-            this.trailerPark = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+            this.trailerPark = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, yard: [x0, z0, x1, z1] };
             break;
         }
     },

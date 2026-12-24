@@ -29,7 +29,8 @@ module.exports = {
                     for (let i = 1; i + 1 < p.length; i++) {
                         const a = V(p[0], p[i]), b = V(p[0], p[i + 1]), c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = Math.hypot(...c);
                         area += Math.abs(c[1]) / 2;
-                        if (Math.abs(Math.abs(c[0] * n[0] + c[1] * n[1] + c[2] * n[2]) / len - 1) > 1e-6 || !(n[1] > 0)) out.bad++;
+                        // (a square house has no ridge: one of the triangles of the slope is a point, with no side to look at)
+                        if (!(n[1] > 0) || (len > 1e-6 && Math.abs(Math.abs(c[0] * n[0] + c[1] * n[1] + c[2] * n[2]) / len - 1) > 1e-6)) out.bad++;
                     }
                 }
                 const [x0, z0, x1, z1] = H.eaves;

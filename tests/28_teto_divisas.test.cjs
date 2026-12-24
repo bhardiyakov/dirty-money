@@ -3,7 +3,8 @@
 //     Config.art.roofCut) vêm DESLIGADOS: o jogo é 3D de ponta a ponta e nada some quando o personagem passa por perto ou por baixo;
 //   • a mecânica do RoofCut continua testada (ligada só aqui): o trecho em cima dele SOME inteiro e volta quando ele sai; quem está
 //     EM CIMA (no tabuleiro) não corta nada;
-//   • as divisas dos pisos em degradê (GroundBlend): faixas com a borda recortada por ruído;
+//   • as divisas dos pisos em degradê (GroundBlend): faixas com a borda recortada por ruído na areia que avança sobre a calçada e no
+//     acostamento das estradas de terra; a grama, não: quem a segura é o meio-fio (nenhuma faixa dela por cima do passeio);
 //   • o assador HD não deixa mais a faixa reta de sombra em cima e embaixo dos sprites.
 const { boot } = require('./lib.cjs');
 
@@ -36,7 +37,8 @@ module.exports = {
             RoofCut._live.clear(); for (const u of U) { u.k = 1; u.on = false; }
             // divisas
             const M = w.mats;
-            out.blend = ['blend_grass', 'blend_sand', 'blend_dirt'].map((k) => game.scene.meshes.filter((m) => m.material === M[k] && m.hasVertexAlpha).length);
+            out.blend = ['blend_sand', 'blend_dirt', 'blend_earth'].map((k) => game.scene.meshes.filter((m) => m.material === M[k] && m.hasVertexAlpha).length);
+            out.grass = 'blend_grass' in M || game.scene.meshes.some((m) => /blend_grass/.test(m.name));
             // assador: a sombra de um quadradinho no chão (rascunho com a oclusão = 1 em volta, como no assado) não vaza para a quina
             // da caixa dela — antes o borrão lia esse 1 fora da caixa e fazia uma faixa reta em cima e embaixo do sprite
             SpriteHD.bake(PropSprites.modelHD('boulder', 1), { size: 64, q: 1, shadowLen: 0.5 });
@@ -55,7 +57,8 @@ module.exports = {
         c.ok(!!r.via && r.via.under >= 1 && r.via.deck === 0 && r.via.away === 0, `viaduto: some em cima de quem passa por baixo, nada para quem está no tabuleiro ou longe (${JSON.stringify(r.via)})`);
         c.eq(r.can, 1, 'cobertura do posto some com o jogador embaixo');
         c.ok(!!r.bridge && r.bridge.under >= 1 && r.bridge.over === 0, `ponte: o vão some para quem nada embaixo, não para quem anda em cima (${JSON.stringify(r.bridge)})`);
-        c.ok(r.blend.every((n) => n > 0), `faixas de degradê nas divisas (grama ${r.blend[0]}, areia ${r.blend[1]}, terra ${r.blend[2]} malhas)`);
+        c.ok(r.blend.every((n) => n > 0), `faixas de degradê nas divisas (areia ${r.blend[0]}, estrada de terra ${r.blend[1]}, trilha e favela ${r.blend[2]} malhas)`);
+        c.ok(!r.grass, 'a grama fica atrás do meio-fio: nenhuma faixa dela por cima da calçada');
         c.ok(r.stale >= 0 && r.stale < 0.05, `assador HD: a sombra não vaza para a quina da caixa — sem a faixa reta em cima e embaixo dos sprites (${r.stale.toFixed(3)})`);
 
         // no quadro: o trecho do viaduto em cima do jogador some; a divisa muda o chão
@@ -83,14 +86,11 @@ module.exports = {
                 RoofCut.units.forEach((u, i) => { u.under = keep[i]; });
                 out.via = diff(a, b);
             }
-            // divisa: o parque (ou mata) mais perto, 2 u para dentro do meio de uma beirada
-            let park = null;
-            for (const b of CityGrid.blocks) if (b.open && b.ground === 'grass' && !b.organic) { const d = Math.hypot((b.slab[0] + b.slab[2]) / 2 - st.x, (b.slab[1] + b.slab[3]) / 2 - st.z); if (d < best) { best = d; park = b; } }
-            if (park) {
-                const s = park.slab, P = park.poly || [[s[0], s[1]], [s[2], s[1]], [s[2], s[3]], [s[0], s[3]]];
-                const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[1], 0) / P.length;
-                const mx = (P[0][0] + P[1][0]) / 2, mz = (P[0][1] + P[1][1]) / 2, l = Math.hypot(cx - mx, cz - mz) || 1;
-                await go(mx + (cx - mx) / l * 2, mz + (cz - mz) / l * 2);
+            // divisa: o acostamento da estrada de terra mais perto (longe das pontas, onde há cruzamento)
+            let road = null;
+            for (const e of RoadPlan.edges) if (e.cls === 'dirt' && !e.layer && e.len > 40) { const p = RoadPlan.at(e, e.len / 2, {}), d = Math.hypot(p.x - st.x, p.z - st.z); if (d < best) { best = d; road = { x: p.x - p.tz * (e.w / 2 - 1), z: p.z + p.tx * (e.w / 2 - 1) }; } }
+            if (road) {
+                await go(road.x, road.z);
                 const ms = game.scene.meshes.filter((m) => m.material && /^blend_/.test(m.material.name));
                 const a = await grab();
                 for (const m of ms) m.isVisible = false;
@@ -102,7 +102,7 @@ module.exports = {
             return out;
         });
         c.ok(px.via > px.px * 0.02, `o trecho do viaduto em cima do jogador some (${(px.via / px.px * 100).toFixed(1)}% do quadro muda)`);
-        c.ok(px.blend > 200, `divisa do parque em degradê (${px.blend} px)`);
+        c.ok(px.blend > 200, `acostamento da estrada de terra em degradê (${px.blend} px)`);
         c.note(`viaduto ${(px.via / px.px * 100).toFixed(1)}% do quadro, divisa ${px.blend} px`);
         c.noErrors(errors, 'teto e divisas');
         await close();

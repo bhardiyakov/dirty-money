@@ -15,8 +15,12 @@ const Bairros = {
         { id: 'serra', name: 'Alto da Serra', label: 'ALTO DA SERRA', lx: -1320, lz: 760,
             poly: [[-1458, 908], [-1300, 916], [-1200, 914], [-1100, 950], [-950, 966], [-876, 952], [-876, 902], [-1186, 892], [-1190, 780], [-1202, 618], [-1300, 596], [-1446, 588]] },
     ],
+    // The square of the village: its ground [x0, z0, x1, z1] at the corner of the Estrada do Alto da Serra (along the north side) and the
+    // Alameda das Hortênsias, and the height it lies at (Landform.terraces: the hill is levelled there).
+    VILLAGE: { slab: [-1300, 774, -1240, 814], h: 46, road: 'N' },
     stats: null,
     reserved: [],                 // áreas já ocupadas por uma mansão/vila (nada mais entra nelas)
+    GAP: 6,                       // u between two of them: each is levelled by itself (Landform.pads), the bank from one to the other needs room
     villages: [],                 // { id, zone, name, x, z } (largos das vilas)
 
     _inPoly(P, x, z) {
@@ -72,7 +76,8 @@ const Bairros = {
         this._wall(false, x0, z0, z1, g('W', z0, z1), opts); this._wall(false, x1 - (opts && opts.th || 0.3), z0, z1, g('E', z0, z1), opts);
     },
     _free(x0, z0, x1, z1, ok, roadMargin = 5) {
-        if (this.reserved.some((r) => x1 > r[0] && x0 < r[2] && z1 > r[1] && z0 < r[3])) return false;
+        const G = this.GAP;
+        if (this.reserved.some((r) => x1 > r[0] - G && x0 < r[2] + G && z1 > r[1] - G && z0 < r[3] + G)) return false;
         if (!this.R.free(x0, z0, x1, z1, ok, roadMargin)) return false;
         this.reserved.push([x0, z0, x1, z1]);                              // (livre: já fica reservado para quem perguntou)
         return true;
@@ -115,30 +120,13 @@ const Bairros = {
         lot.shops.push({ side, a: a0 + (len - 6) / 2, kind });
         CityGrid._carveDoors(lot);
     },
-    // Ponto e direção da via chamada `name` mais perto de (x, z).
-    _roadPoint(name, x, z) {
-        let best = null, bd = Infinity;
-        for (const e of RoadPlan.edges) {
-            if (e.name !== name) continue;
-            for (let s = 0; s <= e.len; s += 4) { const p = RoadPlan.at(e, s), d = hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = { x: p.x, z: p.z, tx: p.tx, tz: p.tz, e, s }; } }
-        }
-        return best;
-    },
-
     // ================================================================= ALTO DA SERRA
     _serra() {
         const B = this.B, rng = this.rng, ok = [B.GRASS, B.FOREST, B.SCRUB];
-        // ---- a vila (largo de pedra com chalés e lojas) perto da entrada, na Estrada do Alto da Serra
-        const q = this._roadPoint('Estrada do Alto da Serra', -1258, 858);
-        if (q) {
-            const W = 60, D = 40;
-            outer: for (const [ox, oz] of [[0, -10 - D], [0, 10], [-30, -10 - D], [30, -10 - D], [-30, 10], [30, 10]]) {
-                const x0 = Math.round(q.x - W / 2 + ox), z0 = Math.round(q.z + oz);
-                if (!this._free(x0, z0, x0 + W, z0 + D, ok, 3)) continue;
-                this._serraVillage(x0, z0, x0 + W, z0 + D, oz > 0 ? 'S' : 'N');
-                break outer;
-            }
-        }
+        // ---- a vila (largo de pedra com chalés e lojas) na esquina das duas estradas
+        const V = this.VILLAGE;
+        if (this._free(...V.slab, ok, 3)) this._serraVillage(...V.slab, V.road);
+        else console.warn('[BAIRROS] no room for the village at ' + V.slab);
         // ---- mansões ao longo das estradas da serra, alternando os lados
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'serra') continue;

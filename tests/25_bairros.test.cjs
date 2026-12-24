@@ -8,6 +8,18 @@ module.exports = {
         const { page, errors, close } = await boot(ctx);
         await gameWait(page, 1);
         const s = await page.evaluate(() => {
+            // how much the ground rises under a rectangle, and the wild plants of the terrain that would stand inside a list of them
+            const rise = ([x0, z0, x1, z1]) => { const h = []; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) h.push(Relief.at(x0 + (x1 - x0) * i / 12, z0 + (z1 - z0) * j / 12)); return Math.max(...h) - Math.min(...h); };
+            const wild = (rects) => {
+                const G = game.gameEngine.world.terrain, W = Config.world, M = WorldMap, q = W.cell, add = Trees3D.add, sprite = G.wb._spriteQuad, got = [];
+                Trees3D.add = (b, kind, x, y, z) => { got.push([x, z]); }; G.wb._spriteQuad = (b, i, r, x, z) => { got.push([x, z]); };
+                try {
+                    for (const [x0, z0, x1, z1] of rects) for (let j = Math.floor((z0 - W.minZ) / q); j <= (z1 - W.minZ) / q; j++) for (let i = Math.floor((x0 - W.minX) / q); i <= (x1 - W.minX) / q; i++) {
+                        const k = j * M.nx + i; if (M.biome[k] !== M.B.SEA && M.biome[k] !== M.B.CITY) G._plant({}, {}, M.biome[k], i, j, W.minX + (i + 0.5) * q, W.minZ + (j + 0.5) * q, M.h[k], 1);
+                    }
+                } finally { Trees3D.add = add; G.wb._spriteQuad = sprite; }
+                return got.filter(([x, z]) => rects.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])).length;
+            };
             const E = game.empire, T = Standing.territories.find((t) => t.id === 'cpc'), mid = FavelaSul.squares.find((q) => q.kind === 'quadra');
             const shops = (zone) => Interiors._doors.filter((d) => d.district === zone).length;
             return {
@@ -18,17 +30,25 @@ module.exports = {
                 dMir: E.districtAt(mid.x0, mid.z0), dSerra: E.districtAt(Bairros.villages[0].x, Bairros.villages[0].z),
                 dCv: E.districtAt(SafeHouse.spawnWorld().x, SafeHouse.spawnWorld().z),
                 stats: Bairros.stats, villages: Bairros.villages.map((v) => v.id).join(','),
+                rise: rise(Bairros.VILLAGE.slab), houses: RuralPlan.blk.lots.map((l) => rise([l.x0, l.z0, l.x1, l.z1])).sort((a, b) => b - a),
+                yards: Bairros.reserved.map(rise).sort((a, b) => b - a), fuel: CityGrid.blocks.filter((b) => /^posto:/.test(b.id)).map((b) => rise(b.slab)).sort((a, b) => b - a),
+                wild: wild(Bairros.reserved.concat(RuralPlan.blk.lots.map((l) => [l.x0, l.z0, l.x1, l.z1]), CityGrid.blocks.filter((b) => /^posto:/.test(b.id)).map((b) => b.slab))),
                 shopsSerra: shops('serra'), labels: WorldMap.regions.map((r) => r.name).filter((n) => /^(MORRO DO MIRANTE|ALTO DA SERRA)$/.test(n)).length,
                 cpcGroups: game.gangs.groups ? game.gangs.groups.filter((g) => g.t.id === 'cpc').length : -1,
             };
         });
         c.ok(s.cpc && s.lots > 300 && s.alleys > 50, `Morro do Mirante construído (${s.lots} casas, ${s.alleys} becos; C.V: ${s.cv})`);
-        c.ok(s.colors > s.lots * 0.5 && s.tall > s.lots * 0.4, `Mirante colorido e empilhado (${s.colors} coloridas, ${s.tall} com 3+ andares)`);
+        c.ok(s.colors > s.lots * 0.25 && s.colors < s.lots * 0.5 && s.tall > s.lots * 0.4, `Mirante empilhado, casas pintadas no meio do tijolo (${s.colors} pintadas, ${s.tall} com 3+ andares)`);
         c.ok(s.outline && s.rival === 'cv', 'território do C.P.C com contorno no mapa e rival do C.V');
         c.ok(s.roads >= 3, `ruas do Mirante ligadas à cidade e à rodovia (${s.roads} trechos)`);
         c.eq(s.dMir + '|' + s.dSerra + '|' + s.dCv, 'mirante|serra|favela', 'distritos dos bairros novos');
         c.ok(s.stats.mansoes >= 6 && s.stats.chales >= 3, `Alto da Serra povoado (${JSON.stringify(s.stats)})`);
         c.eq(s.villages, 'serra', 'a Vila do Alto');
+        c.ok(s.rise < 0.05, `o largo da vila é plano (desnível de ${s.rise.toFixed(2)} m; antes, 53 m em 60)`);
+        c.ok(s.houses.length > 40 && s.houses[0] < 1, `casa fora da cidade em chão nivelado: ${s.houses.length}, a pior com ${s.houses[0].toFixed(1)} m de desnível (antes, 7,6)`);
+        c.ok(s.yards[0] < 5 && s.yards[s.yards.length >> 1] < 1.6, `quintais da serra em platô: pior ${s.yards[0].toFixed(1)} m, o do meio ${s.yards[s.yards.length >> 1].toFixed(1)} m (antes, 15,6 e 8,2)`);
+        c.ok(s.fuel.length >= 3 && s.fuel[0] < 3, `pátio dos postos de estrada: pior ${s.fuel[0].toFixed(1)} m (antes, 7,2)`);
+        c.eq(s.wild, 0, 'nenhuma planta do mato dentro de casa, quintal ou posto (antes, 4.200)');
         c.ok(s.shopsSerra >= 4, `lojas com interior na vila (${s.shopsSerra})`);
         c.eq(s.labels, 2, 'nomes dos bairros no mapa');
         c.ok(s.cpcGroups >= 8, `bondes do C.P.C no Mirante (${s.cpcGroups} grupos)`);

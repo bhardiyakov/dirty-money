@@ -177,12 +177,11 @@ class WorldBuilder {
         // Divisas em degradê (render/GroundBlend.js): o piso de um lado espalhando por cima do outro, com a borda recortada por ruído.
         // (soft = a largura do DEGRADÊ: na terra, na areia e na terra vermelha ele é largo — o chão de um tipo vai rareando sobre o
         // outro, em manchas — e não uma linha recortada)
-        M.blend_grass = GroundBlend.apply(this._mat('blend_grass', T.grass), { freq: 0.9, amp: 1.0, soft: 0.2, soil: [0.78, 0.66, 0.5, 0.6] });
         M.blend_sand = GroundBlend.apply(this._mat('blend_sand', T.sand), { freq: 0.55, amp: 0.9, soft: 0.32, soil: [0.9, 0.85, 0.76, 0.4] });
         M.blend_dirt = GroundBlend.apply(this._mat('blend_dirt', T.dirt), { freq: 0.7, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
         M.blend_earth = GroundBlend.apply(this._mat('blend_earth', T.earth), { freq: 0.8, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
         // (With the stains of the ground they come out of: without them a trail and its verge met in a straight line.)
-        if (typeof GroundVariety !== 'undefined' && GroundVariety.on) for (const [k, kind] of [['grass', 'grass'], ['sand', 'sand'], ['dirt', 'earth'], ['earth', 'earth']]) GroundVariety.apply(M['blend_' + k], kind);
+        if (typeof GroundVariety !== 'undefined' && GroundVariety.on) for (const [k, kind] of [['sand', 'sand'], ['dirt', 'earth'], ['earth', 'earth']]) GroundVariety.apply(M['blend_' + k], kind);
         // AS CAMADAS DO CHÃO: a superfície de baixo de tudo, a que cobre cada uma e a pintura ficam a 0–2 cm (muitas na MESMA altura: a
         // calçada que avança na praça, o cruzamento sobre o trecho) e piscavam. Quem ganha é a ordem daqui, por deslocamento de
         // profundidade, nunca os milímetros. (test 137: nenhum par de superfícies rentes sem ordem)
@@ -416,8 +415,8 @@ class WorldBuilder {
         // Faixa ao longo da linha P ([x, z]; closed = polígono): da linha (alfa 1) até w para o lado `side` (+1 = à esquerda de quem anda
         // de P[i] para P[i+1]), na altura y. Normais dos vértices em esquadria: as faixas de dois lados se encontram nas quinas.
         // skip(x, z): pula o trecho cuja ponta cai ali (água, outra via). shade(x, z): tom do relevo (o mesmo do piso de baixo).
-        // g0: o degradê na própria linha (< 1: nem ali é cheio — só manchas, onde o ruído ajuda).
-        const strip = (key, P, closed, side, w, y, uv, skip = null, shade = null, g0 = 1) => {
+        // g0: o degradê na própria linha (< 1: nem ali é cheio — só manchas, onde o ruído ajuda); g1: na ponta.
+        const strip = (key, P, closed, side, w, y, uv, skip = null, shade = null, g0 = 1, g1 = 0) => {
             const n = P.length, E = closed ? n : n - 1;
             if (E < 1) return;
             const en = [];
@@ -436,8 +435,8 @@ class WorldBuilder {
                 const A = [a[0], y, a[1]], B = [b[0], y, b[1]], A2 = [a[0] + na[0] * w, y, a[1] + na[1] * w], B2 = [b[0] + nb[0] * w, y, b[1] + nb[1] * w];
                 if (skip && skip((A2[0] + B2[0]) / 2, (A2[2] + B2[2]) / 2)) continue;
                 const bt = this._batch(key, a[0], a[1]);
-                bt.tri(A, B, B2, up, [U(A), U(B), U(B2)], [col(A, g0), col(B, g0), col(B2, 0)]);
-                bt.tri(A, B2, A2, up, [U(A), U(B2), U(A2)], [col(A, g0), col(B2, 0), col(A2, 0)]);
+                bt.tri(A, B, B2, up, [U(A), U(B), U(B2)], [col(A, g0), col(B, g0), col(B2, g1)]);
+                bt.tri(A, B2, A2, up, [U(A), U(B2), U(A2)], [col(A, g0), col(B2, g1), col(A2, g1)]);
             }
         };
         const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
@@ -455,7 +454,9 @@ class WorldBuilder {
         // (The verge is cut wherever the road is and comes in over its side by `lap`: on a slope or in a bend, two edges cut at different places left slits between them.)
         const SH = { dirt: ['blend_dirt', 2.6, false, 0.3], earth: ['blend_earth', 2.2, true, 0.3], asphalt: ['blend_earth', 1.0, false, 0.1] };      // (acostamento do asfalto: terra marrom)
         const shade = (x, z) => WorldMap.shadeAt(x, z);
-        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY || !!CityGrid._blockAtPoint(x, z);
+        const bare = new Uint8Array(WorldMap.nx * WorldMap.nz), onBare = (x, z) => bare[WorldMap.index(x, z)] === 1;                      // (the ground of the favelas: Favelas.groundBoxes)
+        for (const F of typeof Favelas === 'undefined' ? [] : Favelas.built) for (const b of F.groundBoxes) for (let x = b[0] + 2; x < b[2]; x += Config.world.cell) bare[WorldMap.index(x, (b[1] + b[3]) / 2)] = 1;
+        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || (!onBare(x, z) && (WorldMap.biomeAt(x, z) === WorldMap.B.CITY || !!CityGrid._blockAtPoint(x, z)));
         // (rua da favela: os quarteirões 'organic' cobrem o morro todo — ali a terra espalha mesmo; só a cidade de verdade corta)
         const cityF = (x, z) => { if (wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY) return true; const b = CityGrid._blockAtPoint(x, z); return !!b && !b.organic; };
         for (const e of RoadPlan.edges) {
@@ -469,6 +470,32 @@ class WorldBuilder {
             const sk = C.kind === 'favela' ? cityF : city;
             for (const k of [1, -1]) strip(key, side(k), false, k, reach + lap, 0.03, uvR, sk, tinted ? shade : null);
         }
+        // The bare ground of the favelas ends in the grass as trodden earth does, not along the sides of its cells: a strip all round it, by the
+        // middle of each side (that cuts the corners of the steps), full on the inside and thinning out over the grass.
+        const grass = (x, z) => city(x, z) || onBare(x, z);
+        for (const P of this._outline(bare)) { strip('blend_earth', P, true, 1, 1.5, 0.026, uvC, null, shade, 1, 1); strip('blend_earth', P, true, -1, 3.4, 0.026, uvC, grass, shade); }
+    }
+
+    // The outlines of the cells marked in `mask` (a cell of the map each), as closed lines [x, z] through the middle of every side, the marked
+    // ground on the left.
+    _outline(mask) {
+        const { nx, nz } = WorldMap, W = Config.world, c = W.cell, w = nx + 1, next = new Map(), out = [], at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : mask[j * nx + i]);
+        const side = (a, b) => { if (next.has(a)) next.get(a).push(b); else next.set(a, [b]); };
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+            if (!at(i, j)) continue;
+            const k = j * w + i;
+            if (!at(i, j - 1)) side(k, k + 1);
+            if (!at(i + 1, j)) side(k + 1, k + 1 + w);
+            if (!at(i, j + 1)) side(k + 1 + w, k + w);
+            if (!at(i - 1, j)) side(k + w, k);
+        }
+        const X = (k) => W.minX + (k % w) * c, Z = (k) => W.minZ + Math.floor(k / w) * c;
+        for (const [first, L] of next) while (L.length) {
+            const P = [];
+            for (let a = first; next.get(a).length;) { const b = next.get(a).pop(); P.push([(X(a) + X(b)) / 2, (Z(a) + Z(b)) / 2]); a = b; }
+            out.push(P);
+        }
+        return out;
     }
 
     // Curva larga de uma estrada (nó de 2 pernas com raio): faixa de asfalto em arco (quarto de coroa) entre a entrada e a saída.
@@ -2105,7 +2132,7 @@ WorldBuilder.FACE_U = { n: 0, s: 127, e: 263, w: 389 };          // deslocamento
 WorldBuilder.LAYER = {
     sidewalk: [-0.25, -1], concrete: [-0.25, -1],
     dirt_over: [-0.4, -2], earth_over: [-0.4, -2], concrete_over: [-0.4, -2], asphalt_over: [-0.5, -2], sett: [-0.5, -2], broad: [-0.5, -2],
-    blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3], blend_grass: [-1, -4],
+    blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3],
     gutter: [-0.75, -3], solid: [-1.25, -4], trimpaint: [-2, -8],
 };
 // The clay of the roofs (hip), around the mean of the photo of old tiles (0.53, 0.45, 0.38 — GroundPhotos.ROOF): fresh from the kiln it is orange,

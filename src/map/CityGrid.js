@@ -98,9 +98,21 @@ const CityGrid = {
         if (typeof RuralPlan !== "undefined") RuralPlan.build();         // fora da cidade: cabanas, postos, torres, alamedas
         if (typeof Marina !== "undefined") Marina.build();               // marina na orla leste: píeres, vagas e clube náutico
         if (typeof Landmarks !== "undefined") Landmarks.buildPiers();    // píeres com barcos no canal (longe da marina)
+        this._tendGround();
         this._purgeVegetation();
         this._roundIslands();
         this._collectWalk();
+    },
+
+    // The ground outside the city that somebody tends: made level, and cleared of what grows wild. The hills and the forest knew nothing of what is
+    // built on them: a swimming pool lay on a slope of one in two, a filling station climbed 7 u from end to end, trees came out of the roofs.
+    _tendGround() {
+        if (typeof RuralPlan === 'undefined') return;
+        const { lots, towers } = RuralPlan.blk, wide = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
+        const yards = Bairros.reserved.concat(this.blocks.filter((b) => b.open && !b.organic).map((b) => b.slab), RuralPlan.trailerPark ? [RuralPlan.trailerPark.yard] : []);
+        const alone = lots.map((l) => [l.x0, l.z0, l.x1, l.z1]).concat(towers.map((t) => [t.x, t.z, t.x, t.z])).filter((r) => !yards.some((y) => r[0] >= y[0] && r[2] <= y[2] && r[1] >= y[1] && r[3] <= y[3]));
+        WorldMap.level(yards.concat(alone.map((r) => wide(r, 1.5))));
+        for (const r of yards.concat(alone.map((q) => wide(q, 3)))) WorldMap.tend(...r);
     },
 
     // Ilha das rotatórias: um grupo de palmeiras no meio e arbustos em volta (depois da limpeza de vegetação em vias: a ilha não é pista).

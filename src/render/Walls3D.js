@@ -26,6 +26,7 @@
 // porta acende em algumas casas.
 //   Walls3D.on          ligado (Config.art.wallPoly; `?fachadas=2d` = as texturas de antes)
 //   uv(lot) / colorOf(lot) / add(lot, y)     (WorldBuilder)          build(scene, shadow) → malhas          stats()
+//   meanOf(lot)                              (FarProxy: the colour of the wall from afar)
 // ============================================================================
 
 const Walls3D = {
@@ -119,12 +120,12 @@ const Walls3D = {
         fav8:     { fam: 'peel', win: 'mix', gr: 'favmix', w: [0.34, 0.66, 0.36, 0.74], pal: ['#e88a3c', '#ee9446', '#df8034'], mat2: '#c8642e', cover: 0.75, half: 1, pil: 1, ac: 0.12, acFloor: 0, awn: 0.08, balc: 0.1, rail: 'iron', depth: 1.0, pipe: 0.25, wear: 0.65, tag: 0.3, canopy: 0.3 },
         fav9:     { fam: 'peel', win: 'mix', gr: 'favmix', w: [0.34, 0.66, 0.36, 0.74], pal: ['#9cc0da', '#a6c8e0', '#92b6d0'], mat2: '#c8642e', cover: 0.62, pil: 1, ac: 0.14, acFloor: 0, awn: 0.06, balc: 0.1, rail: 'wall', depth: 1.0, pipe: 0.25, wear: 0.7, tag: 0.7, canopy: 0.3 },
         // MORRO DO MIRANTE: reboco de cor viva, janela de madeira ou veneziana
-        vid0:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#e98ab0', '#ee94b8', '#e280a8'], trim: '#fff2f6', acc: '#3a6fb0', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
-        vid1:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f2cf4a', '#f6d65a', '#eac442'], trim: '#fffbe8', acc: '#2f8a5a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
-        vid2:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#4cc3c0', '#56cbc8', '#42b8b5'], trim: '#effcfb', acc: '#d9573a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
-        vid3:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f08a3c', '#f49446', '#e88034'], trim: '#fff1e2', acc: '#3a4f8a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
-        vid4:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#a98ad8', '#b294de', '#a080d0'], trim: '#f6f0ff', acc: '#e8c22c', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
-        vid5:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#7fc46a', '#88cc72', '#76ba62'], trim: '#f2fbee', acc: '#b0453a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid0:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#e98ab0', '#ee94b8', '#e280a8'], trim: '#fff2f6', acc: '#3a6fb0', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid1:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f2cf4a', '#f6d65a', '#eac442'], trim: '#fffbe8', acc: '#2f8a5a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid2:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#4cc3c0', '#56cbc8', '#42b8b5'], trim: '#effcfb', acc: '#d9573a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid3:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f08a3c', '#f49446', '#e88034'], trim: '#fff1e2', acc: '#3a4f8a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid4:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#a98ad8', '#b294de', '#a080d0'], trim: '#f6f0ff', acc: '#e8c22c', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid5:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#7fc46a', '#88cc72', '#76ba62'], trim: '#f2fbee', acc: '#b0453a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
         // ROÇA E SERRA: casa caiada com o tijolo aparecendo, taipa, chalé enxaimel, casarão de pedra
         caipira0: { fam: 'peel', win: 'wood', gr: 'door', w: [0.34, 0.66, 0.34, 0.78], pal: ['#efe9dc', '#f2ede2', '#e8e0d0'], mat2: '#c0603a', cover: 0.84, acc: '#2f5fa8', trim: '#2f5fa8', sill: 0, wear: 0.55, pipe: 0, canopy: 0 },
         caipira1: { fam: 'peel', win: 'wood', gr: 'door', w: [0.34, 0.66, 0.34, 0.78], pal: ['#f1e1b8', '#f4e6c2', '#eadaae'], mat2: '#c0603a', cover: 0.8, acc: '#3f7a3a', trim: '#3f7a3a', sill: 0, wear: 0.55, pipe: 0, canopy: 0 },
@@ -197,6 +198,18 @@ const Walls3D = {
         const st = this.style(lot.facade), P = st.palRGB, h = this._hf(lot.x0, lot.z0, 5), h2 = this._hf(lot.z0, lot.x0, 9);
         const c = P[Math.floor(h * P.length) % P.length], v = 0.94 + 0.12 * h2, w = (this._hf(lot.x1, lot.z1, 3) - 0.5) * 0.05;
         return [Math.min(1, c[0] * v * (1 + w)), Math.min(1, c[1] * v), Math.min(1, c[2] * v * (1 - w))];
+    },
+    // The colour the whole wall has from afar (lod/FarProxy.js): the paint and what shows through it, in the shares the shader gives them.
+    // Bare hollow brick: 21% mortar, and 13% concrete when its frame shows. "peel": `painted` is fitted to the noise of the shader (0.55 of
+    // the wall at cover 0.55, 0.92 at 0.78, 0.97 at 0.85); a wall painted up to its window sills keeps 0.41 of that.
+    meanOf(lot) {
+        const st = this.style(lot.facade), c = this.colorOf(lot), mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t), peel = st.famId === this.FAM.peel;
+        if (st.famId === this.FAM.brick) return mix(c, st.mat2RGB, 0.19);
+        if (!peel && st.famId !== this.FAM.bloco) return c;
+        const raw = mix(mix(peel ? st.mat2RGB : c, peel ? [0.62, 0.58, 0.52] : st.mat2RGB, 0.21), [0.62, 0.6, 0.56], st.pil ? 0.13 : 0);
+        if (!peel) return raw;
+        const t = Math.max(0, Math.min(1, (st.cover - 0.12) / 0.8)), painted = t * t * (3 - 2 * t) * (st.half ? 0.41 : 1);
+        return mix(raw, c, painted);
     },
     // MÍNIMO: os estilos que dividem família, janela, grade e baia viram UM material (o primeiro deles) — a cor de cada prédio vem
     // do vértice (colorOf), então a casa continua com a tinta dela; somem só as diferenças finas (quanto descasca, a cor do friso).

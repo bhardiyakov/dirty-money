@@ -21,6 +21,7 @@ const Landform = {
 	SHOULDER: { trail: 2.5, fav: 3.5, dirt: 4.5 }, SHOULDER_PAVED: 5.7,
 	REACH: 36,                                  // u for a cutting or an embankment to fade into the natural hill
 	STEP: 4,                                    // between two samples of a way
+	STEP_UP: 1.5,                               // from the road to the yard of a house beside it, at most
 	// The massif: the flat top (radius by bearing, narrower to the north and the west, where the road climbs), and its skirt outside the ring
 	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [253, 87], [276, 84], [292, 82], [320, 94], [360, 86]],
 	BROW: { reach: 24, r: 14 },                 // round the flat top the ground curves down into the wall: over how many u, and the radius of the curve
@@ -36,6 +37,7 @@ const Landform = {
 		this._pave(G, F, P);
 		const film = this._insideRing(G, F), H = this._sheet(G, F, N, film);
 		this._weather(G, F, H, film);
+		this.fixed = F;
 		this.stats = Object.assign(P.stats, { ringOpen: this.open, ms: Math.round(performance.now() - t0) });
 		return H;
 	},
@@ -72,15 +74,16 @@ const Landform = {
 		}
 		if (typeof Lagoa !== 'undefined') this._box(G, Lagoa.C.x - 400, Lagoa.C.z - 400, Lagoa.C.x + 400, Lagoa.C.z + 400, (k, x, z) => { if (Lagoa.zone(x, z, Lagoa.OUT2 + 8)) F[k] = 0; });
 		if (typeof Airport !== 'undefined') this._box(G, -1300, -100, -450, 300, (k, x, z) => { if (Airport.dist(x, z) <= 0) F[k] = Airport.H0; });
-		for (const [x0, z0, x1, z1] of this.terraces()) this._box(G, x0, z0, x1, z1, (k) => { F[k] = this.FOOT; });
+		for (const [x0, z0, x1, z1, h] of this.terraces()) this._box(G, x0, z0, x1, z1, (k) => { F[k] = h; });
 		const C = Corcovado.C, top = Config.relief.corcovado;
 		this._box(G, C.x - 100, C.z - 100, C.x + 100, C.z + 100, (k, x, z) => { if (hypot(x - C.x, z - C.z) <= this.summitR(Math.atan2(z - C.z, x - C.x))) F[k] = top; });
 		return F;
 	},
-	// The racetrack with the road along its west side, and the lower station of the cable car.
+	// [x0, z0, x1, z1, height]: the racetrack with the road along its west side, the lower station of the cable car, and the square of the village
+	// of the Alto da Serra (a road this near takes the height of the terrace: the two that meet at its corner run level past it).
 	terraces() {
-		const S = Speedway.SITES.map((q) => Speedway.footprint(q)), [ax, az] = Corcovado.CABLE.a;
-		return [[-1012, 328, Math.max(...S.map((b) => b[2])) + 4, Math.max(...S.map((b) => b[3])) + 4], [ax - 12, az - 12, ax + 12, az + 12]];
+		const S = Speedway.SITES.map((q) => Speedway.footprint(q)), [ax, az] = Corcovado.CABLE.a, { slab: [vx0, vz0, vx1, vz1], h } = Bairros.VILLAGE;
+		return [[-1012, 328, Math.max(...S.map((b) => b[2])) + 4, Math.max(...S.map((b) => b[3])) + 4, this.FOOT], [ax - 12, az - 12, ax + 12, az + 12, this.FOOT], [vx0 - 4, vz0 - 4, vx1 + 4, vz1 + 4, h]];
 	},
 	// Radius of the flat top towards the bearing a (radians, counter-clockwise from the east).
 	summitR(a) {
@@ -93,7 +96,7 @@ const Landform = {
 	// ---------------------------------------------------------------- 1. the natural hills
 	_natural(WM, G, F, distance) {
 		const N = new Float32Array(G.n), steep = new Float32Array(G.n).fill(this.SOIL), ss = WM._ss, c = G.c, fbm = (scale, octaves, seed) => (x, z) => WM._fbm(x / scale, z / scale, octaves, seed);
-		const dU = this._corners(WM, G, distance.urban), dW = this._corners(WM, G, distance.water);
+		const dU = this._corners(WM, G, distance.urban), dW = this._corners(WM, G, distance.water), V = Bairros.VILLAGE.slab;
 		// (smooth fields: worked out every 8 or 16 u, in between a straight line)
 		const raw = this._coarse(G, 2, (x, z) => Math.max(0, WM._rawHeight(x, z, false))), bare = this._coarse(G, 4, fbm(105, 3, 95)), shore = this._coarse(G, 4, fbm(140, 2, 98)), spur = this._coarse(G, 4, fbm(70, 2, 94));
 		for (let j = 0; j < G.h; j++) for (let i = 0; i < G.w; i++) {
@@ -105,6 +108,8 @@ const Landform = {
 			if (x > 300 && !rock) v = Math.min(v, 1.5) * 0.5;                                                   // (the big island is a beach)
 			v *= ss(0, 14 + 120 * (1 - crag), d);
 			if (typeof Airport !== 'undefined') { const da = Airport.dist(x, z); if (da < 120) v = Airport.H0 + (v - Airport.H0) * ss(10, 120, da); }
+			const dv = hypot(Math.max(V[0] - x, 0, x - V[2]), Math.max(V[1] - z, 0, z - V[3]));                 // (the square of the village: a hollow in the hill, not a quarry)
+			if (dv < 56) v = Bairros.VILLAGE.h + (v - Bairros.VILLAGE.h) * ss(4, 56, dv);
 			N[k] = v;
 			// earth, or bare rock in patches of the ranges, on the cliffs of the shore and round the Pedra do Farol
 			steep[k] += (this.ROCK - this.SOIL) * (rock ? 1 : Math.max(ss(0.56, 0.64, bare(i, j)), crag * (1 - ss(40, 90, d))));
@@ -338,6 +343,40 @@ const Landform = {
 			const k = j * w + i, a = C[k], b = C[k + s], c = C[k + s * w], d = C[k + s * w + s];
 			for (const [q, v] of [[k + t, (a + b) / 2], [k + t * w, (a + c) / 2], [k + t * w + t, (a + b + c + d) / 4]]) if (F[q] !== F[q]) C[q] = v;
 		}
+	},
+
+	// ---------------------------------------------------------------- level ground under what is built outside the city
+	// Cuts and fills the ground to one height per site [x0, z0, x1, z1]; from there it goes back to the hill as steep as loose earth holds, a
+	// cutting above and an embankment below. The height is that of the ground, kept within STEP_UP of the road at its gate and never so far
+	// from a way near it that the bank between the two would be steeper. The corners of the ways stay as they are. Returns the corners it moved.
+	pads(H, sites) {
+		const G = this.grid, F = this.fixed, S = this.SOIL, up = new Map(), down = new Map();
+		for (const [x0, z0, x1, z1] of sites) {
+			const c = G.c, a0 = Math.floor((x0 - G.x0) / c) * c + G.x0, b0 = Math.floor((z0 - G.z0) / c) * c + G.z0, a1 = Math.ceil((x1 - G.x0) / c) * c + G.x0, b1 = Math.ceil((z1 - G.z0) / c) * c + G.z0;
+			const far = (x, z) => hypot(Math.max(a0 - x, 0, x - a1), Math.max(b0 - z, 0, z - b1));
+			let sum = 0, n = 0, gate = 0, m = 0, lo = -Infinity, hi = Infinity;
+			this._box(G, a0 - 12, b0 - 12, a1 + 12, b1 + 12, (k, x, z) => {
+				const d = far(x, z), w = 1 / (4 + d * d);
+				if (!d) { sum += H[k]; n++; }
+				if (F[k] !== F[k]) return;
+				gate += H[k] * w; m += w;
+				lo = Math.max(lo, H[k] - S * Math.max(d, c)); hi = Math.min(hi, H[k] + S * Math.max(d, c));
+			});
+			let h = sum / n;
+			if (m) h = Math.max(gate / m - this.STEP_UP, Math.min(gate / m + this.STEP_UP, h));
+			h = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, h));
+			this._box(G, a0 - 60, b0 - 60, a1 + 60, b1 + 60, (k, x, z) => {
+				if (F[k] === F[k]) return;
+				const d = far(x, z);
+				up.set(k, Math.min(up.has(k) ? up.get(k) : Infinity, h + S * d)); down.set(k, Math.max(down.has(k) ? down.get(k) : -Infinity, h - S * d));
+			});
+		}
+		const moved = [];
+		for (const [k, u] of up) {
+			const d = down.get(k), v = Math.max(0, d > u ? (d + u) / 2 : Math.max(d, Math.min(u, H[k])));
+			if (v !== H[k]) { H[k] = v; moved.push(k); }
+		}
+		return moved;
 	},
 
 	// ---------------------------------------------------------------- a mesh over the ground

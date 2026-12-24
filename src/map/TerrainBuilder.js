@@ -189,7 +189,7 @@ class TerrainBuilder {
     // The darkness under the trees: the share of wood among the 16 cells round the corner (the trees of the terrain cast no shadow of their own).
     _canopyShade(i, j) {
         const M = WorldMap, W = M.nx, F = M.B.FOREST; let n = 0;
-        for (let b = Math.max(0, j - 2); b < Math.min(M.nz, j + 2); b++) for (let a = Math.max(0, i - 2); a < Math.min(W, i + 2); a++) if (M.biome[b * W + a] === F && !(M.flags[b * W + a] & 1)) n++;
+        for (let b = Math.max(0, j - 2); b < Math.min(M.nz, j + 2); b++) for (let a = Math.max(0, i - 2); a < Math.min(W, i + 2); a++) if (M.biome[b * W + a] === F && !M.flags[b * W + a]) n++;
         return 1 - 0.3 * n / 16;
     }
 
@@ -225,7 +225,7 @@ class TerrainBuilder {
         switch (b) {
             case B.SEA: case B.CITY: return TerrainSplat.NONE;
             case B.SAND: return I('sand');
-            case B.FOREST: return I('forest');
+            case B.FOREST: return I(WorldMap.flags[j * WorldMap.nx + i] & 2 ? 'grass' : 'forest');          // (the clearing round a house: lawn, not the litter of the wood)
             case B.SCRUB: return I('scrub');
             case B.ROCK: return I('rock');
             case B.FAVELA: return I('earth');
@@ -358,6 +358,7 @@ class TerrainBuilder {
 
     _plant(hi, lo, bio, gi, gj, cx, cz, h, base) {
         const B = WorldMap.B;
+        if (WorldMap.flags[gj * WorldMap.nx + gi] & 2) return;                                                 // (a yard, a square, a filling station)
         let table = (TerrainBuilder._veg || (TerrainBuilder._veg = TerrainBuilder.VEG))[bio];
         if (bio === B.FOREST || bio === B.GRASS || bio === B.ROCK) {
             // Manchas grandes e suaves (ruído) decidem onde a mata atlântica fecha: na floresta quase tudo; no campo e nos morros só a franja.

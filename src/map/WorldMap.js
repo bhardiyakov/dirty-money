@@ -189,7 +189,7 @@ const WorldMap = {
         this.H = new Float32Array((nx + 1) * (nz + 1));        // height of each corner: what the ground is drawn with and what one stands on (heightAt)
         this.turned = new Uint8Array(nx * nz);                 // 1: the cell is split the other way (_turnCells)
         const biome = this.biome = new Uint8Array(N);
-        const flags = this.flags = new Uint8Array(N);          // bit0 paredão (intransponível)
+        const flags = this.flags = new Uint8Array(N);          // bit0 paredão (intransponível) · bit1 ground somebody tends (tend)
         const dm = this.dist = new Float32Array(N);            // metros até a terra mais próxima (0 em terra)
 
         const X = (i) => W.minX + (i + 0.5) * c, Z = (j) => W.minZ + (j + 0.5) * c;
@@ -367,6 +367,23 @@ const WorldMap = {
             if (u < 0.92 + (this._fbm(x / 50, z / 50, 2, 43) - 0.5) * 0.25 && hh > 1.5) return true;
         }
         return false;
+    },
+
+    // Level ground under each of the rectangles [x0, z0, x1, z1] (Landform.pads): the hills were shaped before anything was built on them.
+    level(sites) {
+        if (!Config.relief.on || !Landform.fixed) return;
+        const nx = this.nx, H = this.H, w = nx + 1;
+        for (const q of Landform.pads(H, sites)) for (const k of [q, q - 1, q - w, q - w - 1]) {
+            const i = k % w, j = (k - i) / w, c = j * nx + i;
+            if (i < nx && j < this.nz && this.land[c]) this.h[c] = (H[k] + H[k + 1] + H[k + w] + H[k + w + 1]) / 4;
+        }
+        this._turnCells();
+    },
+
+    // Marks the ground somebody tends (a house, its yard, a square, a filling station): nothing wild grows on the cells it touches.
+    tend(x0, z0, x1, z1) {
+        const W = Config.world, c = W.cell, i1 = Math.min(this.nx - 1, Math.ceil((x1 - W.minX) / c) - 1), j1 = Math.min(this.nz - 1, Math.ceil((z1 - W.minZ) / c) - 1);
+        for (let j = Math.max(0, Math.floor((z0 - W.minZ) / c)); j <= j1; j++) for (let i = Math.max(0, Math.floor((x0 - W.minX) / c)); i <= i1; i++) this.flags[j * this.nx + i] |= 2;
     },
 
     // Paredões -> retângulos sólidos (execuções horizontais de células) para a colisão a pé/de carro/tiro.

@@ -879,17 +879,18 @@ const Trees3D = {
                 break;
             }
             case 'roadside': {                                                             // vegetação de beira de estrada: capim com flores miúdas
-                B.blades(g, 16, 0.55, 0.7, 0.05, [0.32, 0.5, 0.2], [0.5, 0.62, 0.28], R);
+                B.blades(g, 16, 0.55, 0.7, 0.05, [0.24, 0.35, 0.15], [0.37, 0.44, 0.21], R);
                 const F = [[0.98, 0.98, 0.95], [0.98, 0.85, 0.2], [0.95, 0.5, 0.7], [0.65, 0.45, 0.9], [0.98, 0.55, 0.15]];
                 for (let k = 0; k < 9; k++) { const a = R() * Math.PI * 2, r = R() * 0.5, y = 0.35 + R() * 0.35; B.cyl(g, [Math.cos(a) * r, 0, Math.sin(a) * r], [Math.cos(a) * r, y, Math.sin(a) * r], 0.012, 0.012, 3, [0.3, 0.45, 0.2], [0.3, 0.45, 0.2]); B.cyl(g, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y + 0.06, Math.sin(a) * r], 0.06, 0.05, 5, F[k % F.length], F[k % F.length]); }
                 break;
             }
-            case 'reed': B.blades(g, 22, 0.6, 1.5, 0.06, [0.4, 0.5, 0.22], [0.66, 0.68, 0.36], R); break;          // capim alto (e junco)
-            case 'dry': B.blades(g, 16, 0.5, 0.95, 0.05, [0.56, 0.52, 0.28], [0.8, 0.72, 0.42], R); break;          // capim seco
-            case 'tuft': B.blades(g, 16, 0.4, 0.5, 0.04, [0.28, 0.46, 0.16], [0.5, 0.64, 0.28], R); break;          // tufo de grama
+            // (the blades of grass: about the colour of the pasture they stand in, once GRADE has lightened them)
+            case 'reed': B.blades(g, 22, 0.6, 1.5, 0.06, [0.27, 0.33, 0.15], [0.44, 0.45, 0.25], R); break;          // capim alto (e junco)
+            case 'dry': B.blades(g, 16, 0.5, 0.95, 0.05, [0.34, 0.32, 0.2], [0.48, 0.44, 0.29], R); break;          // capim seco
+            case 'tuft': B.blades(g, 16, 0.4, 0.5, 0.04, [0.22, 0.32, 0.13], [0.36, 0.43, 0.2], R); break;          // tufo de grama
             case 'capim': {                                                                // capim-colonião: touceira alta, folhas largas arqueadas, pontas secas
-                B.blades(g, 26, 0.55, 1.7, 0.07, [0.3, 0.46, 0.17], [0.7, 0.68, 0.36], R);
-                for (let k = 0; k < 7; k++) { const a = R() * Math.PI * 2, r = R() * 0.3, h = 1.5 + R() * 0.6, p = [Math.cos(a) * r, 0, Math.sin(a) * r]; B.blade(g, p, a, h, 0.012, 0.25, [0.5, 0.5, 0.3], [0.82, 0.74, 0.5]); }      // as hastes com a panícula
+                B.blades(g, 26, 0.55, 1.7, 0.07, [0.23, 0.32, 0.14], [0.45, 0.43, 0.25], R);
+                for (let k = 0; k < 7; k++) { const a = R() * Math.PI * 2, r = R() * 0.3, h = 1.5 + R() * 0.6, p = [Math.cos(a) * r, 0, Math.sin(a) * r]; B.blade(g, p, a, h, 0.012, 0.25, [0.35, 0.34, 0.21], [0.54, 0.48, 0.33]); }      // as hastes com a panícula
                 break;
             }
             case 'rock': case 'rockB': {                                                   // pedra: bloco de granito meio enterrado, com musgo em cima
@@ -1235,10 +1236,11 @@ Trees3D.PARTS = {
     blade(g, p, a, h, w, bend, col, colTip) {
         const seg = 3, dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx, base = g.p.length / 3;
         for (let s = 0; s <= seg; s++) {
-            const t = s / seg, ww = w * (1 - t * 0.85), c = [col[0] + (colTip[0] - col[0]) * t, col[1] + (colTip[1] - col[1]) * t, col[2] + (colTip[2] - col[2]) * t];
+            const t = s / seg, ww = w * (1 - t * 0.85), light = 0.7 + 0.45 * t, c = this._grade(col.map((v, k) => v + (colTip[k] - v) * t), 0.6).map((v) => v * light);
             const x = p[0] + dx * bend * h * t * t, y = p[1] + h * t, z = p[2] + dz * bend * h * t * t;
-            this._push(g, x + px * ww, y, z + pz * ww, dx, 0.6, dz, c, this.leaf(0.6 + t * 0.6));
-            this._push(g, x - px * ww, y, z - pz * ww, dx, 0.6, dz, c, this.leaf(0.6 + t * 0.6));
+            // (a plain colour: the tufts and gaps the shader draws on a crown came out as black bands across a blade)
+            this._push(g, x + px * ww, y, z + pz * ww, dx, 0.6, dz, c, this.FLAT);
+            this._push(g, x - px * ww, y, z - pz * ww, dx, 0.6, dz, c, this.FLAT);
         }
         for (let s = 0; s < seg; s++) { const o = base + s * 2; g.i.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
     },
