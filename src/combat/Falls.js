@@ -74,7 +74,7 @@ const Falls = {
 	},
 
 	// WHERE A FOOT HOLDS over the whole map, for who plans ways (Navigation): two bits per cell of the terrain, one for each of the triangles it is drawn
-	// with (1: the one at its (x0, z0) corner; 2: the one at (x1, z1)), where the land is no steeper than `walk`. Ledges and tops smaller than
+	// with (1: the one on its side z0; 2: the one on its side z1), where the land is no steeper than `walk`. Ledges and tops smaller than
 	// `pocket` m² which no such ground joins to the rest are left out, and the Pedra do Farol, where only the cable car goes.
 	footing() {
 		const M = WorldMap, W = Config.world, c = W.cell, nx = M.nx, nz = M.nz, w = nx + 1, H = M.H, R = M.rock, max = (this.C.walk * c / Config.relief.scale) ** 2, T = new Uint8Array(nx * nz);
@@ -82,18 +82,22 @@ const Falls = {
 			if (!M.land[k]) continue;
 			const q = j * w + i, a = H[q], b = H[q + 1], d = H[q + w], e = H[q + w + 1], x = W.minX + (i + 0.5) * c, z = W.minZ + (j + 0.5) * c;
 			if (R && x > R.x0 + 1 && x < R.x1 - 1 && z > R.z0 + 1 && z < R.z1 - 1 && Landform.onRaster(R, x, z) > M.gridAt(x, z)) continue;
-			T[k] = ((b - a) ** 2 + (d - a) ** 2 <= max ? 1 : 0) | ((e - d) ** 2 + (e - b) ** 2 <= max ? 2 : 0);
+			T[k] = M.turned[k] ? ((b - a) ** 2 + (e - b) ** 2 <= max ? 1 : 0) | ((e - d) ** 2 + (d - a) ** 2 <= max ? 2 : 0) : ((b - a) ** 2 + (d - a) ** 2 <= max ? 1 : 0) | ((e - d) ** 2 + (e - b) ** 2 <= max ? 2 : 0);
 		}
 		const seen = new Uint8Array(nx * nz), Q = new Int32Array(2 * nx * nz), small = this.C.pocket / (c * c / 2);
 		let n = 0, m = 0;
 		const go = (k, bit) => { if (T[k] & bit && !(seen[k] & bit)) { seen[k] |= bit; Q[n++] = 2 * k + bit - 1; } };
+		// (the triangle of a cell on its side x0 and the one on its side x1: a turned cell has them the other way round)
+		const west = (k) => (M.turned[k] ? 2 : 1), east = (k) => (M.turned[k] ? 1 : 2);
 		for (let k0 = 0; k0 < T.length; k0++) for (let bit = 1; bit <= 2; bit++) {
 			if (!(T[k0] & bit) || seen[k0] & bit) continue;
 			const from = n;
 			for (go(k0, bit); m < n; m++) {
-				const k = Q[m] >> 1, i = k % nx;
-				if (Q[m] & 1) { go(k, 1); if (i < nx - 1) go(k + 1, 1); if (k + nx < T.length) go(k + nx, 1); }
-				else { go(k, 2); if (i > 0) go(k - 1, 2); if (k >= nx) go(k - nx, 2); }
+				const k = Q[m] >> 1, i = k % nx, bit = (Q[m] & 1) + 1;
+				go(k, 3 - bit);
+				if (bit === 2) { if (k + nx < T.length) go(k + nx, 1); } else if (k >= nx) go(k - nx, 2);
+				if (bit === east(k) && i < nx - 1) go(k + 1, west(k + 1));
+				if (bit === west(k) && i > 0) go(k - 1, east(k - 1));
 			}
 			if (n - from < small) for (let q = from; q < n; q++) T[Q[q] >> 1] &= ~((Q[q] & 1) + 1);
 		}

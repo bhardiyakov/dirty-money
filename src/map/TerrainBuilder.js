@@ -264,7 +264,7 @@ class TerrainBuilder {
                 const col = (s) => [s, s, s];
                 // Um quadrado por célula, todos no material do chão: a textura, as divisas em degradê, as curvas de nível e a sombra
                 // dos paredões são pintadas no shader (TerrainSplat), em curvas — nada de degraus nas bordas das células.
-                if (!under) ground.top(x0, z0, x1, z1, y, uvT, [col(S(a, b + 1)), col(S(a + 1, b + 1)), col(S(a, b)), col(S(a + 1, b))]);
+                if (!under) ground.top(x0, z0, x1, z1, y, uvT, [col(S(a, b + 1)), col(S(a + 1, b + 1)), col(S(a, b)), col(S(a + 1, b))], M.turned[k] === 1);
 
                 const hc = M.h[k];
                 this._plant(vegHi, vegLo, bio, gi, gj, x0 + c / 2, z0 + c / 2, hc, base);

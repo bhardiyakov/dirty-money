@@ -110,7 +110,13 @@ class MeshBatch {
     }
 
     // Face de cima. uvFn(x, z) -> [u, v] (em unidades de tile).
-    top(x0, z0, x1, z1, y, uvFn, color) {
+    // turned: split from (x0, z0) to (x1, z1) instead of from (x0, z1) to (x1, z0).
+    top(x0, z0, x1, z1, y, uvFn, color, turned = false) {
+        if (turned) {
+            const c = color && Array.isArray(color[0]) ? [color[1], color[3], color[0], color[2]] : color;
+            this.quad([x1, y, z1], [x1, y, z0], [x0, y, z1], [x0, y, z0], [0, 1, 0], [uvFn(x1, z1), uvFn(x1, z0), uvFn(x0, z1), uvFn(x0, z0)], c);
+            return;
+        }
         this.quad(
             [x0, y, z1], [x1, y, z1], [x0, y, z0], [x1, y, z0], [0, 1, 0],
             [uvFn(x0, z1), uvFn(x1, z1), uvFn(x0, z0), uvFn(x1, z0)], color

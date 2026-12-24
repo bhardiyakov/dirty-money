@@ -22,7 +22,8 @@ const Landform = {
 	REACH: 36,                                  // u for a cutting or an embankment to fade into the natural hill
 	STEP: 4,                                    // between two samples of a way
 	// The massif: the flat top (radius by bearing, narrower to the north and the west, where the road climbs), and its skirt outside the ring
-	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [270, 89], [320, 94], [360, 86]],
+	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [240, 80], [270, 76], [290, 78], [320, 94], [360, 86]],
+	BROW: { reach: 24, r: 14 },                 // round the flat top the ground curves down into the wall: over how many u, and the radius of the curve
 	SKIRT: { from: 205, to: 515, foot: 216, low: 12, rise: 0.105, high: 84 },
 	RING: [-1230, 296, -745, 915],              // the ring of highways round it lies in this box (x0, z0, x1, z1)
 	FOOT: 17,                                   // the terrace of the racetrack and of the cable car, at the foot of the south wall
@@ -296,10 +297,23 @@ const Landform = {
 		}
 		return film;
 	},
+	// The sheet hangs from the edge of the flat top like a cloth from a table, steepest right at the edge. A rounded brow holds it up there: the least
+	// height of the corners round that edge (NaN: none), from where the ground curves down into the wall, as on the granite domes of Rio.
+	// Beside the road, which has its own banks, there is none.
+	_brow(G, F) {
+		const floor = new Float32Array(G.n).fill(NaN), C = Corcovado.C, top = Config.relief.corcovado, { reach, r } = this.BROW, R = Math.max(...this.SUMMIT.map((s) => s[1])) + reach;
+		this._box(G, C.x - R, C.z - R, C.x + R, C.z + R, (k, x, z) => {
+			const d = hypot(x - C.x, z - C.z) - this.summitR(Math.atan2(z - C.z, x - C.x));
+			if (d <= 0 || d >= reach || F[k] === F[k]) return;
+			for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const q = k + b * G.w + a; if (this.road[q] && F[q] < top - 1) return; }
+			floor[k] = top - d * d / (2 * r);
+		});
+		return floor;
+	},
 	// The correction c = height − natural height obeys Laplace, pulled back to zero with the reach REACH outside the ring; coarse grids first.
 	// Inside the ring (film) it is the height itself that obeys it: there is no natural hill there, while the highways round it lie on one.
 	_sheet(G, F, N, film) {
-		const { w, h, c } = G, C = new Float32Array(G.n), base = new Float32Array(G.n), pull = new Float32Array(G.n), m0 = (c / this.REACH) ** 2;
+		const { w, h, c } = G, C = new Float32Array(G.n), base = new Float32Array(G.n), pull = new Float32Array(G.n), m0 = (c / this.REACH) ** 2, floor = this._brow(G, F);
 		for (let k = 0; k < G.n; k++) { const f = 1 - film[k]; base[k] = N[k] * f; pull[k] = m0 * f * f; C[k] = F[k] === F[k] ? F[k] - base[k] : 0; }
 		for (const [s, sweeps, over] of [[4, 90, 1.75], [2, 40, 1.7], [1, 36, 1.6]]) {
 			const free = [];
@@ -309,6 +323,7 @@ const Landform = {
 				const k = L[q], f = film[k], hill = f ? f * (base[k - s] + base[k + s] + base[k - sw] + base[k + sw] - 4 * base[k]) : 0;
 				const t = (C[k - s] + C[k + s] + C[k - sw] + C[k + sw] + hill) / (4 + pull[k] * s2);
 				C[k] += (t - C[k]) * over;
+				if (base[k] + C[k] < floor[k]) C[k] = floor[k] - base[k];
 			}
 			if (s > 1) this._refine(G, F, C, s);
 		}

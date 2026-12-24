@@ -194,7 +194,7 @@ class Navigation {
 			const x0 = i * c, z0 = j * c;
 			for (let dz = 0; dz < c && z0 + dz < h; dz++) {
 				const row = (z0 + dz) * w + x0;
-				for (let dx = 0; dx < c && x0 + dx < w; dx++) { const need = dx + dz < c - 1 ? 1 : dx + dz > c - 1 ? 2 : 3; if ((on & need) === need) g[row + dx] = 1; }
+				for (let dx = 0; dx < c && x0 + dx < w; dx++) { const up = M.turned[k] ? dz - dx : dx + dz - c + 1, need = up < 0 ? 1 : up > 0 ? 2 : 3; if ((on & need) === need) g[row + dx] = 1; }
 			}
 		}
 		// 2) malha urbana: apaga; só vale o que o CityGrid declara andável.

@@ -187,6 +187,7 @@ const WorldMap = {
         const land = this.land = new Uint8Array(N);
         this.h = new Float32Array(N);                          // height of each cell (the mean of its corners)
         this.H = new Float32Array((nx + 1) * (nz + 1));        // height of each corner: what the ground is drawn with and what one stands on (heightAt)
+        this.turned = new Uint8Array(nx * nz);                 // 1: the cell is split the other way (_turnCells)
         const biome = this.biome = new Uint8Array(N);
         const flags = this.flags = new Uint8Array(N);          // bit0 paredão (intransponível)
         const dm = this.dist = new Float32Array(N);            // metros até a terra mais próxima (0 em terra)
@@ -278,6 +279,7 @@ const WorldMap = {
             this._cellsFromCorners();
             if (typeof Landmarks !== 'undefined') this.rock = Landform.raster(Landmarks.rock());               // (a Pedra do Farol: malha própria, mais fina que a grade)
         } else { this._paintedHills(dUrb); this._cornersFromCells(); }
+        this._turnCells();
         this._prof.heights = performance.now() - t0;
         // Inclinação -> paredões; biomas.
         const R = this.B, cliffS = W.cliffSlope, H = this.H, w = nx + 1;
@@ -506,11 +508,18 @@ const WorldMap = {
         const h = this.gridAt(x, z), R = this.rock;
         return R && x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1 ? Math.max(h, Landform.onRaster(R, x, z)) : h;
     },
-    // The terrain as it is drawn: two flat triangles per cell, split from (x0, z1) to (x1, z0) (MeshBatch.top).
+    // Each cell is split along the diagonal whose two corners are the more level with each other: on the rim of a summit and at the foot of a cliff,
+    // the line of the rim or of the foot. Split all the same way, those that ran the other way came out as the teeth of a saw.
+    _turnCells() {
+        const nx = this.nx, H = this.H, w = nx + 1, gain = Config.relief.turn;
+        for (let j = 0, k = 0; j < this.nz; j++) for (let i = 0; i < nx; i++, k++) { const q = j * w + i; this.turned[k] = Math.abs(H[q] - H[q + w + 1]) + gain < Math.abs(H[q + 1] - H[q + w]) ? 1 : 0; }
+    },
+    // The terrain as it is drawn: two flat triangles per cell, split from (x0, z1) to (x1, z0) (MeshBatch.top) or, in a turned one, from (x0, z0) to (x1, z1).
     gridAt(x, z) {
         const W = Config.world, c = W.cell, fx = Math.max(0, Math.min(this.nx - 1e-6, (x - W.minX) / c)), fz = Math.max(0, Math.min(this.nz - 1e-6, (z - W.minZ) / c));
         const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, w = this.nx + 1, H = this.H, k = j * w + i;
         const h01 = H[k + w], h10 = H[k + 1];
+        if (this.turned[k - j]) { const h00 = H[k], h11 = H[k + w + 1]; return u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v; }
         if (u + v <= 1) { const h00 = H[k]; return h00 + (h10 - h00) * u + (h01 - h00) * v; }
         const h11 = H[k + w + 1];
         return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);

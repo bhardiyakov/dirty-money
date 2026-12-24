@@ -114,10 +114,28 @@ muda.
 
 **O mapa de longe nunca passa por cima do chão de verdade.** Ele fica ligado também perto do jogador, escondido só por estar
 afundado (`FarProxy.SINK`, 2,6 m). Antes, cada vértice da grade grossa (16 m) e cada canto da laje de uma quadra ficavam no relevo do
-próprio ponto. Numa encosta, o plano entre eles furava o morro e engolia o pé de quem andava ali. Agora `FarProxy.lowGrid` põe cada
+próprio ponto. Numa encosta, o plano entre eles furava o morro e engolia o pé de quem andava ali. Agora `FarProxy.heightGrids` põe cada
 vértice no **mínimo** do relevo das células vizinhas, amostrado a cada ~4 m. As lajes de quadra em terreno inclinado são subdivididas em
 células de 8 m com essa mesma regra; as planas continuam num quadrilátero só. Medido na favela, o mapa de longe ficava até 1,5 m acima
 do chão e agora fica sempre pelo menos 2,3 m abaixo. Custa 83 mil triângulos no mapa inteiro, contra 77 mil antes.
+
+**O morro de longe tem a forma do morro de perto** (dezembro/2026). Com uma célula só de 16 m, o alto de um morro a pique ficava até
+42 m abaixo do verdadeiro, e as plantas do cume pareciam flutuar sobre uma calota verde. Agora:
+
+- a grade de longe assenta nas células do terreno (o mesmo começo, em `Config.world.minX/minZ`), igual para todos os pedaços do mapa;
+- a célula que erra o chão em mais de 3 m (`FarProxy.ROUGH`; 6 m no celular) é partida em 4 × 4, e cada pedaço de 4 m coincide com
+  uma célula do terreno, com o mesmo corte em diagonal (`WorldMap.turned`);
+- na divisa com uma célula inteira a borda fica reta, então não abre fresta (0 em 277 mil amostras);
+- a subida até o relevo termina onde o terreno carregado pode acabar (`FarProxy.liftR` = 72% do raio de carga, em `lod/AirLod.js`);
+- a Pedra do Farol fica de fora: ela tem malha própria, visível de qualquer distância.
+
+| Mapa de longe contra o relevo (morros) | Antes | Agora |
+|---|---|---|
+| Distância até o chão de verdade, mediana | 1,2 m | 0,6 m |
+| … em 97% dos triângulos | 8,8 m | 2,4 m |
+| … no pior ponto | 41,8 m | 4,7 m |
+| Triângulos que passam por cima do chão | 97 | 0 |
+| Triângulos de chão no mapa inteiro | 35.572 | 64.134 |
 
 **Sem buraco no voo** (dezembro/2026, `TerrainBuilder.covers`). O pedaço do mapa de longe (512 m) só some quando, além de estar
 inteiro perto (`R.big`), **todo o chão de verdade dentro dele já está montado** — cada pedaço de terreno de 128 m que tem chão fora
