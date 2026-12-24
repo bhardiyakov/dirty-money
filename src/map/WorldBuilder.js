@@ -1064,8 +1064,10 @@ class WorldBuilder {
             return;
         }
         if (pitched) return;
-        const cor = [0.66, 0.64, 0.6], o = 0.32;
-        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, H - 0.62, H - 0.3, cor);                     // cornija
+        // (the cornice: above the windows of the last floor, with their frame and lintel — the tall ones of the old houses go almost to the roof)
+        const cor = [0.66, 0.64, 0.6], o = 0.32, st = typeof Walls3D !== 'undefined' && Walls3D.style(lot.facade);
+        const cy = st ? Math.max(H - 0.62, H - Walls3D.FH * (1 - st.w[3]) + (st.lintel ? 0.23 : 0.09)) : H - 0.62;
+        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, cy, cy + 0.32, cor);                     // cornija
         if (w < 6 || d < 6) return;
         // caixa-d'água num suporte de concreto
         const tx = pick(x0 + 2, x1 - 2), tz = pick(z0 + 2, z1 - 2);
@@ -1109,8 +1111,8 @@ class WorldBuilder {
     // over all the shops of the building, or a canvas awning of one worn colour stretched from the wall. One kind per building.
     _shopCover(b, l, s, [x0, z0, x1, z1], AW) {
         const h = Walls3D._hf(l.x0, l.z1, 21);
-        if (h < 0.62) { b.solid(x0, z0, x1, z1, AW.y0 + 0.05, AW.y1, WorldBuilder.MARQUEE[Math.floor(h * 50) % 3]); return; }
-        const C = Walls3D.AWN, col = C[Math.floor(Walls3D._hf(l.x1, l.z0, 23) * C.length)], under = col.map((v) => v * 0.55), top = AW.y1, low = AW.y0 - 0.35, hem = 0.22;
+        if (h < 0.62 || Walls3D.style(l.facade).balc > 0) { b.solid(x0, z0, x1, z1, AW.y0, AW.y1, WorldBuilder.MARQUEE[Math.floor(h * 50) % 3]); return; }      // (a canvas would go through the balconies)
+        const C = Walls3D.AWN, col = C[Math.floor(Walls3D._hf(l.x1, l.z0, 23) * C.length)], under = col.map((v) => v * 0.55), top = 3.25, low = 2.65, hem = 0.22;
         const X = s.side === 'W' ? [x1, x0] : s.side === 'E' ? [x0, x1] : null, Z = s.side === 'S' ? [z1, z0] : [z0, z1];      // (from the wall to the edge over the pavement)
         const at = (t, out, y) => (X ? [X[out], y, z0 + (z1 - z0) * t] : [x0 + (x1 - x0) * t, y, Z[out]]);
         const n = { S: [0, 0, -1], N: [0, 0, 1], W: [-1, 0, 0], E: [1, 0, 0] }[s.side], k = 0.4, up = [n[0] * k, 0.92, n[2] * k];

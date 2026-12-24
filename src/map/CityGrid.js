@@ -439,7 +439,7 @@ const CityGrid = {
     // ============================================================ lojas
     // Toldo das lojas: sai 1,5 u da parede, de y0 a y1. Alto o bastante para um adulto passar por baixo (MapGeo.coverAt esconde quem
     // está debaixo dele inteiro, sem a cabeça furar o toldo).
-    AWNING: { depth: 1.5, y0: 3.0, y1: 3.25 },
+    AWNING: { depth: 1.5, y0: 2.82, y1: 3.0 },      // (above the sign of the shop, under the balconies of the first floor)
     // Retângulo [x0, z0, x1, z1] coberto pelo toldo da loja `s` do lote `l`.
     awningRect(l, s) {
         const D = this.AWNING.depth, a = s.a, b = s.a + 6;

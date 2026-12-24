@@ -49,6 +49,20 @@ const Trees3D = {
     // plan is one of the street trees of Rio: the oiti (the commonest one), the beach almond or the mango; a tree in flower is the exception
     // (an ipê flowers a few weeks a year). A palm is an imperial one or a coconut.
     variant(kind, x, z, h) {
+        const model = this._species(kind, x, z, h);
+        return this.LOW.has(model) && this._inWood(x, z) ? (model.startsWith('bush') ? 'bush' : model) + this.UNDER : model;
+    },
+    // ON THE FLOOR OF A WOOD the low plants get little light. The wild trees cast no shadow (there are thousands of them), and in the full sun of
+    // the open field the ferns and the banana leaves shone under the dark crowns: there these are models of their own, darker by DIM.
+    LOW: new Set(['fern', 'bush', 'bushR', 'bushY', 'banana', 'monstera', 'tuft', 'capim', 'roadside']),
+    UNDER: 'Under',
+    DIM: [0.46, 0.5, 0.48],
+    _inWood(x, z) {
+        if (typeof WorldMap === 'undefined' || !WorldMap.B) return false;
+        const wood = (dx, dz) => WorldMap.biomeAt(x + dx, z + dz) === WorldMap.B.FOREST;
+        return wood(0, 0) && wood(-6, -5) && wood(6, -5) && wood(0, 7);      // (not on its edge)
+    },
+    _species(kind, x, z, h) {
         const urban = typeof CityGrid !== 'undefined' && CityGrid.inCity && CityGrid.inCity(x, z);
         // APARELHO FRACO (Low; o celular): menos variações por espécie — cada espécie numa célula é uma chamada de desenho a mais
         // (no centro eram ~38 só de árvores). O carvalho da rua fica em mangueira ou carvalho, o arbusto e a pedra em um só.
@@ -82,7 +96,10 @@ const Trees3D = {
     // RASTEIRAS: tufos, capins, samambaias, cascalho, entulho e lixo. NÃO projetam sombra: a de um tufo de 40 cm não se lê no mapa de
     // sombras, e cada malha delas era desenhada de novo nele (na favela, ~300 mil triângulos por quadro só nisso). No degrau de
     // economia do AutoQuality somem inteiras (setCover) — as árvores, arbustos e pedras ficam.
-    COVER: new Set(['tuft', 'pebbles', 'roadside', 'dry', 'reed', 'fern', 'capim', 'rubble', 'trashpile', 'sansevieria', 'monstera', 'stain']),
+    COVER: new Set(['tuft', 'pebbles', 'roadside', 'dry', 'reed', 'fern', 'capim', 'rubble', 'trashpile', 'sansevieria', 'monstera', 'stain',
+        'tuftUnder', 'roadsideUnder', 'fernUnder', 'capimUnder', 'monsteraUnder']),
+    // How much each low plant follows the slope of the ground (1 = lies on it). The others stand upright.
+    LIE: { bush: 1, bushR: 1, bushY: 1, fern: 1, monstera: 0.7, rock: 1, rockB: 1, pebbles: 1, rubble: 1, trashpile: 1, stain: 1, tuft: 0.6, capim: 0.4, dry: 0.5, roadside: 0.6, sansevieria: 0.4 },
     get coverOn() { return this._coverOn !== undefined ? this._coverOn : !(typeof Config !== 'undefined' && Config.perf && Config.perf.cover === false); },      // (celular modesto: começa sem as rasteiras)
     set coverOn(v) { this._coverOn = v; },
     _cover: [],
@@ -128,14 +145,14 @@ const Trees3D = {
             b.trees = null;
         }
         const M = BABYLON.Matrix, Q = BABYLON.Quaternion, V = BABYLON.Vector3;
-        const sc = new V(), tr = new V(), q = new Q(), mtx = new M(), bakes = new Map();
+        const sc = new V(), tr = new V(), q = new Q(), tilt = new Q(), mtx = new M(), bakes = new Map();
         for (const [key, g] of groups) {
             yield;
             // Geometria PRÓPRIA por malha (não clones dividindo uma): o Babylon guarda o VAO na geometria por shader, gravado com o buffer de
             // instâncias de quem desenhou primeiro — clones que dividem a geometria desenhavam todos as árvores do primeiro (longe da tela).
             // Mas os BUFFERS na placa são os mesmos (_gpu): cada geometria aponta para os vértices e índices do modelo, enviados uma vez só.
             // (Antes cada célula tinha a sua cópia: ~100 a 230 MB de vértices repetidos — na placa e na RAM —, o que derrubava celular de 4 GB.)
-            const model = key.slice(0, key.indexOf('@')), n = g.length / 5;
+            const model = key.slice(0, key.indexOf('@')), n = g.length / 5, base = model.endsWith(this.UNDER) ? model.slice(0, -this.UNDER.length) : model;
             const mesh = new BABYLON.Mesh(`${name}_${model}${key.slice(key.indexOf('@'))}`, scene);
             mesh._phCat = 2;                                                // (árvore: o teste de desempenho a esconde — render/TestHide.js)
             const gpu = this._gpu(scene, model, lod);
@@ -143,12 +160,19 @@ const Trees3D = {
             mesh.material = this.material(scene);
             mesh.useVertexColors = true;
             const mats = new Float32Array(n * 16);
+            const lie = this.LIE[base] || 0;
             for (let k = 0; k < n; k++) {
-                const x = g[k * 5], y0 = g[k * 5 + 1], z = g[k * 5 + 2], s = g[k * 5 + 3], h = g[k * 5 + 4];
+                const x = g[k * 5], z = g[k * 5 + 2], s = g[k * 5 + 3], h = g[k * 5 + 4];
+                let y0 = g[k * 5 + 1];
                 const h2 = this._hash(z * 3.3 + 1.7, x * 5.9), h3 = this._hash(x * 1.9 - 4.1, z * 2.3 + 8.2);
                 const k1 = s * (0.88 + 0.24 * h2), k2 = k1 * (0.9 + 0.2 * h3);          // escala (um pouco mais larga ou mais alta)
                 sc.set(k1, k2, k1);
                 Q.RotationYawPitchRollToRef(h * Math.PI * 2, (h3 - 0.5) * 0.08, (h2 - 0.5) * 0.08, q);       // giro e uma inclinação leve
+                if (y0 > 0.05 && typeof Relief !== 'undefined') {                 // (on a hillside: what is low lies along it, and the foot of a trunk goes a little into it)
+                    const gx = (Relief.at(x + 0.8, z) - Relief.at(x - 0.8, z)) / 1.6, gz = (Relief.at(x, z + 0.8) - Relief.at(x, z - 0.8)) / 1.6, grade = Math.hypot(gx, gz);
+                    if (lie && grade > 0.04) { const l = Math.sqrt(1 + (grade * lie) ** 2), up = 1 + 1 / l; tilt.set(-gz * lie / l, 0, gx * lie / l, up).normalize().multiplyToRef(q, q); }
+                    else y0 -= Math.min(0.4, grade * 0.25 * s);
+                }
                 tr.set(x, y0, z);
                 M.ComposeToRef(sc, q, tr, mtx);
                 mtx.copyToArray(mats, k * 16);
@@ -384,7 +408,7 @@ const Trees3D = {
     // ~2.400 plantas na gêmea de longe (~150 mil triângulos) até o fim da névoa.
     // Espécies em que o manto (uma bolha de copa, sem tronco) não lembra a planta — palmeiras, coníferas, eucalipto, bambu, cacto: com o
     // LOD de 5 níveis ficam sem manto (_manto) e seguem na gêmea de longe até o impostor (que tem a silhueta de verdade, com o tronco).
-    MANTO_POOR: new Set(['palm', 'imperial', 'banana', 'eucalyptus', 'araucaria', 'pine', 'cypress', 'bamboo', 'cactus']),
+    MANTO_POOR: new Set(['palm', 'imperial', 'banana', 'bananaUnder', 'eucalyptus', 'araucaria', 'pine', 'cypress', 'bamboo', 'cactus']),
     _ladderOn(minimalCull) {
         return typeof LodLevels !== 'undefined' && LodLevels.on && this.lodOn && this.perPlant && !minimalCull;
     },
@@ -631,7 +655,8 @@ const Trees3D = {
                     // average the holes away or shut, so the cut opens as they get coarser (the crown keeps its weight far away). A
                     // branch seen from its edge (a black splinter) dissolves, and so do the few leaves touching the lens: the tree
                     // stays, the view is not blocked. (lfCut: with alpha to coverage the edge of a leaf is a fraction of the samples, not a cut.)
-                    // BARK (alpha 0.08) and PALM TRUNK (0.14): furrows along the trunk, or rings around it.
+                    // STONE (alpha 0.035): broken faces instead of a smooth ball, and a grain. BARK (0.08) and PALM TRUNK (0.14): furrows along the
+                    // trunk, or rings around it.
                     // FOLHAGEM (o alfa da cor do vértice: 0 = madeira, 0,5..0,74 = folha, 0,76..1 = flor — PARTS._push): tufos claros e vãos
                     // escuros de um ruído 3D no espaço do mundo (3 escalas), o sombreado da copa decodificado do alfa, as manchas de flor
                     // sobre o verde (ipês) e, no WebGL 2, as normais entortadas pelo mesmo ruído (gradiente de superfície): a luz do sol
@@ -659,6 +684,13 @@ const Trees3D = {
                         #else
                         const bool trLeaf = false;
                         #endif
+                        if (trTone.z > 0.02 && trTone.z < 0.05) {
+                            vec3 skX = dFdx(vPositionW), skY = dFdy(vPositionW), skF = cross(skX, skY);
+                            float skPx = min(length(skX), length(skY));
+                            skF /= max(length(skF), 1.0e-9);
+                            normalW = normalize(mix(normalW, dot(skF, normalW) < 0.0 ? -skF : skF, 0.7));
+                            baseColor.rgb *= 0.6 + 0.8 * (tfT(vPositionW * 2.1, 2.1, skPx) * 0.45 + tfT(vPositionW * vec3(7.0, 12.0, 7.0), 10.0, skPx) * 0.35 + tfT(vPositionW * 29.0, 29.0, skPx) * 0.2);
+                        }
                         if (trTone.z > 0.05 && trTone.z < 0.17) {
                             float bkPx = min(length(dFdx(vPositionW)), length(dFdy(vPositionW)));
                             float bk = trTone.z < 0.11 ? tfT(vPositionW * vec3(13.0, 2.4, 13.0), 13.0, bkPx) * 0.6 + tfT(vPositionW * vec3(4.6, 1.1, 4.6) + 9.1, 4.6, bkPx) * 0.4
@@ -744,7 +776,12 @@ const Trees3D = {
         if (lod < -1) return (C[key] = this._mantoModel(scene, model));      // (−2: o MANTO — a copa numa bolha só)
         this.PARTS.far = lod < 0;                                            // (−1: a planta de LONGE — PARTS corta cachos e lados)
         this.PARTS.leaves = lod < -1 || !Foliage.ready ? 0 : lod >= 2 ? 1 : lod >= 1 ? 0.66 : 0.5;      // (how many of the branches the crown wears: 0 = solid masses)
-        try { return (C[key] = this._modelBuild(scene, model, sMain, sAll)); } finally { this.PARTS.far = false; this.PARTS.leaves = 0; }
+        const dim = model.endsWith(this.UNDER), base = dim ? model.slice(0, -this.UNDER.length) : model;
+        try {
+            const vd = C[key] = this._modelBuild(scene, base, sMain, sAll);
+            if (dim) for (let k = 0; k < vd.colors.length; k++) if (k % 4 < 3) vd.colors[k] *= this.DIM[k % 4];
+            return vd;
+        } finally { this.PARTS.far = false; this.PARTS.leaves = 0; }
     },
     // O MANTO DE COPAS: a folhagem da planta de longe (os vértices de folha e flor) numa bolha só, do tamanho dela e na cor média —
     // 20 triângulos. Sem folhagem (pedra, planta rígida): a de longe mesmo (e o manto não é criado: não seria mais leve).
@@ -806,8 +843,9 @@ const Trees3D = {
             case 'orchard': for (let k = 0; k < 9; k++) { const a = R() * Math.PI * 2, y = 1.9 + R() * 1.2, r = 1.35; B.cyl(g, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y - 0.14, Math.sin(a) * r], 0.08, 0.07, 4, [0.98, 0.6, 0.1], [0.9, 0.5, 0.1]); } break;
             case 'bush': case 'bushR': case 'bushY': {                                    // hedges and bushes: green, and the ones with red or yellow blossoms
                 const fl = model === 'bushR' ? [0.8, 0.22, 0.24] : model === 'bushY' ? [0.88, 0.7, 0.24] : null, col = [0.27, 0.4, 0.18];
-                B.crown(g, [0, 0.55, 0], [0.92, 0.6, 0.92], R, { cells: ['bush0', 'bush1'], n: fl ? 11 : 15, size: 0.95, col, core: 0.72, sub: sMain, lumps: 4 });
-                if (fl) B.crown(g, [0, 0.62, 0], [0.88, 0.58, 0.88], R, { cells: ['flower'], n: 8, size: 0.62, col: fl, mode: 'flower', core: 0, sub: 1, lumps: 3 });
+                // (it sits on the ground, a little into it: on a slope the lower side does not hang in the air)
+                B.crown(g, [0, 0.4, 0], [0.92, 0.64, 0.92], R, { cells: ['bush0', 'bush1'], n: fl ? 11 : 15, size: 0.95, col, core: 0.76, sub: sMain, lumps: 4 });
+                if (fl) B.crown(g, [0, 0.47, 0], [0.88, 0.62, 0.88], R, { cells: ['flower'], n: 8, size: 0.62, col: fl, mode: 'flower', core: 0, sub: 1, lumps: 3 });
                 break;
             }
             case 'imperial': {                                                             // palmeira imperial: tronco reto e liso, palmito verde, palmas
@@ -1040,6 +1078,9 @@ const Trees3D = {
 Trees3D.PARTS = {
     _ico: {},
     // icosfera unitária: 2 subdivisões (80 triângulos) na bolha principal da copa, 1 (20) nas menores
+    // The roughness of a corner of the sphere, by its place: the faces of the icosphere have copies of the corners they share, and a draw for each
+    // copy opened cracks along the edges.
+    bumps(seed) { return (x, y, z) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed) * 43758.5453; return v - Math.floor(v); }; },
     ico(sub) {
         if (this._ico[sub]) return this._ico[sub];
         const vd = BABYLON.CreateIcoSphereVertexData({ radius: 1, subdivisions: sub, flat: false });
@@ -1057,7 +1098,7 @@ Trees3D.PARTS = {
         const G = a > 0.755 ? this.GRADE.flower : this.GRADE.leaf, L = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2], k = 1 - G.desat, m = G.mul;
         return [(L + (c[0] - L) * k) * m[0], (L + (c[1] - L) * k) * m[1], (L + (c[2] - L) * k) * m[2]];
     },
-    BARK: 0.08, RINGS: 0.14, FLAT: 0.2,                                       // (alphas of the wood with furrows, of the ringed trunk of a palm and of a plain colour)
+    STONE: 0.035, BARK: 0.08, RINGS: 0.14, FLAT: 0.2,                         // (alphas of the stone, of the wood with furrows, of the ringed trunk of a palm and of a plain colour)
     _push(g, x, y, z, nx, ny, nz, c, a = 0, u = Foliage.SOLID, v = Foliage.SOLID) {
         if (a >= 0.25) c = this._grade(c, a);
         g.t.push(u, v);
@@ -1071,10 +1112,10 @@ Trees3D.PARTS = {
     // Bolha de folhagem: icosfera com raios (rx, ry, rz) entortada por ruído; mais clara em cima, escura embaixo. mode: 'leaf' (folhagem,
     // o shader põe os tufos), 'flower' (a cor da flor, em manchas sobre o verde) ou 'wood' (cor lisa: os cocos).
     blob(g, c, r, col, R, jit, sub = 1, mode = 'leaf') {
-        const I = this.ico(sub), base = g.p.length / 3, ph = R() * 10;
+        const I = this.ico(sub), base = g.p.length / 3, ph = R() * 10, bump = this.bumps(ph);
         for (let k = 0; k < I.p.length; k += 3) {
             const x = I.p[k], y = I.p[k + 1], z = I.p[k + 2];
-            const w = 1 + (Math.sin(x * 3.1 + ph) * Math.sin(y * 2.7 + ph * 1.3) * Math.sin(z * 3.3 - ph) + (R() - 0.5) * 0.25) * jit;      // (ruído suave: a copa ondulada, não facetada)
+            const w = 1 + (Math.sin(x * 3.1 + ph) * Math.sin(y * 2.7 + ph * 1.3) * Math.sin(z * 3.3 - ph) + (bump(x, y, z) - 0.5) * 0.25) * jit;      // (ruído suave: a copa ondulada, não facetada)
             const sh = 0.62 + 0.45 * (y * 0.5 + 0.5) + (R() - 0.5) * 0.05;
             const px = c[0] + x * r[0] * w, py = c[1] + y * r[1] * w, pz = c[2] + z * r[2] * w;
             if (mode === 'wood' || mode === 'flat') this._push(g, px, py, pz, x, y + 0.35, z, [col[0] * sh, col[1] * sh, col[2] * sh], mode === 'flat' ? this.FLAT : 0);
@@ -1179,14 +1220,14 @@ Trees3D.PARTS = {
     // (pedra PEQUENA — cascalho, caco de tijolo, a pedra menor ao lado do bloco: 20 triângulos em vez de 80; com até meio metro a
     // diferença não se vê, e o cascalho sozinho somava 600 mil triângulos por quadro na mata)
     rock(g, c, sq, R, k = 1) {
-        const I = this.ico(this.far || Math.max(sq[0], sq[1], sq[2]) <= 0.5 ? 1 : 2), base = g.p.length / 3, ph = R() * 10, tint = [0.5 + R() * 0.08, 0.48 + R() * 0.06, 0.44 + R() * 0.05];
+        const I = this.ico(this.far || Math.max(sq[0], sq[1], sq[2]) <= 0.5 ? 1 : 2), base = g.p.length / 3, ph = R() * 10, bump = this.bumps(ph), tint = [0.5 + R() * 0.08, 0.48 + R() * 0.06, 0.44 + R() * 0.05];
         for (let i = 0; i < I.p.length; i += 3) {
             const x = I.p[i], y = I.p[i + 1], z = I.p[i + 2];
-            const w = 1 + 0.22 * Math.sin(x * 4.1 + ph) * Math.sin(y * 3.3 + ph * 0.7) * Math.sin(z * 3.7 - ph) + (R() - 0.5) * 0.12 + (y > 0.55 ? -0.18 * (y - 0.55) : 0);      // (topo aplainado)
+            const w = 1 + 0.22 * Math.sin(x * 4.1 + ph) * Math.sin(y * 3.3 + ph * 0.7) * Math.sin(z * 3.7 - ph) + (bump(x, y, z) - 0.5) * 0.2 + (y > 0.55 ? -0.18 * (y - 0.55) : 0);      // (topo aplainado)
             const px = c[0] + x * sq[0] * w, py = c[1] + y * sq[1] * w, pz = c[2] + z * sq[2] * w;
-            const moss = Math.max(0, y - 0.35) * 1.2 * (0.5 + R() * 0.5), sh = (0.62 + 0.4 * (y * 0.5 + 0.5)) * k, low = y < -0.2 ? 0.75 : 1;
+            const moss = Math.max(0, y - 0.35) * 1.2 * (0.5 + bump(z, x, y) * 0.5), sh = (0.62 + 0.4 * (y * 0.5 + 0.5)) * k, low = y < -0.2 ? 0.75 : 1;
             const col = [(tint[0] * (1 - moss) + 0.3 * moss) * sh * low, (tint[1] * (1 - moss) + 0.42 * moss) * sh * low, (tint[2] * (1 - moss) + 0.2 * moss) * sh * low];
-            this._push(g, px, py, pz, x * sq[1] * sq[2], y * sq[0] * sq[2] + 0.15, z * sq[0] * sq[1], col);
+            this._push(g, px, py, pz, x * sq[1] * sq[2], y * sq[0] * sq[2] + 0.15, z * sq[0] * sq[1], col, this.STONE);
         }
         for (const i of I.i) g.i.push(base + i);
     },

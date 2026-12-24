@@ -22,6 +22,10 @@
 
 class FarProxy {
 	static STEP = 16;                 // m: lado da célula do relevo grosso
+	// A cell the coarse grid misses by more than ROUGH m (the edge of a cliff, a summit) is cut in FINE × FINE: without it the ground of the distance
+	// stayed tens of metres under the top of a hill and its trees stood in the air. (A phone: only the worst cells.)
+	static FINE = 4;
+	static get ROUGH() { return typeof Config !== 'undefined' && Config.perf && Config.perf.phone ? 6 : 3; }
 	static SINK = 2.6;                // m: o chão de longe fica abaixo do de verdade (o de verdade cobre onde existe)
 	static INSET = 0.6;               // m: a caixa do prédio entra para dentro das paredes
 	// w do ffA nas superfícies que não são parede (x, y, z: o que cada uma guarda)
@@ -167,22 +171,44 @@ class FarProxy {
 	// O chão grosso: uma grade de STEP m com a altura do relevo (menos SINK), a cor do bioma e a normal do relevo (a luz do sol na encosta).
 	_terrain(g, x0, z0, x1, z1) {
 		const S = FarProxy.STEP, M = WorldMap, W = Config.world, B = M.B, T = FarProxy.BIOME, sink = FarProxy.SINK;
+		x0 = Math.floor(x0 / S) * S; z0 = Math.floor(z0 / S) * S;                 // (one grid for the whole world: two chunks agree on the cells at their border)
 		const nx = Math.ceil((x1 - x0) / S), nz = Math.ceil((z1 - z0) / S), base = g.P.length / 3;
 		const bio = (x, z) => {
 			const ci = Math.max(0, Math.min(M.nx - 1, Math.floor((x - W.minX) / W.cell))), cj = Math.max(0, Math.min(M.nz - 1, Math.floor((z - W.minZ) / W.cell)));
 			return M.biome[cj * M.nx + ci];
 		};
-		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), { low, fit } = FarProxy.heightGrids(x0, z0, x1, z1, S, S, 1), K = FarProxy.KIND;
-		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
-			const x = Math.min(x1, x0 + a * S), z = Math.min(z1, z0 + b * S), k = b * (nx + 1) + a, h = low[k] - sink;
+		const row = nx + 1, n = FarProxy.FINE;
+		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0), { low, fit, fine } = FarProxy.heightGrids(x0, z0, x1, z1, S, S, 1, FarProxy.ROUGH), K = FarProxy.KIND;
+		const lift = fit.map((top, k) => Math.max(0, top - 0.5 - low[k] + sink));
+		// (hidden at h; beyond the loaded terrain it rises by `up`)
+		const vertex = (x, z, h, up) => {
 			const hx = R(x + 4, z) - R(x - 4, z), hz = R(x, z + 4) - R(x, z - 4), nl = Math.hypot(hx, 8, hz);
 			const c = Suburbios.zoneAt(x, z) && !Lagoa.zone(x, z, 0) ? T[B.CITY] : T[bio(x, z)] || T[B.GRASS];      // (nos bairros, o que sobra entre as quadras é rua)
-			g.P.push(x, h, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(Math.max(0, fit[k] - 0.5 - h), 1 - 8 / nl, 0, K.ground);
-		}
-		const row = nx + 1;
+			g.P.push(x, h, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(up, 1 - 8 / nl, 0, K.ground);
+		};
+		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) vertex(Math.min(x1, x0 + a * S), Math.min(z1, z0 + b * S), low[b * row + a] - sink, lift[b * row + a]);
+		// How much the small cell from (x, z) on would pass over the real ground, at the middle of its two triangles and between them.
+		const d = S / n, over = (x, z) => {
+			const h00 = R(x, z), h10 = R(x + d, z), h01 = R(x, z + d), h11 = R(x + d, z + d);
+			return Math.max(0, (h00 + h10 + h01) / 3 - R(x + d / 3, z + d / 3), (h11 + h10 + h01) / 3 - R(x + d * 2 / 3, z + d * 2 / 3), (h10 + h01) / 2 - R(x + d / 2, z + d / 2));
+		};
+		// A cell in FINE × FINE follows the real ground; along the side of a cell that is not cut it keeps to the straight edge of that one, and the
+		// corners are those of the grid (no gap). The hidden height lies on the plane of the grid.
+		const cut = (a, b) => {
+			const k = b * row + a, at = g.P.length / 3, X0 = x0 + a * S, Z0 = z0 + b * S, W0 = Math.min(x1, X0 + S) - X0, D0 = Math.min(z1, Z0 + S) - Z0;
+			const flat = (H, u, v) => (u + v <= 1 ? H[k] + u * (H[k + 1] - H[k]) + v * (H[k + row] - H[k]) : H[k + row + 1] + (1 - u) * (H[k + row] - H[k + row + 1]) + (1 - v) * (H[k + 1] - H[k + row + 1]));
+			for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+				const u = i / n, v = j / n, x = X0 + W0 * u, z = Z0 + D0 * v;
+				const straight = (i % n === 0 && j % n === 0) || (i === 0 && !fine(a - 1, b)) || (i === n && !fine(a + 1, b)) || (j === 0 && !fine(a, b - 1)) || (j === n && !fine(a, b + 1));
+				const h = flat(low, u, v) - sink;
+				vertex(x, z, h, straight ? flat(lift, u, v) : Math.max(0, R(x, z) - 0.6 - Math.max(over(x, z), over(x - d, z), over(x, z - d), over(x - d, z - d)) - h));
+			}
+			for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = at + j * (n + 1) + i; g.I.push(v, v + n + 1, v + 1, v + 1, v + n + 1, v + n + 2); }
+		};
 		for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
 			const xm = x0 + (a + 0.5) * S, zm = z0 + (b + 0.5) * S;
 			if (bio(xm, zm) === B.SEA && bio(xm - S * 0.4, zm - S * 0.4) === B.SEA && bio(xm + S * 0.4, zm + S * 0.4) === B.SEA) continue;     // (mar: o plano d'água desenha)
+			if (fine(a, b)) { cut(a, b); continue; }
 			const v = base + b * row + a;
 			g.I.push(v, v + row, v + 1, v + 1, v + row, v + row + 1);
 		}
@@ -234,21 +260,22 @@ class FarProxy {
 	//        está além do terreno carregado (o vértice sobe no shader): numa encosta `low` fica dezenas de metros abaixo, e as árvores
 	//        de longe apareciam no ar.
 	// pad: células a mais em volta (o pedaço vizinho calcula a mesma altura na divisa: sem fresta).
-	static heightGrids(x0, z0, x1, z1, sx, sz = sx, pad = 0) {
+	// rough: the cells that miss the ground by more than this are to be cut by the caller (fine(a, b)), and do not pull their corners down.
+	static heightGrids(x0, z0, x1, z1, sx, sz = sx, pad = 0, rough = Infinity) {
 		const R = (x, z) => (typeof Relief !== 'undefined' ? Relief.at(x, z) : 0);
 		const nx = Math.max(1, Math.ceil((x1 - x0) / sx - 1e-6)), nz = Math.max(1, Math.ceil((z1 - z0) / sz - 1e-6)), row = nx + 1, cr = nx + 2 * pad;
-		const kx = Math.max(1, Math.ceil(sx / 4)), kz = Math.max(1, Math.ceil(sz / 4)), cell = new Float32Array(cr * (nz + 2 * pad)), over = new Float32Array(cell.length);
+		const kx = Math.max(1, Math.ceil(sx / 4)), kz = Math.max(1, Math.ceil(sz / 4)), cell = new Float32Array(cr * (nz + 2 * pad)), over = new Float32Array(cell.length), rugged = new Uint8Array(cell.length);
 		const smp = new Float32Array((kx + 1) * (kz + 1));
 		for (let b = -pad; b < nz + pad; b++) for (let a = -pad; a < nx + pad; a++) {
 			const cx0 = x0 + a * sx, cz0 = z0 + b * sz, cx1 = a < nx ? Math.min(x1, cx0 + sx) : cx0 + sx, cz1 = b < nz ? Math.min(z1, cz0 + sz) : cz0 + sz;
-			let m = Infinity, o = 0;
+			let m = Infinity, o = 0, miss = 0;
 			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) m = Math.min(m, smp[j * (kx + 1) + i] = R(cx0 + (cx1 - cx0) * i / kx, cz0 + (cz1 - cz0) * j / kz));
 			const h00 = smp[0], h10 = smp[kx], h01 = smp[kz * (kx + 1)], h11 = smp[kz * (kx + 1) + kx];
 			for (let j = 0; j <= kz; j++) for (let i = 0; i <= kx; i++) {
 				const u = i / kx, v = j / kz, h = u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
-				o = Math.max(o, h - smp[j * (kx + 1) + i]);
+				o = Math.max(o, h - smp[j * (kx + 1) + i]); miss = Math.max(miss, Math.abs(h - smp[j * (kx + 1) + i]));
 			}
-			const c = (b + pad) * cr + a + pad; cell[c] = m; over[c] = o;
+			const c = (b + pad) * cr + a + pad; cell[c] = m; rugged[c] = miss > rough ? 1 : 0; over[c] = rugged[c] ? 0 : o;
 		}
 		const low = new Float32Array(row * (nz + 1)), fit = new Float32Array(low.length);
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
@@ -256,7 +283,7 @@ class FarProxy {
 			for (let j = b - 1; j <= b; j++) for (let i = a - 1; i <= a; i++) if (i >= -pad && j >= -pad && i < nx + pad && j < nz + pad) { const c = (j + pad) * cr + i + pad; m = Math.min(m, cell[c]); o = Math.max(o, over[c]); }
 			low[b * row + a] = m; fit[b * row + a] = R(Math.min(x1, x0 + a * sx), Math.min(z1, z0 + b * sz)) - o;
 		}
-		return { low, fit };
+		return { low, fit, fine: (a, b) => rugged[(b + pad) * cr + a + pad] > 0 };
 	}
 
 	// f (opcional): a fachada do lado (_facadeOf) — o vértice leva [u (baias), v (andares), janela, vidro] em ffA.
