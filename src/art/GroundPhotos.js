@@ -33,7 +33,7 @@ const GroundPhotos = {
 		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: '#7d756b', grey: 0.8 },
 		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },
-		face: { id: 'marble_cliff_05', m: 20, c: null },                 // (a cliff seen from the front: the walls of bare rock — TerrainSplat.granite)
+		face: { id: 'marble_cliff_05', m: 20, c: null, grey: 0.7 },                 // (a cliff seen from the front: the walls of bare rock — TerrainSplat.granite)
 	},
 	// PAVING of the streets and sidewalks (tools/paving: tiles of 4 u painted for the game after the ones of Rio, used as they are). `nor`: the
 	// file with the relief, when it is another one's. SIDEWALKS: the ones a block may have (CityGrid.pavingOf), each in its own material.

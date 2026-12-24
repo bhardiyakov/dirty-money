@@ -450,11 +450,8 @@ const Corcovado = {
         const NR = 30, NA = 96, pos = [], col = [], uv = [], idx = [], C = this.C;
         for (let i = 0; i <= NR; i++) for (let j = 0; j < NA; j++) {
             const a = (j / NA) * Math.PI * 2, R = this._rim(a) + 1.5, r = (i / NR) * R, x = Math.cos(a) * r, z = Math.sin(a) * r;
-            const h = i === NR ? 0.02 : this.hm(x, z) + 0.06, s1 = this.hm(x * 1.03, z * 1.03), slope = Math.abs(h - s1) / (0.03 * r + 0.01);
-            pos.push(C.x + x, h, C.z + z); uv.push((C.x + x) / 4, (C.z + z) / 4);
-            const n = WorldMap._fbm(x / 6 + 7, z / 6 + 3, 2, 94), rock = Math.max(0, Math.min(1, (slope - 0.55) * 2 + (n - 0.62) * 3)) * (r > this.RP + 2 ? 1 : 0);
-            const g = [0.42 + 0.12 * n, 0.62 + 0.14 * n, 0.36 + 0.08 * n], k = [0.78, 0.74, 0.68];
-            col.push(g[0] + (k[0] - g[0]) * rock, g[1] + (k[1] - g[1]) * rock, g[2] + (k[2] - g[2]) * rock, 1);
+            const h = i === NR ? 0.02 : this.hm(x, z) + 0.06, tone = 0.66 + 0.24 * WorldMap._fbm(x / 6 + 7, z / 6 + 3, 2, 94);      // (in the shade of the crowns)
+            pos.push(C.x + x, h, C.z + z); uv.push((C.x + x) / 4, (C.z + z) / 4); col.push(tone, tone, tone, 1);
         }
         for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++) {
             const a = i * NA + j, b = i * NA + (j + 1) % NA, c = (i + 1) * NA + j, d = (i + 1) * NA + (j + 1) % NA;
@@ -464,11 +461,9 @@ const Corcovado = {
         BABYLON.VertexData.ComputeNormals(pos, idx, nor);
         vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.colors = col; vd.uvs = uv;
         vd.applyToMesh(mesh);
-        const m = new BABYLON.StandardMaterial('corcovadoHill', wb.scene);
-        m.diffuseTexture = wb.mats.grass.diffuseTexture; m.specularColor = BABYLON.Color3.Black();
-        mesh.material = m; mesh.useVertexColors = true; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
+        mesh.useVertexColors = true; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
         if (wb.shadow) wb.shadow.addShadowCaster(mesh);
-        wb.meshes.push(mesh); wb.mats.corcovadoHill = m;
+        wb.meshes.push(mesh); this.hillMesh = mesh;                                // (painted by the ground's own material: TerrainBuilder)
     },
 
     // O MIRANTE: a base redonda de pedra (com as janelas em arco), o piso de pedra portuguesa e a balaustrada (abertas nas chegadas).

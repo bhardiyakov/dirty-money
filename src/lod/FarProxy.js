@@ -358,7 +358,7 @@ class FarProxy {
 							c = mix(c * mix(0.84, 1.16, grain), leaf, green);
 							if (kind > -1.5) {
 								// encosta: a rocha aparece onde é íngreme, com a divisa recortada (the granite of the walls near by: TerrainSplat)
-								vec3 rock = granite(p, n);
+								vec3 face = cross(dFdx(p), dFdy(p)), rock = granite(p, n, face / max(length(face), 1e-12));
 								c = mix(c, rock, smoothstep(-0.05, 0.05, steep - 0.34 + (grain - 0.5) * 0.35));
 							}
 							return c;

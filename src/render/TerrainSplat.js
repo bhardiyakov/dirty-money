@@ -22,7 +22,7 @@ const TerrainSplat = {
     HK: 32,                                  // altura × HK em 16 bits (até ~2000 u)
     // The gneiss of the hills of Rio, by eye from photos of the Sugarloaf and the Corcovado: grey and ochre, dark where the rain runs down,
     // moss where it is less steep. Near and far (lod/FarProxy.js) paint with the same four.
-    GRANITE: { deep: [0.44, 0.41, 0.375], pale: [0.60, 0.555, 0.49], stain: [0.25, 0.24, 0.23], moss: [0.29, 0.31, 0.17] },
+    GRANITE: { deep: [0.41, 0.395, 0.375], pale: [0.575, 0.55, 0.51], stain: [0.24, 0.235, 0.23], moss: [0.27, 0.28, 0.185] },
 
     // CHÃO REALISTA (GroundPhotos.TERRAIN, WebGL2): as camadas de FOTO de cada tipo num texture array com mipmaps — cada uma no seu
     // período em metros, com uma segunda amostra girada e em outra escala misturada por ruído (sem a repetição de ladrilho), manchas
@@ -46,7 +46,7 @@ const TerrainSplat = {
         return { tex, periods: keys.map((k) => G.TERRAIN[k].m), patch: keys.indexOf('patch'), face: keys.indexOf('face'), faceLum: lum(this.MEAN.face) };
     },
 
-    // GLSL of BARE ROCK: `vec3 granite(vec3 P, vec3 N)` for the faces too steep to be painted from above (there a photo of the ground stretches
+    // GLSL of BARE ROCK: `vec3 granite(vec3 P, vec3 N, vec3 F)` (N the smoothed normal, F the one of the triangle itself) for the faces too steep to be painted from above (there a photo of the ground stretches
     // into stripes). The photo of a cliff laid on the wall itself, on the two upright planes mixed by where the face looks and at two scales
     // (no lattice), in the colours of GRANITE, with the dark stains the rain leaves down the wall. Shared by the ground near by and by the far
     // one (lod/FarProxy.js), so a hill does not change its stone on the way. noise = the value noise of the shader that takes it; the array
@@ -63,8 +63,8 @@ const TerrainSplat = {
                 float r = ${noise}(vec2(x * 0.31, q.y * 0.011)) * 0.6 + ${noise}(vec2(x * 0.093 + 17.0, q.y * 0.007)) * 0.4;
                 return smoothstep(0.52, 0.80, r) * smoothstep(0.25, 0.65, ${noise}(q * vec2(0.013, 0.009) + 5.0));
             }
-            vec3 granite(vec3 P, vec3 N) {
-                vec2 w = N.xz * N.xz; w *= w; w /= max(w.x + w.y, 1e-5);
+            vec3 granite(vec3 P, vec3 N, vec3 F) {
+                vec2 w = F.xz * F.xz; w = w * w + 1e-6; w /= w.x + w.y;                             // (the plane this very face looks at: the other one would be drawn out in streaks)
                 vec2 a = vec2(P.z, -P.y), b = vec2(P.x + 31.7, -P.y);                              // (down the wall = down the photo)
                 float broad = ${noise}(a * 0.037) * w.x + ${noise}(b * 0.037) * w.y;
                 vec3 c = mix(${V3('deep')}, ${V3('pale')}, broad);
@@ -208,8 +208,11 @@ const TerrainSplat = {
                     vec2 gs = vec2(tHAt(p + vec2(2.0, 0.0)) - tHAt(p - vec2(2.0, 0.0)), tHAt(p + vec2(0.0, 2.0)) - tHAt(p - vec2(0.0, 2.0))) / 4.0;
                     float sl = length(gs);
                     if (sl > 0.18 && own != 0.0 && own != 5.0 && own < 250.0) {
-                        vec2 dn = gs / sl, ac = vec2(-dn.y, dn.x);
-                        float gully = tNoise(vec2(dot(p, ac) * 0.55, dot(p, dn) * 0.06)) * 0.7 + tNoise(vec2(dot(p, ac) * 1.6, dot(p, dn) * 0.15) + 5.0) * 0.3;
+                        // (the noise is drawn out along the fall line by averaging it there: measured across it from the origin of the world,
+                        // the least turn of the slope moved it by metres, and the hillside came out in dots)
+                        vec2 dn = gs / sl;
+                        float gully = (tNoise((p - dn * 2.6) * 0.55) + tNoise(p * 0.55) + tNoise((p + dn * 2.6) * 0.55)) * 0.2333 + (tNoise((p - dn * 0.7) * 1.6 + 5.0) + tNoise((p + dn * 0.7) * 1.6 + 5.0)) * 0.15;
+                        gully = 0.5 + (gully - 0.5) * 1.6;
                         float rk = smoothstep(0.72, 1.08, sl + (tNoise(p * 0.19 + 4.4) - 0.5) * 0.35 + (gully - 0.5) * 0.3);
                         col = mix(col, tTex(4.0, p) * vec3(0.95, 0.92, 0.88), rk * (own == 6.0 ? 0.3 : 0.85));      // (terra batida — beira de rua de terra, favela: pouca rocha à mostra, o chão pisado)
                         float gw = smoothstep(0.62, 0.8, gully) * smoothstep(0.18, 0.4, sl);
@@ -243,9 +246,14 @@ const TerrainSplat = {
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
                         #ifdef TSPLAT
                         ${P.lod ? `tLod = clamp(log2(max(length(dFdx(vPositionW.xz)), length(dFdy(vPositionW.xz))) * ${f(TL / 4)}) - 0.2, 0.0, 1.0);` : 'tLod = 0.0;'}
-                        baseColor.rgb = terrainColor(${P.photo ? 'vPositionW.xz' : 'tSmooth > 0.5 ? vPositionW.xz : (floor(vPositionW.xz * 20.0) + 0.5) / 20.0'});     // (pixel art: na grade do mundo)
-                        ${P.photo ? `float tSteep = 1.0 - smoothstep(0.60, 0.79, normalW.y + (tNoise(vPositionW.xz * 0.31 + vPositionW.y * 0.23) - 0.5) * 0.18);
-                        if (tSteep > 0.0) baseColor.rgb = mix(baseColor.rgb, granite(vPositionW, normalW), tSteep);` : ''}
+                        ${P.photo ? `
+                        // Steep by the smoothed normal, or by the face itself: at the foot of a wall the first one is half that of the flat ground beside it
+                        vec3 tFace = cross(dFdx(vPositionW), dFdy(vPositionW)); tFace /= max(length(tFace), 1e-12);
+                        float tRough = tNoise(vPositionW.xz * 0.31 + vPositionW.y * 0.23) - 0.5;
+                        float tSteep = 1.0 - min(smoothstep(0.60, 0.79, normalW.y + tRough * 0.18), smoothstep(0.50, 0.66, abs(tFace.y) + tRough * 0.12));
+                        baseColor.rgb = tSteep < 1.0 ? terrainColor(vPositionW.xz) : vec3(0.0);
+                        if (tSteep > 0.0) baseColor.rgb = mix(baseColor.rgb, granite(vPositionW, normalW, tFace), tSteep);` : `
+                        baseColor.rgb = terrainColor(tSmooth > 0.5 ? vPositionW.xz : (floor(vPositionW.xz * 20.0) + 0.5) / 20.0);     // (pixel art: na grade do mundo)`}
                         #ifdef VERTEXCOLOR
                         baseColor.rgb *= vColor.rgb;                                                   // (relevo: brilho por canto)
                         #endif

@@ -296,7 +296,7 @@ const WorldMap = {
             else if (typeof Corcovado !== 'undefined' && hypot(x - Corcovado.C.x, z - Corcovado.C.z) < Corcovado.R + 14) b = R.FOREST;     // (o morro do Cristo: mata fechada)
             else if (typeof Airport !== 'undefined' && Airport.blocks(x, z, 6)) b = R.GRASS;                  // (o aeroporto: gramado)
             else if (Suburbios.zoneAt(x, z)) b = R.GRASS;                                                   // (os bairros a oeste: canteiro, parque do lago)
-            else if (relief && (crag || (hh > 5 && dSea[k] * c < 40))) b = crag || slope > 0.6 ? R.ROCK : R.FOREST;      // (a costa alta é costão: pedra e mata até a água, sem areia)
+            else if (relief && (crag || ((hh > 5 || slope > 0.45) && dSea[k] * c < 40))) b = crag || slope > (hh > 5 ? 0.6 : 0.45) ? R.ROCK : R.FOREST;      // (a costa alta é costão: pedra e mata até a água, sem areia)
             else if (dSea[k] * c < 13 || (dSea[k] * c < 40 && x > 184 && x < 300 && Math.abs(z - this.STRIP.cz) < this.STRIP.hz + 60)) b = R.SAND;      // (orla da cidade: praia larga nas baías)
             else if (x > BE.x0 && x < BE.x1 && z < BE.z1 && hh < 8) b = R.SAND;                               // (a praia do sul)
             else if (typeof ZonaSul !== 'undefined' && ZonaSul.coastSand(x, z) && hh < 8) b = R.SAND;          // (a orla em diagonal: areia larga até a Atlântica)

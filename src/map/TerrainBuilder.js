@@ -25,7 +25,8 @@ class TerrainBuilder {
         this.ground = Water.land(TerrainSplat.create(this.scene, (i, j) => this._idFor(WorldMap.biome[j * WorldMap.nx + i], i, j)));
         // (o chão a 5 mm da pista: um pouco para TRÁS na profundidade — mais que ele, só a água. Ver WorldBuilder._createMaterials)
         this.ground.zOffset = 1; this.ground.zOffsetUnits = 4;
-        if (typeof Landmarks !== 'undefined' && Landmarks.rockMesh) Landmarks.rockMesh.material = this.ground;      // (a Pedra do Farol: a mesma pedra)
+        // The hills with a mesh of their own (Pedra do Farol, the one under the Cristo): the same soil, forest floor and rock as the ground.
+        for (const hill of [typeof Landmarks !== 'undefined' && Landmarks.rockMesh, typeof Corcovado !== 'undefined' && Corcovado.hillMesh]) if (hill) hill.material = this.ground;
         this.cn = Math.round(this.W.chunk / this.W.cell);                // células por lado do pedaço
         this.ncx = Math.ceil(WorldMap.nx / this.cn); this.ncz = Math.ceil(WorldMap.nz / this.cn);
 
