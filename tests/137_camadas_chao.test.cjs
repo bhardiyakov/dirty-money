@@ -7,7 +7,7 @@ const { boot } = require('./lib.cjs');
 // Roda na página, no fim do WorldBuilder.js: antes de o mundo virar malha, anota as duas superfícies de cima em cada m² e soma as rentes.
 const HOOK = `;(() => {
     const flush = WorldBuilder.prototype._flush, X0 = Config.world.minX, Z0 = Config.world.minZ, NX = Config.world.maxX - X0, NZ = Config.world.maxZ - Z0;
-    const GROUND = /^(road|asphalt|zebra|sidewalk|open_|yard_|blend_|trim|broad|bsidewalk)/, matOf = { asphalt: 'asphalt_over', trim: 'solid', road_dirt: 'dirt_over', road_earth: 'earth_over', road_concrete: 'concrete_over' };
+    const GROUND = /^(road|asphalt|sett|sidewalk|open_|yard_|blend_|trim|broad|bsidewalk)/, matOf = { asphalt: 'asphalt_over', trim: 'solid', road_dirt: 'dirt_over', road_earth: 'earth_over', road_concrete: 'concrete_over' };
     WorldBuilder.prototype._flush = function () {
         const N = NX * NZ, y1 = new Float32Array(N).fill(-99), y2 = new Float32Array(N).fill(-99), k1 = new Uint8Array(N), k2 = new Uint8Array(N), names = [''];
         for (const full of Object.keys(this.batches)) {

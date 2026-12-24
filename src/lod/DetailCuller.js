@@ -32,7 +32,7 @@ class DetailCuller {
 		['mid', /^world_(veg_|open_|yard_|blend_|roca_)/],
 		['big', /^terr_-?\d+_-?\d+_ground/],
 		['mid', /^terr_/],
-		['big', /^world_(walls_|roof_|asphalt|road|xroad|sidewalk|ground)/],
+		['big', /^world_(walls_|roof_|asphalt|sett|road|xroad|sidewalk|ground)/],
 	];
 	static FAR = [];                                      // malhas da faixa far (o RenderCuller as põe entre as candidatas sempre)
 

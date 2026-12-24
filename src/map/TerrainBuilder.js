@@ -381,7 +381,7 @@ class TerrainBuilder {
             for (const [kind, p, s0, s1, sd] of [['rock', pr, 0.6, 1.5, 900], ['rock', pr * 0.6, 0.35, 0.8, 910], ['pebbles', Math.min(0.6, pr * 1.4), 0.8, 1.3, 920]]) {
                 if (p <= 0 || Pixel.hash(gi, gj, sd) >= p) continue;
                 const x = cx + (Pixel.hash(gi, gj, sd + 1) - 0.5) * c2 * 0.9, z = cz + (Pixel.hash(gi, gj, sd + 2) - 0.5) * c2 * 0.9;
-                if (RoadPlan.onPavement(x, z, 1.6)) continue;
+                if (RoadPlan.onPavement(x, z, 1.6) || CityGrid.onEdgeWalk(x, z, 0.8)) continue;
                 Trees3D.add(lo, kind, x, 0, z, s0 + (s1 - s0) * Pixel.hash(gi, gj, sd + 3));
             }
         }
@@ -393,7 +393,7 @@ class TerrainBuilder {
             const c3 = this.W.cell;
             for (let t = 0; t < 4; t++) {
                 const x = cx + (Pixel.hash(gi, gj, 500 + t) - 0.5) * c3, z = cz + (Pixel.hash(gi, gj, 510 + t) - 0.5) * c3;
-                if (!RoadPlan.onPavement(x, z, 3.2) || RoadPlan.onPavement(x, z, 0.9)) continue;
+                if (!RoadPlan.onPavement(x, z, 3.2) || RoadPlan.onPavement(x, z, 0.9) || CityGrid.onEdgeWalk(x, z)) continue;
                 const r = Pixel.hash(gi, gj, 520 + t), s = 0.6 + 0.5 * Pixel.hash(gi, gj, 530 + t);
                 const kind = r < 0.42 ? 'tuft' : r < 0.6 ? (bio === B.SCRUB || bio === B.GRASS ? 'capim' : 'fern') : r < 0.85 ? 'pebbles' : null;
                 if (kind) Trees3D.add(lo, kind, x, 0, z, kind === 'capim' ? s * 0.75 : s);
@@ -410,7 +410,8 @@ class TerrainBuilder {
             if (Pixel.hash(gi, gj, 300 + t) >= prob) continue;
             const x = cx + (Pixel.hash(gi, gj, 310 + t) - 0.5) * c * 0.95, z = cz + (Pixel.hash(gi, gj, 320 + t) - 0.5) * c * 0.95;
             const s = s0 + (s1 - s0) * Pixel.hash(gi, gj, 330 + t);
-            if (RoadPlan.onPavement(x, z, (PropSprites.CROWN[kind] || 1.5) * s)) continue;           // nada de mato na pista (rodovia, estrada, ponte, viaduto)
+            const crown = (PropSprites.CROWN[kind] || 1.5) * s;
+            if (RoadPlan.onPavement(x, z, crown) || CityGrid.onEdgeWalk(x, z, Math.min(crown, 1.2))) continue;           // nada de mato na pista (rodovia, estrada, ponte, viaduto) nem no calçadão
             if (!PropSprites.HEIGHT[kind]) { Trees3D.add(PropSprites.HEIGHT[kind] === undefined && (Trees3D.TALL[kind] || 2) > 2 ? hi : lo, kind, x, 0, z, s); continue; }      // (espécie só 3D: sem desenho no atlas)
             const fr = wb.props.pick(kind, Pixel.hash(gi, gj, 340 + t));
             const high = PropSprites.HEIGHT[kind] > 2;

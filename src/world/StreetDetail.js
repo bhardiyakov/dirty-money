@@ -90,35 +90,35 @@ const StreetDetail = {
 	_asphalt(e) { return RoadPlan.CLASS[e.cls].surface === 'asphalt' && e.cls !== 'bridge' && e.cls !== 'via' && !e.layer; },
 	_urban(e) { return e.cls === 'city' || e.cls === 'isl' || e.cls === 'ave'; },
 
-	// ------------------------------------------------------------------ asfalto gasto
+	// ------------------------------------------------------------------ the wear of the streets: grates in the gutter, and on the lanes the
+	// manholes, the potholes (a car feels them), cracks and spots of oil. The wide wear is in the asphalt itself (WorldBuilder.WORN,
+	// GroundVariety); there are no patches: a rectangle of another black reads as something that lies on the street.
 	WEAR: { city: 0.55, isl: 0.4, ave: 0.45, hwy: 0.55, serra: 0.25 },
 	BIOME_WEAR: { downtown: 0.55, commercial: 0.7, residential: 1.15, industrial: 1.5, port: 1.4, park: 0.8, resort: 0.4 },
+	DRAIN: { every: 27, across: 0.15, along: 0.45 },
 	_wear(W, rng, st) {
-		const P = {};
+		const P = {}, D = this.DRAIN, step = 4.5;
 		for (const e of RoadPlan.edges) {
 			if (!this._asphalt(e) || this.WEAR[e.cls] == null) continue;
-			const hw = e.w / 2, med = (RoadPlan.CLASS[e.cls].median || 0) / 2, urb = this._urban(e);
-			for (let s = e.cutA + 3; s < e.len - e.cutB - 3; s += 4.5) {
+			const hw = e.w / 2, urb = this._urban(e), lanes = e.sec.strips.filter((s) => s.kind === 'lane' || s.kind === 'bus_lane').map((s) => (s.r0 + s.r1) / 2);
+			for (let s = e.cutA + 3; s < e.len - e.cutB - 3; s += step) {
 				if (RoadPlan.inTunnel(e, s, 4)) continue;
 				RoadPlan.at(e, s, P);
-				const lx = P.tz, lz = -P.tx;                                      // direita de quem anda de a para b
-				// boca de lobo nas duas beiras, a cada ~27 u (rua da cidade)
-				if (urb && Math.round(s / 4.5) % 6 === 0) for (const sd of [-1, 1]) this.decal('drain', P.x + lx * sd * (hw - 0.34), P.z + lz * sd * (hw - 0.34), lx * sd, lz * sd, 0.6, 0.32);
+				const lx = P.tz, lz = -P.tx;                                      // (to the right of who goes from a to b)
+				if (urb && Math.round(s / step) % Math.round(D.every / step) === 0) for (const sd of [-1, 1]) { const r = sd * (hw - WorldBuilder.KERB.gutter / 2); this.decal('drain', P.x + lx * r, P.z + lz * r, lx * sd, lz * sd, D.along, D.across); }
 				const wear = this.WEAR[e.cls] * (urb ? (this.BIOME_WEAR[this._biome(P.x + lx * (hw + 6), P.z + lz * (hw + 6))] || 1) : 1);
 				if (rng() > wear * 0.42) continue;
-				const r = rng(), side = rng() < 0.5 ? -1 : 1, lane = med + (hw - med) / 2;
-				let lat = side * (med + 0.7 + rng() * (hw - med - 1.4)), name, sw, sl, ang = 0;
-				const nearX = s < e.cutA + 14 || s > e.len - e.cutB - 14;                // (perto do cruzamento: faixa, retenção e setas — sem desgaste em cima)
-				if (nearX && r < 0.74) continue;
-				if (r < 0.3) { name = 'crack' + Math.floor(rng() * 6); sw = sl = 1.2 + rng() * 0.8; ang = rng() * 6.28; }
-				else if (r < 0.55) { name = 'pot' + Math.floor(rng() * 3); sw = sl = 0.55 + rng() * 0.35; ang = rng() * 6.28; lat = side * (lane + (rng() - 0.5) * 1.6); }
-				else if (r < 0.74) { name = 'patch' + Math.floor(rng() * 3); sw = 0.9 + rng() * 0.6; sl = 1.2 + rng() * 1.2; }
-				else if (r < 0.9) { name = 'oil' + Math.floor(rng() * 2); sw = 0.6 + rng() * 0.3; sl = 0.8 + rng() * 0.5; lat = side * (lane + (rng() - 0.5) * 0.5); }
-				else { name = rng() < 0.6 ? 'mhRound' : 'mhSquare'; sw = sl = 0.42; lat = side * (lane + (rng() - 0.5) * 0.8); ang = rng() * 6.28; }
-				const c = Math.cos(ang), sn = Math.sin(ang), tx = P.tx * c - lx * sn, tz = P.tz * c - lz * sn;
-				const x = P.x + lx * lat, z = P.z + lz * lat;
-				this.decal(name, x, z, tx, tz, sw, sl);
-				if (name.startsWith('pot')) { const o = { x, z, r: sw * 0.8, kind: 'pot' }; this.potholes.push(o); this._ins(o); }
+				const r = rng(), lane = lanes[Math.floor(rng() * lanes.length)], near = s < e.cutA + 14 || s > e.len - e.cutB - 14;
+				let lat = lane, size, long, ang = rng() * 2 * Math.PI, name;
+				if (r < 0.1) { name = rng() < 0.6 ? 'mhRound' : 'mhSquare'; size = long = 0.4; ang = 0; lat += (rng() - 0.5) * 0.8; }
+				else if (near || e.setts) continue;                               // (the junction has its paint, and stones do not crack)
+				else if (r < 0.35) { name = 'pot' + Math.floor(rng() * 3); size = long = 0.55 + rng() * 0.35; lat += (rng() - 0.5) * 1.6; }
+				else if (r < 0.5) { name = 'crack' + Math.floor(rng() * 6); size = long = 1.2 + rng() * 0.8; lat += (rng() - 0.5) * 1.6; }
+				else if (r < 0.6) { name = 'oil' + Math.floor(rng() * 2); size = 0.5 + rng() * 0.2; long = 0.8 + rng() * 0.5; ang = 0; }
+				else continue;
+				const c = Math.cos(ang), n = Math.sin(ang), x = P.x + lx * lat, z = P.z + lz * lat;
+				this.decal(name, x, z, P.tx * c - lx * n, P.tz * c - lz * n, size, long);
+				if (name.startsWith('pot')) { const o = { x, z, r: size * 0.8, kind: 'pot' }; this.potholes.push(o); this._ins(o); }
 			}
 		}
 	},
@@ -268,7 +268,7 @@ const StreetDetail = {
 				const s = dir > 0 ? e.len * 0.42 : e.len * 0.58;
 				if (s < e.cutA + 18 || s > e.len - e.cutB - 18) continue;
 				RoadPlan.at(e, s, P);
-				const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx, hw = e.w / 2, lat = hw + 1.55;
+				const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx, lat = e.w / 2 + CityGrid.besideKerb(e, dir < 0, 1.55, 0.75);
 				const x = P.x + rx * lat, z = P.z + rz * lat;
 				if (this.bumps.some((o) => Math.hypot(o.x - P.x, o.z - P.z) < 26)) continue;      // (o "ÔNIBUS" do chão em cima de uma lombada)
 				// o abrigo inteiro na calçada livre (4,2 × 1,5 u)
@@ -398,7 +398,7 @@ const StreetDetail = {
 			for (const side of [1, -1]) for (let s = e.cutA + 9 + rng() * 6; s < e.len - e.cutB - 7; s += 13 + rng() * 6) {
 				if (rng() < 0.4) continue;
 				RoadPlan.at(e, s, P);
-				const lx = P.tz * side, lz = -P.tx * side, d = e.w / 2 + 1.5, x = P.x + lx * d, z = P.z + lz * d;
+				const lx = P.tz * side, lz = -P.tx * side, d = e.w / 2 + CityGrid.besideKerb(e, side < 0, 1.5, 0.75), x = P.x + lx * d, z = P.z + lz * d;
 				if (!this.free(x, z, 1.4) || CityGrid.inCrosswalk(x, z, 3)) continue;
 				this._put(x, z, 1.6);
 				const blk = CityGrid._blockAtPoint(x, z);

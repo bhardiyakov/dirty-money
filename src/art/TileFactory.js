@@ -110,14 +110,14 @@ const TileFactory = {
         if (hd) hd.lastMs = 0;
         const floor = (name, seed, o) => hd ? hd.make(scene, name, seed) : tex(this[name](seed), o);
 
-        T.asphalt = floor('asphalt', 11);
-        T.road = floor('road', 21, { aniso: 4 });
-        T.zebra = floor('zebra', 31, { aniso: 4 });
-        T.sidewalk = floor('sidewalk', 41);
+        // Paving painted after Rio's (GroundPhotos.PAVING, tools/paving); what did not load falls back to the tiles painted here.
+        const pave = T.pave = hd && typeof GroundPhotos !== 'undefined' && GroundPhotos.on ? GroundPhotos.paving(scene) : {};
+        T.asphalt = pave.asfalto || floor('asphalt', 11);
+        T.sidewalk = pave.cimento || floor('sidewalk', 41);
         T.grass = floor('grass', 51);
         T.sand = floor('sand', 61);
-        T.concrete = floor('concrete', 71);
-        T.plaza = floor('plaza', 81);
+        T.concrete = pave.patio || floor('concrete', 71);
+        T.plaza = pave.losango || floor('plaza', 81);
         // Terreno do mundo grande.
         T.dirt = floor('dirt', 101);
         T.rock = floor('rock', 111);
@@ -176,49 +176,6 @@ const TileFactory = {
     asphalt(seed) {
         const p = new PixelCanvas(80, 80);
         this._asphaltFill(p, seed);
-        return p;
-    },
-
-    // Rua: 160 px ao longo (8u) × 200 px de largura (10u). Pista de cada sentido tem 5u.
-    road(seed) {
-        const W = 160, H = 200;
-        const p = new PixelCanvas(W, H);
-        this._asphaltFill(p, seed);
-
-        // Trilhas de pneu: faixa lisa e levemente mais escura no centro de cada pista.
-        for (const cy of [50, 150]) {
-            for (let y = cy - 9; y <= cy + 9; y++) for (let x = 0; x < W; x++) {
-                if (Pixel.hash(x, y, seed + 3) < 0.5) p.set(x, y, Pixel.mix(p.get(x, y), [18, 19, 23], 0.32));
-            }
-        }
-        // Linhas de borda brancas desbotadas, a 0,5u do meio-fio.
-        const white = Pixel.hex('#cfd2d6');
-        for (const y of [10, 11, 188, 189]) for (let x = 0; x < W; x++) {
-            if (Pixel.hash(x, y, seed + 5) < 0.86) p.set(x, y, white);
-        }
-        // Centro: amarelo tracejado (4u de traço, 4u de vão) com sombrinha embaixo.
-        const yellow = Pixel.hex('#eab62c'), yellowDark = Pixel.hex('#a37f1c');
-        for (let x = 0; x < 80; x++) {
-            for (let y = 98; y <= 101; y++) if (Pixel.hash(x, y, seed + 9) < 0.94) p.set(x, y, y === 101 ? yellowDark : yellow);
-        }
-        return p;
-    },
-
-    // Faixa de pedestres (zebra): 200 px (10u, atravessando a rua) × 60 px (3u de espessura).
-    zebra(seed) {
-        const W = 200, H = 60;
-        const p = new PixelCanvas(W, H);
-        this._asphaltFill(p, seed);
-        const white = Pixel.hex('#d9dce0'), worn = Pixel.hex('#aeb2b8');
-        for (let x = 0; x < W; x++) {
-            if (x % 20 < 10 && x >= 10 && x < W - 10) {
-                for (let y = 3; y < H - 3; y++) {
-                    const h = Pixel.hash(x, y, seed + 4);
-                    if (h < 0.1) continue;             // desgaste
-                    p.set(x, y, h < 0.3 ? worn : white);
-                }
-            }
-        }
         return p;
     },
 

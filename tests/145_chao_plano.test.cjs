@@ -8,7 +8,7 @@ const KIND = { road: 1, junction: 2, bridge: 4, kerb: 8, sidewalk: 16, plaza: 32
 const ROAD = KIND.road | KIND.junction, PAVED = [KIND.sidewalk, KIND.plaza, KIND.grass, KIND.sand], ON_BLOCK = PAVED.reduce((a, b) => a | b) | KIND.lot;
 const ANY = ROAD | ON_BLOCK | KIND.bridge | KIND.kerb | KIND.concrete | KIND.earth;
 // Which surface a batch of the WorldBuilder is, by its key.
-const BATCHES = [[/^road@/, 'road'], [/^(curb|gutter)@/, 'kerb'], [/^asphalt(_low)?@/, 'junction'], [/^(broad|xroad)/, 'bridge'], [/^[bx]?sidewalk/, 'sidewalk'], [/^(open|yard)_plaza/, 'plaza'],
+const BATCHES = [[/^sett@/, 'road'], [/^(curb|gutter)@/, 'kerb'], [/^asphalt(_low)?@/, 'junction'], [/^(broad|xroad)/, 'bridge'], [/^[bx]?sidewalk/, 'sidewalk'], [/^(open|yard)_plaza/, 'plaza'],
 	[/^(open|yard)_grass/, 'grass'], [/^(open|yard)_sand/, 'sand'], [/^(open|yard)_concrete/, 'concrete'], [/^open_asphalt/, 'lot'], [/^(road|open|yard)_/, 'earth']];
 const kindOf = (key) => { const found = BATCHES.find(([test]) => test.test(key)); return found ? KIND[found[1]] : 0; };
 

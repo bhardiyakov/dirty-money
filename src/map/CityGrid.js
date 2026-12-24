@@ -976,15 +976,33 @@ const CityGrid = {
         if (!b.open && (!foot || PolyKit.area(foot) < 140)) this._greenPiece(b, k);
         return b;
     },
-    // The ground of a block: `kerb` = its outline, counter-clockwise, with rounded corners; `rooms` = what is inside the sidewalk, filled
-    // with the batch `inside`; without rooms the whole block is `whole`. Shops and offices have no yard: the sidewalk goes up to their walls.
+    // THE PAVEMENT OF A BLOCK: one for its whole sidewalk, drawn among the usual ones of its region ([kind of GroundPhotos.PAVING, weight]).
+    PAVING: {
+        downtown: [['portuguesa', 5], ['losango', 3], ['cimento', 2]], commercial: [['portuguesa', 5], ['cimento', 3], ['losango', 2]],
+        residential: [['cimento', 4], ['cimento_velho', 3], ['portuguesa', 3]], lagoa: [['portuguesa', 3], ['cimento', 1]], resort: [['portuguesa', 1]],
+        industrial: [['cimento_velho', 1]], port: [['cimento_velho', 1]], underpass: [['cimento_velho', 1]], verge: [['cimento', 1]],
+        park: [['portuguesa', 1]], plaza: [['portuguesa', 1]], beach: [['portuguesa', 1]],
+    },
+    pavingOf(blk) {
+        const list = this.PAVING[blk.biome] || [['cimento', 1]];
+        let x = this.textRand(String(blk.id)) * list.reduce((sum, [, weight]) => sum + weight, 0);
+        return list.find(([, weight]) => (x -= weight) < 0)[0];
+    },
+    // A number from 0 to 1 that is always the same for the same text.
+    textRand(text) { return Pixel.hash([...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7), 17, 5); },
+
+    // The ground of a block: `kerb` = its outline, counter-clockwise, with rounded corners; `rooms` = what is inside the sidewalk (batch
+    // `walk`), filled with the batch `inside`. Shops and offices have no yard: the sidewalk goes up to their walls.
     groundOf(blk) {
         if (blk._ground) return blk._ground;
-        const rect = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], kerb = blk.poly ? PolyKit.ccw(blk.poly) : PolyKit.fillet(rect(blk.slab), blk.r || 0);
-        const paved = blk.ground === 'plaza' && !blk.open, bare = !(blk.sw > 0), key = 'open_' + blk.ground;
-        const rooms = paved || bare ? [] : blk.rooms || PolyKit.inset(kerb, blk.sw, 12);
-        return (blk._ground = { kerb, rooms, inside: key, whole: bare ? key : 'sidewalk' });
+        const paved = blk.ground === 'plaza' && !blk.open, bare = !(blk.sw > 0);
+        return (blk._ground = { kerb: this.kerbOf(blk), rooms: paved || bare ? [] : this.roomsOf(blk), inside: 'open_' + blk.ground, walk: 'sidewalk_' + this.pavingOf(blk) });
     },
+    kerbOf(blk) {
+        const [x0, z0, x1, z1] = blk.slab;
+        return blk.poly ? PolyKit.ccw(blk.poly) : PolyKit.fillet([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], blk.r || 0);
+    },
+    roomsOf(blk) { const kerb = this.kerbOf(blk); return blk.sw > 0 ? blk.rooms || PolyKit.inset(kerb, blk.sw, 12) : [kerb]; },
     // Pedaço sem prédio: pracinha (piso, ipês e flores) ou parquinho (grama e árvores), alternando.
     _greenPiece(b, k) {
         const kind = this._rand(b.i + k * 7, b.j + 13) < 0.5 ? 'plaza' : 'park', def = this.BIOMES[kind];
@@ -1136,9 +1154,10 @@ const CityGrid = {
         const [fx0, fz0, fx1, fz1] = block.foot;
         const props = block.props;
 
+        const within = (P, x, z, m) => RoadPlan.inPoly(P, x, z) && RoadPlan.polyDist(P, x, z) >= m;
+        const areas = block.open ? this.roomsOf(block) : block.poly ? [block.footPoly || block.poly] : null;      // (praça e parque: dentro da calçada, nunca em cima dela)
         const free = (x, z, margin) => {
-            const Q = block.poly && (!block.open && block.footPoly ? block.footPoly : block.poly);
-            if (Q && !(RoadPlan.inPoly(Q, x, z) && RoadPlan.polyDist(Q, x, z) >= Math.max(1.2, margin))) return false;      // quarteirão em polígono: dentro dele (da pegada)
+            if (areas && !areas.some((P) => within(P, x, z, Math.max(1.2, margin)))) return false;                  // quarteirão em polígono: dentro dele (da pegada)
             for (const l of block.lots) {
                 if (x > l.x0 - margin && x < l.x1 + margin && z > l.z0 - margin && z < l.z1 + margin) return false;
             }
@@ -1174,7 +1193,7 @@ const CityGrid = {
                 for (let i = 0; i < nz; i++) { const z = rect[1] + (i + 0.5) / nz * (rect[3] - rect[1]); L.push([rect[0] + 0.6, z, false], [rect[2] - 0.6, z, false]); }
             }
             for (const [bx, bz, ax] of L) {
-                if (!free(bx, bz, 0) || !spaced(bx, bz, 3)) continue;
+                if (block.poly && !within(block.poly, bx, bz, 1.2) || !spaced(bx, bz, 3)) continue;
                 P.push({ kind: 'bench', x: bx, z: bz, alongX: ax, fx: ax ? 0 : Math.sign(cx - bx), fz: ax ? Math.sign(cz - bz) : 0, seat: true });
             }
         };
@@ -1577,8 +1596,46 @@ const CityGrid = {
     // Sidewalk of the streets that border no block (the sea front, the end of the city, the countryside): one strip per stretch of urban
     // streets, continuous around the corners. A strip = { inner (the kerb), outer, n (away from the street), poly }, same indices.
     WALK_W: 4,
-    _edgeWalks(SW = this.WALK_W) {
-        const out = [];
+    // What there is beyond the kerb on a side of a street that borders no block (fwd: on the left of who goes from e.a to e.b): { w: width,
+    // bike: [from, to] of the cycleway, in u from the kerb, or null, paving }. The avenue of the sea front has the cycleway and the promenade
+    // of its section (road atlas); the Av. Marítima only the first, since its promenade is the one of the beach (Landmarks._beach); round
+    // the Lagoa both are in the park (Lagoa.js). Posts, signs and bins stand in the SERVICE strip between the kerb and the cycleway, and
+    // what does not fit in it, past the cycleway (besideKerb).
+    SERVICE: 1.2,
+    _walkOf({ e, fwd }) {
+        const S = fwd ? e.sec.left : e.sec.right, wide = (kind) => (S.find((s) => s[0] === kind) || [kind, 0])[1], w = this.WALK_W;
+        if (e.sec.id === 'lagoon') return { w, bike: null, paving: 'portuguesa' };
+        if (e.sec.id !== 'coastal' || !wide('promenade')) return { w, bike: null, paving: 'cimento' };
+        const bike = [this.SERVICE, this.SERVICE + wide('cycleway')];
+        return e.street === 'am' ? { w, bike, paving: 'portuguesa' } : { w: wide('cycleway') + wide('promenade'), bike, paving: 'ipanema' };
+    },
+    // How far from the kerb a thing that wants to stand at `d` may (d plus or minus `r`), on a side of a street: clear of the cycleway.
+    besideKerb(e, fwd, d, r) {
+        const { bike } = this._walkOf({ e, fwd });
+        return bike && d + r > bike[0] ? bike[1] + 0.3 + r : d;
+    },
+    // Is (x, z) on the sidewalk of a street that borders no block (perimeterStrips), or closer than `m` to it?
+    onEdgeWalk(x, z, m = 0) {
+        const S = 16, key = (i, j) => i * 65536 + j;
+        if (!this._walkCells) {
+            this._walkCells = new Map();
+            for (const { inner, outer } of this.perimeterStrips) for (let k = 0; k + 1 < inner.length; k++) {
+                const piece = [inner[k], inner[k + 1], outer[k + 1], outer[k]], [x0, z0, x1, z1] = PolyKit.box(piece);
+                for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) {
+                    const cell = this._walkCells.get(key(i, j));
+                    if (cell) cell.push(piece); else this._walkCells.set(key(i, j), [piece]);
+                }
+            }
+        }
+        for (let i = Math.floor((x - m) / S); i <= Math.floor((x + m) / S); i++) for (let j = Math.floor((z - m) / S); j <= Math.floor((z + m) / S); j++) {
+            const cell = this._walkCells.get(key(i, j));
+            if (cell && cell.some((piece) => RoadPlan.inPoly(piece, x, z) || m > 0 && RoadPlan.polyDist(piece, x, z) < m)) return true;
+        }
+        return false;
+    },
+    _edgeWalks() {
+        this._walkCells = null;
+        const out = [], NARROW = 0.4;                                      // (u of width lost or gained per u of kerb)
         for (const f of this.openFaces) {
             const H = f.half, N = H.length, urban = H.map((h) => this.URBAN_CLS.has(h.e.cls) && !h.e.layer), runs = [];
             if (urban.every(Boolean)) runs.push([H, true]);
@@ -1589,21 +1646,34 @@ const CityGrid = {
                 runs.push([R, false]);
             }
             for (const [R, closed] of runs) {
-                const line = closed ? this._roundEnds(this._kerbLine(R, true), R, true) : this._openKerb(H, R);
-                const Q = PolyKit.sample(PolyKit.round(PolyKit.tidy(line, 0.05, 0), SW + 1.5, Config.city.cornerRadius, closed, this.cornerCuts), 3, closed);
+                const line = closed ? this._roundEnds(this._kerbLine(R, true), R, true) : this._openKerb(H, R), sides = R.map((h) => ({ e: h.e, walk: this._walkOf(h) }));
+                const Q = PolyKit.sample(PolyKit.round(PolyKit.tidy(line, 0.05, 0), Math.max(...sides.map((s) => s.walk.w)) + 1.5, Config.city.cornerRadius, closed, this.cornerCuts), 3, closed);
+                const near = (q) => sides.reduce((best, s) => { const d = RoadPlan.project(s.e, q.x, q.z).d - s.e.w / 2; return d < best.d ? { d, walk: s.walk } : best; }, { d: Infinity, walk: null }).walk;
+                const walks = Q.map(near);
                 // (how wide it can be at each point: it narrows next to the water or to another street rather than stop. 0: no room)
-                const free = Q.map((q) => [1, 0.75, 0.5].map((k) => k * SW).find((w) => {
+                const free = Q.map((q, i) => [1, 0.75, 0.5].map((k) => k * walks[i].w).find((w) => {
                     const at = (d) => [q.x + q.nx * d, q.z + q.nz * d], [mx, mz] = at(w / 2), [ox, oz] = at(w - 0.5);
                     return WorldMap.isLand(mx, mz) && WorldMap.isLand(ox, oz) && !RoadPlan.onPavement(mx, mz, -0.45) && !RoadPlan.onPavement(ox, oz, -0.45) && !this._blockAtPoint(mx, mz);
                 }) || 0);
+                // (and it narrows little by little: a promenade does not end in a step)
+                const slim = (i, j) => { if (free[i] && free[j] && (closed || Math.abs(i - j) === 1)) free[i] = Math.min(free[i], free[j] + NARROW * hypot(Q[i].x - Q[j].x, Q[i].z - Q[j].z)); };
+                for (let lap = 0; lap < 2; lap++) { for (let i = 0; i < Q.length; i++) slim(i, (i + Q.length - 1) % Q.length); for (let i = Q.length - 1; i >= 0; i--) slim(i, (i + 1) % Q.length); }
                 const start = closed ? Math.max(0, free.indexOf(0)) : 0, whole = closed && free.every(Boolean);
                 let run = null;
-                const flush = () => { if (run && run.inner.length >= 3) out.push(run); run = null; };
+                const flush = () => {
+                    if (run && run.inner.length >= 3) {
+                        this._unfold(run.outer);
+                        run.bike = run.bike.map((bike, i) => (bike && hypot(run.outer[i][0] - run.inner[i][0], run.outer[i][1] - run.inner[i][1]) > bike[1] ? bike : null));
+                        out.push(run);
+                    }
+                    run = null;
+                };
                 for (let k = 0; k < Q.length + (whole ? 1 : 0); k++) {
                     const i = (start + k) % Q.length, q = Q[i];
                     if (!free[i]) { flush(); continue; }
-                    if (!run) run = { inner: [], outer: [], n: [] };
-                    const l = hypot(q.nx, q.nz) || 1;
+                    if (!run) run = { inner: [], outer: [], n: [], bike: [], paving: [] };
+                    const l = hypot(q.nx, q.nz) || 1, { bike, paving } = walks[i];
+                    run.bike.push(bike); run.paving.push('sidewalk_' + paving);
                     run.inner.push([q.x, q.z]); run.outer.push([q.x + q.nx * free[i], q.z + q.nz * free[i]]); run.n.push([q.nx / l, q.nz / l]);
                 }
                 flush();
@@ -1611,6 +1681,15 @@ const CityGrid = {
         }
         for (const st of out) st.poly = PolyKit.ccw(st.inner.concat(st.outer.slice().reverse()));
         return out;
+    },
+    // The far line of a strip where it crosses itself (the inside of a tight corner): the points of the loop go to the place where it does.
+    _unfold(L, reach = 16) {
+        for (let i = 0; i + 1 < L.length; i++) for (let j = Math.min(L.length - 2, i + reach); j > i + 1; j--) {
+            const X = PolyKit.cross(L[i], L[i + 1], L[j], L[j + 1]);
+            if (!X) continue;
+            for (let k = i + 1; k <= j; k++) L[k] = [X.x, X.z];
+            break;
+        }
     },
 
     // Kerb of the sides R of an open face (its sides: H). At a roundabout it goes on along the disc up to the next arm, whatever that arm is;
@@ -1678,7 +1757,8 @@ const CityGrid = {
                 const u = out(i, w - 1.2);
                 this.shorePoints.push({ x: u.x, z: u.z, nx: st.n[i][0], nz: st.n[i][1] });
             }
-            const pts = st.inner.map((p, i) => [(p[0] + st.outer[i][0]) / 2, (p[1] + st.outer[i][1]) / 2]), cum = [0];
+            const middle = (i) => { const w = hypot(st.outer[i][0] - st.inner[i][0], st.outer[i][1] - st.inner[i][1]); return st.bike[i] ? Math.max(w / 2, st.bike[i][1] + 1.2) : w / 2; };      // (on the promenade, not on the cycleway)
+            const pts = st.inner.map((p, i) => [p[0] + st.n[i][0] * middle(i), p[1] + st.n[i][1] * middle(i)]), cum = [0];
             for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
             if (cum[cum.length - 1] > 60) this._jogFree = (this._jogFree || []).concat([{ pts, cum, len: cum[cum.length - 1] }]);
         }

@@ -2,8 +2,8 @@
 // GroundPhotos — o CHÃO com texturas de foto CC0 (etapa 3 do upgrade visual; Poly Haven e ambientCG, domínio público: assets/textures/ground,
 // créditos em assets/textures/ground/CREDITS.md). PADRÃO (escolhido pelas capturas): o MISTO com o RELEVO (Config.art.groundPhotos,
 // groundMixed, groundBump). `?chao=0` = o chão só pintado de antes; `?chao=foto` = a foto no lugar do pintado (ficou de fora).
-// O RELEVO: o mapa de normais da mesma foto, no mesmo ladrilho, como bumpTexture do material — o grão do asfalto, as juntas da
-// calçada e as folhas da grama pegam o sol e a sombra de verdade.
+// O RELEVO: o mapa de normais da mesma foto, no mesmo ladrilho, como bumpTexture do material — as folhas da grama e as pedrinhas da
+// terra pegam o sol e a sombra de verdade. O asfalto, as calçadas e o cimento não são foto: são os pisos de PAVING.
 //
 // Os ladrilhos do chão continuam os do CityHD (mesmo tamanho no mundo, mesmas UVs). A foto repete no período dela (`period`, em px
 // da arte, 20 px/u — divisor do ladrilho nos eixos em que ele repete, para não ter emenda). No misto, o ladrilho é o pintado e a
@@ -18,15 +18,10 @@ const GroundPhotos = {
 	// A foto é RECOLORIDA para a cor média do piso de antes (ganho por canal) — o material é o da foto, a identidade de cor é a do
 	// jogo. `k` aumenta (> 1) ou suaviza (< 1) o detalhe em volta da média.
 	// CHÃO REALISTA (padrão desde a etapa do chão de foto): a foto é a BASE do ladrilho; `c` = a cor média alvo (null = a da própria foto);
-	// pw/ph = período por eixo quando o ladrilho não é quadrado (a rua: 160 × 200 px; a faixa: 200 × 60).
+	// pw/ph = período por eixo quando o ladrilho não é quadrado.
 	SET: {
-		road: { id: 'asphalt_04', pw: 160, ph: 100, c: '#46484d', k: 1.25 },
-		zebra: { id: 'asphalt_04', pw: 50, ph: 60, c: '#46484d', k: 1.25 },
-		asphalt: { id: 'asphalt_04', period: 80, c: '#46484d', k: 1.25 },
-		sidewalk: { id: 'concrete_pavement', period: 40, c: '#b2b4b6', k: 1.0 },
 		grass: { id: 'grass001', period: 40, c: '#4d5a35', k: 1.1 },
 		sand: { id: 'coast_sand_01', period: 80, c: '#d9c89a', k: 1.0 },
-		concrete: { id: 'concrete_floor_02', period: 40, c: '#8c8e90', k: 1.0 },
 		earth: { id: 'dirt_aerial_03', period: 80, c: '#8b7458', k: 1.1 },
 		dirt: { id: 'red_dirt_mud_01', period: 40, c: null, k: 1.0 },      // (terra vermelha)
 		rock: { id: 'aerial_rocks_02', period: 80, c: null, k: 1.0 },
@@ -39,6 +34,12 @@ const GroundPhotos = {
 		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },
 	},
+	// PAVING of the streets and sidewalks (tools/paving: tiles of 4 u painted for the game after the ones of Rio, used as they are). `nor`: the
+	// file with the relief, when it is another one's. SIDEWALKS: the ones a block may have (CityGrid.pavingOf), each in its own material.
+	PAVING: {
+		portuguesa: {}, ondas: { nor: 'portuguesa' }, ipanema: { nor: 'portuguesa' }, losango: {}, cimento: {}, cimento_velho: {}, patio: {}, granito: {}, asfalto: {}, ciclovia: { nor: 'asfalto' }, paralelepipedo: {},
+	},
+	SIDEWALKS: ['portuguesa', 'ondas', 'ipanema', 'losango', 'cimento', 'cimento_velho'],
 	imgs: {},
 
 	_url() { const m = typeof location !== 'undefined' && location.search.match(/[?&]chao=([^&]*)/); return m ? decodeURIComponent(m[1]).split(/[,+ ]/) : null; },
@@ -48,24 +49,46 @@ const GroundPhotos = {
 	get mixed() { const u = this._url(); return this.on && (u ? u.includes('misto') : !!(Config.art && Config.art.groundMixed)); },
 	get relief() { const u = this._url(); return this.on && (u ? u.includes('relevo') : !!(Config.art && Config.art.groundBump)); },
 	nors: {},
-	// ladrilho do CityHD → tipo de foto (a faixa de pedestres é asfalto de rua)
-	KIND: { road: 'road', zebra: 'zebra', asphalt: 'asphalt', sidewalk: 'sidewalk', grass: 'grass', sand: 'sand', concrete: 'concrete', earth: 'earth', dirt: 'dirt', rock: 'rock' },
+	// ladrilho do CityHD → tipo de foto
+	KIND: { grass: 'grass', sand: 'sand', earth: 'earth', dirt: 'dirt', rock: 'rock' },
 
 	// Carrega as fotos (só ligado). Uma que falhar fica de fora: aquele piso volta ao pintado.
 	load() {
 		if (!this.on || typeof Image === 'undefined') return Promise.resolve();
-		const ids = [...new Set(Object.values(this.SET).concat(Object.values(this.TERRAIN)).map((s) => s.id))];
+		const ids = [...new Set(Object.values(this.SET).concat(Object.values(this.TERRAIN)).map((s) => s.id).concat(Object.keys(this.PAVING).map((k) => 'pav_' + k)))];
 		return Promise.all(ids.map((id) => new Promise((ok) => {
 			const im = new Image();
 			im.onload = () => { this.imgs[id] = im; ok(); };
 			im.onerror = () => { console.warn(`[CHÃO] foto ${id} não carregou`); ok(); };
 			im.src = this.BASE + id + '_diff.webp';
-		}).then(() => this.relief && new Promise((ok) => {
+		}).then(() => this.relief && !(id.startsWith('pav_') && this.PAVING[id.slice(4)].nor) && new Promise((ok) => {
 			const im = new Image();
 			im.onload = () => { this.nors[id] = im; ok(); };
 			im.onerror = () => ok();
 			im.src = this.BASE + id + '_nor.webp';
 		})))).then(() => console.log(`[CHÃO] ${Object.keys(this.imgs).length} fotos CC0${this.relief ? ` e ${Object.keys(this.nors).length} relevos` : ''} carregadas`));
+	},
+
+	// The textures of the paving that was loaded: { kind: texture }, with the relief in `_dmBump` (as in CityHD.make).
+	paving(scene) {
+		const px = typeof Graphics !== 'undefined' && Graphics.level === 'low' ? 256 : 512, out = {}, relief = {};
+		const texture = (name, im) => {
+			const cv = document.createElement('canvas'); cv.width = cv.height = px;
+			const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+			g.drawImage(im, 0, 0, px, px);
+			const tex = new BABYLON.DynamicTexture(name, cv, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+			tex.update(false);
+			tex.wrapU = tex.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE; tex.anisotropicFilteringLevel = CityHD.aniso;
+			cv.width = cv.height = 0;
+			return tex;
+		};
+		for (const [kind, P] of Object.entries(this.PAVING)) {
+			const im = this.imgs['pav_' + kind], id = 'pav_' + (P.nor || kind), nor = this.relief && this.nors[id];
+			if (!im) continue;
+			out[kind] = texture('pav_' + kind, im);
+			if (nor) out[kind]._dmBump = relief[id] || (relief[id] = texture(id + '_nor', nor));
+		}
+		return out;
 	},
 
 	// Foto recolorida de um tipo (cache): ganho por canal para a média virar a cor alvo, e o detalhe em volta dela × k.

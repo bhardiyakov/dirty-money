@@ -66,8 +66,8 @@ const Config = {
 		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 },
 			stagger: { minRun: 3.2, w: 9, zeta: 0.4, kick: 2.4, max: 0.38, body: 0.35, torso: 0.75, head: 0.45, arm: 1.4, sink: 0.06, dur: 0.55, dip: 0.35, legDip: 0.6, drift: 0.35 } },
 		npcDirs: 16,           // direções desenhadas dos personagens 2,5D. Perfil leve: 8 (só as páginas pares dos atlas; os visuais do guarda-roupa saem com 8)
-		// CHÃO com as fotos CC0 (art/GroundPhotos.js, etapa 3): o pintado de sempre + o grão das fotos + o relevo delas. `?chao=0` volta
-		// ao chão só pintado; `?chao=foto`, `?chao=misto` e `,relevo` para comparar.
+		// CHÃO (art/GroundPhotos.js): os pisos do Rio (tools/paving: asfalto, calçadas, granito, paralelepípedo) e, na grama, na terra e na
+		// areia, as fotos CC0, todos com o relevo deles. `?chao=0` volta ao chão só pintado; `?chao=foto`, `?chao=misto` e `,relevo` para comparar.
 		groundPhotos: true,
 		groundMixed: false,      // (chão realista: a foto é a base — `?chao=misto` volta ao pintado com o grão da foto)
 		groundBump: true,
@@ -77,9 +77,9 @@ const Config = {
 		roofs3d: true,
 		roofPoly: true,        // TELHADOS EM POLÍGONOS (render/Roofs3D.js): telha, zinco, lona, laje… em relevo e com as peças em cima, menos detalhe longe; `?telhados=2d` = as texturas
 		wallPoly: true,        // FACHADAS EM POLÍGONOS (render/Walls3D.js): parede pintada no shader (64 estilos), janelas, sacadas, toldos e ar em 3D, luz da noite por janela; `?fachadas=2d` = as texturas
-		procSurf: true,        // SUPERFÍCIES NO SHADER (render/ProcSurf.js): o calçadão em ondas de pedra portuguesa e as linhas do campo, sem textura; `?superficies=2d` = as texturas
+		procSurf: true,        // SUPERFÍCIES NO SHADER (render/ProcSurf.js): as linhas do campo e o barraco por fora, sem textura; `?superficies=2d` = as texturas
 		shopPoly: true,        // VITRINES EM POLÍGONOS (render/Shops3D.js): frente de loja saliente, vitrine com a sala atrás do vidro, porta, letreiro de luz com o nome; `?lojas=2d` = o atlas pintado
-		groundVariety: true,   // O CHÃO SEM PLANEJAMENTO (render/GroundVariety.js): asfaltos de idades diferentes, remendos, paralelepípedo, calçadas variadas, terra batida; `?chao=0` desliga
+		groundVariety: true,   // DESGASTE DO CHÃO (render/GroundVariety.js): manchas largas de idade e sujeira por bairro, por cima dos pisos; `?chao=0` desliga
 		animals3d: true,       // bichos em 3D com animação (art/Animals3D.js — a folha de referência); `?bichos=2d` = os sprites de antes
 		trees3d: true,         // árvores e palmeiras em 3D em todos os presets (render/Trees3D.js, etapa 5); `?arvores=0` = as desenhadas de antes
 		npcHalf: false,        // páginas dos atlas 2,5D em MEIA resolução na GPU (um quarto da memória; NpcArt.half). Preset Low: true

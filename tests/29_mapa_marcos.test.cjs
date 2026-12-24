@@ -25,7 +25,7 @@ module.exports = {
                 trilha: roads(/Estrada do Morro do Vigia/).length,
                 speedway: !!Speedway.site,
                 labels: WorldMap.regions.map((r) => r.name).filter((n) => /VILA COLOSSO|LAGOA|PEDRA DO FAROL|MORRO DO VIGIA|CENTRO|FAVELA DO MORRO|ILHA DO ALMIRANTE/.test(n)).length,
-                meshes: ['paoDeAcucar', 'calcadao', 'bondinho0'].filter((n) => game.scene.getMeshByName(n)).length,
+                meshes: ['paoDeAcucar', 'bondinho0'].filter((n) => game.scene.getMeshByName(n)).length + game.scene.meshes.some((m) => m.name.startsWith('world_sidewalk_ondas@')),
             };
         });
         c.ok(s.cristo, 'Cristo Protetor no lugar');

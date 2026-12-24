@@ -111,7 +111,7 @@ const CityHD = {
     },
     seedOf(name, args) { return (name + ':' + args.join(',')).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); },
     // Tamanho de cada ladrilho em px da arte (o do TileFactory).
-    SIZE: { road: [160, 200], zebra: [200, 60], roof: [160, 160] },
+    SIZE: { roof: [160, 160] },
 };
 
 // ============================================================================
@@ -306,8 +306,8 @@ class CityTile {
 // ============================================================================
 Object.assign(CityTile.prototype, {
     // ---------------------------------------------------------------- asfalto
-    _asphalt(seed, worn = 0.5, kind = 'asphalt') {
-        if (GroundPhotos.draw(this, kind)) return;                             // (foto CC0: o material é dela — etapa 3)
+    _asphalt(seed, worn = 0.5) {
+        if (GroundPhotos.draw(this, 'asphalt')) return;                             // (foto CC0: o material é dela — etapa 3)
         this.base(['#2d3036', '#31343a', '#35383f', '#393c43', '#3e4148'], 30, seed, 3);
         this.clouds(0.22, 5, seed + 1, 'soft-light', 2);                       // mosqueado do agregado
         this.grain(0.6, seed, 0.022);                                           // brita: pontos claros e escuros no quadro HD
@@ -337,60 +337,6 @@ Object.assign(CityTile.prototype, {
         for (let k = 0; k < Math.max(1, (this.w * this.h) / 5000) * worn; k++) this.stain(r() * this.w, r() * this.h, 3 + r() * 6, 2 + r() * 4, [12, 12, 16], 0.22);
     },
     p_asphalt(seed) { this._asphalt(seed, 0.7); },
-
-    // Rua: 160 px ao longo (8 u) × 200 px de largura (10 u); pista de 5 u em cada sentido. Faixas no mesmo lugar da pixel art.
-    p_road(seed) {
-        this._asphalt(seed, 0.3, 'road');
-        const g = this.g, W = this.w;
-        // trilhas de pneu: duas faixas lisas e um pouco mais escuras por pista, e o fio de óleo no meio da pista
-        for (const cy of [50, 150]) {
-            for (const o of [-17, 17]) {
-                g.fillStyle = this.lin(0, cy + o - 8, 0, cy + o + 8, [[0, [14, 15, 19], 0], [0.5, [14, 15, 19], 0.24], [1, [14, 15, 19], 0]]);
-                g.fillRect(0, cy + o - 8, W, 16);
-            }
-            g.fillStyle = this.lin(0, cy - 5, 0, cy + 5, [[0, [8, 8, 10], 0], [0.5, [8, 8, 10], 0.2], [1, [8, 8, 10], 0]]);
-            g.fillRect(0, cy - 5, W, 10);
-            for (let k = 0; k < 7; k++) this.stain(this.r(0, W), cy + this.r(-3, 3), this.r(1.5, 4), this.r(1, 2.2), [6, 6, 8], 0.35);
-        }
-        // sarjeta: o asfalto escurece e junta sujeira perto do meio-fio
-        g.fillStyle = this.lin(0, 0, 0, 9, [[0, [20, 18, 16], 0.45], [1, [20, 18, 16], 0]]); g.fillRect(0, 0, W, 9);
-        g.fillStyle = this.lin(0, 200, 0, 191, [[0, [20, 18, 16], 0.45], [1, [20, 18, 16], 0]]); g.fillRect(0, 191, W, 9);
-        // tinta: linhas de bordo brancas e o tracejado amarelo do meio (4 u de traço, 4 u de vão), gastas
-        this.layer((lg) => {
-            lg.fillStyle = 'rgba(232,234,236,0.95)'; lg.fillRect(0, 10, W, 2.2); lg.fillRect(0, 187.8, W, 2.2);
-            this.fillRR(0.6, 98, 78.8, 3, 0.8, this.lin(0, 98, 0, 101, [[0, [252, 205, 70]], [1, [226, 168, 34]]]));
-        }, 0.24, seed + 21, 2.5);
-        this.grain(0.35, seed + 3, 0, 'soft-light');
-        // tachões refletivos no vão do tracejado
-        for (const x of [104, 136]) {
-            this.soft(x - 1.6, 98.6, 3.2, 2.2, 0.5, 0.8, 0.6);
-            this.fillRR(x - 1.5, 98.3, 3, 2.2, 0.7, this.lin(0, 98.3, 0, 100.5, [[0, [255, 236, 150]], [1, [196, 150, 40]]]));
-            this.line(x - 0.9, 98.8, x + 0.9, 98.8, 'rgba(255,255,255,0.8)', 0.35);
-        }
-    },
-
-    // Faixa de pedestres: 200 px atravessando a rua (10 u) × 60 px (3 u). Barras de 0,5 u a cada 1 u, gastas nas trilhas dos pneus.
-    p_zebra(seed) {
-        this._asphalt(seed, 0.35, 'road');
-        const g = this.g;
-        this.layer(() => {
-            for (let x = 10; x < 190; x += 20) this.fillRR(x + 0.3, 3, 9.4, 54, 0.6, 'rgba(236,238,240,0.96)');
-        }, 0.2, seed + 31, 2.5);
-        // mais gasta onde os pneus passam (x ≈ 2,5 u e 7,5 u): o asfalto volta a aparecer
-        for (const cx of [50, 150]) {
-            g.save(); g.beginPath(); g.rect(cx - 16, 0, 32, 60); g.clip();
-            this._asphaltDust(cx, seed);
-            g.restore();
-        }
-        this.grain(0.3, seed + 4, 0, 'soft-light');
-        this.clouds(0.25, 12, seed + 5, 'multiply', 2);
-    },
-    _asphaltDust(cx, seed) {
-        const g = this.g;
-        g.fillStyle = this.lin(cx - 16, 0, cx + 16, 0, [[0, [52, 54, 60], 0], [0.5, [52, 54, 60], 0.35], [1, [52, 54, 60], 0]]);
-        g.fillRect(cx - 16, 0, 32, 60);
-        for (let k = 0; k < 40; k++) { const x = cx + this.r(-12, 12), y = this.r(2, 58); this.ell(x, y, this.r(0.4, 1.6), this.r(0.3, 1), `rgba(44,46,52,${this.r(0.4, 0.8).toFixed(2)})`); }
-    },
 
     // ---------------------------------------------------------------- calçada: placas de concreto de 1 u com junta e quina
     p_sidewalk(seed) {

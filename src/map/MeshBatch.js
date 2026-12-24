@@ -100,6 +100,15 @@ class MeshBatch {
         this.idx.push(base, base + 1, base + 2);
     }
 
+    // A strip of ground: rows of points { p: [x, y, z], uv, tone (grey vertex colour) }, from left to right, each row joined to the next one.
+    sheet(rows) {
+        if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
+        const base = this._nv(), m = rows[0].length;
+        for (const row of rows) for (const { p, uv, tone } of row) { this.pos.push(p[0], p[1], p[2]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, 1); this.uv.push(uv[0], uv[1]); }
+        this._anc(rows.length * m);
+        for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i + 1 < m; i++) { const a = base + k * m + i; this.idx.push(a, a + 1, a + m + 1, a, a + m + 1, a + m); }
+    }
+
     // Face de cima. uvFn(x, z) -> [u, v] (em unidades de tile).
     top(x0, z0, x1, z1, y, uvFn, color) {
         this.quad(
@@ -157,11 +166,12 @@ class MeshBatch {
     }
 
     // Polygon of ground at height y: the points P ([x, z]) once each and its triangles T (PolyKit.triangulate: all the same way round).
-    ground(P, T, y, uv) {
+    // tone: vertex colour (grey).
+    ground(P, T, y, uv, tone = 1) {
         if (!T.length) return;
         if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
         const base = this._nv(), [a, b, c] = T[0].map((i) => P[i]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) <= 0;
-        for (const p of P) { const t = uv(p[0], p[1]); this.pos.push(p[0], y, p[1]); this.nor.push(0, 1, 0); this.col.push(1, 1, 1, 1); this.uv.push(t[0], t[1]); }
+        for (const p of P) { const t = uv(p[0], p[1]); this.pos.push(p[0], y, p[1]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, 1); this.uv.push(t[0], t[1]); }
         this._anc(P.length);
         for (const [i, j, k] of T) if (up) this.idx.push(base + i, base + j, base + k); else this.idx.push(base + i, base + k, base + j);
     }
@@ -326,7 +336,7 @@ class MeshBatch {
         this._unspill();
         if (relief && typeof Relief !== 'undefined' && Relief.on) this._relief(clamp, fine);
         this.anc = null;
-        if (typeof GroundLift !== 'undefined' && (name.startsWith('world_') || name === 'calcadao')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
+        if (typeof GroundLift !== 'undefined' && name.startsWith('world_')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
         const mesh = new BABYLON.Mesh(name, scene);
         const vd = new BABYLON.VertexData();
         // Arrays tipados (Float32/Uint16|32): metade da memória dos arrays comuns de doubles, e a malha guarda ESTA cópia (o batch

@@ -17,6 +17,9 @@ const RoadAtlas = {
 		coastal: 'ave', lagoon: 'ave', axis: 'ave', brt: 'ave', rural: 'hwy', hill: 'fav',
 	},
 	SERRA: new Set(['s_1', 's_2', 's_3']),          // hill streets of the rich quarter on the plateau: asphalt; the others climb the favelas
+	// Local streets paved with granite setts: the alleys, the steep ones, the villas and the old streets of the Centro. The atlas has no
+	// field for the surface: this is a choice of the game.
+	SETTS: { name: /^(Beco|Travessa|Ladeira|Vila) /, streets: new Set(['c_1', 'c_2', 'c_7']) },
 	ISLAND_X: 300,                                  // the island is to the east of the channel
 	VIADUCT: { ramp: 55, elev: 6.2 },
 	UTURN_GAP: 14,                                  // opening of the median at a return (metres along the avenue)
@@ -66,6 +69,7 @@ const RoadAtlas = {
 		const D = RoadAtlasData, d = D.edges[src], S = D.sections[d.sec], sec = this.profile(d.sec, !!d.flip);
 		return Object.assign(e, {
 			src, street: d.st, name: D.streets[d.st], sec, w: sec.w, kmh: d.kmh || S.kmh, oneway: sec.oneway,
+			setts: S.class === 'local' && d.sec !== 'hill' && (this.SETTS.name.test(D.streets[d.st]) || this.SETTS.streets.has(d.st)),
 			express: S.class === 'expressway', layer: S.layer, ramp: S.layer ? this.VIADUCT.ramp : 0, elev: S.layer ? this.VIADUCT.elev : 0,
 		});
 	},

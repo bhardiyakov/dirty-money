@@ -168,7 +168,11 @@ Diferenças entre o atlas e o jogo:
 
 - **Baias além do meio-fio.** Orla, Lagoa, eixo central e binários de três faixas têm no atlas uma baia de 2,3 m recortada na calçada. No jogo o
   meio-fio é contínuo e nessas vias ninguém estaciona.
-- **Calçadas.** No atlas variam de 2,5 a 4 m por seção; no jogo têm 4 m em toda a cidade e 3 m nas pontes.
+- **Calçadas.** No atlas variam de 2,5 a 4 m por seção; no jogo têm 4 m em toda a cidade, 3 m nas pontes e 8 m na orla da Av. Beira-Mar.
+- **Orla.** O atlas encosta a ciclovia no meio-fio; no jogo há uma faixa de serviço de 1,2 m entre os dois, para postes, placas e lixeiras, e o
+  calçadão perde essa medida (4,2 m em vez de 5,4 m).
+- **Paralelepípedo.** O atlas não tem campo de pavimento. No jogo, vinte trechos de rua local (becos, travessas, ladeiras, vilas e três ruas do
+  Centro antigo) são de paralelepípedo: `RoadAtlas.SETTS`.
 - **Faixa de espera dos retornos.** O atlas dá 24 m de armazenagem no canteiro; no jogo o carro espera na faixa da esquerda.
 - **Estradas de terra e trilhas** continuam no jogo e ficam fora do atlas.
 

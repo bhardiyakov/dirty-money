@@ -7,7 +7,7 @@ module.exports = {
     async run(ctx, c) {
         const look = () => {
             const W = game.gameEngine.world, M = W.mats, P = typeof NightLights !== 'undefined' && NightLights.P;
-            const plug = ['road', 'sidewalk', 'grass'].filter((k) => M[k] && M[k].pluginManager && M[k].pluginManager.getPlugin && M[k].pluginManager.getPlugin('NightLight'));
+            const plug = ['asphalt', 'sidewalk', 'grass'].filter((k) => M[k] && M[k].pluginManager && M[k].pluginManager.getPlugin && M[k].pluginManager.getPlugin('NightLight'));
             return {
                 on: NightLights.on, tex: !!NightLights.tex, w: P ? +P.w.toFixed(2) : 0, srcs: NightLights._q, plug: plug.length,
                 shopPools: W.shopGlow ? W.shopGlow.batches.some((b) => b.mesh.layerMask !== 0) : null,

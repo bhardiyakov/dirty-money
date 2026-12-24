@@ -407,26 +407,19 @@ const Landmarks = {
     },
 
     _meshBeach(wb) {
-        const scene = wb.scene, B = this.beach, pos = [], uv = [], idx = [], nor = [];
+        const B = this.beach, h = Config.city.curbHeight, from = CityGrid.WALK_W;
+        // the promenade: waves of black and white stone, going on from the walk of the avenue (CityGrid._edgeWalks)
         for (const st of B.strips) {
-            let along = 0;
-            for (let i = 0; i < st.inner.length; i++) {
-                if (i) along += hypot(st.inner[i][0] - st.inner[i - 1][0], st.inner[i][1] - st.inner[i - 1][1]);
-                const a = st.inner[i], b = st.outer[i], base = pos.length / 3;
-                pos.push(a[0], 0.19, a[1], b[0], 0.19, b[1]); nor.push(0, 1, 0, 0, 1, 0); uv.push(along / 6, 0, along / 6, B.W / 6);
-                if (i) idx.push(base - 2, base, base - 1, base - 1, base, base + 1);
-            }
+            const rows = [];
+            let s = 0;
+            st.inner.forEach((a, i) => {
+                if (i) s += hypot(a[0] - st.inner[i - 1][0], a[1] - st.inner[i - 1][1]);
+                const p = st.inner[Math.max(0, i - 1)], q = st.inner[Math.min(st.inner.length - 1, i + 1)], sea = st.n[i][1] * (q[0] - p[0]) - st.n[i][0] * (q[1] - p[1]) > 0;      // (is the sea on the left?)
+                const row = [{ p: [a[0], h, a[1]], uv: [s / 4, from / 4], tone: 1 }, { p: [st.outer[i][0], h, st.outer[i][1]], uv: [s / 4, (from + B.W) / 4], tone: 1 }];
+                rows.push(sea ? row.reverse() : row);
+            });
+            wb._rows('sidewalk_ondas', rows);
         }
-        const mesh = new BABYLON.Mesh('calcadao', scene), vd = new BABYLON.VertexData();
-        vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.uvs = uv;
-        vd.applyToMesh(mesh);
-        // (a orientação de cada trecho depende do sentido da via: os dois lados)
-        const m = new BABYLON.StandardMaterial('calcadao', scene);
-        if (typeof ProcSurf !== 'undefined' && ProcSurf.on) ProcSurf.apply(m, 'calcadao');      // (as ondas desenhadas no shader: render/ProcSurf.js)
-        else m.diffuseTexture = this._calcadaoTex(scene);
-        m.specularColor = BABYLON.Color3.Black(); m.backFaceCulling = false;
-        mesh.material = m; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
-        wb.meshes.push(mesh); wb.mats.calcadao = m;
         // meio-fio do lado da areia; quiosques e postos de salva-vidas
         const c = this._c.bind(this);
         for (const st of B.strips) for (let i = 1; i < st.outer.length; i++) {
@@ -446,27 +439,6 @@ const Landmarks = {
             bt.solid(t.x - 1.2, t.z - 1.2, t.x + 1.2, t.z + 1.2, 2.6, 4.2, c('#e1342b'));
             bt.solid(t.x - 1.4, t.z - 1.4, t.x + 1.4, t.z + 1.4, 4.2, 4.5, c('#f7f7f7'));
         }
-    },
-    // O calçadão de Costa Azul: ondas largas de pedra portuguesa preta sobre a branca (ladrilho de 6 × 9 u, repete ao longo).
-    _calcadaoTex(scene) {
-        const W = 512, H = 768, t = new BABYLON.DynamicTexture('calcadaoTex', { width: W, height: H }, scene, true);
-        const g = t.getContext();
-        g.fillStyle = '#ece8df'; g.fillRect(0, 0, W, H);
-        g.fillStyle = '#26272b';
-        const wave = (y0, amp) => {
-            g.beginPath(); g.moveTo(0, y0);
-            for (let x = 0; x <= W; x += 4) g.lineTo(x, y0 + Math.sin((x / W) * Math.PI * 2) * amp);
-            for (let x = W; x >= 0; x -= 4) g.lineTo(x, y0 + 58 + Math.sin((x / W) * Math.PI * 2) * amp);
-            g.closePath(); g.fill();
-        };
-        for (let y = 40; y < H; y += 150) wave(y, 52);
-        // as pedrinhas: rejunte miúdo
-        const rnd = Pixel.rng(99);
-        for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)'; g.fillRect(rnd() * W, rnd() * H, 3 + rnd() * 3, 3 + rnd() * 3); }
-        t.update(true);
-        t.anisotropicFilteringLevel = 4;
-        t.wrapU = t.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-        return t;
     },
 
     _meshPiers(wb) {
