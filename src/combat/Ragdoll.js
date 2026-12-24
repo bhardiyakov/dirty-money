@@ -215,7 +215,7 @@ class Ragdoll {
         if (this.t < 0.6 && !(this.y0 - y > 1)) return false;                  // (já estava nela: o golpe joga um pouco, e ele segue nadando)
         this._blow(v, y, true);
         if (this.lethal) return false;
-        this.water = true; this.y = y;
+        this.water = true; this.y = y; this.base = 0;
         this._finish(false);
         return true;
     }
