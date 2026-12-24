@@ -71,6 +71,26 @@ class Grid {
 	}
 }
 
+// The map of the game (pause menu, minimap) drawn around a few places into a canvas that refuses numbers that are not finite: what fails.
+function mapFaults(world, places) {
+	const map = world.eval('MapRenderer'), faults = [];
+	let calls = 0;
+	const canvas = new Proxy({}, {
+		get: (own, key) => (key in own ? own[key] : (...args) => {
+			calls++;
+			if (args.some((v) => typeof v === 'number' && !Number.isFinite(v))) throw new Error(`${String(key)}(${args.join(', ')})`);
+			return canvas;
+		}),
+		set: (own, key, value) => { own[key] = value; return true; },
+	});
+	for (const [x, z, scale] of places) {
+		calls = 0;
+		try { map.drawView(canvas, 1200, 1200, x, z, scale, {}); } catch (e) { faults.push(`${x},${z}: ${e.message}`); }
+		if (calls < 500) faults.push(`${x},${z}: só ${calls} traços`);
+	}
+	return faults;
+}
+
 module.exports = {
 	name: 'chao_plano',
 	async run(ctx, c) {
@@ -88,5 +108,7 @@ module.exports = {
 		check('faixa de pedestres em cima de outra', grid.places((v, k) => grid.crosswalks[k] > 1), 2);
 		check('faixa de pedestres fora da pista', grid.places((v) => (v & KIND.crosswalk) && !(v & (ROAD | KIND.bridge))), 6);
 		check('buracos entre a rua e a calçada', grid.places((v, k) => !(v & ANY) && byRoad[k] && byWalk[k]), 160);
+		const faults = mapFaults(world, [[-250, 0, 0.5], [-267, -75, 2.2], [0, 0, 2.2], [-535, -770, 3], [600, 0, 1]]);
+		c.ok(!faults.length, `o mapa é desenhado em todo lugar ${faults.join(' · ')}`);
 	},
 };

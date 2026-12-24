@@ -260,7 +260,7 @@ const RoadArt = {
 	},
 	BACK: { oct: [6, 1], circle: [7, 1], diamond: [0, 2], rect: [1, 2], tri: [5, 2] },
 	SIGN_W: 2048,                                                // (the atlas of the signs is 2048 × 1024: 16 cells a row; the street names below)
-	PLATE: { y: 384, w: 204, h: 30 },                            // plates with the names of the streets, one line each
+	PLATE: { y: 384, w: 204, h: 30 },                            // plates with the names of the streets, one line each (lower when they are many: all must fit)
 	// The names on the corners: the ones of the streets that meet another one (RoadAtlas: e.name).
 	_streetNames() {
 		const out = new Set();
@@ -354,12 +354,12 @@ const RoadArt = {
 			rect('back_' + shape, c);
 		}
 		// the names of the streets: white on dark blue, as on the corners of Rio
-		const P = this.PLATE, cols = Math.floor(WD / P.w), room = cols * Math.floor((H - P.y) / P.h);
-		this.NAMES = new Map(this._streetNames().slice(0, room).map((name, i) => {
-			const x = (i % cols) * P.w, y = P.y + Math.floor(i / cols) * P.h;
-			ctx.fillStyle = WH; ctx.fillRect(x + 2, y + 2, P.w - 4, P.h - 4); ctx.fillStyle = NAME; ctx.fillRect(x + 4, y + 4, P.w - 8, P.h - 8);
-			label(name.toLocaleUpperCase('pt-BR'), x + P.w / 2, y + P.h / 2 + 1, 19, WH, P.w - 20);
-			return [name, [x / WD, y / H, (x + P.w) / WD, (y + P.h) / H]];
+		const P = this.PLATE, names = this._streetNames(), cols = Math.floor(WD / P.w), h = Math.min(P.h, Math.floor((H - P.y) / Math.ceil(names.length / cols)));
+		this.NAMES = new Map(names.map((name, i) => {
+			const x = (i % cols) * P.w, y = P.y + Math.floor(i / cols) * h;
+			ctx.fillStyle = WH; ctx.fillRect(x + 2, y + 2, P.w - 4, h - 4); ctx.fillStyle = NAME; ctx.fillRect(x + 4, y + 4, P.w - 8, h - 8);
+			label(name.toLocaleUpperCase('pt-BR'), x + P.w / 2, y + h / 2 + 1, Math.round(h * 0.63), WH, P.w - 20);
+			return [name, [x / WD, y / H, (x + P.w) / WD, (y + h) / H]];
 		}));
 		this.signTex = this._tex(scene, cv, 'roadSigns');
 		this._sMat = this._mat(scene, 'roadSigns', this.signTex);
