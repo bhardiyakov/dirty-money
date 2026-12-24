@@ -60,7 +60,7 @@ const Bairros = {
     },
     _piece(p, blk = this.R.blk) { (blk.pieces || (blk.pieces = [])).push(p); return p; },
     _solid(x0, z0, x1, z1, h) { CityGrid.addObstacles([{ x0, z0, x1, z1, h }]); },
-    // Muro/cerca pulável (como RuralPlan.fenceLine), com cor e altura próprias.
+    // Muro/cerca pulável, com cor e altura próprias.
     _wall(alongX, fixed, a0, a1, gap, opts = {}) {
         const parts = [], gw = opts.gw || 5;
         if (gap === null || gap === undefined || gap < a0 + 2 || gap > a1 - gw - 2) parts.push([a0, a1]); else parts.push([a0, gap], [gap + gw, a1]);

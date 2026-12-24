@@ -109,7 +109,7 @@ const CityGrid = {
     _tendGround() {
         if (typeof RuralPlan === 'undefined') return;
         const { lots, towers } = RuralPlan.blk, wide = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
-        const yards = Bairros.reserved.concat(this.blocks.filter((b) => b.open && !b.organic).map((b) => b.slab), RuralPlan.trailerPark ? [RuralPlan.trailerPark.yard] : []);
+        const yards = Bairros.reserved.concat(this.blocks.filter((b) => b.open && !b.organic).map((b) => b.slab));
         const alone = lots.map((l) => [l.x0, l.z0, l.x1, l.z1]).concat(towers.map((t) => [t.x, t.z, t.x, t.z])).filter((r) => !yards.some((y) => r[0] >= y[0] && r[2] <= y[2] && r[1] >= y[1] && r[3] <= y[3]));
         WorldMap.level(yards.concat(alone.map((r) => wide(r, 1.5))));
         for (const r of yards.concat(alone.map((q) => wide(q, 3)))) WorldMap.tend(...r);

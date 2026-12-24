@@ -371,7 +371,7 @@ const WorldMap = {
 
     // Level ground under each of the rectangles [x0, z0, x1, z1] (Landform.pads): the hills were shaped before anything was built on them.
     level(sites) {
-        if (!Config.relief.on || !Landform.fixed) return;
+        if (!Config.relief.on) return;
         const nx = this.nx, H = this.H, w = nx + 1;
         for (const q of Landform.pads(H, sites)) for (const k of [q, q - 1, q - w, q - w - 1]) {
             const i = k % w, j = (k - i) / w, c = j * nx + i;

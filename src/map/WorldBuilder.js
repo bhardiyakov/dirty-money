@@ -456,9 +456,9 @@ class WorldBuilder {
         const shade = (x, z) => WorldMap.shadeAt(x, z);
         const bare = new Uint8Array(WorldMap.nx * WorldMap.nz), onBare = (x, z) => bare[WorldMap.index(x, z)] === 1;                      // (the ground of the favelas: Favelas.groundBoxes)
         for (const F of typeof Favelas === 'undefined' ? [] : Favelas.built) for (const b of F.groundBoxes) for (let x = b[0] + 2; x < b[2]; x += Config.world.cell) bare[WorldMap.index(x, (b[1] + b[3]) / 2)] = 1;
-        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || (!onBare(x, z) && (WorldMap.biomeAt(x, z) === WorldMap.B.CITY || !!CityGrid._blockAtPoint(x, z)));
-        // (rua da favela: os quarteirões 'organic' cobrem o morro todo — ali a terra espalha mesmo; só a cidade de verdade corta)
-        const cityF = (x, z) => { if (wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY) return true; const b = CityGrid._blockAtPoint(x, z); return !!b && !b.organic; };
+        // (The blocks of a favela, 'organic', cover the whole hill, woods and all: earth does spread there. Only the real city holds it.)
+        const paved = (x, z) => { const b = CityGrid._blockAtPoint(x, z); return WorldMap.biomeAt(x, z) === WorldMap.B.CITY || (!!b && !b.organic); };
+        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || (!onBare(x, z) && paved(x, z)), cityF = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || paved(x, z);
         for (const e of RoadPlan.edges) {
             const C = RoadPlan.CLASS[e.cls];
             if (!C || (C.kind !== 'rural' && C.kind !== 'favela') || e.layer) continue;
@@ -472,8 +472,7 @@ class WorldBuilder {
         }
         // The bare ground of the favelas ends in the grass as trodden earth does, not along the sides of its cells: a strip all round it, by the
         // middle of each side (that cuts the corners of the steps), full on the inside and thinning out over the grass.
-        const grass = (x, z) => city(x, z) || onBare(x, z);
-        for (const P of this._outline(bare)) { strip('blend_earth', P, true, 1, 1.5, 0.026, uvC, null, shade, 1, 1); strip('blend_earth', P, true, -1, 3.4, 0.026, uvC, grass, shade); }
+        for (const P of this._outline(bare)) { strip('blend_earth', P, true, 1, 1.5, 0.026, uvC, null, shade, 1, 1); strip('blend_earth', P, true, -1, 3.4, 0.026, uvC, cityF, shade); }
     }
 
     // The outlines of the cells marked in `mask` (a cell of the map each), as closed lines [x, z] through the middle of every side, the marked

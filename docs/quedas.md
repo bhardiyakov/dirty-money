@@ -18,6 +18,7 @@ um penhasco cai com o corpo físico e paga pela altura.
 | Rocha | até 66° (`ROCK`), só onde a encosta não tem espaço para descer mais devagar |
 | Rampa das ruas | `GRADE`: rodovia 11%, serra e estrada de terra 18%, favela 22%, cidade 12%, trilha 32% |
 | Pavimento | plano de um lado ao outro; o morro começa fora do acostamento |
+| Casa, quintal, posto e torre fora da cidade | chão plano (`Landform.pads`, chamado por `CityGrid._tendGround` depois do plano do campo): na altura do terreno, a no máximo 1,5 m da rua do portão, com corte e aterro a 38° em volta. Lugar em que nenhuma altura serve (a rua sobe demais ao lado) não recebe construção (`Landform.site().fits`). Nenhuma planta do mato nasce ali (`WorldMap.tend`) |
 | Corte das células | cada quadrado de 4 m vira dois triângulos pela diagonal mais nivelada (`WorldMap._turnCells`, `Config.relief.turn`): a beira de um cume sai lisa, sem dentes de serra. O desenho, a altura em que se pisa e o mapa de onde o pé segura usam o mesmo corte |
 | Corcovado | 300 m. A beira do platô é arredondada (`Landform.BROW`): o chão cede 1 m nos primeiros 5 m, 9 m em 16 m, e só então vira parede. A face sul é quase a prumo; a estrada sobe pelo norte e pelo oeste |
 | Pedra do Farol | 109 m, com chão de verdade no topo; a pé não há caminho (só o bondinho) |

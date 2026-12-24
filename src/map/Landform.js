@@ -22,6 +22,7 @@ const Landform = {
 	REACH: 36,                                  // u for a cutting or an embankment to fade into the natural hill
 	STEP: 4,                                    // between two samples of a way
 	STEP_UP: 1.5,                               // from the road to the yard of a house beside it, at most
+	BANK: 40,                                   // u round a levelled site for its cutting and its embankment
 	// The massif: the flat top (radius by bearing, narrower to the north and the west, where the road climbs), and its skirt outside the ring
 	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [253, 87], [276, 84], [292, 82], [320, 94], [360, 86]],
 	BROW: { reach: 24, r: 14 },                 // round the flat top the ground curves down into the wall: over how many u, and the radius of the curve
@@ -37,7 +38,7 @@ const Landform = {
 		this._pave(G, F, P);
 		const film = this._insideRing(G, F), H = this._sheet(G, F, N, film);
 		this._weather(G, F, H, film);
-		this.fixed = F;
+		this.held = Uint8Array.from(F, (f, k) => (film[k] ? 2 : f === f ? 1 : 0));                       // (1: a way, or level already; 2: the massif)
 		this.stats = Object.assign(P.stats, { ringOpen: this.open, ms: Math.round(performance.now() - t0) });
 		return H;
 	},
@@ -346,34 +347,41 @@ const Landform = {
 	},
 
 	// ---------------------------------------------------------------- level ground under what is built outside the city
-	// Cuts and fills the ground to one height per site [x0, z0, x1, z1]; from there it goes back to the hill as steep as loose earth holds, a
-	// cutting above and an embankment below. The height is that of the ground, kept within STEP_UP of the road at its gate and never so far
-	// from a way near it that the bank between the two would be steeper. The corners of the ways stay as they are. Returns the corners it moved.
+	// The level a site [x0, z0, x1, z1] takes, out to the corners of the cells it touches: that of the ground there, within STEP_UP of the road at
+	// its gate and never so far from a way near it, or from a site levelled before (done: corner → height), that the bank between the two would be
+	// steeper than loose earth holds (SOIL). fits: false where no level does that, or where the bank would not meet the hill within BANK.
+	site(H, [x0, z0, x1, z1], done = null) {
+		const G = this.grid, held = this.held, S = this.SOIL, B = this.BANK, c = G.c, low = (v, o) => Math.floor((v - o) / c) * c + o, high = (v, o) => Math.ceil((v - o) / c) * c + o;
+		const a0 = low(x0, G.x0), b0 = low(z0, G.z0), a1 = high(x1, G.x0), b1 = high(z1, G.z0), far = (x, z) => hypot(Math.max(a0 - x, 0, x - a1), Math.max(b0 - z, 0, z - b1));
+		let sum = 0, n = 0, gate = 0, m = 0, lo = -Infinity, hi = Infinity, least = Infinity, most = -Infinity, wall = false;
+		this._box(G, a0 - B, b0 - B, a1 + B, b1 + B, (k, x, z) => {
+			const d = far(x, z);
+			if (d > B) return;
+			if (!d) { sum += H[k]; n++; wall = wall || held[k] === 2; }
+			if (held[k] === 0 && d > B - 1.5 * c) { least = Math.min(least, H[k]); most = Math.max(most, H[k]); }
+			if (held[k] !== 1 && !(done && done.has(k))) return;
+			const v = held[k] === 1 ? H[k] : done.get(k), bank = S * Math.max(d, c);
+			if (held[k] === 1 && d <= 12) { const w = 1 / (4 + d * d); gate += v * w; m += w; }
+			lo = Math.max(lo, v - bank); hi = Math.min(hi, v + bank);
+		});
+		const ground = m ? Math.max(gate / m - this.STEP_UP, Math.min(gate / m + this.STEP_UP, sum / n)) : sum / n, h = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, ground)), end = S * (B - 1.5 * c);
+		return { a0, b0, a1, b1, far, h, fits: !wall && lo <= hi && most <= h + end && least >= h - end };
+	},
+	// Cuts and fills the ground to the level of each site; from there it goes back to the hill as steep as loose earth holds, a cutting above and an
+	// embankment below. The ways and the massif of the Cristo stay as they are. Returns the corners it moved.
 	pads(H, sites) {
-		const G = this.grid, F = this.fixed, S = this.SOIL, up = new Map(), down = new Map();
-		for (const [x0, z0, x1, z1] of sites) {
-			const c = G.c, a0 = Math.floor((x0 - G.x0) / c) * c + G.x0, b0 = Math.floor((z0 - G.z0) / c) * c + G.z0, a1 = Math.ceil((x1 - G.x0) / c) * c + G.x0, b1 = Math.ceil((z1 - G.z0) / c) * c + G.z0;
-			const far = (x, z) => hypot(Math.max(a0 - x, 0, x - a1), Math.max(b0 - z, 0, z - b1));
-			let sum = 0, n = 0, gate = 0, m = 0, lo = -Infinity, hi = Infinity;
-			this._box(G, a0 - 12, b0 - 12, a1 + 12, b1 + 12, (k, x, z) => {
-				const d = far(x, z), w = 1 / (4 + d * d);
-				if (!d) { sum += H[k]; n++; }
-				if (F[k] !== F[k]) return;
-				gate += H[k] * w; m += w;
-				lo = Math.max(lo, H[k] - S * Math.max(d, c)); hi = Math.min(hi, H[k] + S * Math.max(d, c));
-			});
-			let h = sum / n;
-			if (m) h = Math.max(gate / m - this.STEP_UP, Math.min(gate / m + this.STEP_UP, h));
-			h = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, h));
-			this._box(G, a0 - 60, b0 - 60, a1 + 60, b1 + 60, (k, x, z) => {
-				if (F[k] === F[k]) return;
+		const G = this.grid, S = this.SOIL, B = this.BANK, up = new Map(), down = new Map(), done = new Map(), moved = [];
+		for (const r of sites) {
+			const { a0, b0, a1, b1, far, h } = this.site(H, r, done);
+			this._box(G, a0 - B, b0 - B, a1 + B, b1 + B, (k, x, z) => {
 				const d = far(x, z);
+				if (this.held[k] || d > B) return;
+				if (!d && !done.has(k)) done.set(k, h);
 				up.set(k, Math.min(up.has(k) ? up.get(k) : Infinity, h + S * d)); down.set(k, Math.max(down.has(k) ? down.get(k) : -Infinity, h - S * d));
 			});
 		}
-		const moved = [];
 		for (const [k, u] of up) {
-			const d = down.get(k), v = Math.max(0, d > u ? (d + u) / 2 : Math.max(d, Math.min(u, H[k])));
+			const d = down.get(k), v = done.has(k) ? done.get(k) : Math.max(0, d > u ? (d + u) / 2 : Math.max(d, Math.min(u, H[k])));
 			if (v !== H[k]) { H[k] = v; moved.push(k); }
 		}
 		return moved;

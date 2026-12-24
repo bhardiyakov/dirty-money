@@ -1,5 +1,5 @@
 // ============================================================================
-// RuralPlan — o que fica fora da cidade: casas de beira de estrada, cabanas na mata, trailer park, postos de
+// RuralPlan — o que fica fora da cidade: casas de beira de estrada, cabanas na mata, postos de
 // gasolina nas rodovias, torres (caixa-d'água, rádio, eólicas) e alamedas de árvores ao longo das estradas.
 // Roda DEPOIS do relevo (CityGrid.finish) e produz um "quarteirão virtual" (CityGrid.extraBlocks) com lotes (prédios com
 // colisão), props (árvores, lenha), cercas puláveis e peças soltas (torres, coberturas de posto, docas) que o
@@ -14,7 +14,7 @@ const RuralPlan = {
         this.blk = blk; this.rng = rng;
         const t0 = performance.now();
         if (typeof Bairros !== 'undefined') Bairros.build(this);                       // o Alto da Serra antes do resto
-        this._roadside(); this._cabins(); this._trailers(); this._gas(); this._towers(); this._alleys();
+        this._roadside(); this._cabins(); this._gas(); this._towers(); this._alleys();
         // Estatística (debug).
         this.stats = { lots: blk.lots.length, props: blk.props.length, fences: blk.fences.length, towers: blk.towers.length, ms: +(performance.now() - t0).toFixed(0) };
         console.log(`[CAMPO] ${blk.lots.length} construções, ${blk.props.length} props, ${blk.fences.length} cercas, ${blk.towers.length} torres em ${this.stats.ms} ms`);
@@ -41,24 +41,13 @@ const RuralPlan = {
         for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) if (RoadPlan.onPavement(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz, roadMargin)) return false;
         const r = hypot(x1 - x0, z1 - z0) / 2 + 2;
         for (const o of CityGrid.obstaclesAround(cx, cz, r)) if (o.x1 > x0 - 1.5 && o.x0 < x1 + 1.5 && o.z1 > z0 - 1.5 && o.z0 < z1 + 1.5) return false;
-        return true;
+        return !Config.relief.on || Landform.site(WorldMap.H, [x0, z0, x1, z1]).fits;                     // (the ground under it is levelled: Landform.pads)
     },
 
     lot(x0, z0, x1, z1, floors, facade, roof) { CityGrid._addLot(this.blk, x0, z0, x1, z1, floors, facade, roof); },
     tree(kind, x, z, s = 1) { this.blk.props.push({ type: 'tree', kind, x, z, s, seed: Math.floor(this.rng() * 1000) }); },
     prop(kind, x, z, s = 1) { this.blk.props.push({ type: 'prop', kind, x, z, s, seed: Math.floor(this.rng() * 1000) }); },
     solid(x0, z0, x1, z1, h) { CityGrid.addObstacles([{ x0, z0, x1, z1, h }]); },
-
-    // Cerca/grade pulável ao longo de um lado, com um vão de passagem (portão) em `gap` (posição ao longo, comprimento 5).
-    fenceLine(alongX, fixed, a0, a1, gap = null) {
-        const parts = [];
-        if (gap === null || gap < a0 + 3 || gap > a1 - 8) parts.push([a0, a1]); else parts.push([a0, gap], [gap + 5, a1]);
-        for (const [s, e] of parts) {
-            const th = 0.3, f = alongX ? { x0: s, z0: fixed, x1: e, z1: fixed + th } : { x0: fixed, z0: s, x1: fixed + th, z1: e };
-            Object.assign(f, { h: 1.4, vault: true, kind: 'fence' });
-            this.blk.fences.push(f); CityGrid.obstacles.push(f); CityGrid.vaultables.push(f); CityGrid._gridInsert(f);
-        }
-    },
 
     pickCells(biomes, n, minGap, trials = 1500) {
         const out = [], W = Config.world;
@@ -83,7 +72,7 @@ const RuralPlan = {
                 const cx = q ? q.x + q.tz * side * off : (e.v ? e.a.x + side * off : e.a.x + s), cz = q ? q.z - q.tx * side * off : (e.v ? e.a.z + s : e.a.z + side * off);
                 const w = 8 + Math.floor(rng() * 4), d = 6 + Math.floor(rng() * 3), x0 = Math.round(cx - w / 2), z0 = Math.round(cz - d / 2);
                 if (!this.free(x0, z0, x0 + w, z0 + d, [B.GRASS, B.FOREST, B.SCRUB], 7)) continue;
-                this.lot(x0, z0, x0 + w, z0 + d, 1 + Math.floor(rng() * 2), ['house0', 'house1', 'house2', 'house3', 'brick2'][Math.floor(rng() * 5)], ['tile0', 'tile1', 'shingle'][Math.floor(rng() * 3)]);
+                this.lot(x0, z0, x0 + w, z0 + d, 1 + Math.floor(rng() * 2), ['house0', 'house1', 'house2', 'house3', 'brick2'][Math.floor(rng() * 5)], ['tile0', 'tile1', 'tile0'][Math.floor(rng() * 3)]);
                 this.tree('oak', x0 - 3, z0 + 2, 1); this.tree('bush', x0 + w + 2, z0 + d - 1, 1); this.tree('bush', x0 + w / 2, z0 - 2, 1);
                 n++;
             }
@@ -99,27 +88,9 @@ const RuralPlan = {
             if (n >= 22) break;
             const x0 = Math.round(c.x - 3), z0 = Math.round(c.z - 2.5);
             if (!this.free(x0, z0, x0 + 6, z0 + 5, [B.FOREST], 14)) continue;
-            this.lot(x0, z0, x0 + 6, z0 + 5, 1, rng() < 0.5 ? 'wood0' : 'wood1', 'shingle');
+            this.lot(x0, z0, x0 + 6, z0 + 5, 1, rng() < 0.5 ? 'wood0' : 'wood1', 'tile1');
             this.prop('hay', x0 + 7.5, z0 + 1, 0.55);                                      // lenha empilhada
             n++;
-        }
-    },
-
-    // ------------------------------------------------------------------ trailer park
-    _trailers() {
-        const B = WorldMap.B, rng = this.rng;
-        for (const c of this.pickCells([B.SCRUB, B.GRASS], 12, 200, 6000)) {
-            const x0 = Math.round(c.x - 34), z0 = Math.round(c.z - 22), x1 = x0 + 68, z1 = z0 + 44;
-            if (!this.free(x0, z0, x1, z1, [B.SCRUB, B.GRASS], 14)) continue;
-            for (let row = 0; row < 2; row++) for (let k = 0; k < 5; k++) {
-                if (rng() < 0.12) continue;
-                const tx = x0 + 3 + k * 13, tz = z0 + 4 + row * 22;
-                this.lot(tx, tz, tx + 9, tz + 3.6, 1, rng() < 0.5 ? 'concrete1' : 'metal0', 'metal1');
-                this.prop('dry', tx + 10.5, tz + 1.5, 0.7);
-            }
-            this.fenceLine(true, z0, x0, x1, x0 + 30); this.fenceLine(true, z1, x0, x1); this.fenceLine(false, x0, z0, z1); this.fenceLine(false, x1 - 0.3, z0, z1);
-            this.trailerPark = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, yard: [x0, z0, x1, z1] };
-            break;
         }
     },
 
