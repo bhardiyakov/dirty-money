@@ -40,16 +40,18 @@ const Walls3D = {
     shade: 1,                       // 1 = o desenho do shader; 0 = só a cor (medir o custo por pixel)
     FAM: { plaster: 1, peel: 2, bloco: 3, brick: 4, concrete: 5, glass: 6, metal: 7, wood: 8, stone: 9, timber: 10, pastilha: 11, azulejo: 12, granite: 13, taipa: 14 },
     WIN: { grade: 1, basc: 2, wood: 3, shut: 4, office: 5, tall: 6, colon: 7, slide: 8, ribbon: 9, shed: 10, cobogo: 11, mix: 12, cross: 13, board: 14 },
-    GR: { same: 0, door: 1, shop: 2, lobby: 3, garage: 4, favmix: 5 },
+    GR: { same: 0, door: 1, shop: 2, lobby: 3, garage: 4, favmix: 5, block: 6 },      // (block = the apartment block: glass lobby, garage doors and plain granite between them)
     FRAME: 0.08,                    // u: a largura da moldura (desenhada e em 3D)
 
     // ------------------------------------------------------------------ os estilos
     // fam/win/gr: material, janela, térreo · bay: a baia (u) · w: a janela [x0, x1] da baia e [y0, y1] do andar · pal: as cores dos
     // prédios (uma por prédio) · trim (moldura, peitoril), glass, acc (veneziana, folha, 2ª cor), mat2 (argamassa, tijolo, viga) ·
     // chances: ac (ar-condicionado), awn (toldo), balc (sacada), flower, grille (grade nas janelas de baixo), pipe (cano), tag (pichação)
+    // pod: the ground floor clad in granite, as nearly every building of Copacabana or Tijuca has it (a dark, a grey or a beige stone, one
+    // per building) · keep: how much of a strong colour is left by the sun (SunFade)
     DEF: { fam: 'plaster', win: 'shut', gr: 'door', bay: 3, w: [0.3, 0.7, 0.3, 0.78], pal: ['#d8d0c0'], trim: '#ece8de', glass: '#2c3e50', acc: '#3f6b4a', mat2: '#8a7a68',
         cover: 0.75, half: 0, slab: 0, pil: 0, balc: 0, rail: 'iron', depth: 1.1, awn: 0, ac: 0, acFloor: 1, grille: 0, brise: 0, sill: 1, lintel: 0, flower: 0, pipe: 0.3,
-        occ: 'home', wear: 0.4, tag: 0, canopy: 0.4 },
+        occ: 'home', wear: 0.4, tag: 0, canopy: 0.4, pod: 0, keep: 0.45 },
     STYLES: {
         // CENTRO: pele de vidro com brise, concreto em fita, granito
         office0:  { fam: 'glass', win: 'office', gr: 'lobby', bay: 1.5, w: [0.04, 0.96, 0.22, 0.97], pal: ['#2c3946', '#283440'], trim: '#3a4856', glass: '#4f7ea3', occ: 'office', sill: 0, pipe: 0, wear: 0.08, canopy: 0 },
@@ -57,31 +59,38 @@ const Walls3D = {
         office2:  { fam: 'glass', win: 'office', gr: 'lobby', bay: 1.5, w: [0.04, 0.96, 0.22, 0.97], pal: ['#2a3834', '#30403a'], trim: '#34443f', glass: '#4d8a82', occ: 'office', sill: 0, pipe: 0, wear: 0.08, brise: 1, acc: '#d8dad6', canopy: 0 },
         concrete0: { fam: 'concrete', win: 'ribbon', gr: 'lobby', w: [0.03, 0.97, 0.3, 0.78], pal: ['#a9a69d', '#9d9a91', '#b3afa4'], trim: '#8f8c84', glass: '#33414f', ac: 0.18, occ: 'office', wear: 0.55, pipe: 0.2, canopy: 0 },
         concrete1: { fam: 'concrete', win: 'ribbon', gr: 'lobby', w: [0.03, 0.97, 0.3, 0.78], pal: ['#c4bfb2', '#bab5a8', '#cdc8bb'], trim: '#a8a397', glass: '#2d3b4a', ac: 0.12, occ: 'office', wear: 0.45, pipe: 0.2, canopy: 0 },
-        granito0: { fam: 'granite', win: 'ribbon', gr: 'lobby', bay: 3, w: [0.04, 0.96, 0.28, 0.82], pal: ['#8a8580', '#5e5a57', '#a39d94'], trim: '#3a3c40', glass: '#2a3a4a', occ: 'office', sill: 0, wear: 0.1, brise: 1, acc: '#2e3034', pipe: 0, canopy: 0 },
-        cobogo0:  { fam: 'concrete', win: 'cobogo', gr: 'lobby', bay: 3, w: [0.08, 0.92, 0.1, 0.9], pal: ['#d4cfc2', '#c9c2b2'], trim: '#b8b2a4', glass: '#2d3b4a', wear: 0.4, sill: 0, pipe: 0.2, canopy: 0 },
-        hospital: { fam: 'plaster', win: 'ribbon', gr: 'lobby', w: [0.05, 0.95, 0.3, 0.8], pal: ['#e6eaec'], trim: '#cdd5da', glass: '#6fb0c8', occ: 'office', slab: 1, wear: 0.1, pipe: 0, canopy: 0 },
-        // CIDADE: tijolo com moldura branca, prédio de reboco (o mais comum do Rio), pastilha, comércio, colonial, casas
-        brick0:   { fam: 'brick', win: 'cross', gr: 'door', bay: 1.6, w: [0.22, 0.78, 0.3, 0.82], pal: ['#8e4e3c', '#94533f', '#874a39'], mat2: '#5a352c', trim: '#e6e1d2', slab: 1, lintel: 1, ac: 0.1, pipe: 0.4 },
-        brick1:   { fam: 'brick', win: 'cross', gr: 'shop', bay: 1.6, w: [0.22, 0.78, 0.3, 0.82], pal: ['#7f5f4e', '#866450', '#775846'], mat2: '#4d3a30', trim: '#d8d2c0', slab: 1, lintel: 1, ac: 0.12, pipe: 0.4 },
-        brick2:   { fam: 'brick', win: 'cross', gr: 'door', bay: 1.6, w: [0.22, 0.78, 0.3, 0.82], pal: ['#aa714d', '#b0774f', '#a36a48'], mat2: '#6b4630', trim: '#f0ead8', slab: 1, lintel: 1, ac: 0.1, flower: 0.15, pipe: 0.4 },
-        station:  { fam: 'brick', win: 'cross', gr: 'door', bay: 1.6, w: [0.22, 0.78, 0.3, 0.82], pal: ['#4b5e8f'], mat2: '#27304d', trim: '#e8ebf4', slab: 1, lintel: 1, pipe: 0, canopy: 0.8 },
-        reboco0:  { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.33, 0.75], pal: ['#e3d6bc', '#e0a98c', '#c9c7c0', '#eadb9a', '#b9d6c0', '#d9c6a8'], trim: '#f0ece2', acc: '#6b5a48', ac: 0.35, grille: 0.5, balc: 0.2, rail: 'iron', depth: 0.8, awn: 0.04, pipe: 0.5, wear: 0.55, slab: 1, tag: 0.3 },
-        reboco1:  { fam: 'plaster', win: 'slide', gr: 'garage', w: [0.22, 0.78, 0.33, 0.75], pal: ['#f0e4c8', '#d6b49a', '#cfd3cf', '#e8c9a0', '#c4d2dc'], trim: '#faf6ec', acc: '#5a5a5e', ac: 0.3, grille: 0.6, balc: 0.25, rail: 'iron', depth: 0.8, awn: 0.06, pipe: 0.5, wear: 0.45, slab: 1 },
-        reboco2:  { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.33, 0.75], pal: ['#c9b48e', '#b8a88c', '#d2c4a4', '#a9b5a2', '#c7a58c'], trim: '#e2dccd', acc: '#4a4a4c', ac: 0.4, grille: 0.4, balc: 0.15, rail: 'wall', depth: 0.8, awn: 0.08, pipe: 0.6, wear: 0.7, slab: 1, tag: 0.45 },
-        reboco3:  { fam: 'plaster', win: 'slide', gr: 'garage', w: [0.2, 0.8, 0.33, 0.75], pal: ['#f2efe6', '#e9e1d0', '#dfe4e6', '#efe0cc'], trim: '#ffffff', acc: '#3c4a58', ac: 0.3, grille: 0.3, balc: 0.35, rail: 'glass', depth: 0.9, pipe: 0.4, wear: 0.3, slab: 1 },
-        pastilha0: { fam: 'pastilha', win: 'slide', gr: 'lobby', w: [0.18, 0.82, 0.33, 0.78], pal: ['#8fb3c8', '#9cbccd', '#86a9bf'], acc: '#f2f0ea', trim: '#eceae4', ac: 0.3, balc: 0.3, rail: 'wall', depth: 0.9, wear: 0.3, pipe: 0.3, canopy: 0 },
-        pastilha1: { fam: 'pastilha', win: 'slide', gr: 'shop', w: [0.18, 0.82, 0.33, 0.78], pal: ['#c8a46a', '#b8955e', '#d0ad74'], acc: '#6e5038', trim: '#efe6d2', ac: 0.35, balc: 0.25, rail: 'iron', depth: 0.8, wear: 0.4, pipe: 0.4, tag: 0.2 },
-        pastilha2: { fam: 'pastilha', win: 'slide', gr: 'lobby', w: [0.18, 0.82, 0.33, 0.78], pal: ['#7fa88a', '#8ab394', '#76a083'], acc: '#f0f0e8', trim: '#e8ece4', ac: 0.3, balc: 0.3, rail: 'glass', depth: 0.9, wear: 0.3, pipe: 0.3, canopy: 0 },
-        comercio0: { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.35, 0.75], pal: ['#e8c34a', '#e07b4c', '#5aa0c8', '#e9e2d0', '#d45a5a', '#7cbf7a'], trim: '#f5f2ea', acc: '#40464c', ac: 0.35, grille: 0.35, awn: 0.3, pipe: 0.5, wear: 0.6, slab: 1, tag: 0.5 },
-        comercio1: { fam: 'plaster', win: 'grade', gr: 'shop', w: [0.25, 0.75, 0.35, 0.75], pal: ['#d8cdb4', '#cfb892', '#bdc7cc', '#e4d0b0'], trim: '#ebe5d6', acc: '#3a3d40', ac: 0.4, awn: 0.2, pipe: 0.6, wear: 0.75, slab: 1, tag: 0.6 },
+        granito0: { fam: 'granite', win: 'ribbon', gr: 'lobby', bay: 3, w: [0.04, 0.96, 0.28, 0.82], pal: ['#8a8580', '#7a736c', '#a39d94', '#b5aa9a'], trim: '#3a3c40', glass: '#2a3a4a', occ: 'office', sill: 0, wear: 0.1, brise: 1, acc: '#6a6862', pipe: 0, canopy: 0 },
+        // the concrete tower of the sixties: fins from the pavement to the roof, a pale frame around rows of plain windows
+        torre0:   { fam: 'concrete', win: 'office', gr: 'lobby', bay: 3, w: [0.05, 0.95, 0.24, 0.9], pal: ['#c9c4b8', '#bdb8ac', '#d3cec2'], trim: '#6e7276', glass: '#5a6b7a', occ: 'office', sill: 0, wear: 0.4, brise: 2, acc: '#d2cdc1', pipe: 0, canopy: 0, pod: 1 },
+        torre1:   { fam: 'plaster', win: 'ribbon', gr: 'lobby', bay: 3, w: [0.0, 1.0, 0.3, 0.8], pal: ['#dcd8ce', '#cfccc4', '#c6c9c8'], trim: '#8c8f92', glass: '#3f4e5c', occ: 'office', sill: 0, wear: 0.3, brise: 1, acc: '#c9c5ba', pipe: 0, canopy: 0, slab: 1, pod: 1 },
+        cobogo0:  { fam: 'concrete', win: 'cobogo', gr: 'lobby', bay: 3, w: [0.08, 0.92, 0.1, 0.9], pal: ['#d4cfc2', '#c9c2b2'], trim: '#b8b2a4', glass: '#2d3b4a', wear: 0.4, sill: 0, pipe: 0.2, canopy: 0, pod: 1 },
+        // SEA FRONT: the wall of ten to thirteen floors, white, cream or sand, ribbon windows, pale mosaic, glazed balconies; granite below
+        orla0:    { fam: 'plaster', win: 'slide', gr: 'block', bay: 3, w: [0.06, 0.94, 0.3, 0.8], pal: ['#ebe6da', '#e3dccb', '#e2e2dd', '#e8dfcf', '#d9d3c6'], trim: '#d8d4ca', glass: '#3a4854', acc: '#8f8778', ac: 0.16, sill: 1, slab: 1, pipe: 0, wear: 0.3, canopy: 0, pod: 1 },
+        orla1:    { fam: 'pastilha', win: 'slide', gr: 'block', bay: 3, w: [0.1, 0.9, 0.32, 0.8], pal: ['#dcd8cc', '#cfcdc4', '#d8cdb8', '#c9d0d2', '#d6cfc6'], acc: '#aea491', trim: '#e2ded4', glass: '#3a4854', ac: 0.2, balc: 0.12, rail: 'wall', depth: 0.8, slab: 1, pipe: 0, wear: 0.3, canopy: 0, pod: 1 },
+        orla2:    { fam: 'plaster', win: 'tall', gr: 'block', bay: 3.2, w: [0.05, 0.95, 0.06, 0.9], pal: ['#ece8de', '#e4ddcf', '#dfdfda', '#e6dccb'], trim: '#7d8488', glass: '#3c4b57', balc: 1, rail: 'wall', depth: 1.1, sill: 0, slab: 1, wear: 0.25, pipe: 0, canopy: 0, pod: 1 },
+        hospital: { fam: 'plaster', win: 'ribbon', gr: 'lobby', w: [0.05, 0.95, 0.3, 0.8], pal: ['#e6eaec'], trim: '#cdd5da', glass: '#5f8794', occ: 'office', slab: 1, wear: 0.1, pipe: 0, canopy: 0 },
+        // CIDADE: tijolinho à vista entre lajes de concreto (os prédios dos anos 70 e 80), reboco (o mais comum do Rio), pastilha, comércio, colonial, casas
+        brick0:   { fam: 'brick', win: 'slide', gr: 'block', w: [0.14, 0.86, 0.33, 0.77], pal: ['#8d6a58', '#97735f', '#836253'], mat2: '#6d5a4e', trim: '#cdc7ba', acc: '#5d5a55', slab: 1, ac: 0.3, grille: 0.4, balc: 0.2, rail: 'wall', depth: 0.8, pipe: 0.3, canopy: 0.2, pod: 1 },
+        brick1:   { fam: 'brick', win: 'slide', gr: 'shop', w: [0.14, 0.86, 0.33, 0.77], pal: ['#9b8672', '#a6917b', '#8f7b69'], mat2: '#75675a', trim: '#d3cdc0', acc: '#5a5c5e', slab: 1, ac: 0.35, grille: 0.35, pipe: 0.4, canopy: 0.2, tag: 0.3 },
+        brick2:   { fam: 'brick', win: 'slide', gr: 'block', w: [0.14, 0.86, 0.33, 0.77], pal: ['#b39c80', '#bda78c', '#a99176'], mat2: '#877761', trim: '#dcd6c9', acc: '#6b6358', slab: 1, ac: 0.3, grille: 0.4, balc: 0.25, rail: 'iron', depth: 0.8, pipe: 0.3, canopy: 0.2, pod: 1 },
+        station:  { fam: 'pastilha', win: 'slide', gr: 'door', w: [0.14, 0.86, 0.36, 0.78], pal: ['#d3d8db'], acc: '#4f6b94', trim: '#e6eaec', glass: '#33424f', ac: 0.4, grille: 1, slab: 1, pipe: 0, canopy: 0.8, wear: 0.2 },
+        reboco0:  { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.33, 0.75], pal: ['#e3d6bc', '#d8b8a4', '#c9c7c0', '#e6dcb8', '#c6d2c6', '#d9c6a8', '#dedad0'], trim: '#e4dfd3', acc: '#6b5a48', pod: 1, ac: 0.35, grille: 0.5, balc: 0.2, rail: 'iron', depth: 0.8, awn: 0.04, pipe: 0.5, wear: 0.55, slab: 1, tag: 0.3 },
+        reboco1:  { fam: 'plaster', win: 'slide', gr: 'block', w: [0.22, 0.78, 0.33, 0.75], pal: ['#ece2cc', '#d6bca6', '#cfd3cf', '#e0cbae', '#c8d1d6', '#e2ded6'], trim: '#ebe6da', acc: '#5a5a5e', pod: 1, ac: 0.3, grille: 0.6, balc: 0.25, rail: 'iron', depth: 0.8, awn: 0.06, pipe: 0.5, wear: 0.45, slab: 1 },
+        reboco2:  { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.33, 0.75], pal: ['#c9b89a', '#b8a88c', '#d2c4a4', '#aeb6a8', '#c4a995', '#bdb9b0'], trim: '#d6d0c2', acc: '#4a4a4c', ac: 0.4, grille: 0.4, balc: 0.15, rail: 'wall', depth: 0.8, awn: 0.08, pipe: 0.6, wear: 0.7, slab: 1, tag: 0.45 },
+        reboco3:  { fam: 'plaster', win: 'slide', gr: 'block', w: [0.2, 0.8, 0.33, 0.75], pal: ['#ece8dd', '#e4dccb', '#dce0e1', '#e6dac8'], trim: '#e6e3da', acc: '#4b545c', pod: 1, ac: 0.3, grille: 0.3, balc: 0.35, rail: 'glass', depth: 0.9, pipe: 0.4, wear: 0.3, slab: 1 },
+        pastilha0: { fam: 'pastilha', win: 'slide', gr: 'block', w: [0.18, 0.82, 0.33, 0.78], pal: ['#a9bac3', '#c3ccd0', '#b7c0bd'], acc: '#dedbd2', trim: '#e0ddd5', slab: 1, pod: 1, ac: 0.3, balc: 0.3, rail: 'wall', depth: 0.9, wear: 0.3, pipe: 0.3, canopy: 0 },
+        pastilha1: { fam: 'pastilha', win: 'slide', gr: 'shop', w: [0.18, 0.82, 0.33, 0.78], pal: ['#cdbb9c', '#bfae92', '#d6c8ae'], acc: '#8a7663', trim: '#e2dac9', slab: 1, ac: 0.35, balc: 0.25, rail: 'iron', depth: 0.8, wear: 0.4, pipe: 0.4, tag: 0.2 },
+        pastilha2: { fam: 'pastilha', win: 'slide', gr: 'block', w: [0.18, 0.82, 0.33, 0.78], pal: ['#a3b1a4', '#b4bfb2', '#98a79b'], acc: '#dcdcd2', trim: '#dfe1d9', slab: 1, pod: 1, ac: 0.3, balc: 0.3, rail: 'glass', depth: 0.9, wear: 0.3, pipe: 0.3, canopy: 0 },
+        comercio0: { fam: 'plaster', win: 'slide', gr: 'shop', w: [0.22, 0.78, 0.35, 0.75], pal: ['#dcc78e', '#cf9b80', '#9db6c4', '#e2dccd', '#c38e86', '#a9bda6', '#d8d3c8'], trim: '#e6e2d8', acc: '#40464c', ac: 0.35, grille: 0.35, awn: 0.12, pipe: 0.5, wear: 0.6, slab: 1, tag: 0.5 },
+        comercio1: { fam: 'plaster', win: 'grade', gr: 'shop', w: [0.25, 0.75, 0.35, 0.75], pal: ['#d8cdb4', '#cfb892', '#bdc7cc', '#e4d0b0'], trim: '#ebe5d6', acc: '#3a3d40', ac: 0.4, awn: 0.1, pipe: 0.6, wear: 0.75, slab: 1, tag: 0.6 },
         colonial0: { fam: 'plaster', win: 'colon', gr: 'door', bay: 2.6, w: [0.3, 0.7, 0.14, 0.86], pal: ['#f4f1ea', '#f2e3a8', '#cfe0ea', '#f1d2d0'], trim: '#ffffff', acc: '#2f5fa8', balc: 0.7, rail: 'iron', depth: 0.45, lintel: 1, sill: 0, wear: 0.35, pipe: 0.2, canopy: 0 },
         colonial1: { fam: 'plaster', win: 'colon', gr: 'shop', bay: 2.6, w: [0.3, 0.7, 0.14, 0.86], pal: ['#f2cf4a', '#e8a87c', '#f4f1ea', '#b8d8b0'], trim: '#ffffff', acc: '#3f7a3a', balc: 0.6, rail: 'iron', depth: 0.45, lintel: 1, sill: 0, wear: 0.45, pipe: 0.2, canopy: 0 },
         colonial2: { fam: 'plaster', win: 'colon', gr: 'door', bay: 2.6, w: [0.3, 0.7, 0.14, 0.86], pal: ['#f4f1ea', '#e9dcc4', '#f0e6d8'], trim: '#ffffff', acc: '#a83a32', balc: 0.6, rail: 'iron', depth: 0.45, lintel: 1, sill: 0, wear: 0.4, pipe: 0.2, canopy: 0 },
         azulejo0: { fam: 'azulejo', win: 'colon', gr: 'door', bay: 2.6, w: [0.3, 0.7, 0.14, 0.86], pal: ['#f4f2ec'], mat2: '#2a55a0', trim: '#ffffff', acc: '#2a55a0', balc: 0.6, rail: 'iron', depth: 0.45, lintel: 1, sill: 0, wear: 0.25, pipe: 0.2, canopy: 0 },
-        house0:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#e8dcb8', '#efe2c0', '#e2d4ae'], trim: '#fbf8ee', acc: '#3f6b4a', flower: 0.45, wear: 0.3 },
-        house1:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#9fb8cc', '#a8c0d2', '#96b0c4'], trim: '#f2f4f6', acc: '#2f4a6b', flower: 0.4, wear: 0.3 },
-        house2:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#d9a58b', '#e0ae92', '#d29c82'], trim: '#fff3e6', acc: '#5a3b2e', flower: 0.4, wear: 0.35 },
-        house3:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#b4d0ae', '#bcd6b6', '#aac8a4'], trim: '#f6faf0', acc: '#7a3b3b', flower: 0.5, wear: 0.3 },
+        house0:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#e8dcb8', '#efe2c0', '#e2d4ae'], trim: '#fbf8ee', acc: '#3f6b4a', flower: 0.12, wear: 0.3 },
+        house1:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#9fb8cc', '#a8c0d2', '#96b0c4'], trim: '#f2f4f6', acc: '#2f4a6b', flower: 0.12, wear: 0.3 },
+        house2:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#d9a58b', '#e0ae92', '#d29c82'], trim: '#fff3e6', acc: '#5a3b2e', flower: 0.12, wear: 0.35 },
+        house3:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#b4d0ae', '#bcd6b6', '#aac8a4'], trim: '#f6faf0', acc: '#7a3b3b', flower: 0.12, wear: 0.3 },
         modern0:  { fam: 'plaster', win: 'slide', gr: 'garage', bay: 3.5, w: [0.1, 0.9, 0.26, 0.82], pal: ['#f4f4f2', '#ecebe6', '#e6e8ea'], trim: '#3a3c40', acc: '#8a6a48', ac: 0.15, wear: 0.15, sill: 0, brise: 1, pipe: 0, canopy: 0.6 },
         modern1:  { fam: 'plaster', win: 'slide', gr: 'garage', bay: 3.5, w: [0.1, 0.9, 0.26, 0.82], pal: ['#4a4d52', '#56595e', '#3f4246'], trim: '#1e2024', acc: '#9a7650', ac: 0.15, wear: 0.12, sill: 0, brise: 2, pipe: 0, canopy: 0.6 },
         // LAGOA: o residencial de luxo (janelão do piso ao teto e a sacada em todo andar)
@@ -92,8 +101,10 @@ const Walls3D = {
         // GALPÕES: chapa ondulada (também o celeiro e a madeira do campo)
         metal0:   { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#8d9aa6', '#84919d', '#96a2ad'], trim: '#4a5560', glass: '#27323d', occ: 'office', sill: 0, wear: 0.5, pipe: 0.2, canopy: 0 },
         metal1:   { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#b9a98e', '#b0a086', '#c2b296'], trim: '#5a5040', glass: '#27323d', occ: 'office', sill: 0, wear: 0.6, pipe: 0.2, canopy: 0 },
-        galpao0:  { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#6f7a85', '#8a8f94', '#5f6a74', '#7a8a7a'], trim: '#3a4048', glass: '#27323d', occ: 'office', sill: 0, wear: 0.75, pipe: 0.4, tag: 0.4, canopy: 0 },
-        barn0:    { fam: 'metal', win: 'wood', gr: 'garage', w: [0.38, 0.62, 0.45, 0.8], pal: ['#9a3a2c', '#a24030', '#8e352a'], trim: '#ece4d4', acc: '#ece4d4', sill: 0, wear: 0.6, pipe: 0, canopy: 0 },
+        galpao0:  { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#8a9399', '#9a9c9a', '#7f8a90', '#94998f'], trim: '#4a5056', glass: '#27323d', occ: 'office', sill: 0, wear: 0.6, pipe: 0.4, tag: 0.4, canopy: 0 },
+        // the port warehouse of 1910: plaster the colour of sand, tall arched openings with green or blue leaves
+        armazem0: { fam: 'plaster', win: 'colon', gr: 'garage', bay: 4, w: [0.26, 0.74, 0.12, 0.88], pal: ['#d8c8a6', '#cdbf9f', '#d9d3c4', '#c9b79a'], trim: '#e6e0d2', acc: '#4f6a5e', lintel: 1, sill: 0, wear: 0.75, pipe: 0.4, tag: 0.5, canopy: 0, slab: 1 },
+        barn0:    { fam: 'metal', win: 'wood', gr: 'garage', w: [0.38, 0.62, 0.45, 0.8], pal: ['#8c5648', '#95604f', '#7f4e42'], trim: '#ddd6c8', acc: '#ddd6c8', sill: 0, wear: 0.6, pipe: 0, canopy: 0 },
         wood0:    { fam: 'wood', win: 'wood', gr: 'door', w: [0.36, 0.64, 0.38, 0.78], pal: ['#8a6238', '#7e5a34', '#94693e'], trim: '#5a3e22', acc: '#4a6a3a', sill: 1, wear: 0.5, pipe: 0 },
         wood1:    { fam: 'wood', win: 'wood', gr: 'door', w: [0.36, 0.64, 0.38, 0.78], pal: ['#8d8a80', '#85827a', '#96938a'], trim: '#5c5a54', acc: '#6a5a48', sill: 1, wear: 0.6, pipe: 0 },
         // FAVELA: tijolo baiano aparente com pilar e viga, reboco pintado descascando; cada janela de um jeito
@@ -108,12 +119,12 @@ const Walls3D = {
         fav8:     { fam: 'peel', win: 'mix', gr: 'favmix', w: [0.34, 0.66, 0.36, 0.74], pal: ['#e88a3c', '#ee9446', '#df8034'], mat2: '#c8642e', cover: 0.75, half: 1, pil: 1, ac: 0.12, acFloor: 0, awn: 0.08, balc: 0.1, rail: 'iron', depth: 1.0, pipe: 0.25, wear: 0.65, tag: 0.3, canopy: 0.3 },
         fav9:     { fam: 'peel', win: 'mix', gr: 'favmix', w: [0.34, 0.66, 0.36, 0.74], pal: ['#9cc0da', '#a6c8e0', '#92b6d0'], mat2: '#c8642e', cover: 0.62, pil: 1, ac: 0.14, acFloor: 0, awn: 0.06, balc: 0.1, rail: 'wall', depth: 1.0, pipe: 0.25, wear: 0.7, tag: 0.7, canopy: 0.3 },
         // MORRO DO MIRANTE: reboco de cor viva, janela de madeira ou veneziana
-        vid0:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#e98ab0', '#ee94b8', '#e280a8'], trim: '#fff2f6', acc: '#3a6fb0', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
-        vid1:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f2cf4a', '#f6d65a', '#eac442'], trim: '#fffbe8', acc: '#2f8a5a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
-        vid2:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#4cc3c0', '#56cbc8', '#42b8b5'], trim: '#effcfb', acc: '#d9573a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
-        vid3:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f08a3c', '#f49446', '#e88034'], trim: '#fff1e2', acc: '#3a4f8a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
-        vid4:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#a98ad8', '#b294de', '#a080d0'], trim: '#f6f0ff', acc: '#e8c22c', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15 },
-        vid5:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#7fc46a', '#88cc72', '#76ba62'], trim: '#f2fbee', acc: '#b0453a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15 },
+        vid0:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#e98ab0', '#ee94b8', '#e280a8'], trim: '#fff2f6', acc: '#3a6fb0', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid1:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f2cf4a', '#f6d65a', '#eac442'], trim: '#fffbe8', acc: '#2f8a5a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid2:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#4cc3c0', '#56cbc8', '#42b8b5'], trim: '#effcfb', acc: '#d9573a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid3:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#f08a3c', '#f49446', '#e88034'], trim: '#fff1e2', acc: '#3a4f8a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid4:     { fam: 'plaster', win: 'shut', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#a98ad8', '#b294de', '#a080d0'], trim: '#f6f0ff', acc: '#e8c22c', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'iron', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
+        vid5:     { fam: 'plaster', win: 'wood', gr: 'door', w: [0.33, 0.67, 0.34, 0.78], pal: ['#7fc46a', '#88cc72', '#76ba62'], trim: '#f2fbee', acc: '#b0453a', awn: 0.12, ac: 0.08, flower: 0.25, balc: 0.1, rail: 'wall', depth: 0.9, wear: 0.45, tag: 0.15, keep: 0.62 },
         // ROÇA E SERRA: casa caiada com o tijolo aparecendo, taipa, chalé enxaimel, casarão de pedra
         caipira0: { fam: 'peel', win: 'wood', gr: 'door', w: [0.34, 0.66, 0.34, 0.78], pal: ['#efe9dc', '#f2ede2', '#e8e0d0'], mat2: '#c0603a', cover: 0.84, acc: '#2f5fa8', trim: '#2f5fa8', sill: 0, wear: 0.55, pipe: 0, canopy: 0 },
         caipira1: { fam: 'peel', win: 'wood', gr: 'door', w: [0.34, 0.66, 0.34, 0.78], pal: ['#f1e1b8', '#f4e6c2', '#eadaae'], mat2: '#c0603a', cover: 0.8, acc: '#3f7a3a', trim: '#3f7a3a', sill: 0, wear: 0.55, pipe: 0, canopy: 0 },
@@ -134,19 +145,23 @@ const Walls3D = {
         colonial0: { kind: 'house', wall: '#f4f1ea', trim: '#ffffff', shutter: '#2f5fa8' }, colonial1: { kind: 'house', wall: '#f2cf4a', trim: '#ffffff', shutter: '#3f7a3a' },
         colonial2: { kind: 'house', wall: '#f4f1ea', trim: '#ffffff', shutter: '#a83a32' }, azulejo0: { kind: 'house', wall: '#dfe6f0', trim: '#ffffff', shutter: '#2a55a0' },
         modern0: { kind: 'house', wall: '#f4f4f2', trim: '#3a3c40', shutter: '#8a6a48' }, modern1: { kind: 'house', wall: '#4a4d52', trim: '#1e2024', shutter: '#9a7650' },
-        galpao0: { kind: 'metal', a: '#6f7a85', b: '#5f6a74', hi: '#8a96a0' },
+        galpao0: { kind: 'metal', a: '#8a9399', b: '#7f8a90', hi: '#a3abb0' },
+        torre0: { kind: 'concrete', wall: '#c9c4b8', glass: '#33414f' }, torre1: { kind: 'concrete', wall: '#dcd8ce', glass: '#33414f' },
+        orla0: { kind: 'concrete', wall: '#ebe6da', glass: '#3a4854' }, orla1: { kind: 'concrete', wall: '#dcd8cc', glass: '#3a4854' },
+        orla2: { kind: 'resid', wall: '#ece8de', glass: '#3c4b57', rail: '#d8d4ca', slab: '#dcd8ce' }, armazem0: { kind: 'house', wall: '#d8c8a6', trim: '#e6e0d2', shutter: '#4f6a5e' },
     },
 
     // as chaves de compilação de um estilo (o que o shader dele inclui)
     FLAGS0: { W3WG: false, W3WB: false, W3WW: false, W3WS: false, W3WO: false, W3WT: false, W3WC: false, W3WL: false, W3WR: false, W3WH: false, W3WK: false, W3WX: false, W3WD: false,
-        W3MIX: false, W3D1: false, W3D2: false, W3D3: false, W3D4: false, W3D5: false, W3PIL: false, W3TAG: false, W3AC: false, W3SILL: false, W3LINT: false, W3OFF: false },
+        W3MIX: false, W3D1: false, W3D2: false, W3D3: false, W3D4: false, W3D5: false, W3PIL: false, W3TAG: false, W3AC: false, W3SILL: false, W3LINT: false, W3OFF: false, W3POD: false, W3SLAB: false },
     flags(st) {
         const W = st.winId === 12 ? [1, 2, 3, 8, 14] : [st.winId], N = { 1: 'W3WG', 2: 'W3WB', 3: 'W3WW', 4: 'W3WS', 5: 'W3WO', 6: 'W3WT', 7: 'W3WC', 8: 'W3WL', 9: 'W3WR', 10: 'W3WH', 11: 'W3WK', 13: 'W3WX', 14: 'W3WD' };
-        const D = { 0: [], 1: [1], 2: [2], 3: [4], 4: [5, 1], 5: [1, 3, 2] }[st.grId] || [], F = {};
+        const D = { 0: [], 1: [1], 2: [2], 3: [4], 4: [5, 1], 5: [1, 3, 2], 6: [4, 5] }[st.grId] || [], F = {};
         for (const w of W) F[N[w]] = true;
         for (const k of D) F['W3D' + k] = true;
         F.W3MIX = st.winId === 12; F.W3PIL = !!st.pil && (st.famId === 2 || st.famId === 3); F.W3TAG = st.tag > 0; F.W3AC = st.ac > 0;
         F.W3SILL = !!st.sill; F.W3LINT = !!st.lintel; F.W3OFF = st.occ === 'office';
+        F.W3POD = !!st.pod; F.W3SLAB = !!st.slab && (st.famId === 1 || st.famId === 11);
         return F;
     },
     style(key) {
@@ -155,7 +170,8 @@ const Walls3D = {
         const s = Object.assign({}, this.DEF, this.STYLES[key] || this.STYLES.concrete0);
         const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
         s.key = key; s.famId = this.FAM[s.fam]; s.winId = this.WIN[s.win]; s.grId = this.GR[s.gr];
-        s.palRGB = s.pal.map(rgb); s.trimRGB = rgb(s.trim); s.glassRGB = rgb(s.glass); s.accRGB = rgb(s.acc); s.mat2RGB = rgb(s.mat2);
+        const worn = (h) => (typeof SunFade !== 'undefined' ? SunFade.hex(h, s.keep) : rgb(h));
+        s.palRGB = s.pal.map(worn); s.trimRGB = rgb(s.trim); s.glassRGB = rgb(s.glass); s.accRGB = worn(s.acc); s.mat2RGB = worn(s.mat2);
         return (C[key] = s);
     },
     // HASH INTEIRO (0..1): a mesma conta, exata, no shader (w3i) — quem decide a folha, a grade, o ar, o toldo de cada janela
@@ -195,9 +211,9 @@ const Walls3D = {
     add(lot, y) { (this._list || (this._list = [])).push({ lot, y }); },
 
     // O lugar da janela (i, j) do lado F — o MESMO cálculo do shader (térreo, tipo da janela na mistura, a folha, o ar…).
-    // → { R: [x0, x1, y0, y1] (frações da baia e do andar), door (0 janela, 1 porta, 2 porta de aço, 3 portão, 4 portaria, 5 garagem), wk (tipo) }
+    // → { R: [x0, x1, y0, y1] (frações da baia e do andar), door (0 janela, 1 porta, 2 porta de aço, 3 portão, 4 portaria, 5 garagem, 6 só parede), wk (tipo) }
     // (R só é lido: os vãos fixos são constantes, e o da porta fica guardado pela largura da baia)
-    HOLE: { steel: [0.06, 0.94, 0, 0.8], lobby: [0.04, 0.96, 0, 0.86], garage: [0.1, 0.9, 0, 0.76], gate: [0.15, 0.85, 0, 0.72], shut: [0.1, 0.9, 0, 0.75] },
+    HOLE: { steel: [0.06, 0.94, 0, 0.8], lobby: [0.04, 0.96, 0, 0.86], garage: [0.1, 0.9, 0, 0.76], gate: [0.15, 0.85, 0, 0.72], shut: [0.1, 0.9, 0, 0.75], none: [-9, -9, -9, -9] },
     _doors: new Map(),
     cell(st, i, j, k) {
         const B = st.bay, ih = this.ih, H = this.HOLE, h1 = ih(i, j, k);
@@ -209,6 +225,7 @@ const Walls3D = {
             else if (g === 2) { door = 2; R = H.steel; }
             else if (g === 3) { door = 4; R = H.lobby; }
             else if (g === 4) { if (h1 < 0.5) { door = 5; R = H.garage; } else if (h1 < 0.72) { door = 1; R = dr; } }
+            else if (g === 6) { if (h1 < 0.3) { door = 4; R = H.lobby; } else if (h1 < 0.5) { door = 5; R = H.garage; } else { door = 6; R = H.none; } }
             else if (g === 5) { if (h1 < 0.3) { door = 1; R = dr; } else if (h1 < 0.42) { door = 3; R = H.gate; } else if (h1 < 0.52) { door = 2; R = H.shut; } }
         }
         if (wk === 12) { const hk = ih(i + 5, j + 13, k + 1); wk = hk < 0.28 ? 1 : hk < 0.46 ? 2 : hk < 0.62 ? 3 : hk < 0.78 ? 8 : hk < 0.86 ? 14 : 1; }
@@ -418,7 +435,7 @@ const Walls3D = {
         const X = F.ox + F.tx * s + F.nx * out, Z = F.oz + F.tz * s + F.nz * out;
         return [F.nx * sx, 0, F.nz * sx, 0, 0, sy, 0, 0, F.tx * sz, 0, F.tz * sz, 0, X, y, Z, 1];
     },
-    AWN: [[0.78, 0.16, 0.14], [0.15, 0.48, 0.25], [0.16, 0.32, 0.62], [0.92, 0.55, 0.12], [0.45, 0.2, 0.42], [0.22, 0.52, 0.6]],
+    AWN: [[0.5, 0.24, 0.21], [0.25, 0.37, 0.29], [0.27, 0.35, 0.46], [0.72, 0.64, 0.5], [0.8, 0.77, 0.7], [0.42, 0.42, 0.42]],      // (canvas: wine, bottle green, navy, sand, raw, grey)
     _face(F, band, put) {
         const st = F.st, FH = this.FH, FR = this.FRAME, ih = this.ih, k = F.k, yb = F.yb, bw = F.bw, scl = bw / st.bay;
         const trim = st.trimRGB, white = [0.92, 0.92, 0.9], steel = [0.55, 0.57, 0.6], concrete = [0.72, 0.7, 0.66];
@@ -442,6 +459,7 @@ const Walls3D = {
             if (j < F.hid[i]) continue;
             const c = this.cell(st, i, j, k), R = c.R, x0 = (i + R[0]) * bw, x1 = (i + R[1]) * bw, y0 = yb + j * FH + R[2] * FH, y1 = yb + j * FH + R[3] * FH;
             const cx = (x0 + x1) / 2, w = x1 - x0, h = y1 - y0, wk = c.wk;
+            if (c.door === 6) continue;
             if (c.door) {
                 // relógio de luz ao lado da porta e o fio subindo (o "gato" chega aqui): favela e casas simples
                 if (c.door === 1 && band === 0 && (st.fam === 'peel' || st.fam === 'bloco') && ih(i + 9, 2, k + 4) < 0.7) {
@@ -467,19 +485,19 @@ const Walls3D = {
                 if (hF < st.flower && j >= 0 && (wk === 4 || wk === 13 || wk === 7 || wk === 3)) {
                     const fy = y0 - FR - 0.07 - 0.13;
                     put('box', this._mx(F, cx, fy, 0, w + 0.1, 0.26, 0.24), [0.55, 0.36, 0.22], 5);
-                    put('flowers', this._mx(F, cx, fy + 0.13, 0, w + 0.02, 0.3, 0.22), [[0.92, 0.2, 0.32], [0.98, 0.82, 0.2], [0.95, 0.5, 0.7], [1, 1, 1], [0.6, 0.3, 0.85]][Math.floor(ih(i, j + 1, k + 2) * 5)], 7);
+                    put('flowers', this._mx(F, cx, fy + 0.13, 0, w + 0.02, 0.3, 0.22), [[0.72, 0.28, 0.32], [0.82, 0.7, 0.34], [0.78, 0.5, 0.6], [0.9, 0.9, 0.86], [0.55, 0.38, 0.62]][Math.floor(ih(i, j + 1, k + 2) * 5)], 7);
                 }
             }
             // ar-condicionado: o de janela (na parte de baixo do vão) ou o split num suporte embaixo do peitoril
             if (c.hA < st.ac && j >= st.acFloor && !flat && wk !== 14 && wk !== 11) {
                 const acc = [0.88, 0.88, 0.85];
-                if (c.hA < st.ac * 0.45) put('acw', this._mx(F, cx, y0 + 0.2, 0, 1, 1, 1), acc, 3);
+                if (c.hA < st.ac * 0.45) put('acw', this._mx(F, cx, y0 + 0.2, 0, 1, 1, 1), acc, 8);
                 else if (y0 - FR - 0.16 - 0.55 > yb + j * FH - 0.05) put('ac', this._mx(F, cx, y0 - FR - 0.16 - 0.275, 0, 1, 1, 1), acc, 3);
             }
-            // toldo listrado sobre a janela
-            if (ih(i + 3, j + 23, k + 13) < st.awn && !flat) put('awning', this._mx(F, cx, y1 + FR + 0.05, 0, w + 0.35, 1, 1), this.AWN[Math.floor(ih(i + 1, j, k + 5) * this.AWN.length)], 2);
+            // toldo de lona sobre a janela
+            if (ih(i + 3, j + 23, k + 13) < st.awn && !flat) put('awning', this._mx(F, cx, y1 + FR + 0.05, 0, w + 0.35, 1, 1), this.AWN[Math.floor(ih(i + 1, j, k + 5) * this.AWN.length)], 0);
             // sacada desta janela
-            if (!fullBalc && j >= 1 && ih(i + 7, j + 31, k + 5) < st.balc) {
+            if (!fullBalc && j >= 1 && ih(i + 7, 36, k + 5) < st.balc) {      // (in columns: the plan of the flat repeats on every floor)
                 const y = yb + j * FH, bw2 = Math.min(bw - 0.1, w + 1.0);
                 put('box', this._mx(F, cx, y - 0.07, 0, bw2, 0.14, D), st.fam === 'peel' || st.fam === 'bloco' || st.rail === 'wall' ? [0.64, 0.62, 0.58] : white, 0);
                 this._rail(F, cx, bw2, y, D, st, put, band);
@@ -494,7 +512,7 @@ const Walls3D = {
             return;
         }
         const kind = st.rail === 'iron' ? 'grid' : 'panel', code = st.rail === 'glass' ? 4 : st.rail === 'iron' ? 6 : 0;
-        const col = st.rail === 'glass' ? [0.75, 0.86, 0.9] : st.rail === 'iron' ? [0.16, 0.16, 0.17] : [0.86, 0.84, 0.8];
+        const col = st.rail === 'glass' ? [0.66, 0.71, 0.71] : st.rail === 'iron' ? [0.16, 0.16, 0.17] : [0.86, 0.84, 0.8];
         const t = st.rail === 'wall' ? 0.12 : 0.035, hh = st.rail === 'wall' ? 0.95 : 1.0;
         put(kind, this._mx(F, s, y + hh / 2, D - t / 2, w, hh, t), col, code);
         for (const sx of [-1, 1]) put(kind, this._mxSide(F, s + sx * (w / 2 - t / 2), y + hh / 2, D / 2, D, hh, t), col, code);
@@ -757,10 +775,11 @@ const Walls3D = {
                                     float s = step(0.5, fract(w3L.x / 0.5 + 0.25));
                                     baseColor.rgb = mix(baseColor.rgb, vec3(0.93, 0.92, 0.88) * (baseColor.r + baseColor.g + baseColor.b > 0.9 ? 1.0 : 0.62), s);
                                 } else if (code < 3.5) {
-                                    float fr = smoothstep(-0.3, -0.34, w3L.z);
-                                    float sl = 1.0 - 0.35 * step(0.55, fract(w3L.x / 0.028)) * step(abs(w3L.y), 0.2);
-                                    float r = length(w3L.xy - vec2(-0.1, 0.0)), fan = step(r, 0.2) * (0.55 + 0.45 * step(0.5, fract(r / 0.03)));
-                                    baseColor.rgb *= mix(1.0, mix(sl, 0.45 + 0.4 * fan, step(r, 0.2) * step(w3L.y, 0.22)), fr);
+                                    float fr = smoothstep(-0.3, -0.34, w3L.z), dt = 1.0 - smoothstep(0.008, 0.026, max(w3F.x, w3F.y));
+                                    float r = length(w3L.xy - vec2(-0.1, 0.0));
+                                    float fan = 0.36 + 0.3 * mix(0.5, smoothstep(0.3, 0.6, abs(fract(r / 0.034) - 0.5) * 2.0), dt) + 0.2 * (1.0 - smoothstep(0.03, 0.05, r));
+                                    float sl = 1.0 - 0.3 * mix(0.45, step(0.55, fract(w3L.y / 0.035)), dt) * step(0.15, w3L.x) * step(abs(w3L.y), 0.2);
+                                    baseColor.rgb *= mix(1.0, r < 0.21 ? fan : sl, fr);
                                 } else if (code < 4.5) {
                                     float top = smoothstep(0.44, 0.46, w3L.y);
                                     baseColor.rgb = mix(baseColor.rgb * (0.85 + 0.25 * smoothstep(-0.5, 0.5, w3L.y)), vec3(0.8, 0.82, 0.84), top);
@@ -772,6 +791,9 @@ const Walls3D = {
                                     float ps = 0.11 * exp2(ceil(max(log2(max(fp.x, 0.0001) / 0.0176), 0.0)));
                                     float bar = step(fract(w3L.x / ps), 0.16) + step(0.5 - max(0.03, fp.y), abs(w3L.y)) + step(abs(w3L.y - 0.05), 0.012) * step(fp.y, 0.024);
                                     if (bar < 0.5) discard;
+                                } else if (code > 7.5) {
+                                    float fr = smoothstep(-0.26, -0.29, w3L.z), dt = 1.0 - smoothstep(0.01, 0.03, w3F.y);
+                                    baseColor.rgb *= 1.0 - fr * 0.42 * mix(0.45, step(0.5, fract(w3L.y / 0.042)), dt) * step(abs(w3L.x), 0.27) * step(-0.17, w3L.y) * step(w3L.y, 0.1);
                                 } else {
                                     vec2 c = floor(w3L.xy * vec2(26.0, 30.0));
                                     float h = w3bh(c + floor(w3L.z * 30.0));
@@ -939,6 +961,7 @@ if (wfK.w > 5.0) {
         else if (gt > 1.5 && gt < 2.5) { door = 2.0; R = vec4(0.06, 0.94, 0.0, 0.8); }
         else if (gt > 2.5 && gt < 3.5) { door = 4.0; R = vec4(0.04, 0.96, 0.0, 0.86); }
         else if (gt > 3.5 && gt < 4.5) { if (h1 < 0.5) { door = 5.0; R = vec4(0.1, 0.9, 0.0, 0.76); } else if (h1 < 0.72) { door = 1.0; R = DR; } }
+        else if (gt > 5.5) { if (h1 < 0.3) { door = 4.0; R = vec4(0.04, 0.96, 0.0, 0.86); } else if (h1 < 0.5) { door = 5.0; R = vec4(0.1, 0.9, 0.0, 0.76); } else { door = 6.0; R = vec4(-9.0); } }
         else if (gt > 4.5) { if (h1 < 0.3) { door = 1.0; R = DR; } else if (h1 < 0.42) { door = 3.0; R = vec4(0.15, 0.85, 0.0, 0.72); } else if (h1 < 0.52) { door = 2.0; R = vec4(0.1, 0.9, 0.0, 0.75); } }
     }
 #if defined(W3MIX)
@@ -1081,6 +1104,21 @@ if (wfK.w > 5.0) {
 #endif
     }
 
+#if defined(W3SLAB)
+    if (yl > 1.0) col = mix(col, wfT.rgb * 0.93, w3Box(U.y, 0.0, 0.052, fa.y / 6.0));
+#endif
+#if defined(W3POD)
+    if (j < 0.5) {
+        vec2 gf;
+        vec4 gs = w3bond(vec2(Wp.x, yl), vec2(0.9, 0.6), 0.0, gf);
+        float gk = w3h(floor(base.rg * 255.0 + 0.5) + 7.0), gh = w3h(gs.xy + sd);
+        vec3 gc = gk < 0.4 ? vec3(0.3, 0.29, 0.28) : (gk < 0.75 ? vec3(0.56, 0.53, 0.5) : vec3(0.68, 0.61, 0.53));
+        gc *= (0.94 + 0.12 * gh) * (0.88 + 0.24 * w3h(floor(Wp * 80.0)) * w3det(0.03, fw) + 0.12 * (1.0 - w3det(0.03, fw)));
+        gc *= 1.0 - 0.4 * (1.0 - smoothstep(0.003, 0.008, gs.w)) * w3det(0.06, fw);
+        col = mix(wfT.rgb * 0.9, gc, 1.0 - w3cov(yl, 2.82, 3.2, fa.y));
+    }
+#endif
+
     // pichação (favela e comércio): rabiscos no térreo
 #if defined(W3TAG)
     if (wfQ.w > w3h(vec2(kk, 9.0)) && yl < 2.4 && yl > 0.5) {
@@ -1154,13 +1192,17 @@ if (wfK.w > 5.0) {
         // ---- o vão (janela ou porta): o vidro e, por cima, o DESENHO do vão lido do ATLAS (Walls3D.atlas: barras, caixilho, tábuas,
         // veneziana, chapa canelada, portão, o arco da colonial) — uma leitura de textura no lugar das contas de cada tipo
         float cs = clamp(abs(dot(normalW, viewDirectionW)), 0.0, 1.0), fres = (1.0 - cs) * (1.0 - cs);
-        vec3 sky = mix(vec3(0.46, 0.56, 0.68), vec3(0.84, 0.88, 0.94), clamp(q.y * 0.75 + fres * 0.4, 0.0, 1.0));
         vec3 g = (wfG.rgb * 0.6 + 0.03) * (0.8 + 0.2 * smoothstep(0.0, 0.5, q.y));
         float hs = w3h(vec2(ix + kk * 131.0, j * 3.0 + 0.5));
-        w3R = sky * (0.26 + 0.55 * fres) + 0.12 * smoothstep(0.9, 1.0, sin((p.x * 1.2 + p.y) * 2.6 + hs * 20.0)) * dM;
+        vec3 rf = reflect(-viewDirectionW, normalW);
+        float el = rf.y / max(length(rf.xz), 0.05) + (hs - 0.5) * 0.14 + (q.x > 0.5 ? 0.02 : 0.0);
+        float roofs = 0.16 + 0.34 * w3h(vec2(floor(atan(rf.x, rf.z) * 5.0), 3.0));
+        vec3 sky = mix(vec3(0.3, 0.3, 0.29), mix(vec3(0.72, 0.78, 0.84), vec3(0.46, 0.57, 0.7), clamp(el * 0.6, 0.0, 1.0)), smoothstep(roofs - 0.03, roofs + 0.03, el));
+        w3R = sky * (0.2 + 0.6 * fres);
         float curt = (hs < 0.38 && !fl0 && door < 0.5) ? max(1.0 - step(0.18 + 0.12 * hs, q.x), step(0.82 - 0.12 * hs, q.x)) : 0.0;
-        vec3 cc = hs < 0.1 ? vec3(0.7, 0.25, 0.2) : (hs < 0.2 ? vec3(0.86, 0.82, 0.72) : (hs < 0.3 ? vec3(0.3, 0.45, 0.5) : vec3(0.6, 0.5, 0.36)));
+        vec3 cc = hs < 0.06 ? vec3(0.56, 0.42, 0.36) : (hs < 0.22 ? vec3(0.88, 0.86, 0.8) : (hs < 0.3 ? vec3(0.5, 0.56, 0.58) : vec3(0.72, 0.66, 0.56)));
         g = mix(g, cc * 0.55, curt * 0.6);
+        if (door < 0.5 && hs > 0.8) g = mix(g, vec3(0.66, 0.64, 0.58) * (0.88 + 0.12 * step(0.5, fract(p.y / 0.12))), 0.8 * step(1.0 - (hs - 0.8) * 4.5, q.y));
         float rv = fl0 ? 0.08 : 0.16;
         float rvs = 1.0 - 0.42 * (1.0 - smoothstep(0.0, rv, b.y - p.y)) - 0.2 * (1.0 - smoothstep(0.0, rv * 0.6, p.x - a.x));
         g *= rvs; w3R *= rvs;
@@ -1169,8 +1211,8 @@ if (wfK.w > 5.0) {
         float tile = 21.0;
         vec3 sC = wfS.rgb;
         if (door > 0.5) {
-            if (door < 1.5) { tile = 17.0; sC = h2 < 0.3 ? vec3(0.42, 0.27, 0.16) : (h2 < 0.5 ? wfS.rgb : (h2 < 0.72 ? vec3(0.86, 0.86, 0.84) : vec3(0.24, 0.34, 0.5))); }
-            else if (door < 2.5 || door > 4.5) { tile = 18.0; sC = h2 < 0.55 ? vec3(0.58, 0.6, 0.62) : (h2 < 0.75 ? wfS.rgb * 1.2 : vec3(0.36, 0.46, 0.58)); }
+            if (door < 1.5) { tile = 17.0; sC = h2 < 0.3 ? vec3(0.42, 0.27, 0.16) : (h2 < 0.5 ? wfS.rgb : (h2 < 0.72 ? vec3(0.82, 0.82, 0.79) : vec3(0.3, 0.36, 0.42))); }
+            else if (door < 2.5 || door > 4.5) { tile = 18.0; sC = h2 < 0.55 ? vec3(0.58, 0.6, 0.62) : (h2 < 0.75 ? wfS.rgb * 1.2 : vec3(0.47, 0.5, 0.52)); }
             else if (door < 3.5) { tile = 19.0; sC = wfS.rgb * 0.9; barC = vec3(0.3, 0.31, 0.33); }
             else { tile = 20.0; barC = vec3(0.3, 0.32, 0.35); }
         }

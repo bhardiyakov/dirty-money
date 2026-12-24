@@ -426,19 +426,44 @@ const Landmarks = {
             const p = st.outer[i - 1], q = st.outer[i], bt = wb._batch('trim', p[0], p[1]);
             this._beam(bt, [p[0], 0.1, p[1]], [q[0], 0.1, q[1]], 0.26, c('#d6d3cb'));
         }
-        for (const k of this.kiosks) {
-            const bt = wb._batch('trim', k.x, k.z);
-            bt.solid(k.x - 1.5, k.z - 1.5, k.x + 1.5, k.z + 1.5, 0, 2.4, c(k.c));
-            bt.solid(k.x - 1.6, k.z - 1.6, k.x + 1.6, k.z + 1.6, 0.95, 1.1, c('#f4efe2'));
-            bt.solid(k.x - 2.4, k.z - 2.4, k.x + 2.4, k.z + 2.4, 2.4, 2.75, c('#c99a52'));
-            bt.solid(k.x - 1.9, k.z - 1.9, k.x + 1.9, k.z + 1.9, 2.75, 3.05, c('#a8783a'));
+        for (const k of this.kiosks) this._kiosk(wb._batch('trim', k.x, k.z), k.x, k.z, SunFade.hex(k.c, SunFade.SIGN));
+        for (const t of this.towers) this._lifeguardPost(wb._batch('trim', t.x, t.z), t.x, t.z);
+    },
+
+    // A KIOSK of the sea front: open on its four sides, a counter of wooden slats around the kitchen, slim posts and a flat white roof much
+    // wider than the counter, with the band of the brand on its edge.
+    _kiosk(b, x, z, brand) {
+        const c = this._c.bind(this), box = (r, y0, y1, colour) => b.solid(x - r, z - r, x + r, z + r, y0, y1, colour), wood = c('#8d7356'), slat = c('#7a6249'), steel = c('#a9adaf');
+        box(2.1, 0, 0.12, c('#a39f96'));
+        for (const [w, d, ox, oz] of [[1.5, 0.22, 0, -1.28], [1.5, 0.22, 0, 1.28], [0.22, 1.06, -1.28, 0], [0.22, 1.06, 1.28, 0]]) {      // (the counter: a ring, one walks around it)
+            b.solid(x + ox - w, z + oz - d, x + ox + w, z + oz + d, 0.12, 1.04, wood);
+            for (const y of [0.32, 0.56, 0.8]) b.solid(x + ox - w - 0.02, z + oz - d - 0.02, x + ox + w + 0.02, z + oz + d + 0.02, y, y + 0.05, slat);
+            b.solid(x + ox - w - 0.1, z + oz - d - 0.1, x + ox + w + 0.1, z + oz + d + 0.1, 1.04, 1.1, c('#d8d3c7'));
         }
-        for (const t of this.towers) {
-            const bt = wb._batch('trim', t.x, t.z);
-            for (const [ax, az] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) this._beam(bt, [t.x + ax, 0, t.z + az], [t.x + ax * 0.7, 2.6, t.z + az * 0.7], 0.22, c('#f2f2f2'));
-            bt.solid(t.x - 1.2, t.z - 1.2, t.x + 1.2, t.z + 1.2, 2.6, 4.2, c('#e1342b'));
-            bt.solid(t.x - 1.4, t.z - 1.4, t.x + 1.4, t.z + 1.4, 4.2, 4.5, c('#f7f7f7'));
+        b.solid(x - 0.62, z - 0.5, x + 0.62, z + 0.5, 0.12, 2.5, c('#cfcbc0'));                    // (the kitchen, the fridges and the shelf of bottles)
+        for (const s of [-1, 1]) {
+            b.solid(x - 0.5, z + s * 0.52 - 0.02, x + 0.5, z + s * 0.52 + 0.02, 0.2, 1.9, c('#2f3436'));
+            b.solid(x - 0.56, z + s * 0.58 - 0.06, x + 0.56, z + s * 0.58 + 0.06, 1.98, 2.3, brand);
         }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl(x + sx * 1.62, z + sz * 1.62, 0.05, 0.12, 2.5, steel, 6);
+        box(2.3, 2.5, 2.54, c('#8b8a84'));
+        box(2.42, 2.54, 2.8, brand);
+        box(2.46, 2.8, 2.88, c('#e6e3da'));
+    },
+
+    // A LIFEGUARD POST: the concrete ones of Copacabana, a closed base with the showers and the glazed look-out leaning over the sand.
+    _lifeguardPost(b, x, z) {
+        const c = this._c.bind(this), box = (rx, rz, y0, y1, colour) => b.solid(x - rx, z - rz, x + rx, z + rz, y0, y1, colour), wall = c('#dcd7ca');
+        box(1.2, 1.2, 0, 2.5, wall);
+        b.solid(x - 0.42, z - 1.23, x + 0.42, z + 1.23, 0.05, 2.05, c('#6f7477'));                   // (a door on two sides)
+        box(1.22, 1.22, 0, 0.35, c('#8f8b82'));
+        box(1.5, 1.5, 2.5, 2.72, c('#c9c4b7'));
+        box(1.3, 1.3, 2.72, 3.4, wall);
+        box(1.24, 1.24, 3.4, 4.2, c('#3b464c'));                                             // (the glass of the look-out)
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.solid(x + sx * 1.22 - 0.09, z + sz * 1.22 - 0.09, x + sx * 1.22 + 0.09, z + sz * 1.22 + 0.09, 3.4, 4.2, wall);
+        box(1.55, 1.55, 4.2, 4.42, wall);
+        box(1.33, 1.33, 2.9, 3.12, SunFade.hex('#d9482b', SunFade.SIGN));                    // (the red band of the fire brigade)
+        b.cyl(x + 0.9, z + 0.9, 0.03, 4.42, 6.4, c('#9a9da0'), 5);
     },
 
     _meshPiers(wb) {

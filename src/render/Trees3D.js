@@ -36,41 +36,44 @@ const Trees3D = {
     // eucalipto, espada-de-são-jorge, cacto, bambu e costela-de-adão — saem do sorteio por lugar (variant) ou são postas direto)
     KIND: { oak: 'oak', jungle: 'jungle', juca: 'juca', ipe: 'ipe', orchard: 'orchard', pine: 'pine', cypress: 'cypress', araucaria: 'araucaria',
         palm: 'palm', banana: 'banana', bush: 'bush', fern: 'fern', flowers: 'roadside', reed: 'reed', dry: 'dry', tuft: 'tuft',
-        mango: 'mango', flamboyant: 'flamboyant', jacaranda: 'jacaranda', quaresmeira: 'quaresmeira', imperial: 'imperial', eucalyptus: 'eucalyptus',
+        oiti: 'oiti', amendoeira: 'amendoeira', mango: 'mango', flamboyant: 'flamboyant', jacaranda: 'jacaranda', quaresmeira: 'quaresmeira', imperial: 'imperial', eucalyptus: 'eucalyptus',
         sansevieria: 'sansevieria', cactus: 'cactus', bamboo: 'bamboo', monstera: 'monstera',
         capim: 'capim', boulder: 'rock', rock: 'rock', pebbles: 'pebbles',
         // objetos do cenário que eram desenhos chapados (PropSprites): guarda-sol, monte de lixo, entulho, fardo de feno, silo
         umbrella: 'parasol', trash: 'trashpile', debris: 'rubble', hay: 'haybale', silo: 'silo', stain: 'stain' },
     // RÍGIDOS (o alfa da cor = 0,2: o shader pinta a cor lisa)
-    RIGID: new Set(['parasol', 'trashpile', 'rubble', 'haybale', 'silo', 'stain']),
+    RIGID: new Set(['parasol', 'parasolB', 'parasolY', 'trashpile', 'rubble', 'haybale', 'silo', 'stain']),
     // altura do modelo na escala 1 (u): quem põe o canteiro e o desvio do vento usam
     TALL: { eucalyptus: 30, imperial: 14, silo: 9 },
-    // A espécie de cada planta: algumas viram variações pelo lugar (sorteio estável por posição). Na cidade e nos bairros, o "carvalho"
-    // vira a árvore de rua brasileira (mangueira, flamboyant, jacarandá, quaresmeira); a palmeira, a imperial ou o coqueiro.
+    // The species of each plant: some become others by their place (a draw that is always the same for a place). In the city the 'oak' of the
+    // plan is one of the street trees of Rio: the oiti (the commonest one), the beach almond or the mango; a tree in flower is the exception
+    // (an ipê flowers a few weeks a year). A palm is an imperial one or a coconut.
     variant(kind, x, z, h) {
         const urban = typeof CityGrid !== 'undefined' && CityGrid.inCity && CityGrid.inCity(x, z);
         // APARELHO FRACO (Low; o celular): menos variações por espécie — cada espécie numa célula é uma chamada de desenho a mais
         // (no centro eram ~38 só de árvores). O carvalho da rua fica em mangueira ou carvalho, o arbusto e a pedra em um só.
         if (this.mantoNear) {
             switch (kind) {
-                case 'oak': return urban ? (h < 0.55 ? 'mango' : 'oak') : 'oak';
-                // (na cidade: um ipê só, o cipreste da praça vira carvalho e a palmeira uma só — no centro eram 6 a 8 espécies por célula)
-                case 'ipe': return urban || h < 0.6 ? 'ipe' : 'ipeY';
-                case 'cypress': if (urban) return 'oak'; break;
+                case 'oak': return urban ? (h < 0.55 ? 'oiti' : 'amendoeira') : 'oak';
+                // (na cidade: um ipê só, o cipreste da praça vira oiti e a palmeira uma só — no centro eram 6 a 8 espécies por célula)
+                case 'ipe': return urban ? (h < 0.2 ? 'ipe' : 'oiti') : h < 0.3 ? 'ipe' : 'oak';
+                case 'cypress': if (urban) return 'oiti'; break;
                 case 'palm': return 'palm';
                 case 'bush': return 'bush';
+                case 'umbrella': return 'parasol';
                 case 'rock': case 'boulder': return 'rock';
             }
         }
         switch (kind) {
-            case 'ipe': return h < 0.4 ? 'ipe' : h < 0.85 ? 'ipeY' : 'jacaranda';
-            case 'oak': return !urban ? (h < 0.6 ? 'oak' : 'mango') : h < 0.38 ? 'mango' : h < 0.78 ? 'oak' : h < 0.86 ? 'flamboyant' : h < 0.93 ? 'jacaranda' : 'quaresmeira';
+            case 'ipe': return urban ? (h < 0.12 ? 'ipe' : h < 0.2 ? 'ipeY' : h < 0.62 ? 'oiti' : 'amendoeira') : h < 0.18 ? 'ipe' : h < 0.34 ? 'ipeY' : h < 0.55 ? 'quaresmeira' : 'juca';
+            case 'oak': return !urban ? (h < 0.6 ? 'oak' : 'mango') : h < 0.44 ? 'oiti' : h < 0.7 ? 'amendoeira' : h < 0.94 ? 'mango' : 'flamboyant';
             case 'palm': return urban && h < 0.55 ? 'imperial' : 'palm';
             // PINHEIRO e CIPRESTE são exóticos: só no Alto da Serra (a araucária, o nativo) e nas praças da cidade; no mato, as nativas
             case 'pine': return typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'serra' ? (h < 0.6 ? 'araucaria' : 'pine') : h < 0.4 ? 'jungle' : h < 0.7 ? 'juca' : h < 0.85 ? 'mango' : 'oak';
             case 'cypress': return urban || (typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'serra') ? 'cypress' : 'juca';
             case 'rock': case 'boulder': return h < 0.5 ? 'rock' : 'rockB';
-            case 'bush': return h < 0.5 ? 'bush' : h < 0.75 ? 'bushR' : 'bushY';
+            case 'bush': return h < 0.76 ? 'bush' : h < 0.9 ? 'bushR' : 'bushY';
+            case 'umbrella': return h < 0.36 ? 'parasol' : h < 0.7 ? 'parasolB' : 'parasolY';
             default: return this.KIND[kind];
         }
     },
@@ -207,7 +210,7 @@ const Trees3D = {
     _mantoBake(scene, name, c) {
         let nv = 0, ni = 0;
         for (const p of c.parts) { const k = p.mats.length / 16; nv += k * p.vd.positions.length / 3; ni += k * p.vd.indices.length; }
-        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 4), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 4), T = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
         const m = new BABYLON.Matrix(), v = new BABYLON.Vector3(), o = new BABYLON.Vector3(), fr = (x) => x - Math.floor(x);
         let pv = 0, pi = 0;
         for (const p of c.parts) {
@@ -225,13 +228,14 @@ const Trees3D = {
                     N[(pv + j) * 3] = o.x; N[(pv + j) * 3 + 1] = o.y; N[(pv + j) * 3 + 2] = o.z;
                     C[(pv + j) * 4] = vc[j * 4] * kr; C[(pv + j) * 4 + 1] = vc[j * 4 + 1] * kk; C[(pv + j) * 4 + 2] = vc[j * 4 + 2] * kb; C[(pv + j) * 4 + 3] = vc[j * 4 + 3];
                 }
+                T.set(vd.uvs, pv * 2);
                 for (let j = 0; j < vi.length; j++) I[pi + j] = vi[j] + pv;
                 pv += cnt; pi += vi.length;
             }
         }
         const mesh = new BABYLON.Mesh(name, scene), vd = new BABYLON.VertexData();
         mesh._phCat = 2;
-        vd.positions = P; vd.normals = N; vd.colors = C; vd.indices = I;
+        vd.positions = P; vd.normals = N; vd.colors = C; vd.uvs = T; vd.indices = I;
         vd.applyToMesh(mesh, false);
         mesh.material = this.bakedMaterial(scene); mesh.useVertexColors = true;
         mesh.receiveShadows = true; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = false;
@@ -539,7 +543,9 @@ const Trees3D = {
         const C = this._gpuC || (this._gpuC = {}), key = model + '|' + lod;
         if (C[key]) return C[key];
         const vd = this._model(scene, model, lod), eng = scene.getEngine();
-        const vb = [['position', vd.positions, 3], ['normal', vd.normals, 3], ['color', vd.colors, 4]].map(([kind, d, size]) => [kind, new BABYLON.Buffer(eng, d, false, size), size]);
+        const parts = [['position', vd.positions, 3], ['normal', vd.normals, 3], ['color', vd.colors, 4]];
+        if (vd.uvs) parts.push(['uv', vd.uvs, 2]);                          // (the branches of the near model: src/art/Foliage.js)
+        const vb = parts.map(([kind, d, size]) => [kind, new BABYLON.Buffer(eng, d, false, size), size]);
         vb[0][1]._dmKeep = true;                                             // (as posições ficam na RAM: o terreno monta células novas jogando, e o Babylon lê a caixa delas)
         const ib = eng.createIndexBuffer(vd.indices);
         return (C[key] = { vb, ib, i32: vd.indices instanceof Uint32Array, nV: vd.positions.length / 3, nI: vd.indices.length });
@@ -561,6 +567,13 @@ const Trees3D = {
         m.backFaceCulling = false;                 // (as palmas e as folhas são finas: os dois lados)
         // (sem twoSidedLighting: as palmas viradas para baixo ficavam com a normal invertida — pretas; os dois lados usam a normal de cima)
         if (!this._look) this._look = this._lookClass();
+        const branches = Foliage.texture(scene);
+        if (branches) {                                                      // (cut-out leaves: after the solid things in the list, and cut in the shadow map too)
+            m.needAlphaTesting = () => true;
+            m.getAlphaTestTexture = () => branches;
+            m.alphaCutOff = 0.4;
+            Smooth.coverage(m);                                              // (with MSAA the edge of each leaf is smoothed by its samples: no crawling when the camera walks)
+        }
         new this._look(m);
         return (this._mat = m);
     },
@@ -576,17 +589,32 @@ const Trees3D = {
     },
     _lookClass() {
         return class TreeLookPlugin extends BABYLON.MaterialPluginBase {
-            constructor(m, baked = false) { super(m, 'TreeLook', 120, { TREELOOK: false, TREEBAKED: false }); this._baked = baked; this._enable(true); }
+            constructor(m, baked = false) { super(m, 'TreeLook', 120, { TREELOOK: false, TREEBAKED: false, TREELEAF: false }); this._baked = baked; this._enable(true); }
             getClassName() { return 'TreeLookPlugin'; }
+            prepareDefinesBeforeAttributes(d, scene, mesh) {
+                d.TREELEAF = !!Foliage.texture(scene) && mesh.isVerticesDataPresent('uv');
+                if (d.TREELEAF) { d._needUVs = true; d.MAINUV1 = true; }
+            }
             prepareDefines(d) { d.TREELOOK = true; d.TREEBAKED = !!this._baked; }
+            isReadyForSubMesh(d, scene) { return !d.TREELEAF || Foliage.texture(scene).isReady(); }
+            getSamplers(list) { list.push('leafTex'); }
+            getUniforms() { return { ubo: [{ name: 'lfCut', size: 1, type: 'float' }], fragment: 'uniform float lfCut;' }; }
+            bindForSubMesh(ub, scene, engine) {
+                const T = Foliage.texture(scene); if (!T) return;
+                const target = engine._currentRenderTarget;
+                ub.setTexture('leafTex', T); ub.updateFloat('lfCut', this._material._dmA2C && target && target.samples > 1 ? 0.03 : 0.5);
+            }
             getCustomCode(shaderType) {
                 // (sem ponto e vírgula em comentário GLSL: o Babylon corta a linha ali)
                 // O TOM de cada planta (mais clara/escura, mais amarela/azulada) sai do lugar dela (a translação da instância): sem buffer de
                 // cor por instância
                 if (shaderType === 'fragment') return {
                     CUSTOM_FRAGMENT_DEFINITIONS: `
+                        #ifdef TREELEAF
+                        uniform sampler2D leafTex;
+                        #endif
                         #ifdef TREELOOK
-                        varying vec2 trTone;
+                        varying vec3 trTone;
                         float tfH(vec3 p) { vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
                         float tfN(vec3 p) {
                             vec3 i = floor(p), f = fract(p);
@@ -597,13 +625,46 @@ const Trees3D = {
                         // o ruído de frequência f numa pegada de px metros: vira a média antes de ficar menor que o pixel (sem cintilar)
                         float tfT(vec3 p, float f, float px) { float k = smoothstep(0.3, 0.8, px * f); if (k > 0.99) return 0.5; return mix(tfN(p), 0.5, k); }
                         #endif`,
+                    // BRANCHES (near models, uv inside a cell of the atlas): the leaves of the picture over the green of the species. The mipmaps
+                    // average the holes away or shut, so the cut opens as they get coarser (the crown keeps its weight far away). A
+                    // branch seen from its edge (a black splinter) dissolves, and so do the few leaves touching the lens: the tree
+                    // stays, the view is not blocked. (lfCut: with alpha to coverage the edge of a leaf is a fraction of the samples, not a cut.)
+                    // BARK (alpha 0.08) and PALM TRUNK (0.14): furrows along the trunk, or rings around it.
                     // FOLHAGEM (o alfa da cor do vértice: 0 = madeira, 0,5..0,74 = folha, 0,76..1 = flor — PARTS._push): tufos claros e vãos
                     // escuros de um ruído 3D no espaço do mundo (3 escalas), o sombreado da copa decodificado do alfa, as manchas de flor
                     // sobre o verde (ipês) e, no WebGL 2, as normais entortadas pelo mesmo ruído (gradiente de superfície): a luz do sol
                     // pega os tufos — a copa deixa de ser uma bolha lisa.
                     CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
                         #if defined(TREELOOK) && defined(VERTEXCOLOR)
-                        if (vColor.a > 0.25) {
+                        #ifdef TREELEAF
+                        bool trLeaf = vMainUV1.x + vMainUV1.y > ${(Foliage.SOLID * 2.6).toFixed(5)};
+                        if (trLeaf) {
+                            vec2 lfD = fwidth(vMainUV1) * ${Foliage.SIZE.toFixed(1)};
+                            vec4 lf = texture2D(leafTex, vMainUV1);
+                            float lfMip = log2(max(max(lfD.x, lfD.y), 1.0));
+                            float lfNear = distance(vEyePosition.xyz, vPositionW);
+                            float lfA = lf.a * (1.0 + 0.28 * lfMip);
+                            float lfEdge = clamp((lfA - 0.42) / max(fwidth(lfA), 0.02) + 0.5, 0.0, 1.0);
+                            if (lfEdge < lfCut) discard;
+                            if (lfCut < 0.1) alpha = lfEdge;
+                            vec3 lfFace = cross(dFdx(vPositionW), dFdy(vPositionW));
+                            float lfSide = abs(dot(lfFace, vEyePosition.xyz - vPositionW)) / max(length(lfFace) * lfNear, 1.0e-9);
+                            float lfKeep = smoothstep(0.07, 0.3, lfSide) * smoothstep(0.8, 1.7, lfNear);
+                            if (lfKeep < 0.99 && tfH(floor(vPositionW * 70.0)) > lfKeep) discard;
+                            float lfSh = 0.4 + 0.9 * clamp((trTone.z - (trTone.z > 0.755 ? 0.76 : 0.5)) / 0.24, 0.0, 1.0);
+                            baseColor.rgb *= lfSh * 2.0 * lf.rgb;
+                        }
+                        #else
+                        const bool trLeaf = false;
+                        #endif
+                        if (trTone.z > 0.05 && trTone.z < 0.17) {
+                            float bkPx = min(length(dFdx(vPositionW)), length(dFdy(vPositionW)));
+                            float bk = trTone.z < 0.11 ? tfT(vPositionW * vec3(13.0, 2.4, 13.0), 13.0, bkPx) * 0.6 + tfT(vPositionW * vec3(4.6, 1.1, 4.6) + 9.1, 4.6, bkPx) * 0.4
+                                : mix(0.62 - 0.3 * smoothstep(0.34, 0.5, abs(fract(vPositionW.y * 5.0 + 1.6 * tfN(vPositionW * vec3(0.7, 1.3, 0.7))) - 0.5)) + 0.3 * (tfT(vPositionW * 7.0, 7.0, bkPx) - 0.5), 0.6, smoothstep(0.03, 0.1, bkPx));
+                            baseColor.rgb *= 0.55 + 0.9 * bk;
+                            baseColor.rgb = mix(baseColor.rgb, vec3(0.5, 0.51, 0.46), 0.3 * smoothstep(0.56, 0.74, tfT(vPositionW * 1.9 + 4.0, 1.9, bkPx)));
+                        }
+                        if (!trLeaf && trTone.z > 0.25) {
                             // a pegada do pixel em metros (o lado menor: na borda da copa a superfície está de lado e o outro estica)
                             vec3 trDx = dFdx(vPositionW), trDy = dFdy(vPositionW);
                             float trPx = min(length(trDx), length(trDy));
@@ -617,8 +678,8 @@ const Trees3D = {
                                 float trLf = tfN(vPositionW * 4.2 + 2.7) * 0.62 + tfN(vPositionW * 8.5) * 0.38;
                                 if (trRim > 0.3 && trLf < (trRim - 0.3) * 1.75 * trCut) discard;
                             }
-                            float trFl = vColor.a > 0.755 ? 1.0 : 0.0;
-                            float trSh = 0.4 + 0.9 * clamp((vColor.a - mix(0.5, 0.76, trFl)) / 0.24, 0.0, 1.0);
+                            float trFl = trTone.z > 0.755 ? 1.0 : 0.0;
+                            float trSh = 0.4 + 0.9 * clamp((trTone.z - mix(0.5, 0.76, trFl)) / 0.24, 0.0, 1.0);
                             vec3 trP = vPositionW;
                             float trN = tfT(trP * 1.25, 1.25, trPx) * 0.54 + tfT(trP * 2.9 + 7.1, 2.9, trPx) * 0.26 + tfT(trP * 6.1 + 3.3, 6.1, trPx) * 0.12 + tfT(trP * 9.5, 9.5, trPx) * 0.08;      // (a última: o grão das folhas)
                             if (trFl > 0.5) {
@@ -626,7 +687,7 @@ const Trees3D = {
                                 vec3 trTn = baseColor.rgb / max(vColor.rgb, vec3(0.001));
                                 baseColor.rgb = mix(vec3(0.22, 0.3, 0.16) * trTn, baseColor.rgb, trM);
                             }
-                            baseColor.rgb *= trSh * (0.74 + 0.48 * trN);
+                            baseColor.rgb *= trSh * (0.96 + 0.62 * trN);
                             #if defined(WEBGL2) || defined(WEBGPU)
                             {
                                 vec3 trR1 = cross(trDy, normalW), trR2 = cross(normalW, trDx);
@@ -647,20 +708,25 @@ const Trees3D = {
                     // usa instanceColor sem declarar)
                     CUSTOM_VERTEX_DEFINITIONS: `
                         #ifdef TREELOOK
-                        varying vec2 trTone;
+                        varying vec3 trTone;
                         #endif
                         #if defined(INSTANCESCOLOR) && !defined(INSTANCES)
                         attribute vec4 instanceColor;
                         #endif`,
+                    // (trTone: the tone of the plant, and what the vertex is: the alpha of its colour, read from the attribute, because
+                    // without VERTEXALPHA Babylon hands the fragment an alpha of 1 and every trunk was painted as a blossom)
                     CUSTOM_VERTEX_UPDATE_WORLDPOS: `
-                        #ifdef TREEBAKED
-                        trTone = vec2(0.5);
+                        #ifdef TREELOOK
+                        trTone = vec3(0.5, 0.5, 0.0);
+                        #ifdef VERTEXCOLOR
+                        trTone.z = color.a;
                         #endif
-                        #if defined(TREELOOK) && !defined(TREEBAKED)
+                        #ifndef TREEBAKED
                         {
                             vec2 o = finalWorld[3].xz;
-                            trTone = fract(sin(vec2(dot(o, vec2(12.9898, 78.233)), dot(o, vec2(39.346, 11.135)))) * 43758.5453);
+                            trTone.xy = fract(sin(vec2(dot(o, vec2(12.9898, 78.233)), dot(o, vec2(39.346, 11.135)))) * 43758.5453);
                         }
+                        #endif
                         #endif`,
                 };
             }
@@ -675,17 +741,23 @@ const Trees3D = {
         if (C[key]) return C[key];
         if (lod < -1) return (C[key] = this._mantoModel(scene, model));      // (−2: o MANTO — a copa numa bolha só)
         this.PARTS.far = lod < 0;                                            // (−1: a planta de LONGE — PARTS corta cachos e lados)
-        try { return (C[key] = this._modelBuild(scene, model, sMain, sAll)); } finally { this.PARTS.far = false; }
+        this.PARTS.leaves = lod < -1 || !Foliage.ready ? 0 : lod >= 2 ? 1 : lod >= 1 ? 0.66 : 0.5;      // (how many of the branches the crown wears: 0 = solid masses)
+        try { return (C[key] = this._modelBuild(scene, model, sMain, sAll)); } finally { this.PARTS.far = false; this.PARTS.leaves = 0; }
     },
     // O MANTO DE COPAS: a folhagem da planta de longe (os vértices de folha e flor) numa bolha só, do tamanho dela e na cor média —
     // 20 triângulos. Sem folhagem (pedra, planta rígida): a de longe mesmo (e o manto não é criado: não seria mais leve).
     _mantoModel(scene, model) {
         const M = this._mantoParams(scene, model);
         if (!M) return this._model(scene, model, -1);
-        const g = { p: [], n: [], c: [], i: [] };
-        this.PARTS.blob(g, M.c, M.r, M.col, this._rng(model.length * 31 + 7), 0.12, 1, 'leaf');
+        const g = { p: [], n: [], c: [], i: [], t: [] };
+        this.PARTS.mantle(g, M.c, M.r, this._rng(model.length * 31 + 7), M.c[1] / M.r[1], [0.33, 0.29, 0.24]);
+        this._mantoTint(g, M.col);                                           // (the mean colour is already in the tone of the vegetation: not graded twice)
+        return this._vertexData(g);
+    },
+    _vertexData(g) {
         const vd = new BABYLON.VertexData();
-        vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c); vd.indices = new Uint16Array(g.i);
+        vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c); vd.uvs = new Float32Array(g.t);
+        vd.indices = g.p.length / 3 > 65535 ? new Uint32Array(g.i) : new Uint16Array(g.i);
         return vd;
     },
     // A bolha do manto de uma espécie: o centro (c) e os raios (r) da folhagem do modelo de longe e a cor média dela (col); null sem
@@ -693,25 +765,28 @@ const Trees3D = {
     _mantoParams(scene, model) {
         const C = this._mantoP || (this._mantoP = {});
         if (C[model] !== undefined) return C[model];
-        const F = this._model(scene, model, -1), P = F.positions, Co = F.colors;
+        const F = this._model(scene, model, -1), P = F.positions, Co = F.colors, T = F.uvs, cards = Foliage.ready && T.some((t) => t > 0.5);
         let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, n = 0, r = 0, gg = 0, b = 0;
         for (let v = 0; v < P.length / 3; v++) {
             const a = Co[v * 4 + 3];
-            if (a < 0.45) continue;                                          // (madeira e rígida: fora)
+            if (a < 0.45 || (cards && T[v * 2] + T[v * 2 + 1] < Foliage.SOLID * 2.6)) continue;      // (madeira e rígida: fora; and so is the dark core of the crown)
             const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
             if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z; if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z;
             r += Co[v * 4]; gg += Co[v * 4 + 1]; b += Co[v * 4 + 2]; n++;
         }
-        return (C[model] = n < 12 ? null : { c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r: [(x1 - x0) * 0.47, (y1 - y0) * 0.47, (z1 - z0) * 0.47], col: [r / n, gg / n, b / n] });
+        const k = Foliage.ready ? 0.39 : 0.47;                               // (the corners of the cards are empty: the leaves end before them)
+        return (C[model] = n < 12 ? null : { c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r: [(x1 - x0) * k, (y1 - y0) * k, (z1 - z0) * k], col: [r / n, gg / n, b / n] });
     },
     // A bolha UNITÁRIA do banco do manto (lod/MantoBank.js): raio 1 na origem, branca (a cor vem por instância) com o sombreado no alfa.
     _mantoUnit() {
-        const g = { p: [], n: [], c: [], i: [] };
-        this.PARTS.blob(g, [0, 0, 0], [1, 1, 1], [1, 1, 1], this._rng(4127), 0.12, 1, 'leaf');
-        for (let k = 0; k < g.c.length; k += 4) g.c[k] = g.c[k + 1] = g.c[k + 2] = 1;
-        const vd = new BABYLON.VertexData();
-        vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c); vd.indices = new Uint16Array(g.i);
-        return vd;
+        const g = { p: [], n: [], c: [], i: [], t: [] };
+        this.PARTS.mantle(g, [0, 0, 0], [1, 1, 1], this._rng(4127), 2.7, [1.15, 0.85, 1.35]);      // (the trunk: brown once it is multiplied by a green; what is too long is under the ground)
+        this._mantoTint(g, [1, 1, 1]);
+        return this._vertexData(g);
+    },
+    // The leaves of a mantle, all in one colour (the shade is in the alpha).
+    _mantoTint(g, col) {
+        for (let k = 0; k < g.c.length; k += 4) if (g.c[k + 3] >= 0.25) for (let q = 0; q < 3; q++) g.c[k + q] = col[q];
     },
     // O banco do manto (criado na 1ª vez) com a espécie definida; null se a espécie não tem manto.
     _mantoBankFor(scene, model) {
@@ -722,68 +797,23 @@ const Trees3D = {
         return this._mBank;
     },
     _modelBuild(scene, model, sMain, sAll) {
-        const g = { p: [], n: [], c: [], i: [] }, R = this._rng(model.length * 977 + model.charCodeAt(0) * 31);
-        const B = this.PARTS, trunk = [0.36, 0.27, 0.19], dark = [0.27, 0.21, 0.15];
+        const g = { p: [], n: [], c: [], i: [], t: [] }, R = this._rng(model.length * 977 + model.charCodeAt(0) * 31);
+        const B = this.PARTS, trunk = [0.6, 0.54, 0.47], dark = [0.46, 0.41, 0.35];      // (the grey-brown bark of an oiti in the sun)
+        if (this.BROADLEAF[model]) this._broadleaf(g, R, this.BROADLEAF[model], trunk, dark, sMain, sAll);
         switch (model) {
-            case 'oak': case 'juca': case 'orchard': case 'jungle': case 'ipe': case 'ipeY': {
-                const P = {
-                    oak: { h: 4.8, r: 1.9, c: [0.33, 0.53, 0.2], n: 4 }, juca: { h: 5.4, r: 1.75, c: [0.36, 0.58, 0.26], n: 4 },
-                    orchard: { h: 3.2, r: 1.4, c: [0.38, 0.58, 0.23], n: 3 }, jungle: { h: 6.2, r: 2.2, c: [0.24, 0.48, 0.2], n: 5 },
-                    ipe: { h: 5.0, r: 1.8, c: [0.94, 0.5, 0.74], n: 4, fl: true }, ipeY: { h: 5.0, r: 1.8, c: [1.0, 0.84, 0.28], n: 4, fl: true },
-                }[model];
-                const crownY = P.h - P.r * 0.85;
-                B.cyl(g, [0, 0, 0], [0.15, crownY, -0.1], 0.24 * P.r / 2, 0.12 * P.r / 2, 6, trunk, dark);
-                B.cyl(g, [0.1, crownY * 0.6, -0.05], [P.r * 0.45, crownY + 0.4, 0.3], 0.1, 0.06, 5, trunk, dark);
-                // COPA VOLUMOSA: o miolo e uma porção de cachos menores espalhados na casca (folhagem densa em camadas, contorno
-                // irregular — não uma bolha só)
-                B.blob(g, [0, crownY + 0.3, 0], [P.r * 0.8, P.r * 0.66, P.r * 0.8], P.c, R, 0.18, sMain, P.fl ? 'flower' : 'leaf');
-                B.clumps(g, [0, crownY + 0.3, 0], [P.r * 0.78, P.r * 0.62, P.r * 0.78], P.n + 4, P.r * 0.46, P.c, R, sAll, P.fl ? 'flower' : 'leaf');
-                if (P.fl) B.blob(g, [0, 0.02, 0], [P.r * 1.3, 0.015, P.r * 1.3], P.c, R, 0.08, 1, 'flower');      // o tapete de flores caídas
-                if (model === 'orchard') for (let k = 0; k < 9; k++) { const a = R() * Math.PI * 2, y = crownY - 0.3 + R() * 1.2, r = P.r * 0.85; B.cyl(g, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y - 0.14, Math.sin(a) * r], 0.08, 0.07, 4, [0.98, 0.6, 0.1], [0.9, 0.5, 0.1]); }
-                break;
-            }
-            case 'bush': case 'bushR': case 'bushY': {                                    // arbustos variados (verde, flor vermelha, flor amarela)
-                const fl = model === 'bushR' ? [0.86, 0.14, 0.12] : model === 'bushY' ? [0.98, 0.82, 0.18] : null;
-                for (let k = 0; k < 3; k++) {
-                    const a = k * 2.1 + R(), d = k === 0 ? 0 : 0.42;
-                    B.blob(g, [Math.cos(a) * d, 0.55 - k * 0.08, Math.sin(a) * d], [0.82 - k * 0.14, 0.6 - k * 0.08, 0.82 - k * 0.14], fl || [0.26, 0.46, 0.18], R, 0.24, k === 0 ? sMain : 1, fl ? 'flower' : 'leaf');
-                }
-                for (let k = 0; k < 4; k++) B.cyl(g, [0, 0, 0], [Math.cos(k * 1.7) * 0.3, 0.45, Math.sin(k * 1.7) * 0.3], 0.04, 0.025, 4, trunk, dark);
-                break;
-            }
-            case 'mango': {                                                                // mangueira: tronco grosso, copa densa e escura, mangas
-                B.cyl(g, [0, 0, 0], [0.1, 2.4, 0], 0.36, 0.26, 7, trunk, dark);
-                for (const [bx, bz] of [[1.1, 0.4], [-0.9, 0.7], [0.2, -1.1]]) B.cyl(g, [0.05, 2.0, 0], [bx, 3.6, bz], 0.16, 0.08, 5, trunk, dark);
-                const cc = [0.17, 0.36, 0.13];
-                B.blob(g, [0, 4.6, 0], [2.5, 1.9, 2.5], cc, R, 0.2, sMain);
-                B.clumps(g, [0, 4.4, 0], [2.4, 1.8, 2.4], 13, 1.05, cc, R, sAll);
-                for (let k = 0; k < 12; k++) {                                              // as mangas (laranja e vermelho) penduradas na borda da copa
-                    const a = R() * Math.PI * 2, y = 3.0 + R() * 2.6, r = 2.4 + R() * 0.5;
-                    B.cyl(g, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y - 0.2, Math.sin(a) * r], 0.1, 0.08, 4, R() < 0.5 ? [0.95, 0.55, 0.12] : [0.9, 0.3, 0.12], [0.85, 0.5, 0.1]);
-                }
-                break;
-            }
-            case 'flamboyant': {                                                           // flamboyant: galhos abertos e a copa em guarda-chuva vermelha
-                B.cyl(g, [0, 0, 0], [0, 2.2, 0], 0.3, 0.22, 7, trunk, dark);
-                for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; B.cyl(g, [0, 2.0, 0], [Math.cos(a) * 2.4, 3.6, Math.sin(a) * 2.4], 0.14, 0.06, 5, trunk, dark); }
-                B.blob(g, [0, 4.0, 0], [3.6, 1.1, 3.6], [0.86, 0.3, 0.12], R, 0.2, sMain, 'flower');
-                for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + R(); B.blob(g, [Math.cos(a) * 2.6, 3.7 + R() * 0.5, Math.sin(a) * 2.6], [1.6, 0.8, 1.6], [0.88, 0.36, 0.14], R, 0.22, sAll, 'flower'); }
-                break;
-            }
-            case 'jacaranda': case 'quaresmeira': {                                        // jacarandá (azul-violeta, alto) e quaresmeira (roxa, baixa)
-                const J = model === 'jacaranda', H = J ? 5.6 : 3.4, rr = J ? 2.1 : 1.6, col = J ? [0.5, 0.46, 0.8] : [0.6, 0.36, 0.76];
-                B.cyl(g, [0, 0, 0], [0.2, H - rr, 0.1], J ? 0.22 : 0.14, 0.1, 6, trunk, dark);
-                if (!J) for (let k = 0; k < 3; k++) { const a = k * 2.1; B.cyl(g, [0, 0.3, 0], [Math.cos(a) * 0.9, H - rr, Math.sin(a) * 0.9], 0.08, 0.05, 4, trunk, dark); }
-                B.blob(g, [0.2, H - 0.2, 0.1], [rr, rr * 0.8, rr], col, R, 0.22, sMain, 'flower');
-                for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + R(); B.blob(g, [Math.cos(a) * rr * 0.75, H - rr * 0.5 + R() * 0.6, Math.sin(a) * rr * 0.75], [rr * 0.65, rr * 0.55, rr * 0.65], col, R, 0.22, sAll, 'flower'); }
-                if (J) B.blob(g, [0, 0.02, 0], [2.4, 0.015, 2.4], col, R, 0.05, 1, 'flower');      // flores caídas no chão
+            case 'orchard': for (let k = 0; k < 9; k++) { const a = R() * Math.PI * 2, y = 1.9 + R() * 1.2, r = 1.35; B.cyl(g, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y - 0.14, Math.sin(a) * r], 0.08, 0.07, 4, [0.98, 0.6, 0.1], [0.9, 0.5, 0.1]); } break;
+            case 'bush': case 'bushR': case 'bushY': {                                    // hedges and bushes: green, and the ones with red or yellow blossoms
+                const fl = model === 'bushR' ? [0.8, 0.22, 0.24] : model === 'bushY' ? [0.88, 0.7, 0.24] : null, col = [0.27, 0.4, 0.18];
+                B.crown(g, [0, 0.55, 0], [0.92, 0.6, 0.92], R, { cells: ['bush0', 'bush1'], n: fl ? 11 : 15, size: 0.95, col, core: 0.72, sub: sMain, lumps: 4 });
+                if (fl) B.crown(g, [0, 0.62, 0], [0.88, 0.58, 0.88], R, { cells: ['flower'], n: 8, size: 0.62, col: fl, mode: 'flower', core: 0, sub: 1, lumps: 3 });
                 break;
             }
             case 'imperial': {                                                             // palmeira imperial: tronco reto e liso, palmito verde, palmas
-                B.cyl(g, [0, 0, 0], [0, 1.0, 0], 0.48, 0.36, 8, [0.72, 0.71, 0.67], [0.6, 0.58, 0.54]);
-                B.cyl(g, [0, 1.0, 0], [0, 11.6, 0], 0.36, 0.28, 8, [0.8, 0.79, 0.75], [0.72, 0.71, 0.67]);
-                B.cyl(g, [0, 11.6, 0], [0, 13.4, 0], 0.3, 0.24, 8, [0.36, 0.5, 0.24], [0.42, 0.56, 0.28]);
-                for (let k = 0; k < 12; k++) B.frond(g, [0, 13.4, 0], k / 12 * Math.PI * 2 + R() * 0.25, 3.6 + R() * 0.6, 0.55 + R() * 0.2, 0.42, [0.28, 0.48, 0.2], [0.2, 0.36, 0.14]);
+                const grey = [0.62, 0.6, 0.55], old = [0.5, 0.48, 0.43];
+                B.cyl(g, [0, 0, 0], [0, 0.9, 0], 0.4, 0.29, 9, grey, old, B.RINGS);
+                B.cyl(g, [0, 0.9, 0], [0, 7, 0], 0.29, 0.3, 9, grey, grey, B.RINGS); B.cyl(g, [0, 7, 0], [0, 11.6, 0], 0.3, 0.21, 9, grey, grey, B.RINGS);
+                B.cyl(g, [0, 11.6, 0], [0, 13.2, 0], 0.22, 0.14, 8, [0.3, 0.4, 0.22], [0.36, 0.46, 0.26]);
+                for (let k = 0; k < 14; k++) B.frond(g, [0, 13.1, 0], k / 14 * Math.PI * 2 + R() * 0.25, 3.3 + R() * 0.6, 0.35 + 0.55 * (k % 3) / 2 + R() * 0.12, 0.42, [0.28, 0.42, 0.2], [0.22, 0.34, 0.15]);
                 break;
             }
             case 'eucalyptus': {                                                           // eucalipto de plantação: tronco branco altíssimo, copa estreita no alto
@@ -799,13 +829,13 @@ const Trees3D = {
                 for (let k = 0; k < 6; k++) {
                     const y = H * 0.62 + k * H * 0.065, a = k * 2.4 + R(), d = 0.3 + R() * 0.6;
                     B.cyl(g, [0, y - 0.8, 0], [Math.cos(a) * d * 1.6, y, Math.sin(a) * d * 1.6], 0.06, 0.03, 4, [0.78, 0.74, 0.66], [0.7, 0.66, 0.58]);
-                    B.blob(g, [Math.cos(a) * d * 1.7, y + 0.4, Math.sin(a) * d * 1.7], [1.25 - k * 0.08, 1.9, 1.25 - k * 0.08], cc, R, 0.25, k < 2 ? sMain : 1);
+                    B.crown(g, [Math.cos(a) * d * 1.7, y + 0.4, Math.sin(a) * d * 1.7], [1.3 - k * 0.08, 1.9, 1.3 - k * 0.08], R, { cells: ['mango'], n: 9, size: 1.5, col: cc, core: 0.5, sub: k < 2 ? sMain : 1 });
                 }
-                B.blob(g, [0, H + 0.6, 0], [0.9, 1.6, 0.9], cc, R, 0.25, 1);
+                B.crown(g, [0, H + 0.6, 0], [0.9, 1.6, 0.9], R, { cells: ['mango'], n: 7, size: 1.4, col: cc, core: 0.5 });
                 break;
             }
             case 'fern': {                                                                 // samambaia: frondes em roseta, arqueadas
-                for (let k = 0; k < 14; k++) B.frond(g, [0, 0.12, 0], k / 14 * Math.PI * 2 + R() * 0.3, 1.0 + R() * 0.35, 0.95, 0.2, [0.22, 0.5, 0.18], [0.3, 0.6, 0.22]);
+                for (let k = 0; k < 14; k++) B.frond(g, [0, 0.08, 0], k / 14 * Math.PI * 2 + R() * 0.3, 0.9 + R() * 0.4, 0.5 + 0.45 * (k % 2), B.leaves ? 0.12 : 0.2, [0.27, 0.42, 0.18], [0.34, 0.5, 0.22]);
                 break;
             }
             case 'roadside': {                                                             // vegetação de beira de estrada: capim com flores miúdas
@@ -828,8 +858,8 @@ const Trees3D = {
                 if (R() < 0.8) B.rock(g, [0.9, 0.0, 0.5], [0.45, 0.3, 0.4], R, 0.9);
                 break;
             }
-            case 'parasol': {                                                              // guarda-sol de praia: mastro, copa em gomos listrados, a franja
-                const C = [[0.92, 0.18, 0.15], [0.12, 0.42, 0.78], [0.98, 0.78, 0.12], [0.1, 0.6, 0.32], [0.95, 0.45, 0.1]][Math.floor(R() * 5)], W = [0.96, 0.95, 0.9];
+            case 'parasol': case 'parasolB': case 'parasolY': {                            // guarda-sol de praia: mastro, copa em gomos listrados, a franja
+                const C = { parasol: [0.62, 0.27, 0.22], parasolB: [0.27, 0.41, 0.53], parasolY: [0.74, 0.6, 0.32] }[model], W = [0.86, 0.83, 0.75];      // (canvas after a summer of sun)
                 B.cyl(g, [0, 0, 0], [0, 2.9, 0], 0.05, 0.04, 6, [0.85, 0.85, 0.82], [0.7, 0.7, 0.68]);
                 const n = 10, top = [0, 2.95, 0], rr = 1.75, rim = 2.3;
                 for (let k = 0; k < n; k++) {                                              // gomos: o meio do gomo um pouco mais baixo (a lona cede)
@@ -905,7 +935,7 @@ const Trees3D = {
                 for (let k = 0; k < 14; k++) {
                     const a = R() * Math.PI * 2, r = R() * 0.7, h = 6 + R() * 3, lean = 0.6 + R() * 1.2, bx = Math.cos(a) * r, bz = Math.sin(a) * r;
                     B.cyl(g, [bx, 0, bz], [bx + Math.cos(a) * lean, h, bz + Math.sin(a) * lean], 0.05, 0.035, 4, [0.5, 0.6, 0.24], [0.42, 0.52, 0.2]);
-                    B.blob(g, [bx + Math.cos(a) * lean * 1.05, h - 0.6, bz + Math.sin(a) * lean * 1.05], [0.7, 1.1, 0.7], [0.32, 0.52, 0.2], R, 0.3, 1);
+                    B.crown(g, [bx + Math.cos(a) * lean * 1.05, h - 0.6, bz + Math.sin(a) * lean * 1.05], [0.7, 1.1, 0.7], R, { cells: ['mango'], n: 5, size: 1.25, col: [0.36, 0.46, 0.2], core: 0 });
                 }
                 break;
             }
@@ -913,7 +943,7 @@ const Trees3D = {
                 for (let k = 0; k < 8; k++) {
                     const a = k / 8 * Math.PI * 2 + R() * 0.4, l = 0.5 + R() * 0.3, top = [Math.cos(a) * 0.25, 0.5 + R() * 0.35, Math.sin(a) * 0.25];
                     B.cyl(g, [0, 0, 0], top, 0.02, 0.015, 3, [0.3, 0.45, 0.2], [0.3, 0.45, 0.2]);
-                    B.frond(g, top, a, l + 0.3, 0.5, 0.42, [0.14, 0.42, 0.16], [0.2, 0.5, 0.2]);
+                    B.frond(g, top, a, l + 0.3, 0.5, 0.42, [0.18, 0.36, 0.17], [0.22, 0.42, 0.19], 'banana');
                 }
                 break;
             }
@@ -946,24 +976,60 @@ const Trees3D = {
                 break;
             }
             case 'palm': {
-                const top = B.trunkCurve(g, 6.8, 0.22, 0.15, 0.9, [0.52, 0.42, 0.3], [0.36, 0.28, 0.2]);
-                for (let k = 0; k < 11; k++) B.frond(g, top, k / 11 * Math.PI * 2 + R() * 0.3, 3.2 + R() * 0.7, 0.62 + R() * 0.2, 0.42 + R() * 0.25, [0.3, 0.52, 0.2], [0.24, 0.4, 0.14]);
-                for (let k = 0; k < 5; k++) { const a = k * 1.3; B.blob(g, [top[0] + Math.cos(a) * 0.28, top[1] - 0.35, top[2] + Math.sin(a) * 0.28], [0.2, 0.22, 0.2], [0.42, 0.36, 0.16], R, 0.05, 1, 'wood'); }      // os cocos
+                const top = B.trunkCurve(g, 7.4, 0.19, 0.11, 1.0, [0.5, 0.45, 0.37], [0.46, 0.41, 0.34]), n = B.leaves ? 17 : 11;
+                for (let k = 0; k < n; k++) B.frond(g, top, k / n * Math.PI * 2 + R() * 0.3, 2.9 + R() * 0.7, 0.42 + 0.7 * (k % 4) / 3 + R() * 0.12, 0.44, [0.33, 0.45, 0.2], [0.3, 0.37, 0.16]);
+                for (let k = 0; k < 5; k++) { const a = k * 1.3; B.blob(g, [top[0] + Math.cos(a) * 0.24, top[1] - 0.3, top[2] + Math.sin(a) * 0.24], [0.15, 0.17, 0.15], [0.4, 0.38, 0.18], R, 0.05, 1, 'wood'); }      // os cocos
                 break;
             }
             case 'banana': {
                 const top = B.trunkCurve(g, 1.9, 0.2, 0.16, 0.15, [0.46, 0.5, 0.28], [0.34, 0.38, 0.2]);
-                for (let k = 0; k < 8; k++) B.frond(g, top, k / 8 * Math.PI * 2 + R() * 0.5, 2.0 + R() * 0.5, 0.7 + R() * 0.3, 0.6 + R() * 0.2, [0.36, 0.6, 0.22], [0.3, 0.5, 0.18]);
+                for (let k = 0; k < 8; k++) B.frond(g, top, k / 8 * Math.PI * 2 + R() * 0.5, 2.0 + R() * 0.5, 0.7 + R() * 0.3, 0.42 + R() * 0.1, [0.36, 0.5, 0.21], [0.34, 0.45, 0.19], 'banana');
                 B.cyl(g, [top[0] + 0.25, top[1] - 0.1, top[2]], [top[0] + 0.45, top[1] - 0.9, top[2] + 0.1], 0.16, 0.12, 6, [0.48, 0.62, 0.24], [0.4, 0.54, 0.2]);      // o cacho
                 B.blob(g, [top[0] + 0.5, top[1] - 1.15, top[2] + 0.12], [0.12, 0.22, 0.12], [0.5, 0.18, 0.32], R, 0.05, 1, 'wood');                                   // o coração (a flor)
                 break;
             }
         }
         if (this.RIGID.has(model)) for (let k = 3; k < g.c.length; k += 4) g.c[k] = 0.2;      // (rígido: sem vento)
-        const vd = new BABYLON.VertexData();
-        vd.positions = new Float32Array(g.p); vd.normals = new Float32Array(g.n); vd.colors = new Float32Array(g.c);
-        vd.indices = g.p.length / 3 > 65535 ? new Uint32Array(g.i) : new Uint16Array(g.i);
-        return vd;
+        return this._vertexData(g);
+    },
+    // BROAD-LEAVED TREES, in metres at scale 1 (a street tree): `fork` = where the trunk opens into the limbs, `bole` = its radius, and the masses
+    // of leaves of the crown (PARTS.crown). The crowns of the city begin near three metres: one walks under them.
+    BROADLEAF: {
+        oiti: { fork: 3.0, bole: 0.15, limbs: 5, crown: [{ c: [0, 5.35, 0], r: [2.15, 2.15, 2.15], n: 36, size: 1.74, cells: ['oiti0', 'oiti1'], col: [0.29, 0.4, 0.19], lumps: 9 }] },
+        amendoeira: { fork: 2.9, bole: 0.17, limbs: 6, crown: [
+            { c: [0, 4.1, 0], r: [2.55, 0.85, 2.55], n: 20, size: 1.8, flat: 0.12, core: 0.5, cells: ['amendoeira0', 'amendoeira1'], col: [0.33, 0.43, 0.2], lumps: 7 },
+            { c: [0.1, 5.5, 0], r: [1.9, 0.85, 1.9], n: 14, size: 1.69, flat: 0.12, core: 0.5, cells: ['amendoeira0', 'amendoeira1'], col: [0.35, 0.45, 0.2], lumps: 5 },
+            { c: [0, 6.7, 0.1], r: [1.1, 0.75, 1.1], n: 7, size: 1.47, flat: 0.1, core: 0.4, cells: ['amendoeira1'], col: [0.37, 0.46, 0.2], lumps: 3 }] },
+        mango: { fork: 2.5, bole: 0.23, limbs: 5, crown: [{ c: [0, 5.1, 0], r: [2.6, 2.3, 2.6], n: 44, size: 1.96, cells: ['mango'], col: [0.23, 0.34, 0.16], lumps: 11 }] },
+        oak: { fork: 2.2, bole: 0.13, limbs: 4, crown: [
+            { c: [0, 4.2, 0], r: [1.95, 1.65, 1.95], n: 27, size: 1.64, cells: ['oiti1', 'mango'], col: [0.3, 0.42, 0.2], lumps: 7 },
+            { c: [0.9, 3.5, 0.6], r: [1.1, 0.8, 1.1], n: 7, size: 1.42, cells: ['oiti0'], col: [0.32, 0.43, 0.21], lumps: 2 }] },
+        juca: { fork: 2.6, bole: 0.12, limbs: 5, crown: [
+            { c: [0, 4.9, 0], r: [2.0, 1.15, 2.0], n: 22, size: 1.74, flat: 0.1, cells: ['feather0', 'feather1'], col: [0.33, 0.45, 0.23], lumps: 7 },
+            { c: [-0.8, 4.0, 0.5], r: [1.2, 0.6, 1.2], n: 7, size: 1.47, flat: 0.1, core: 0.5, cells: ['feather1'], col: [0.33, 0.45, 0.23], lumps: 2 }] },
+        orchard: { fork: 1.2, bole: 0.1, limbs: 3, crown: [{ c: [0, 2.45, 0], r: [1.45, 1.2, 1.45], n: 22, size: 1.31, cells: ['oiti0'], col: [0.33, 0.45, 0.2], lumps: 6 }] },
+        jungle: { fork: 3.2, bole: 0.16, limbs: 5, crown: [
+            { c: [0, 5.7, 0], r: [2.25, 1.7, 2.25], n: 30, size: 1.91, cells: ['oiti1', 'amendoeira1', 'mango'], col: [0.26, 0.38, 0.18], lumps: 8 },
+            { c: [1.0, 4.4, -0.6], r: [1.3, 0.85, 1.3], n: 8, size: 1.58, cells: ['oiti0'], col: [0.29, 0.41, 0.19], lumps: 2 }] },
+        flamboyant: { fork: 2.7, bole: 0.2, limbs: 7, crown: [
+            { c: [0, 4.4, 0], r: [3.1, 0.95, 3.1], n: 25, size: 2.07, flat: 0.15, core: 0.55, cells: ['feather0', 'feather1'], col: [0.33, 0.44, 0.2], lumps: 8 },
+            { c: [0, 4.5, 0], r: [3.35, 1.15, 3.35], n: 22, size: 1.64, flat: 0.15, top: true, cells: ['flower'], mode: 'flower', col: [0.82, 0.32, 0.18], core: 0, lumps: 5 }] },
+        jacaranda: { fork: 3.0, bole: 0.15, limbs: 5, crown: [
+            { c: [0.1, 5.4, 0], r: [2.0, 1.5, 2.0], n: 14, size: 1.74, cells: ['feather0'], col: [0.34, 0.44, 0.24], lumps: 4 },
+            { c: [0.1, 5.5, 0], r: [2.0, 1.5, 2.0], n: 19, size: 1.53, cells: ['flower'], mode: 'flower', col: [0.52, 0.47, 0.74], core: 0, lumps: 5 }] },
+        quaresmeira: { fork: 1.5, bole: 0.1, limbs: 4, crown: [
+            { c: [0, 3.2, 0], r: [1.6, 1.25, 1.6], n: 14, size: 1.42, cells: ['oiti0'], col: [0.3, 0.41, 0.2], lumps: 4 },
+            { c: [0, 3.3, 0], r: [1.6, 1.25, 1.6], n: 14, size: 1.2, cells: ['flower'], mode: 'flower', col: [0.58, 0.34, 0.66], core: 0, lumps: 4 }] },
+        ipe: { fork: 2.8, bole: 0.13, limbs: 6, crown: [{ c: [0, 5.0, 0], r: [1.85, 1.5, 1.85], n: 30, size: 1.47, cells: ['flower'], mode: 'flower', col: [0.84, 0.5, 0.68], core: 0.5, lumps: 8 }] },
+        ipeY: { fork: 2.8, bole: 0.13, limbs: 6, crown: [{ c: [0, 5.0, 0], r: [1.85, 1.5, 1.85], n: 30, size: 1.47, cells: ['flower'], mode: 'flower', col: [0.92, 0.76, 0.3], core: 0.5, lumps: 8 }] },
+    },
+    _broadleaf(g, R, T, bark, foot, sMain, sAll) {
+        const B = this.PARTS, main = T.crown[0], top = B.bole(g, R, T.fork, T.bole, bark, foot);
+        for (let k = 0; k < T.limbs; k++) {                                      // the limbs, from the fork into the leaves
+            const M = T.crown[k % T.crown.length], a = (k + R() * 0.5) / T.limbs * Math.PI * 2, d = 0.5 + R() * 0.2;
+            B.cyl(g, [top[0], top[1] - 0.12, top[2]], [M.c[0] + Math.cos(a) * M.r[0] * d, M.c[1] + (R() - 0.3) * M.r[1] * 0.4, M.c[2] + Math.sin(a) * M.r[2] * d], T.bole * 0.55, T.bole * 0.2, 5, bark, bark, B.BARK);
+        }
+        for (const M of T.crown) B.crown(g, M.c, M.r, R, Object.assign({ sub: M === main ? sMain : 1, subLump: sAll }, M));
     },
     _rng(seed) { let s = seed >>> 0 || 1; return () => { s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917); s >>>= 0; return (s & 0xffffff) / 0x1000000; }; },
 };
@@ -980,15 +1046,19 @@ Trees3D.PARTS = {
     // a = o ALFA da cor do vértice, que diz ao shader o que é (Trees3D._lookClass): 0 = madeira (a cor já sombreada); folha e flor =
     // a cor da espécie SEM sombra e o sombreado (a oclusão falsa) codificado no alfa — leaf(sh) / flower(sh).
     // O TOM DA VEGETAÇÃO (a vibe pesada do jogo: um retrato do mundo do crime, não um cartão-postal): folha e flor (alfa ≥ 0,25) saem
-    // dessaturadas, escurecidas e puxadas para o oliva/terra seco — o verde-pasto vivo vira mata suja, a flor vira pétala desbotada.
+    // dessaturadas e puxadas para o oliva — o verde-pasto vivo vira mata suja, a flor vira pétala desbotada. The measure is that of 105
+    // street photographs of Rio by day: a crown in the sun has an OKLab lightness of 0.42 (0.28 in its shade, 0.59 on its bright leaves), a
+    // chroma of only 0.035 and a hue of 127 degrees.
     // Madeira, pedra, lixo e objetos rígidos (alfa 0) ficam como estão. Todo vértice de folha passa por aqui (_push).
-    GRADE: { leaf: { desat: 0.42, mul: [0.86, 0.8, 0.68] }, flower: { desat: 0.66, mul: [0.88, 0.78, 0.72] } },
+    GRADE: { leaf: { desat: 0.26, mul: [1.42, 1.34, 1.2] }, flower: { desat: 0.36, mul: [1.24, 1.14, 1.06] } },
     _grade(c, a) {
         const G = a > 0.755 ? this.GRADE.flower : this.GRADE.leaf, L = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2], k = 1 - G.desat, m = G.mul;
         return [(L + (c[0] - L) * k) * m[0], (L + (c[1] - L) * k) * m[1], (L + (c[2] - L) * k) * m[2]];
     },
-    _push(g, x, y, z, nx, ny, nz, c, a = 0) {
+    BARK: 0.08, RINGS: 0.14, FLAT: 0.2,                                       // (alphas of the wood with furrows, of the ringed trunk of a palm and of a plain colour)
+    _push(g, x, y, z, nx, ny, nz, c, a = 0, u = Foliage.SOLID, v = Foliage.SOLID) {
         if (a >= 0.25) c = this._grade(c, a);
+        g.t.push(u, v);
         g.p.push(x, y, z);
         const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1);
         g.n.push(nx * l, ny * l, nz * l);
@@ -1005,7 +1075,7 @@ Trees3D.PARTS = {
             const w = 1 + (Math.sin(x * 3.1 + ph) * Math.sin(y * 2.7 + ph * 1.3) * Math.sin(z * 3.3 - ph) + (R() - 0.5) * 0.25) * jit;      // (ruído suave: a copa ondulada, não facetada)
             const sh = 0.62 + 0.45 * (y * 0.5 + 0.5) + (R() - 0.5) * 0.05;
             const px = c[0] + x * r[0] * w, py = c[1] + y * r[1] * w, pz = c[2] + z * r[2] * w;
-            if (mode === 'wood') this._push(g, px, py, pz, x, y + 0.35, z, [col[0] * sh, col[1] * sh, col[2] * sh]);
+            if (mode === 'wood' || mode === 'flat') this._push(g, px, py, pz, x, y + 0.35, z, [col[0] * sh, col[1] * sh, col[2] * sh], mode === 'flat' ? this.FLAT : 0);
             else this._push(g, px, py, pz, x, y + 0.35, z, col, mode === 'flower' ? this.flower(sh) : this.leaf(sh));
         }
         for (const i of I.i) g.i.push(base + i);
@@ -1020,8 +1090,72 @@ Trees3D.PARTS = {
             this.blob(g, [c[0] + Math.cos(a) * rad * r[0], c[1] + y * r[1], c[2] + Math.sin(a) * rad * r[2]], [q, q * 0.85, q], col, R, 0.22, sub, mode);
         }
     },
-    // Tronco cônico de a até b (raios ra → rb), `n` lados.
-    cyl(g, a, b, ra, rb, n, col, colLow) {
+    // A MASS OF LEAVES in an ellipsoid (centre c, radii r): a dark core (`core`, a part of the radii) and `n` cards with the tip of a branch on
+    // each, spread over the shell; one in three stands across it, so that the outline is made of leaves from wherever one looks. `flat`: how much
+    // the cards lie down (crowns in storeys); `top`: only on the upper half (the blossoms). The light is that of the whole mass: rounded
+    // normals, brighter above, darker below and inside.
+    // Far away, or without the picture of the branches (`leaves` 0), the same mass in solid lumps (`lumps` of them around the main one).
+    crown(g, c, r, R, { cells, n, size, col, mode = 'leaf', core = 0.66, flat = 0, top = false, sub = 1, subLump = 1, lumps = 5 }) {
+        if (!this.leaves) {
+            const y = c[1] + (top ? r[1] * 0.25 : 0), k = top ? 0.6 : 0.82;
+            this.blob(g, [c[0], y, c[2]], [r[0] * 0.82, r[1] * k, r[2] * 0.82], col, R, 0.18, sub, mode);
+            this.clumps(g, [c[0], y, c[2]], [r[0] * 0.74, r[1] * k * 0.86, r[2] * 0.74], lumps, Math.min(r[0], r[1] * 1.3) * 0.46, col, R, subLump, mode);
+            return;
+        }
+        if (core > 0) this.blob(g, c, [r[0] * core, r[1] * core, r[2] * core], (mode === 'flower' ? [0.3, 0.36, 0.2] : col).map((v) => v * 0.5), R, 0.16, 1);
+        const count = Math.max(3, Math.round(n * this.leaves)), side = size / Math.sqrt(this.leaves), low = top ? 0.05 : -0.62;
+        for (let k = 0; k < count; k++) {
+            const y = 1 - (k + 0.5) / count * (1 - low), ring = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.39996 + R() * 0.7, d = 0.74 + 0.2 * R();
+            const out = this._unit([Math.cos(a) * ring / r[0], y / r[1] + flat, Math.sin(a) * ring / r[2]]), wild = [R() - 0.5, R() - 0.5, R() - 0.5];
+            const across = k % 3 === 2 ? this._unit([out[1] * wild[2] - out[2] * wild[1], out[2] * wild[0] - out[0] * wild[2], out[0] * wild[1] - out[1] * wild[0]]) : null;
+            const face = this._unit(across ? [across[0] + out[0] * 0.25, across[1] + out[1] * 0.25, across[2] + out[2] * 0.25] : [out[0] + wild[0] * 0.8, out[1] + wild[1] * 0.8, out[2] + wild[2] * 0.8]);
+            this.card(g, c, r, [c[0] + Math.cos(a) * ring * r[0] * d, c[1] + y * r[1] * d, c[2] + Math.sin(a) * ring * r[2] * d], face, R() * Math.PI * 2, side * (0.86 + 0.28 * R()), Foliage.uv(cells[k % cells.length]), R() < 0.5, col, mode);
+        }
+    },
+    // The MANTLE: a tree seen from far away: its leaves on a few cards (without the picture, one solid lump) and a straight trunk that goes down
+    // `foot` radii from the middle of the crown.
+    mantle(g, c, r, R, foot, bark) {
+        const white = [1, 1, 1];
+        if (Foliage.ready) {
+            this.leaves = 1;
+            this.crown(g, c, r, R, { cells: ['oiti0', 'mango', 'oiti1'], n: 13, size: (r[0] + r[1] + r[2]) * 0.4, col: white, core: 0 });
+            this.leaves = 0;
+        } else this.blob(g, c, r, white, R, 0.12, 1);
+        if (foot > 1.3) this.cyl(g, [c[0], c[1] - r[1] * foot, c[2]], [c[0], c[1] - r[1] * 0.4, c[2]], r[0] * 0.075, r[0] * 0.055, 3, bark, bark, this.BARK);
+    },
+    _unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; },
+    // One card of a mass (c, r): a square of `side` at p facing `face`, turned by `turn`, its corners a little behind the middle (it follows the
+    // round of the crown instead of being a flat sheet).
+    card(g, c, r, p, face, turn, side, uv, mirror, col, mode) {
+        const t = this._unit(Math.abs(face[1]) < 0.95 ? [face[2], 0, -face[0]] : [1, 0, 0]), b = [face[1] * t[2] - face[2] * t[1], face[2] * t[0] - face[0] * t[2], face[0] * t[1] - face[1] * t[0]];
+        const cs = Math.cos(turn), sn = Math.sin(turn), right = t.map((v, k) => v * cs + b[k] * sn), up = b.map((v, k) => v * cs - t[k] * sn), base = g.p.length / 3, h = side / 2;
+        for (const [x, y] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            const back = x ? side * 0.13 : 0, q = p.map((v, k) => v + right[k] * x * h + up[k] * y * h - face[k] * back);
+            const e = [(q[0] - c[0]) / r[0], (q[1] - c[1]) / r[1], (q[2] - c[2]) / r[2]], deep = Math.min(1, Math.hypot(e[0], e[1], e[2]));
+            const sh = (0.6 + 0.5 * Math.max(0, Math.min(1, e[1] * 0.5 + 0.5))) * (0.62 + 0.4 * deep), s = mirror ? -x : x;
+            this._push(g, q[0], q[1], q[2], e[0], e[1] + 0.35, e[2], col, mode === 'flower' ? this.flower(sh) : this.leaf(sh), (uv[0] + uv[2]) / 2 + s * (uv[2] - uv[0]) / 2, (uv[1] + uv[3]) / 2 + y * (uv[3] - uv[1]) / 2);
+        }
+        for (let k = 1; k <= 4; k++) g.i.push(base, base + k, base + k % 4 + 1);
+    },
+    // The trunk of a tree from the ground to the fork, in one skin: wide at the foot, never quite straight. Returns the fork.
+    bole(g, R, h, r, col, colLow) {
+        const bend = 0.05 * h, a = R() * Math.PI * 2, at = (t) => [Math.cos(a) * bend * Math.sin(t * 2.4), h * t, Math.sin(a) * bend * Math.sin(t * 2.4)];
+        const rings = this.far ? [[0, 1.3], [1, 0.85]] : [[0, 1.7], [0.05, 1.3], [0.16, 1.08], [0.55, 0.96], [1.02, 0.84]], n = this.far ? 5 : 8, base = g.p.length / 3;
+        rings.forEach(([t, k], ring) => {
+            const p = at(t), low = Math.max(0, 1 - t * 5), c = col.map((v, q) => v + (colLow[q] - v) * low);
+            for (let q = 0; q < n; q++) {
+                const b = q / n * Math.PI * 2, x = Math.cos(b), z = Math.sin(b), root = ring ? 1 : 1 + 0.22 * Math.cos(b * 3 + a);      // (the roots)
+                this._push(g, p[0] + x * r * k * root, p[1], p[2] + z * r * k * root, x, ring ? 0.05 : 0.4, z, c, this.BARK);
+            }
+        });
+        for (let ring = 0; ring < rings.length - 1; ring++) for (let q = 0; q < n; q++) {
+            const o = base + ring * n + q, o1 = base + ring * n + (q + 1) % n;
+            g.i.push(o, o + n, o1, o1, o + n, o1 + n);
+        }
+        return at(1);
+    },
+    // Tronco cônico de a até b (raios ra → rb), `n` lados. (`alpha`: what the shader draws on it — BARK, RINGS, or nothing)
+    cyl(g, a, b, ra, rb, n, col, colLow, alpha = 0) {
         if (this.far) n = Math.max(3, Math.ceil(n / 2));                   // (de longe: metade dos lados)
         const base = g.p.length / 3, dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
         const ax = [dx / L, dy / L, dz / L], t = Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
@@ -1033,7 +1167,7 @@ Trees3D.PARTS = {
             for (let k = 0; k < n; k++) {
                 const an = k / n * Math.PI * 2, cx = Math.cos(an), sx = Math.sin(an);
                 const nx = u[0] * cx + v[0] * sx, ny = u[1] * cx + v[1] * sx, nz = u[2] * cx + v[2] * sx;
-                this._push(g, P[0] + nx * r, P[1] + ny * r, P[2] + nz * r, nx, ny, nz, cc);
+                this._push(g, P[0] + nx * r, P[1] + ny * r, P[2] + nz * r, nx, ny, nz, cc, alpha);
             }
         }
         for (let k = 0; k < n; k++) { const k1 = (k + 1) % n; g.i.push(base + k, base + n + k, base + k1, base + k1, base + n + k, base + n + k1); }
@@ -1090,14 +1224,26 @@ Trees3D.PARTS = {
         for (let s = 1; s <= seg; s++) {
             const t = s / seg, p = [bend * t * t, h * t, bend * 0.35 * t * t];
             const ra = r0 + (r1 - r0) * (s - 1) / seg, rb = r0 + (r1 - r0) * t;
-            this.cyl(g, prev, p, ra, rb, 6, s % 2 ? col : colLow, s % 2 ? colLow : col);
+            this.cyl(g, prev, p, ra, rb, 7, s % 2 ? col : colLow, s % 2 ? colLow : col, this.RINGS);
             prev = p;
         }
         return prev;
     },
     // Palma/folha: fita que sai do topo na direção `a`, comprimento L, caindo `droop`, largura w.
-    frond(g, top, a, L, droop, w, col, colTip) {
+    // (near: the leaf of the picture, `cell`, on two halves that hang from the stalk; w = half the width of the solid ribbon, narrower than a
+    // leaf with gaps between its fingers)
+    frond(g, top, a, L, droop, w, col, colTip, cell = 'frond') {
         const seg = 5, dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx, base = g.p.length / 3;
+        if (this.leaves) {
+            const [u0, v0, u1, v1] = Foliage.uv(cell), start = cell === 'frond' ? 20 / 1024 : 0, half = w * (cell === 'frond' ? 1.45 : 1);
+            for (let s = 0; s <= seg; s++) {
+                const t = s / seg, x = top[0] + dx * L * t, y = top[1] + 0.35 * L * t - droop * L * t * t * 1.1, z = top[2] + dz * L * t, u = u0 + start + (u1 - u0 - start) * t;
+                const c = [col[0] + (colTip[0] - col[0]) * t, col[1] + (colTip[1] - col[1]) * t, col[2] + (colTip[2] - col[2]) * t], nx = dx * (droop * 2 * t - 0.35), nz = dz * (droop * 2 * t - 0.35);
+                for (const k of [-1, 0, 1]) this._push(g, x + px * half * k * 0.9, y - (k ? half * 0.44 : 0), z + pz * half * k * 0.9, nx + px * 0.55 * k, 1, nz + pz * 0.55 * k, c, this.leaf(k ? 0.92 : 1.05), u, v0 + (v1 - v0) * (k + 1) / 2);
+            }
+            for (let s = 0; s < seg; s++) for (const k of [0, 1]) { const o = base + s * 3 + k; g.i.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
+            return;
+        }
         for (let s = 0; s <= seg; s++) {
             const t = s / seg, x = top[0] + dx * L * t, y = top[1] + 0.35 * L * t - droop * L * t * t * 1.1, z = top[2] + dz * L * t;
             const ww = w * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.08)) * (1 - t * 0.35);

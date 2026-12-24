@@ -83,6 +83,7 @@ class ImpostorBank extends ThinTypeBank {
         data.positions = vertexData.positions;
         data.indices = vertexData.indices;
         if (vertexData.colors) data.colors = vertexData.colors;
+        if (vertexData.uvs) data.uvs = vertexData.uvs;                        // (the cut-out branches: src/art/Foliage.js)
         data.applyToMesh(model, false);
         model.layerMask = ImpostorBank.CAPTURE_LAYER;
         model.isPickable = false;

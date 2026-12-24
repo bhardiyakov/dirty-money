@@ -53,7 +53,7 @@ const Roofs3D = {
     // a cor média do estilo (a do desenho antigo) — a instância leva ela; o shader varia por telha, chapa, placa
     colorOf(style) {
         const st = (typeof TileFactory !== 'undefined' && TileFactory.roofStyles[style]) || {};
-        const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+        const hex = (h) => (typeof SunFade !== 'undefined' ? SunFade.hex(h) : Pixel.hex(h).map((v) => v / 255));      // (old clay, faded paint)
         const avg = (L) => { const c = L.map(hex); return [0, 1, 2].map((i) => c.reduce((s, x) => s + x[i], 0) / c.length); };
         if (st.colors) return avg(st.colors);
         if (Array.isArray(st.base)) return avg(st.base);

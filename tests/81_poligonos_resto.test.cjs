@@ -15,7 +15,7 @@ module.exports = {
         const a = await page.evaluate(() => {
             const sc = game.scene, M = game.gameEngine.world.mats, names = sc.textures.map((t) => t.name);
             const OLD = /^(shops|shops_e|hd_shops|hd_shops_e|calcadaoTex|stadiumPitchTex|exitArrowTex|machtop|machside|hideAtlas|hsBrick|hsZinc|hsPlank|hd_hsBrick|hd_hsZinc|hd_hsPlank|hd_hsRoof|hd_hsDoor|hd_hsWindow|speedwayCrowd|planeShadowTex)$/;
-            const shopM = sc.meshes.filter((m) => /^world_shop(3|glass|text)@/.test(m.name));
+            const shopM = sc.meshes.filter((m) => /^world_shop(3|glass|text|room)@/.test(m.name));
             const big = sc.textures.filter((t) => { const s = t.getSize ? t.getSize() : { width: 0, height: 0 }; return s.width * s.height >= 1024 * 1024; }).map((t) => t.name || '(sem nome)');
             const plug = (m, n) => !!(m && m.pluginManager && m.pluginManager.getPlugin(n));
             const hs = ['hsBrick', 'hsZinc', 'hsPlank', 'hsRoofTop', 'hsGlass', 'hsDoor'].map((n) => sc.getMaterialByName(n)).filter(Boolean);
@@ -24,14 +24,14 @@ module.exports = {
                 shops: Shops3D.on && Shops3D.stats ? Shops3D.stats.shops : 0, old: names.filter((n) => OLD.test(n)), big,
                 shopMeshes: shopM.length, shopKinds: new Set(shopM.map((m) => m.name.split('@')[0])).size,
                 shopReady: shopM.filter((m) => m.isVisible && !m.material.isReady(m)).length,
-                glow: plug(M.shop3, 'ShopGlow'), textLights: plug(M.shoptext, 'WindowLights'), textMB: ts ? +(ts.width * ts.height * 2 * 1.33 / 1048576).toFixed(2) : -1,
+                glow: plug(M.shop3, 'ShopGlow'), textLights: plug(M.shoptext, 'ShopGlow'), rooms: plug(M.shoproom, 'ShopRoom'), textMB: ts ? +(ts.width * ts.height * 2 * 1.33 / 1048576).toFixed(2) : -1,
                 house: hs.length === 6 && hs.every((m) => plug(m, 'ProcSurf') && !m.diffuseTexture),
                 hideTop: sc.meshes.filter((m) => /^world_hide_top/.test(m.name)).length, machTex: sc.meshes.filter((m) => /^world_mach(top|side)/.test(m.name)).length,
                 charAtlas: CharArt.tex ? CharArt.tex.getSize().width : -1, hud: !!CharArt.image('rider', 'park_moto:none', 0, 1),
                 carBatch: !!CarArt.cars,
             };
         });
-        c.ok(a.shops > 100 && a.shopMeshes > 0 && a.shopKinds === 3 && a.shopReady === 0, `vitrines em polígonos: ${a.shops} lojas em ${a.shopMeshes} malhas (sólido, vidro, letreiro), shader pronto`);
+        c.ok(a.shops > 100 && a.shopMeshes > 0 && a.shopKinds === 4 && a.rooms && a.shopReady === 0, `vitrines em polígonos: ${a.shops} lojas em ${a.shopMeshes} malhas (sólido, vidro, letreiro, salão), shader pronto`);
         c.ok(a.glow && a.textLights && a.textMB > 0 && a.textMB < 2, `a luz da noite na frente da loja e no letreiro; o atlas só de nomes tem ${a.textMB} MB`);
         c.ok(a.old.length === 0, `nenhuma textura antiga (vitrines, calçadão, gramado, seta, casas de máquinas, esconderijos, barraco, torcida): ${a.old.join(', ') || 'nenhuma'}`);
         c.ok(a.house, `o barraco desenhado no shader, sem textura`);

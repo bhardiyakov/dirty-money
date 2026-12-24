@@ -776,7 +776,7 @@ const FavelaSul = FavelaPlan.spawn({
     SEED: { shape: 9157, build: 27183 },
     TILE_I: 860,
     SQUARES: [['quadra', -292, -1024, 28, 18, true], ['campinho', -214, -1046, 26, 16, false]],
-    LOOK: { facades: ['vid0', 'vid1', 'vid2', 'vid3', 'vid4', 'vid5', 'vid0', 'vid1', 'vid2', 'vid3', 'brick2', 'brick0', 'concrete1', 'house0'],
+    LOOK: { facades: ['vid0', 'vid1', 'vid2', 'vid3', 'vid4', 'vid5', 'vid0', 'vid1', 'vid2', 'vid3', 'fav0', 'fav5', 'concrete1', 'house0'],
         roofs: ['lajeV0', 'lajeV1', 'lajeV2', 'lajeV3', 'slab0', 'slab1', 'lajeV0', 'slab0', 'zinc0', 'tile0'], floors: [0.12, 0.38, 0.72], maxFloors: 6 },
     STREETS: ['h_5', 'h_4', 'h_6'],
     // Fora da mancha: o asfalto da cidade e a encosta íngreme (paredão da serra a oeste).

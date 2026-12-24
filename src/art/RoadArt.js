@@ -397,17 +397,21 @@ const RoadArt = {
 		if (A) plate(A, 2.85);
 		if (B) plate(B, 2.5);
 	},
+	// (what the posters of the bus shelters are printed in: the paper and the figure on it)
+	POSTERS: [[[0.8, 0.77, 0.7], [0.55, 0.24, 0.2]], [[0.24, 0.33, 0.42], [0.83, 0.8, 0.72]], [[0.71, 0.53, 0.33], [0.93, 0.89, 0.8]], [[0.3, 0.42, 0.36], [0.85, 0.8, 0.62]], [[0.84, 0.82, 0.77], [0.27, 0.34, 0.45]]],
+	_hash(x, z) { const v = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233) * 43758.5453; return v - Math.floor(v); },
 	busStop(b, f, x, z, fx, fz) {
 		const rx = fz, rz = -fx, L = 2.1, D = 0.75;                           // meio comprimento (ao longo da rua) e meia profundidade
 		const P = (l, d) => [x + rx * l + fx * d, z + rz * l + fz * d];
-		const steel = [0.32, 0.34, 0.38], glass = [0.62, 0.74, 0.8], roof = [0.24, 0.26, 0.3];
+		const steel = [0.32, 0.34, 0.38], glass = [0.6, 0.67, 0.69], roof = [0.24, 0.26, 0.3];
+		const [paper, print] = this.POSTERS[Math.floor(this._hash(x, z) * this.POSTERS.length)];
 		for (const [l, d] of [[-L + 0.1, -D + 0.1], [L - 0.1, -D + 0.1], [-L + 0.1, D - 0.15], [L - 0.1, D - 0.15]]) { const p = P(l, d); b.cyl(p[0], p[1], 0.05, 0, 2.55, steel, 6); }
 		let p = P(0, 0); b.obox(p[0], p[1], rx, rz, L + 0.2, D + 0.15, 2.55, 2.65, roof);                 // cobertura
 		p = P(0, 0.05); b.obox(p[0], p[1], rx, rz, L + 0.25, D + 0.05, 2.65, 2.68, [0.5, 0.56, 0.62]);
 		p = P(0, -D + 0.1); b.obox(p[0], p[1], rx, rz, L - 0.15, 0.025, 0.3, 2.3, glass);              // vidro do fundo
 		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.04, D - 0.2, 0.25, 2.3, [0.92, 0.92, 0.9]);   // painel de anúncio (moldura)
-		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.05, D - 0.3, 0.4, 2.15, [0.9, 0.45, 0.2]);     // anúncio (cor)
-		p = P(-L + 0.1, 0.15); b.obox(p[0], p[1], rx, rz, 0.06, 0.2, 0.9, 1.7, [0.98, 0.86, 0.3]);
+		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.05, D - 0.3, 0.4, 2.15, paper);     // anúncio (cor)
+		p = P(-L + 0.1, 0.15); b.obox(p[0], p[1], rx, rz, 0.06, 0.2, 0.9, 1.7, print);
 		p = P(0.2, -D + 0.35); b.obox(p[0], p[1], rx, rz, L - 0.6, 0.2, 0.42, 0.5, [0.55, 0.38, 0.22]);       // banco
 		for (const l of [-L + 0.8, L - 0.5]) { p = P(l, -D + 0.35); b.obox(p[0], p[1], rx, rz, 0.04, 0.18, 0, 0.42, steel); }
 		// placa do ponto num poste ao lado, olhando para a rua
@@ -415,8 +419,8 @@ const RoadArt = {
 	},
 	bin(b, x, z) {
 		b.cyl(x, z, 0.035, 0, 1.15, this.POLE, 5);
-		b.cyl(x + 0.17, z, 0.17, 0.55, 1.05, [0.95, 0.45, 0.12], 8);
-		b.cyl(x + 0.17, z, 0.18, 1.02, 1.07, [0.85, 0.38, 0.1], 8);
+		b.cyl(x + 0.17, z, 0.17, 0.55, 1.05, [0.82, 0.45, 0.2], 8);
+		b.cyl(x + 0.17, z, 0.18, 1.02, 1.07, [0.72, 0.38, 0.17], 8);
 	},
 	bump(b, x, z, tx, tz, hw) {
 		const lx = -tz, lz = tx, step = 0.9;

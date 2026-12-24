@@ -127,7 +127,7 @@ class WorldBuilder {
         M.rock = this._mat('rock', T.rock);
         if (typeof Shops3D !== 'undefined' && Shops3D.on) {               // vitrines em polígonos (render/Shops3D.js): sem o atlas pintado
             const SM = Shops3D.materials(this.scene);
-            M.shop3 = SM.solid; M.shopglass = SM.glass; M.shoptext = SM.text;
+            M.shop3 = SM.solid; M.shopglass = SM.glass; M.shoptext = SM.text; M.shoproom = SM.room;
         } else {
             M.shop = this._mat('shop', T.shops.diffuse);
             WindowLights.apply(M.shop, T.shops.emissive, [0, 0], 'shop');  // letreiro e vitrine acendem à noite (render/WindowLights.js)
@@ -1086,29 +1086,38 @@ class WorldBuilder {
     // Vitrines e toldos das lojas (CityGrid._addShops): um quad vertical por loja, com o UV do atlas, e o toldo listrado.
     _shops() {
         const SH = TileFactory.SHOPS, T = this.T.shops, eps = 0.03, y0 = 0.2, y1 = 3.0, AW = CityGrid.AWNING;
-        const awn = [[1, 1, 1], [0.92, 0.9, 0.84]], poly = typeof Shops3D !== 'undefined' && Shops3D.on;
+        const poly = typeof Shops3D !== 'undefined' && Shops3D.on;
         if (poly) Shops3D.stats = { shops: 0 };
         for (const blk of CityGrid.blocks) for (const l of blk.lots) {
             MeshBatch.anchor = l.shops && l.shops.length ? WorldBuilder.lotAnchor(l) : null;
             for (const s of l.shops || []) {
-                const S = SH[s.kind], trim = this._batch('trim', l.x0, l.z0);
-                const c = Pixel.hex(S.sign), col = [c[0] / 255, c[1] / 255, c[2] / 255];
+                const trim = this._batch('trim', l.x0, l.z0);
                 const uv = poly ? null : (() => { const u0 = (s.kind % T.cols) / T.cols, v0 = Math.floor(s.kind / T.cols) / T.rows, u1 = u0 + 1 / T.cols, v1 = v0 + 1 / T.rows; return [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]; })();
                 const a = s.a, b = s.a + 6, batch = poly ? null : this._batch('shop', l.x0, l.z0);
-                if (poly) Shops3D.add(l, s, this._batch('shop3', l.x0, l.z0), this._batch('shopglass', l.x0, l.z0), this._batch('shoptext', l.x0, l.z0));
+                if (poly) Shops3D.add(l, s, this._batch('shop3', l.x0, l.z0), this._batch('shopglass', l.x0, l.z0), this._batch('shoptext', l.x0, l.z0), this._batch('shoproom', l.x0, l.z0));
                 else if (s.side === 'S') { const z = l.z0 - eps; batch.quad([a, y1, z], [b, y1, z], [a, y0, z], [b, y0, z], [0, 0, -1], uv); }
                 else if (s.side === 'N') { const z = l.z1 + eps; batch.quad([b, y1, z], [a, y1, z], [b, y0, z], [a, y0, z], [0, 0, 1], uv); }
                 else if (s.side === 'W') { const x = l.x0 - eps; batch.quad([x, y1, b], [x, y1, a], [x, y0, b], [x, y0, a], [-1, 0, 0], uv); }
                 else { const x = l.x1 + eps; batch.quad([x, y1, a], [x, y1, b], [x, y0, a], [x, y0, b], [1, 0, 0], uv); }
-                // toldo listrado (3 faixas de 2 u ao longo da parede), na altura de CityGrid.AWNING
-                const [rx0, rz0, rx1, rz1] = CityGrid.awningRect(l, s), alongX = s.side === 'S' || s.side === 'N';
-                for (let k = 0; k < 3; k++) {
-                    const fx0 = alongX ? rx0 + k * 2 : rx0, fz0 = alongX ? rz0 : rz0 + k * 2;
-                    trim.solid(fx0, fz0, alongX ? fx0 + 2 : rx1, alongX ? rz1 : fz0 + 2, AW.y0, AW.y1, k % 2 ? awn[0] : col);
-                }
+                this._shopCover(trim, l, s, CityGrid.awningRect(l, s), AW);
             }
         }
         MeshBatch.anchor = null;
+    }
+
+    // What keeps the rain off the front of a shop (CityGrid.awningRect): the concrete MARQUEE of most commercial buildings of Rio, one slab
+    // over all the shops of the building, or a canvas awning of one worn colour stretched from the wall. One kind per building.
+    _shopCover(b, l, s, [x0, z0, x1, z1], AW) {
+        const h = Walls3D._hf(l.x0, l.z1, 21);
+        if (h < 0.62) { b.solid(x0, z0, x1, z1, AW.y0 + 0.05, AW.y1, WorldBuilder.MARQUEE[Math.floor(h * 50) % 3]); return; }
+        const C = Walls3D.AWN, col = C[Math.floor(Walls3D._hf(l.x1, l.z0, 23) * C.length)], under = col.map((v) => v * 0.55), top = AW.y1, low = AW.y0 - 0.35, hem = 0.22;
+        const X = s.side === 'W' ? [x1, x0] : s.side === 'E' ? [x0, x1] : null, Z = s.side === 'S' ? [z1, z0] : [z0, z1];      // (from the wall to the edge over the pavement)
+        const at = (t, out, y) => (X ? [X[out], y, z0 + (z1 - z0) * t] : [x0 + (x1 - x0) * t, y, Z[out]]);
+        const n = { S: [0, 0, -1], N: [0, 0, 1], W: [-1, 0, 0], E: [1, 0, 0] }[s.side], k = 0.4, up = [n[0] * k, 0.92, n[2] * k];
+        b._side(at(0, 0, top), at(1, 0, top), at(1, 1, low), at(0, 1, low), up, col);
+        b._side(at(0, 0, top), at(1, 0, top), at(1, 1, low), at(0, 1, low), up.map((v) => -v), under);
+        b._side(at(0, 1, low), at(1, 1, low), at(1, 1, low - hem), at(0, 1, low - hem), n, col);
+        b._side(at(0, 1, low), at(1, 1, low), at(1, 1, low - hem), at(0, 1, low - hem), n.map((v) => -v), under);
     }
 
     // RELEVO (Relief): a altura em que uma construção fica NIVELADA no morro — rígida, com as proporções de sempre. Fica a `fit` (Config.relief)
@@ -1824,9 +1833,10 @@ class WorldBuilder {
             return !inFoot || paved ? 'paved' : 'soil';
         };
         this._canteiro = (x, z, r) => {
-            const t = trimAt(x, z), w = 0.12, curb = [0.66, 0.66, 0.64], soil = [0.27, 0.19, 0.12];
-            // (acima do piso da calçada, que é elevada: Config.city.curbHeight)
-            const y1 = Config.city.curbHeight + 0.14, ys = Config.city.curbHeight + 0.05;
+            const t = trimAt(x, z), w = 0.1, curb = [0.6, 0.59, 0.57], soil = [0.24, 0.19, 0.14];
+            // (acima do piso da calçada, que é elevada: Config.city.curbHeight; the "gola" of the sidewalks of Rio: a square of earth nearly flush
+            // with the pavement inside a thin border, not a box)
+            const y1 = Config.city.curbHeight + 0.05, ys = Config.city.curbHeight + 0.03;
             t.solid(x - r, z - r, x + r, z - r + w, 0, y1, curb); t.solid(x - r, z + r - w, x + r, z + r, 0, y1, curb);
             t.solid(x - r, z - r + w, x - r + w, z + r - w, 0, y1, curb); t.solid(x + r - w, z - r + w, x + r, z + r - w, 0, y1, curb);
             t.solid(x - r + w, z - r + w, x + r - w, z + r - w, 0, ys, soil);
@@ -1971,6 +1981,7 @@ class WorldBuilder {
             if (key === 'shop3') return M.shop3;
             if (key === 'shopglass') return M.shopglass;
             if (key === 'shoptext') return M.shoptext;
+            if (key === 'shoproom') return M.shoproom;
             if (key === 'road_dirt') return M.dirt_over;                            // (a via de terra a 8 mm do chão de terra da favela)
             if (key === 'road_earth') return M.earth_over;
             if (key === 'road_concrete') return M.concrete_over;
@@ -2005,7 +2016,7 @@ class WorldBuilder {
             const shaded = key0.endsWith('$'), key = shaded ? key0.slice(0, -1) : key0;      // 'sidewalk$' = chão tingido pelo relevo (vertex colors)
             const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
-            const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext', isStreet = key === 'asphalt' || key === 'asphalt_low' || key === 'sett';
+            const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext' || key === 'shoproom', isStreet = key === 'asphalt' || key === 'asphalt_low' || key === 'sett';
             const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
             this.meshes.push(mesh);
             if (key === 'decal') mesh.alphaIndex = -120;                                     // (blended marks of the asphalt: under tyre tracks, −110, blood…)
@@ -2097,5 +2108,6 @@ WorldBuilder.LAYER = {
     blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3], blend_grass: [-1, -4],
     gutter: [-0.75, -3], solid: [-1.25, -4], trimpaint: [-2, -8],
 };
-WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext']);
-WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)
+WorldBuilder.MARQUEE = [[0.74, 0.72, 0.68], [0.66, 0.65, 0.62], [0.8, 0.77, 0.71]];      // (concrete under old paint)
+WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext', 'shoproom']);
+WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext', 'shoproom']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)

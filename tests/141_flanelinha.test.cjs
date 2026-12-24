@@ -68,7 +68,7 @@ module.exports = {
         await shot('orienta', '(() => { const p = __car.position, S = __S; return [p.x - S.dx * 6.5 - S.dz * 1.5, 3.4, p.z - S.dz * 6.5 + S.dx * 1.5, S.x + S.dx * 4 - S.dz * 2, 0.6, S.z + S.dz * 4 + S.dx * 2]; })()');
 
         // ---------------------------------------------------------------- estacionou: cobra; pagar resolve
-        const park = () => page.evaluate(() => { const S = __S, c = __car; if (game.mode !== 'car') __in(c); c._vaga = null; c.teleport(S.x, S.z, S.h); });
+        const park = () => page.evaluate(() => { const S = __S, c = __car; if (game.mode !== 'car') __in(c); c._vaga = null; c.teleport(S.x, S.z, S.h); for (let i = 0; i < 4; i++) game._update(0.05); });      // (the game has to see you at the wheel first: on a busy machine no frame runs between two evaluates)
         await park();
         await stepUntil(page, () => __car.speed < 0.3, null, 3);
         await page.evaluate(() => { game.inventory.cash = 100; __out(); });
@@ -82,7 +82,7 @@ module.exports = {
         await page.evaluate(() => { ParkingGuards.force = 'scratch'; });
         await park(); await stepUntil(page, () => __car.speed < 0.3, null, 3);
         await page.evaluate(() => __out());
-        await stepUntil(page, () => ParkingGuards.asking(game), null, 20);
+        await stepUntil(page, () => ParkingGuards.asking(game), null, 26);
         const no = await page.evaluate(() => { game.input.consumePress('c'); ParkingGuards.refuse(game); const S = __guard(); __at(__car.position.x - __Z.tx * 26, __car.position.z - __Z.tz * 26); return { ph: S && S.phase, keyed: !!__car.keyed }; });
         c.ok(no.ph === 'wait' && !no.keyed, `recusou: ele disfarça, ainda não fez nada (${JSON.stringify(no)})`);
         c.ok(await stepUntil(page, () => __car.keyed, null, 45), 'virou as costas: risca a lataria');

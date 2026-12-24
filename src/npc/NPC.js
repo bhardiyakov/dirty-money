@@ -150,15 +150,19 @@ class NPC {
 	endDive() { if (this._dive && this._dive.phase !== 'out') this._dive = { phase: this._dive.phase === 'in' ? 'in' : 'out', t: this._dive.phase === 'in' ? this._dive.t : 0.7, under: 0 }; }
 	get diving() { return !!this._dive && this._dive.phase === 'under'; }
 
+	static TOWEL = { w: 1.05, l: 2 };                                          // (m)
+	// The towel under somebody sunbathing: cloth on the ground itself (the slope of the sand included), washed by many summers.
 	makeTowel(x, z, heading) {
 		const colors = ['#d9453a', '#2f8fd0', '#e8c22c', '#2fa36a', '#e86aa0', '#8e4fb8'];
 		const sc = this.scene, c = colors[this.id % colors.length];
 		const cache = sc._towelMats || (sc._towelMats = {});
-		if (!cache[c]) { const m = new BABYLON.StandardMaterial('towel' + c, sc); m.diffuseColor = BABYLON.Color3.FromHexString(c); m.emissiveColor = BABYLON.Color3.FromHexString(c).scale(0.25); m.specularColor = BABYLON.Color3.Black(); cache[c] = m; }
-		const mesh = BABYLON.MeshBuilder.CreateGround('towel', { width: 1.5, height: 2.9 }, sc);
+		if (!cache[c]) { const m = new BABYLON.StandardMaterial('towel' + c, sc), k = SunFade.hex(c); m.diffuseColor = new BABYLON.Color3(k[0], k[1], k[2]); m.specularColor = BABYLON.Color3.Black(); cache[c] = m; }
+		const mesh = BABYLON.MeshBuilder.CreateGround('towel', { width: NPC.TOWEL.w, height: NPC.TOWEL.l }, sc);
+		const sx = Math.sin(heading), sz = Math.cos(heading), pitch = Math.atan(Relief.slope(x, z, sx, sz)), roll = Math.atan(Relief.slope(x, z, sz, -sx));
 		mesh.material = cache[c];
-		mesh.position.set(x, 0.2, z);
-		mesh.rotation.y = heading;
+		mesh.position.set(x, Relief.floor(x, z) + 0.02, z);
+		mesh.rotation.set(-pitch, heading, roll);
+		mesh.receiveShadows = true;
 		mesh.isPickable = false;
 		return mesh;
 	}

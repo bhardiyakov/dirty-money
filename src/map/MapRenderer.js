@@ -34,11 +34,12 @@ const MapRenderer = {
 
     // Cor do prédio pelo prefixo do estilo de fachada (quando não há telhado conhecido).
     lotColor(facade) {
-        if (facade.startsWith('office')) return '#7b9bb5';
-        if (facade.startsWith('brick')) return '#a0614c';
+        if (facade.startsWith('office')) return '#8c9aa5';
+        if (facade.startsWith('brick')) return '#97796a';
+        if (facade.startsWith('orla')) return '#dcd6c8';
         if (facade.startsWith('house')) return '#d8c9a0';
         if (facade.startsWith('metal')) return '#8b97a3';
-        if (facade.startsWith('vid')) return { vid0: '#e98ab0', vid1: '#f2cf4a', vid2: '#4cc3c0', vid3: '#f08a3c', vid4: '#a98ad8', vid5: '#7fc46a' }[facade] || '#e98ab0';
+        if (facade.startsWith('vid')) return { vid0: '#cf9aad', vid1: '#d8c27c', vid2: '#83b5b2', vid3: '#cc9a72', vid4: '#a898bf', vid5: '#93b387' }[facade] || '#cf9aad';
         if (facade.startsWith('caipira') || facade.startsWith('taipa')) return '#e8dcc0';
         if (facade.startsWith('chalet')) return '#c9a27a';
         if (facade.startsWith('stone')) return '#a49a8a';

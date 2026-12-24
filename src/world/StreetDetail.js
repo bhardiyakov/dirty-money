@@ -404,7 +404,7 @@ const StreetDetail = {
 				const blk = CityGrid._blockAtPoint(x, z);
 				if (!(blk && blk.open && blk.ground === 'grass')) W._canteiro(x, z, 0.75);      // (no gramado do parque, a árvore nasce na grama: sem canteiro)
 				(this.treeSpots || (this.treeSpots = [])).push([x, z]);
-				Trees3D.add(W._batch('veg_hi', x, z), rng() < 0.8 ? 'oak' : 'ipe', x, 0, z, 0.58 + rng() * 0.16);      // (árvore de calçada: menor que a de parque)
+				Trees3D.add(W._batch('veg_hi', x, z), rng() < 0.8 ? 'oak' : 'ipe', x, 0, z, 0.98 + rng() * 0.22);      // (a grown street tree, 7 to 9 m: one walks under the crown)
 				st.trees++;
 			}
 		}
