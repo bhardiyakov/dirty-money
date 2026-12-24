@@ -113,6 +113,8 @@ const CityGrid = {
         const alone = lots.map((l) => [l.x0, l.z0, l.x1, l.z1]).concat(towers.map((t) => [t.x, t.z, t.x, t.z])).filter((r) => !yards.some((y) => r[0] >= y[0] && r[2] <= y[2] && r[1] >= y[1] && r[3] <= y[3]));
         WorldMap.level(yards.concat(alone.map((r) => wide(r, 1.5))));
         for (const r of yards.concat(alone.map((q) => wide(q, 3)))) WorldMap.tend(...r);
+        const { slab: V, front } = Bairros.VILLAGE;
+        WorldMap.tend(V[0], V[3], V[2], V[3] + front);                                                    // (the village opens onto its road)
     },
 
     // Ilha das rotatórias: um grupo de palmeiras no meio e arbustos em volta (depois da limpeza de vegetação em vias: a ilha não é pista).

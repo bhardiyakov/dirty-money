@@ -16,8 +16,8 @@ const Bairros = {
             poly: [[-1458, 908], [-1300, 916], [-1200, 914], [-1100, 950], [-950, 966], [-876, 952], [-876, 902], [-1186, 892], [-1190, 780], [-1202, 618], [-1300, 596], [-1446, 588]] },
     ],
     // The square of the village: its ground [x0, z0, x1, z1] at the corner of the Estrada do Alto da Serra (along the north side) and the
-    // Alameda das Hortênsias, and the height it lies at (Landform.terraces: the hill is levelled there).
-    VILLAGE: { slab: [-1300, 774, -1240, 814], h: 46, road: 'N' },
+    // Alameda das Hortênsias, the height it lies at (Landform.terraces: the hill is levelled there) and how far it is kept clear towards the road.
+    VILLAGE: { slab: [-1300, 774, -1240, 814], h: 46, road: 'N', front: 22 },
     stats: null,
     reserved: [],                 // áreas já ocupadas por uma mansão/vila (nada mais entra nelas)
     GAP: 6,                       // u between two of them: each is levelled by itself (Landform.pads), the bank from one to the other needs room

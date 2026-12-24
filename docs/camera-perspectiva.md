@@ -150,7 +150,7 @@ gramado liso, pintado de verde. Agora o próprio chão de longe sobe até a altu
   vira a cor média. O tom é o das árvores de perto: claridade 0,52 contra 0,53, matiz 129° contra 125° (OKLab, na tela);
 - custo: 150.206 → 275.576 triângulos no mapa de longe inteiro, montado em fatias (0,5 a 0,7 s no total, antes 0,34 s).
 
-**O telhado das casas de longe** (dezembro/2026). As 1.409 casas viravam uma caixa de tampa plana e rosada no mapa de longe. Agora
+**O telhado das casas de longe** (dezembro/2026). As casas (cerca de 1.400) viravam uma caixa de tampa plana e rosada no mapa de longe. Agora
 `WorldBuilder.hip(lote)` dá o telhado (beiral, cumeeira, quatro águas e o tom do barro) e os dois usam o mesmo: `_hip` com a foto da telha,
 de perto; `FarProxy._block` com o tom liso, de longe. A caixa de longe continua escondida dentro da casa de verdade: o beiral dela só sai
 para fora das paredes (`ffA.xy`) com a distância, onde a casa de perto já não é desenhada.

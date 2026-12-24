@@ -59,7 +59,7 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
 - Paredões contínuos de 10 a 12 andares, bege e branco, com colunas de varandas e o térreo recuado; caixas de ar-condicionado; sobrados antigos
   de cor apagada; pichação. Fachada de vidro é coisa de poucos quarteirões do Centro. → A mistura de prédios por bairro (`CityGrid`, `Walls3D`): lotes
   encostados, orla com varandas, menos tijolo aparente e menos vidro escuro.
-- Casas de telha de barro nos bairros baixos. A telha nova é laranja; com alguns anos de sol, chuva e líquen, não é mais. → As 1.409 casas do
+- Casas de telha de barro nos bairros baixos. A telha nova é laranja; com alguns anos de sol, chuva e líquen, não é mais. → As casas baixas do
   jogo têm telhado de quatro águas com [telha fotografada](https://polyhaven.com/a/roof_09) (CC0) em cinco tons gastos, no lugar do laranja liso.
 - A cor das paredes: metade das fotos fica abaixo de C 0,021 (quase cinza) e só um décimo passa de 0,055. → As tintas das fachadas foram trocadas
   por essa faixa.
