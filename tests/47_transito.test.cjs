@@ -56,7 +56,7 @@ module.exports = {
         // 3) obra na pista: a IA não entra na faixa fechada; o carro do jogador arremessa os cones
         const w = await page.evaluate(() => {
             if (game.activeCar) { game.activeCar.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true); }
-            const s0 = game.player.position, e = RoadPlan.edges.filter((q) => (q.cls === 'city' || q.cls === 'ave') && q.len > 75 && !q.layer && q.oneway >= 0 && RoadWorks.passable(q, true)).sort((a, b) => Math.hypot((a.a.x + a.b.x) / 2 - s0.x, (a.a.z + a.b.z) / 2 - s0.z) - Math.hypot((b.a.x + b.b.x) / 2 - s0.x, (b.a.z + b.b.z) / 2 - s0.z))[0];
+            const s0 = game.player.position, e = RoadPlan.edges.filter((q) => (q.cls === 'city' || q.cls === 'ave') && q.len / 2 - q.cutB > 34 && !q.layer && q.oneway >= 0 && RoadWorks.passable(q, true) && RoadWorks.straight(q, q.len / 2 + 12)).sort((a, b) => Math.hypot((a.a.x + a.b.x) / 2 - s0.x, (a.a.z + a.b.z) / 2 - s0.z) - Math.hypot((b.a.x + b.b.x) / 2 - s0.x, (b.a.z + b.b.z) / 2 - s0.z))[0];
             const W = RoadWorks.spawn(e, e.len / 2 + 12, 1);
             // um carro do trânsito na mesma faixa, 45 u antes
             const P = RoadPlan.at(e, Math.max(e.cutA + 4, e.len / 2 - 30)), lane = RoadNet.lane(e, true), x = P.x + P.tz * lane, z = P.z - P.tx * lane;

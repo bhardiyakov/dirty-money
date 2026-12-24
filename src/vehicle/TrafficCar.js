@@ -363,14 +363,14 @@ class TrafficCar extends Vehicle {
         const lo = (moves ? Math.min(mine, goal) : mine) - this.halfW, hi = (moves ? Math.max(mine, goal) : mine) + this.halfW;
         let lim = Infinity;
         for (const o of near) {
-            if (o.kind !== 'car') continue;
+            if (o.kind !== 'car' || (this.detour && o.ref === this.detour.ref)) continue;
             const dx = o.x - p.x, dz = o.z - p.z, along = dx * f.x + dz * f.z, reach = this.halfLen + o.half, vo = o.vx * f.x + o.vz * f.z;
             if ((along > reach && !moves) || along < -reach - 14 || vo < -1 || Math.abs(dx * f.z - dz * f.x) > 6) continue;      // (à frente, longe atrás, na contramão)
             const at = across(o.x, o.z), gap = Math.max(0, vo - (ring ? 3 : 1.5));      // (na saída da rotatória, não há onde esperar: fica para trás depressa)
             if (at + o.hw < lo || at - o.hw > hi) continue;
             if (along > reach) { lim = Math.min(lim, Math.sqrt(vo * vo + 2 * GiveWay.BRAKE * Math.max(0, along - reach - Config.traffic.stopGap))); continue; }      // (vai ficar atrás dele)
             if (!moves || (at - mine) * (goal - mine) <= 0) {                     // não vou para cima dele: se ele se aperta na minha faixa e está à frente, espero
-                if (along + o.half > this.halfLen) lim = Math.min(lim, gap);
+                if (along + o.half > this.halfLen && !(Math.abs(vo) < 0.5 && TrafficCar.stays(o))) lim = Math.min(lim, gap);      // (o que fica parado ali — obra, carro estacionado — não vai sair da frente)
                 continue;
             }
             const beside = along > -reach, late = this._keepT > 4 && vo < 4;        // (fila lenta: depois de esperar um pouco, entra na primeira folga)

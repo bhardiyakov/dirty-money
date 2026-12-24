@@ -148,6 +148,30 @@ node tools/road_atlas/render.ts tools/road_atlas/atlas.json secoes.svg --section
 
 ![Atlas](atlas-viario/atlas.svg)
 
+## No jogo
+
+`tools/road_atlas/build.ts` grava também `src/map/RoadAtlasData.js`, a malha que o jogo carrega. O desenho antigo das ruas saiu do código.
+
+| sistema | o que lê do atlas |
+|---|---|
+| `RoadPlan`, `CityGrid` | traçado, largura, raio das esquinas, rotatórias, pontas sem saída, quadras e calçadas |
+| `RoadNet`, `RioTraffic` | faixas de cada seção, mão, conversões proibidas, retornos e velocidade |
+| `GiveWay`, `TrafficSignals` | semáforo, PARE, dê a preferência, anel da rotatória, entrada pela agulha, travessia de pedestre |
+| `RoadMarks`, `StreetDetail` | linhas, setas, zebrado, faixa de ônibus, travessias e placas |
+| `ParkingZones`, `Garage`, `RoadWorks`, `StreetRacing` | onde cabe carro parado, faixa fechada por obra, rua de encontro de racha |
+
+Testes sem navegador: `tests/144_transito_regras.test.cjs` põe 240 veículos na cidade inteira por um minuto e acusa sinal vermelho furado, PARE
+sem parada, contramão, excesso de velocidade, carro fora do asfalto, batida e trânsito travado; `tests/145_chao_plano.test.cjs` pinta o chão
+desenhado numa grade de meio metro e acusa calçada sobre pista, dois pavimentos no mesmo lugar, travessia fora da pista e buraco.
+
+Diferenças entre o atlas e o jogo:
+
+- **Baias além do meio-fio.** Orla, Lagoa, eixo central e binários de três faixas têm no atlas uma baia de 2,3 m recortada na calçada. No jogo o
+  meio-fio é contínuo e nessas vias ninguém estaciona.
+- **Calçadas.** No atlas variam de 2,5 a 4 m por seção; no jogo têm 4 m em toda a cidade e 3 m nas pontes.
+- **Faixa de espera dos retornos.** O atlas dá 24 m de armazenagem no canteiro; no jogo o carro espera na faixa da esquerda.
+- **Estradas de terra e trilhas** continuam no jogo e ficam fora do atlas.
+
 ## De onde vêm as medidas do Rio
 
 Medidas tiradas do OpenStreetMap (só números, dezembro de 2026), por área: extensão de ruas, parte de mão única, cruzamentos em X sobre T + X e

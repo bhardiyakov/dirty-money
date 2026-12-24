@@ -41,6 +41,9 @@ const RoadWorks = {
 	// Room beside the closed lane: another one with the same flow or, on a street with nothing down its middle, the oncoming one.
 	passable(e, fwd) { return RoadNet.open(e, fwd).length > 1 || (!e.oneway && !e.sec.mid); },
 
+	// The trench and its cones run straight: not on a bend.
+	straight(e, s) { const a = RoadPlan.at(e, s - 16), b = RoadPlan.at(e, s + 16); return a.tx * b.tx + a.tz * b.tz > 0.995; },
+
 	_trySpawn(W, focus) {
 		const C = Config.roadworks, P = {};
 		for (let tries = 0; tries < 40; tries++) {
@@ -50,6 +53,7 @@ const RoadWorks = {
 			const s = e.cutA + 22 + Math.random() * (e.len - e.cutA - e.cutB - 50);
 			RoadPlan.at(e, s, P);
 			const d = Math.hypot(P.x - focus.x, P.z - focus.z);
+			if (!this.straight(e, s)) continue;
 			if (d < C.near || d > C.far || Zones.near(P.x, P.z, 20)) continue;
 			if (this.list.some((w) => Math.hypot(w.x - P.x, w.z - P.z) < 80)) continue;
 			if (typeof StreetDetail !== 'undefined' && (StreetDetail.busStops.some((b) => Math.hypot(b.x - P.x, b.z - P.z) < 18) || StreetDetail.bumpAhead(P.x - P.tx * 12, P.z - P.tz * 12, P.tx, P.tz, 24) >= 0)) continue;
