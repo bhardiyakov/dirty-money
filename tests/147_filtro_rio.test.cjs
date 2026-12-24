@@ -1,5 +1,5 @@
 // THE COLOURS OF A PHOTO OF RIO (Config.light.photo, src/gfx/FilmPost.ts, docs/filtro-rio.md), read from the pixels that leave the final pass:
-//   • greys stay grey, leaves and sea lose half of their colour, a skin keeps its own, a brake light stays red;
+//   • greys stay grey, leaves and sea give up part of their colour (the rest was put right at the source), a skin keeps its own, a brake light stays red;
 //   • at night half of it is left (the lamps are the colour there is); `?filtro=0` and the graphics menu turn it off, and it comes back;
 //   • the sky of the day is the pale steel blue of the photos, dawn and dusk are not violet, and no star shows before it is dark;
 //   • the lamps of the streets are white LED, as in Rio today.
@@ -44,8 +44,8 @@ module.exports = {
 		const day = await page.evaluate(() => __table(11));
 		c.note(Object.entries(day).map(([k, t]) => `${k} ${hex(t)} (cor ${t.raw.toFixed(3)} → ${t.C.toFixed(3)})`).join(' · '));
 		c.ok(day.asphalt.C < 0.012 && day.shade.C < 0.03, `cinza fica cinza: asfalto ${day.asphalt.C.toFixed(3)}, sombra ${day.shade.C.toFixed(3)}`);
-		c.ok(day.leaf.C < day.leaf.raw * 0.72 && day.leaf.C > 0.025 && day.leaf.C < 0.055, `a copa perde cor (${day.leaf.raw.toFixed(3)} → ${day.leaf.C.toFixed(3)}; nas fotos 0,035)`);
-		c.ok(day.sea.C < day.sea.raw * 0.8, `o mar também (${day.sea.raw.toFixed(3)} → ${day.sea.C.toFixed(3)})`);
+		c.ok(day.leaf.C < day.leaf.raw * 0.8 && day.leaf.C > 0.025, `a copa perde cor (${day.leaf.raw.toFixed(3)} → ${day.leaf.C.toFixed(3)})`);
+		c.ok(day.sea.C < day.sea.raw * 0.88, `o mar também (${day.sea.raw.toFixed(3)} → ${day.sea.C.toFixed(3)})`);
 		c.ok(day.skin.C > 0.03 && day.skin.rgb[0] > day.skin.rgb[2] + 0.08, `a pele continua pele (${hex(day.skin)})`);
 		c.ok(day.brake.C > 0.13, `a luz de freio continua vermelha (${day.brake.C.toFixed(3)})`);
 

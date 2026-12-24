@@ -25,7 +25,7 @@ const PESO = {
     autodromo_torcida: 52, tutorial: 48, animacoes: 48, lagoa: 47, interiores: 47, barraco: 46, perspectiva: 45, bicicleta: 44, icones: 44,
     populacao: 43, corcovado: 43, roubo_furtivo: 43, flagrante: 42, inquerito_furtividade: 42, smoke: 40, invasao_casa: 40, mobile: 38,
     direcao: 38, rua_calma: 38, roupa: 37, controles: 36, systems: 36, perseguicao_furtividade: 36, medicao: 35, camera_ape: 33,
-    rua_reage: 33, pe_combate: 32, hud: 29, cidade_hd: 23,
+    rua_reage: 33, pe_combate: 32, hud: 29, cidade_hd: 23, quedas: 190, filtro_rio: 90,
 };
 const PESO_PADRAO = 120;
 // Parte k de n: o mais lento primeiro, sempre na parte com menos tempo somado (empate: a de menor número) — determinístico.
