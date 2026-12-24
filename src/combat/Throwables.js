@@ -37,6 +37,7 @@ const Throwables = {
 	DASHES: 48,
 
 	s: null,                // arremesso do jogador em andamento: { kind, phase: 'prep'|'hold'|'throw', t, power, dir, fuse, armed, thrown }
+	_level: { x: 0, z: 0, s: 0 },      // (a floor without slope, as Falls.slope says it)
 	list: [],               // objetos voando/rolando: { kind, x, z, h, vx, vz, vh, fuse, slots, t, rest }
 	fires: [],              // poças de fogo: { x, z, r, t, dur, blobs, slot, acc, tick }
 	burning: new Map(),     // gente pegando fogo: entidade → segundos restantes
@@ -140,9 +141,11 @@ const Throwables = {
 	},
 	// Altura do alvo (m): o topo do sólido sob o ponto mirado (telhado, muro, contêiner) — ou 0 na rua.
 	_targetH(x, z) { return this._floorAt(x, z, 1e3); },
+	// `h` is the height above the ground under it: how much the ground goes up from o to (x, z) is height it loses on the way.
+	_rise(o, x, z) { return Interiors.active ? 0 : Relief.at(x, z) - Relief.at(o.x, o.z); },
 	_start(dir, kind, dist) {
 		const p = this.g.player.position, fx = Math.sin(dir), fz = Math.cos(dir);
-		const th = Math.min(12, this._targetH(p.x + fx * dist, p.z + fz * dist));
+		const tx = p.x + fx * dist, tz = p.z + fz * dist, th = Math.min(12, this._targetH(tx, tz) + this._rise(p, tx, tz));
 		const v = this._v0(Math.max(0.2, dist - 0.45), th), hv = v * Math.cos(this.ANGLE);      // (sai 0,45 m à frente do corpo)
 		return { x: p.x + fx * 0.45 + fz * 0.22, z: p.z + fz * 0.45 - fx * 0.22, h: this.H0, vx: fx * hv, vz: fz * hv, vh: v * Math.sin(this.ANGLE) };
 	},
@@ -150,24 +153,24 @@ const Throwables = {
 	// Um passo de voo (o mesmo para a linha da mira e o objeto de verdade). Devolve o que aconteceu: null | 'ground' | 'wall' |
 	// 'car' | 'body' (+ o.hit = o atingido) — e já quica/para (granada) quando `bounce`.
 	// ------------------------------------------------------------------ colisão com o mapa (3D)
-	// Os sólidos do mapa (CityGrid: prédios, muros, cercas, quiosques, contêineres, postes, paredões…) são caixas com altura `h` (m).
+	// Os sólidos do mapa (CityGrid: prédios, muros, cercas, quiosques, contêineres, postes…) são caixas com altura `h` (m); os paredões são o próprio chão.
 	// Sólido que contém o ponto (x, z) na altura h — ou null. (Dentro de uma loja/casa: os móveis da sala.)
 	_solidAt(x, z, h) {
 		const L = typeof Interiors !== 'undefined' && Interiors.active ? Interiors.obstacles : CityGrid.obstaclesNear(x, z);
-		for (const s of L) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && h < (s.h || 3)) return s;
+		for (const s of L) if (!s.cliff && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && h < (s.h || 3)) return s;
 		return null;
 	},
 	// Altura do "chão" sob (x, z) para quem está na altura h: o topo do sólido mais alto que fica ABAIXO dele (telhado, muro), ou 0.
 	_floorAt(x, z, h) {
 		const L = typeof Interiors !== 'undefined' && Interiors.active ? Interiors.obstacles : CityGrid.obstaclesNear(x, z);
 		let f = 0;
-		for (const s of L) { const top = s.h || 3; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && top <= h + 0.05 && top > f) f = top; }
+		for (const s of L) { const top = s.h || 3; if (!s.cliff && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && top <= h + 0.05 && top > f) f = top; }
 		return f;
 	},
 
 	_step(o, dt, bounce, ignore = null) {
 		const nx = o.x + o.vx * dt, nz = o.z + o.vz * dt;
-		let nh = o.h + o.vh * dt;
+		let nh = o.h + o.vh * dt - this._rise(o, nx, nz);
 		o.vh -= this.GRAV * dt;
 		// prédio / muro / estrutura: entrou numa caixa sólida neste passo?
 		const S = this._solidAt(nx, nz, nh);
@@ -223,7 +226,8 @@ const Throwables = {
 		if (o.h <= fl) {
 			o.h = fl;
 			if (!bounce) return 'ground';
-			if (Math.abs(o.vh) > 2.2) { o.vh = -o.vh * 0.3; o.vx *= 0.55; o.vz *= 0.55; return 'ground'; }
+			const S = fl > 0 || Interiors.active ? this._level : Falls.slope(nx, nz), q = 1 / Math.hypot(1, S.s), vn = (o.vh - o.vx * S.x - o.vz * S.z) * q;      // (contra a inclinação do chão)
+			if (vn < -2.2) { const k = -vn * q * 0.85; o.vx = o.vx * 0.55 - S.x * k; o.vz = o.vz * 0.55 - S.z * k; o.vh = o.vh * 0.55 + k; return 'ground'; }
 			o.vh = 0; o.rolling = true;
 			return null;
 		}
@@ -371,10 +375,12 @@ const Throwables = {
 						if (!(o.x > W.x0 && o.x < W.x1)) o.vx *= -0.3;
 						if (!(o.z > W.z0 && o.z < W.z1)) o.vz *= -0.3;
 					} else {
+						o.h -= this._rise(o, nx, nz);
 						o.x = nx; o.z = nz;
 						const fl = this._floorAt(nx, nz, o.h + 0.05);
-						if (fl < o.h - 0.05) { o.rolling = false; o.vh = 0; }  // passou da beirada do telhado/muro: cai
+						if (fl < o.h - 0.05) { o.rolling = false; o.vh = 0; }  // passou da beirada do telhado/muro/penhasco: cai
 						else o.h = fl;
+						if (fl <= 0 && !Interiors.active) { const S = Falls.slope(nx, nz), g = this.GRAV * dt / (1 + S.s * S.s); o.vx -= S.x * g; o.vz -= S.z * g; }      // (ladeira: rola para baixo)
 					}
 					o.vx *= k; o.vz *= k;
 				} else {

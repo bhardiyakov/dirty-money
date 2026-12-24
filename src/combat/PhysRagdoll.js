@@ -59,7 +59,6 @@ const PhysRagdoll = {
 		if (!this.char3dOf(actor)) return 'sem boneco 3D';
 		const cam = scene.activeCamera;
 		if (cam && Math.hypot(cam.globalPosition.x - p.x, cam.globalPosition.z - p.z) > (C.radius || 45)) return 'longe';
-		if (typeof MapGeo !== 'undefined' && MapGeo.isLand && !MapGeo.isLand(p.x, p.z)) return 'na água';
 		return null;
 	},
 	can(actor, p) { return !!actor && !!p && !this.why(actor, p); },
@@ -307,13 +306,13 @@ class PhysRagdollInst {
 			const shape = b1 === null ? new BABYLON.PhysicsShapeSphere(V3.Zero(), r, scene) : new BABYLON.PhysicsShapeCapsule(new V3(0, -half, 0), new V3(0, half, 0), r, scene);
 			shape.material = { friction: this.hold ? H.friction || 0.45 : C.friction || 0.8, restitution: C.restitution || 0.05 };      // (arrastado: escorrega no chão)
 			shape.filterMembershipMask = PhysRagdoll.RAG;
-			shape.filterCollideMask = rag.car || rag.from ? ~0 : ~(1 | 2);                       // (sem carro na história: nasce sem bater em carro — pode estar encostado num)
+			shape.filterCollideMask = ~Buoyancy.FLOOR & (rag.car || rag.from ? ~0 : ~(1 | 2));   // (sem carro na história: nasce sem bater em carro — pode estar encostado num; o chão é o retalho, e não o plano do mundo: no mar ele afunda)
 			body.shape = shape;
 			const mp = body.computeMassProperties();                                             // (a inércia da forma, na massa do pedaço)
 			body.setMassProperties({ mass, inertia: mp.inertia.scale(mass / mp.mass) });
 			body.setLinearDamping(this.hold ? H.linDamp || 0.25 : C.linDamp || 0.05);
 			body.setAngularDamping(this.hold ? H.angDamp || 2.5 : C.angDamp || 0.8);
-			this.parts.push({ name, node, body, shape, half: b1 === null ? 0 : half, p0: node.position.clone(), q0: node.rotationQuaternion.clone() });
+			this.parts.push({ name, node, body, shape, mass, half: b1 === null ? 0 : half, p0: node.position.clone(), q0: node.rotationQuaternion.clone() });
 			this.nodes.push(node);
 		}
 		// as juntas (no quadro do corpo: lateral, frente; cada lado com o quadro levado ao espaço do pedaço)
@@ -408,6 +407,7 @@ class PhysRagdollInst {
 		const BL = (C.tone && C.tone.carry && C.tone.carry.belly) || [0.1, 0.13];
 		this.f0 = { U: U0, F: F0, S: V3.Cross(U0, F0).normalize(), belly: pt(2, 0).add(U0.scale(BL[0])).add(F0.scale(BL[1])) };
 		this.W = new Float32Array(16 * 12);
+		this.low = this.parts[0].node.position.y; this.tLow = 0;                               // (the lowest it has been, and when: update)
 		this._ground(rag.av.pos.x, rag.av.pos.z);
 		this.actor._ragInst = this;
 		for (const I of rag.imps || []) this.impulse(I.J, I.at);
@@ -515,11 +515,21 @@ class PhysRagdollInst {
 	}
 	_unignore() { for (const cn of this.skipV || []) { try { cn.dispose(); } catch (e) { /* (o carro sumiu) */ } } this.skipV = null; }
 
-	// Altura do chão para um corpo; na água, onde ele boia.
-	static floorAt(x, z) {
-		if (typeof WaterMath !== 'undefined' && WaterMath.isWet(x, z)) return AquaticLocomotionController.floatY(x, z);
-		return typeof Relief !== 'undefined' ? (Relief.floor ? Relief.floor(x, z) : Relief.at(x, z)) : 0;
+	// Altura do chão para um corpo que está na altura y; na água, onde ele boia. Embaixo de uma ponte, o chão é o de baixo dela; bem acima do
+	// terreno (UP: mais alto do que a bacia de quem está de pé nele), pode haver outra coisa embaixo do corpo: viaduto, telhado, escadaria (Falls.deck).
+	static floorAt(x, z, y) {
+		const g = Relief.at(x, z), under = PhysRagdollInst._under(x, z, y, g);
+		if (WaterMath.isWet(x, z, under)) return AquaticLocomotionController.floatY(x, z);
+		if (under) return Relief.ground(x, z);
+		const d = y - g > PhysRagdollInst.UP ? Falls.deck(x, z, y - g) : 0;
+		return d > 0 ? g + d : Relief.floor(x, z);
 	}
+	// Debaixo de uma ponte, e não em cima dela.
+	static _under(x, z, y, g = Relief.at(x, z)) { return y < g - 1 && Relief.deck(x, z) > 1.5; }
+	// The depth (m) of the water a body at the height y would be in at (x, z); 0 on land.
+	static depthAt(x, z, y) { return WaterMath.isWet(x, z, PhysRagdollInst._under(x, z, y)) ? WaterMath.profile(WaterMath.shoreDistance(x, z)) : 0; }
+	// O atrito do chão em (x, z) com um corpo.
+	static grip(x, z) { return RoadPlan.onPavement(x, z) ? PhysRagdoll.C.friction : PhysRagdoll.C.soil; }
 	// As linhas da grade W × W de alturas H que ficam (passo `s` entre linhas, `t` ao longo de cada uma): as outras estão a até 1 cm da reta
 	// entre as duas vizinhas que ficaram.
 	static _gridLines(H, W, s, t) {
@@ -550,8 +560,11 @@ class PhysRagdollInst {
 	_ground(cx, cz) {
 		if (this.gBody) { this.gBody.dispose(); this.gShape.dispose(); this.gMesh.dispose(); }
 		const N = 24, S = 12, W = N + 1, scene = this.scene, gx = Math.round(cx), gz = Math.round(cz);      // (um ponto a cada 0,5 m: o meio-fio fica no lugar)
-		const H = PhysRagdollInst._gH || (PhysRagdollInst._gH = new Float32Array(W * W)), at = (i) => i * S / N - S / 2;
-		for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) H[j * W + i] = PhysRagdollInst.floorAt(gx + at(i), gz + at(j));
+		const H = PhysRagdollInst._gH || (PhysRagdollInst._gH = new Float32Array(W * W)), at = (i) => i * S / N - S / 2, y = this.parts[0].node.position.y;
+		for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {                             // (in the water, the bottom: the body goes under and floats — _float)
+			const x = gx + at(i), z = gz + at(j), d = PhysRagdollInst.depthAt(x, z, y);
+			H[j * W + i] = d > 0 ? -Math.min(d, PhysRagdoll.C.water.bed) : PhysRagdollInst.floorAt(x, z, y);
+		}
 		// (só as linhas que fazem diferença: no plano são 2 triângulos em vez de 1.152, e montar a forma no Havok custava ~3 ms)
 		const [X, Z] = PhysRagdollInst._gridCut(H, W), vd = new BABYLON.VertexData(), nx = X.length;
 		vd.positions = []; vd.indices = [];
@@ -563,7 +576,8 @@ class PhysRagdollInst {
 		m.isVisible = false; m.isPickable = false; m.layerMask = 0;
 		m.computeWorldMatrix(true);
 		const body = new BABYLON.PhysicsBody(m, BABYLON.PhysicsMotionType.STATIC, false, scene), shape = new BABYLON.PhysicsShapeMesh(m, scene);
-		shape.material = { friction: PhysRagdoll.C.friction || 0.8, restitution: 0.02 };
+		// (earth, grass and rock hold a body more than asphalt does: it comes to rest wherever the ground is one that can be walked on — Config.falls.walk)
+		shape.material = { friction: PhysRagdollInst.grip(cx, cz), restitution: 0.02, frictionCombine: BABYLON.PhysicsMaterialCombineMode.MAXIMUM };
 		shape.filterMembershipMask = PhysRagdoll.WORLD; shape.filterCollideMask = PhysRagdoll.RAG;      // (só o corpo: a borda do retalho parava o carro)
 		body.shape = shape;
 		body._dmStatic = true;
@@ -606,12 +620,14 @@ class PhysRagdollInst {
 		if (this.skipV && this.t > 0.5) this._unignore();
 		this._cabTick();
 		if (this.rag.lethal && this.profile === 'alive') this.setProfile('fall');               // (morreu no ar: amolece)
-		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) this._ground(pel.x, pel.z);
+		// (caindo depressa, o retalho nasce um pouco à frente: o corpo chega antes do quadro seguinte)
+		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) { const u = this._pvel, k = u ? Math.min(0.12, 2.5 / (Math.hypot(u.x, u.z) || 1)) : 0; this._ground(pel.x + (u ? u.x * k : 0), pel.z + (u ? u.z * k : 0)); }
 		// tocou o chão (o som da queda): a bacia ou o tronco perto do relevo
-		if (!this.grounded) {
-			const g = PhysRagdollInst.floorAt(pel.x, pel.z);
-			if (this.t > 0.12 && pel.y - g < 0.3) this.grounded = true;
-		}
+		const floor = PhysRagdollInst.floorAt(pel.x, pel.z, pel.y);
+		if (!this.grounded && this.t > 0.12 && pel.y - floor < 0.3) this.grounded = true;
+		const deep = PhysRagdollInst.depthAt(pel.x, pel.z, pel.y), under = deep > 0 && pel.y < floor - 0.25;      // (under water: it is still on its way up)
+		if (!this.hold && deep === 0 && pel.y < floor - 0.4) this._unsink(floor + 0.15 - pel.y);
+		if (deep > 0 && pel.y < floor + 1) this._float(dt);
 		// PRENSADO (Config.posture.splat): a bacia vinha rápida na horizontal e perdeu mais da metade da velocidade de um quadro para o
 		// outro, colada num prédio ou num carro — o Ragdoll dá o dano e o estalo (onWall).
 		const pv = this._pvel || (this._pvel = new BABYLON.Vector3());
@@ -624,18 +640,64 @@ class PhysRagdollInst {
 			if (car || (typeof MapGeo !== 'undefined' && MapGeo.resolveCircle(q, 0.75))) this.wallHit = this._hs;
 		}
 		this._hs = hs;
-		let maxV = 0;
+		let maxV = 0, mx = 0, my = 0, mz = 0, M = 0;
 		const lv = this._lv || (this._lv = new BABYLON.Vector3()), av = this._av || (this._av = new BABYLON.Vector3());
 		for (const P of this.parts) {
 			P.body.getLinearVelocityToRef(lv); P.body.getAngularVelocityToRef(av);
 			maxV = Math.max(maxV, lv.length(), av.length() * 0.15);
+			M += P.mass; mx += P.mass * lv.x; my += P.mass * lv.y; mz += P.mass * lv.z;
 		}
-		this.still = maxV < (C.settle || 0.35) ? this.still + dt : 0;
-		// (caiu para fora do mundo — atravessou algo —: para onde está)
-		const fell = pel.y < (typeof Relief !== 'undefined' ? Relief.at(pel.x, pel.z) : 0) - 2;
+		this.still = maxV < (C.settle || 0.35) && !under ? this.still + dt : 0;
 		if (this.hold) { this._pinTick(dt); return false; }                                   // (segurado: nunca termina sozinho)
-		if ((this.grounded && this.still > (C.stillTime || 0.4)) || this.t > (C.maxTime || 5) || fell) this.done = true;
+		this._blows(mx / M, my / M, mz / M, dt);
+		// (descendo a encosta, o tempo recomeça a cada metro: um tombo de 100 m dura o que tiver de durar)
+		if (pel.y < this.low - 1) { this.low = pel.y; this.tLow = this.t; }
+		this.slow = this.grounded && this.speed < C.crawl.v && !under ? (this.slow || 0) + dt : 0;
+		if ((this.grounded && this.still > (C.stillTime || 0.4)) || this.slow > C.crawl.t || this.t - this.tLow > (C.maxTime || 5) || this.t > Config.falls.maxTime) this.done = true;
 		return this.done;
+	}
+
+	// THE BLOWS (combat/Falls.js): the speed the whole body — its centre of mass — loses against something. A blow is a run of frames that take more than
+	// Config.falls.blow.g from it, gravity apart; when they are over, `blow` holds the m/s it lost (Ragdoll.update takes it): what it had into the
+	// ground, as steep as it is there, and of what it lost sliding along it — a scrape, and not a blow — the fraction `scrape`.
+	_blows(vx, vy, vz, dt) {
+		const B = Config.falls.blow, K = this._bk || (this._bk = { x: vx, y: vy, z: vz, on: false, quiet: 0, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, S: { x: 0, z: 0, s: 0 } });
+		this.speed = Math.hypot(vx, vy, vz); this.vy = vy;
+		if (!(dt > 0)) return;
+		if (Math.hypot(vx - K.x, vy - K.y - Config.physics.gravity * dt, vz - K.z) > B.g * dt) {
+			if (!K.on) { K.on = true; K.x0 = K.x; K.y0 = K.y; K.z0 = K.z; const p = this.parts[0].node.position; Falls.slope(p.x, p.z, K.S); }
+			K.quiet = 0; K.x1 = vx; K.y1 = vy; K.z1 = vz;
+		} else if (K.on && (K.quiet += dt) >= B.gap) {
+			const S = K.S, l = Math.hypot(S.s, 1);
+			const n0 = (K.x0 * S.x + K.z0 * S.z - K.y0) / l, n1 = (K.x1 * S.x + K.z1 * S.z - K.y1) / l;
+			const t0 = Math.sqrt(Math.max(0, K.x0 * K.x0 + K.y0 * K.y0 + K.z0 * K.z0 - n0 * n0)), t1 = Math.sqrt(Math.max(0, K.x1 * K.x1 + K.y1 * K.y1 + K.z1 * K.z1 - n1 * n1));
+			this.blow = Math.hypot(Math.max(0, n0) - Math.max(0, n1), B.scrape * Math.max(0, t0 - t1));
+			K.on = false;
+		}
+		K.x = vx; K.y = vy; K.z = vz;
+	}
+	// IN THE WATER: a body goes under with the speed it had, which the water takes (½·ρ·Cd·A ÷ the mass = `drag` 1/m, and `slow` 1/s when it hardly
+	// moves), and what floats in it brings it back up to `line` m above where the ones who fell float (floatY).
+	_float(dt) {
+		const W = PhysRagdoll.C.water, lv = this._lv || (this._lv = new BABYLON.Vector3());
+		for (const P of this.parts) {
+			const q = P.node.position, up = AquaticLocomotionController.floatY(q.x, q.z) + W.line - q.y;
+			if (up <= 0) continue;
+			P.body.getLinearVelocityToRef(lv);
+			lv.scaleInPlace(1 / (1 + (W.drag * lv.length() + W.slow) * dt));
+			lv.y -= Math.min(W.lift, up / W.line) * Config.physics.gravity * dt;
+			P.body.setLinearVelocity(lv);
+		}
+	}
+	// A body so fast that it went through the ground (a thin mesh): back on top of it, without the speed it had into it.
+	_unsink(d) {
+		const plugin = this.scene.getPhysicsEngine().getPhysicsPlugin(), lv = this._lv || (this._lv = new BABYLON.Vector3());
+		for (const P of this.parts) {
+			P.node.position.y += d; P.node.computeWorldMatrix(true);
+			plugin.setPhysicsBodyTransformation(P.body, P.node);
+			P.body.getLinearVelocityToRef(lv);
+			if (lv.y < 0) { lv.y = 0; P.body.setLinearVelocity(lv); }
+		}
 	}
 
 	pelvis() { return this.parts[0].node.position; }
@@ -860,7 +922,7 @@ class PhysRagdollInst {
 	_masks() {
 		const TN = PhysRagdoll.C.tone || {}, skip = new Set((TN.carry && TN.carry.noBlock) || []);
 		for (const P of this.parts) {
-			let m = this._cars ? ~0 : ~(1 | 2);
+			let m = ~Buoyancy.FLOOR & (this._cars ? ~0 : ~(1 | 2));
 			if (this.block && skip.has(P.name)) m &= ~128;
 			P.shape.filterCollideMask = m;
 		}
@@ -945,3 +1007,5 @@ class PhysRagdollInst {
 		PhysRagdoll.stats.ended++;
 	}
 }
+// How high above the ground (m) a pelvis has to be for something else to be holding it up: just over that of somebody standing (floorAt).
+PhysRagdollInst.UP = 1.15;

@@ -348,7 +348,7 @@ class Aim {
 			if (y <= gr) return { x, y: gr + 0.05, z };
 			if (y - gr < 60) for (const o of CityGrid.obstaclesNear(x, z)) {
 				if (P.x > o.x0 && P.x < o.x1 && P.z > o.z0 && P.z < o.z1) continue;      // (a construção em que ele está — embaixo da palafita, no vão: não conta)
-				if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) return { x, y, z };
+				if (o.h > 0.9 && !o.cliff && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) return { x, y, z };
 			}
 			if (Math.hypot(x - P.x, z - P.z) > Aim.FAR && D.y >= -0.02) return { x, y, z };          // (céu: longe no alto)
 			t += t < 40 ? 0.5 : 1.2;

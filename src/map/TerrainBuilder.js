@@ -144,8 +144,9 @@ class TerrainBuilder {
     }
 
     // holdColliders (lod/AirLod.js: voando alto): o pedaço nasce sem os colisores dos paredões; flushColliders() os cria ao descer.
+    // (With the falls on, combat/Falls.js, there are none: the ground itself is the wall — CarDynamics.bank.)
     _addColliders(c) {
-        if (!this.physics || c.colliders.length) return;
+        if (!this.physics || Falls.on || c.colliders.length) return;
         if (this.holdColliders) { c.needCol = true; return; }
         c.needCol = false;
         for (const r of this.cliffs.get(c.j * this.ncx + c.i) || []) {

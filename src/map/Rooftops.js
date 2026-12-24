@@ -101,6 +101,9 @@ const Rooftops = {
         return pad.H;
     },
 
+    // The height of the stairs, the landing or the roof of `pad` at (x, z); 0 beyond their edges (nothing there to hold a body: Falls.deck).
+    over(pad, x, z) { return this._in(pad.roof, x, z, 0) || this._in(pad.land, x, z, 0) || this._in(pad.strip, x, z, 0) ? this.heightAt(pad, x, z) : 0; },
+
     // A pé, andando PARA a escada pelo pé dela: começa a subir (devolve o heliponto).
     entry(x, z, vx, vz) {
         for (const p of this.pads) {

@@ -135,9 +135,38 @@ const CarDynamics = {
         car.push = Math.max(on * lim((Math.abs(xf) - 1.15) / 1.5), A.drv === 'r' ? 0 : lim(spin / mu * 1.5) * 0.6);
     },
 
+    // ------------------------------------------------------------------ the ground as a wall
+    // The relief is real ground (combat/Falls.js). What is steeper than Config.world.cliffSlope no vehicle climbs: what its velocity V (corrected
+    // here) has uphill is gone — the crash is the one _crashCheck sees —, and whoever ended on such ground slides down it. From above nothing holds
+    // it: it goes over the edge (airTick), and who rides a motorbike or a bicycle falls off it. True: V changed.
+    bank(car, V, dt) {
+        const p = car.position;
+        if (!Falls.on || car._onDeck || car.spec.boat || RoadPlan.bridgeH(p.x, p.z) > 0.05) return false;
+        const max = Config.world.cliffSlope, sp = Math.hypot(V.x, V.z), A = car.air, air = !!A && A.on;
+        let hit = false;
+        if (sp > 0.3) for (let side = car.isBike ? 0 : -1; side <= 1; side += 2) {      // (the corners that go ahead; of a motorbike, its wheel)
+            const kl = car.halfLen / sp, kw = car.isBike ? 0 : side * car.halfW / sp, x = p.x + V.x * kl + V.z * kw, z = p.z + V.z * kl - V.x * kw, S = Falls.slope(x, z);
+            const up = S.s > max ? (V.x * S.x + V.z * S.z) / (S.s * S.s) : 0;
+            if (up > 0 && !(air && A.y > Relief.ground(x, z))) { V.x -= S.x * up; V.z -= S.z * up; hit = true; }
+        }
+        if (hit && air) { A.vx = V.x; A.vz = V.z; }
+        const S = Falls.slope(p.x, p.z);
+        car._steep = S.s > max;
+        if (!car._steep || air) return hit;
+        if (car.isBike && car.riderVariant != null && Falls.edge(p.x, p.z, S)) {
+            car.throwRider(-S.x / S.s, -S.z / S.s, Math.max(sp, Config.ragdoll.minPower), 'fall', { x: V.x, y: 0, z: V.z });
+            car.fall();
+        }
+        // (no tyre holds there: what the handling did is worth nothing, it slides as it came, down and against the friction)
+        const v = car.velocity, u = Math.hypot(v.x, v.z), a = this.G * dt / (1 + S.s * S.s), k = u > 0 ? Math.max(0, 1 - 0.5 * a * Math.hypot(S.s, 1) / u) : 0;
+        if (!hit) { V.x = v.x; V.z = v.z; }
+        V.x = V.x * k - S.x * a; V.z = V.z * k - S.z * a;
+        return true;
+    },
+
     // ------------------------------------------------------------------ no ar
-    // Avança o salto (todo quadro, Vehicle.syncVisual — só o carro do jogador, com o relevo ligado). Desenha pelo tLift/tPitch/tRoll
-    // do carro 3D (o mesmo caminho do capotamento).
+    // Avança o salto (todo quadro, Vehicle.syncVisual — o carro do jogador e quem está num paredão, com o relevo ligado). Desenha pelo
+    // tLift/tPitch/tRoll do carro 3D (o mesmo caminho do capotamento).
     airTick(car, dt) {
         const vis = car.visual, AC = Config.vehicle.air;
         if (dt <= 0 || !vis || !('tRoll' in vis) || car.tumble || car.capsized || typeof Relief === 'undefined' || !Relief.on) { if (car.air) this._airOff(car); return; }
@@ -146,26 +175,33 @@ const CarDynamics = {
         if (!A) A = car.air = { on: false, y: gy, vy: 0, gPrev: gy, px: p.x, pz: p.z, pitch: 0, roll: 0, pr: 0, rr: 0, vx: 0, vz: 0, wheels: 4 };
         const jump = Math.hypot(p.x - A.px, p.z - A.pz) > 3 + sp * dt * 2;
         A.px = p.x; A.pz = p.z;
-        if (jump) { A.y = A.gPrev = gy; A.vy = 0; if (A.on) this._airOff(car); return; }      // (teleporte: não é salto)
+        if (jump) { A.y = A.gPrev = gy; A.vy = 0; A.slid = false; if (A.on) this._airOff(car); return; }      // (teleporte: não é salto)
         // a velocidade com que o chão sobe debaixo do carro — degrau para cima (beirada de ponte, laje) não é rampa: o carro só sobe nele,
         // sem ser lançado; e rampa nenhuma lança mais que 60% da velocidade para cima. (Degrau para baixo é o barranco: ele voa.)
         const step = gy - A.gPrev, vyG = step > 0.5 + sp * dt * 0.6 ? 0 : Math.max(-sp, Math.min(sp * 0.6, step / dt));
         A.gPrev = gy;
         A.vy -= this.G * dt; A.y += A.vy * dt;
         if (A.y <= gy) {                                                         // as rodas no chão: o chão empurra o carro (subindo, ele embala para cima)
-            if (A.on) this._land(car, A, -A.vy);
-            A.y = gy; A.vy = Math.max(A.vy, vyG);
+            // (what the ground takes is the speed INTO it: of a car that comes straight down, all; on a hillside in the direction it flies, little. The
+            // same at the foot of a cliff it came down along.)
+            if (A.on || A.slid) { const S = Falls.slope(p.x, p.z), into = (v.x * S.x + v.z * S.z - A.vy) / Math.hypot(S.s, 1); if (A.on || into > AC.safeVy) this._land(car, A, into, v); }
+            A.y = gy; A.vy = Math.max(A.vy, vyG); A.slid = car._steep;
             A.wheels = 4;
             return;
         }
         if (!A.on) {
-            if (A.y - gy < AC.minGap || sp < AC.minSpeed) { A.wheels = 4; return; }      // (suspensão estendida: meio-fio, ondulação)
+            if (A.y - gy < AC.minGap || (sp < AC.minSpeed && !car._steep)) { A.wheels = 4; return; }      // (suspensão estendida: meio-fio, ondulação; devagar, só na beira de um paredão)
             A.on = true; A.vx = v.x; A.vz = v.z;
             A.pitch = -Math.atan2(A.vy, Math.max(1, sp)) * 0.8;                 // sai com o ângulo da rampa (negativo = nariz para cima)
-            A.roll = 0; A.pr = 0; A.rr = 0;
+            A.roll = 0; A.pr = 0; A.rr = 0; A.tipped = false;
             car.slide = 0;
         }
         A.wheels = 0;
+        if (car._steep && !A.tipped) {                                          // (over the edge of a cliff)
+            const f = car.fwdToRef(this._f || (this._f = new BABYLON.Vector3())), w = Math.min(AC.tipMax, AC.tip / Math.max(sp, 1)) / Math.max(sp, 1);
+            A.tipped = true;
+            A.pr += w * (v.x * f.x + v.z * f.z); A.rr -= w * (v.x * f.z - v.z * f.x);
+        }
         // o nariz pesado cai (torque do centro de massa à frente) e o giro amortece
         A.pr += AC.comTorque * car.arch.comZ * dt;
         const d = Math.exp(-AC.damp * dt);
@@ -190,23 +226,26 @@ const CarDynamics = {
         car.lastSteer = steer; car.throttle = throttle; car.braking = false; car.accelerating = false;
     },
     airborne(car) { return !!(car.air && car.air.on); },
-    // Pousou com `vy` m/s para baixo: de pé (sobra a pancada na suspensão e o dano acima de safeVy), torto (capota) ou de teto para baixo.
-    _land(car, A, vy) {
+    // Pousou com `vy` m/s contra o chão (v = a velocidade no plano): de pé (sobra a pancada na suspensão e o dano acima de safeVy), torto (capota)
+    // ou de teto para baixo.
+    _land(car, A, vy, v) {
         const AC = Config.vehicle.air, vis = car.visual, up = Math.cos(A.roll) * Math.cos(A.pitch);
         const side = Math.abs(A.roll) >= Math.abs(A.pitch), roll = A.roll, pitch = A.pitch;
         this._airOff(car);
         if (vis && vis._vh !== undefined) { vis._vh -= Math.min(3, vy * 0.25); vis._vp += pitch * 2; }      // (a suspensão afunda no pouso)
-        if (vy > AC.safeVy && vy > Config.crash.minDv) car._impact(vy, 0, 0);       // (a pancada do pouso conta como uma batida de vy m/s)
-        if (up >= AC.tipCos) return;
-        const C = Config.crash;
-        if (up < 0) {                                                            // de cabeça para baixo: fica assim
+        if (up < -0.8) {                                                         // de cabeça para baixo: fica assim
             car.capsized = true; car.engineDead = true; car.dent = 3;
             if (vis && 'tRoll' in vis) { vis.tRoll = side ? Math.PI : 0; vis.tPitch = side ? 0 : Math.PI; }
             if (Vehicle.onTumbleEnd) Vehicle.onTumbleEnd(car, true);
-            return;
+        } else if (up < AC.tipCos) {
+            // Tilted: it turns over the corner that touched, to where the blow (which lifts that corner) and what it still runs (which throws the rest over
+            // it) push it, half a turn for every 6 m or so of the way it has left.
+            const f = car.fwdToRef(this._f || (this._f = new BABYLON.Vector3())), a = side ? roll : pitch, run = side ? -(v.x * f.z - v.z * f.x) : v.x * f.x + v.z * f.z;
+            const dir = run * Math.abs(Math.sin(a)) - vy * Math.cos(a) * Math.sign(a) >= 0 ? 1 : -1, sp = Math.hypot(v.x, v.z);
+            car.rollover(vy, 0, 0, { roll, pitch, flip: !side, dir, halves: Math.max(1, Math.min(5, Math.round(0.6 + sp * sp / 60 + Math.random() * 0.8))) });
         }
-        // torto: o canto que pegou primeiro vira o carro para aquele lado (o torque do pouso)
-        car.rollover((side ? C.rollDv : C.flipDv) + vy, side ? -Math.sign(roll) : 0, side ? 0 : Math.sign(pitch));
+        if (vy > AC.safeVy && vy > Config.crash.minDv) car._impact(vy, 0, 0, 1 + Math.max(0, vy - AC.hardVy) / AC.crush);       // (a pancada do pouso conta como uma batida de vy m/s)
+        if (vy > AC.hardVy && !car.controlled && car.mode === 'drive') { car.mode = 'abandoned'; car.route = null; }      // (who was in the traffic goes nowhere any more)
     },
     _airOff(car) {
         const A = car.air, vis = car.visual;

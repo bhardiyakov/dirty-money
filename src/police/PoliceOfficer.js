@@ -106,7 +106,7 @@ class PoliceOfficer {
     }
 
     setAlert(alerted) {
-        if (!this.alive) return;
+        if (!this.alive || (this.free && this.free.back)) return;
         if (!alerted && this.free) this._exitFree();
         const chasing = this.fsm.name === 'CHASE';
         if (alerted && !chasing) this.fsm.setState(new PoliceChaseState(this));
@@ -261,16 +261,19 @@ class PoliceOfficer {
                 return speed;
             }
         }
-        if (!MapGeo.isLand(p.x + ux * speed * dt * 3, p.z + uz * speed * dt * 3)) {      // policial não entra na água atrás de você
+        const wet = MapGeo.waterDepth(p.x, p.z) > 0;
+        if (!wet && !MapGeo.isLand(p.x + ux * speed * dt * 3, p.z + uz * speed * dt * 3)) {      // policial não entra na água atrás de você
             if (this.free) this.free.stuck += dt;
             return 0;
         }
-        // relevo: a pé sobe qualquer encosta, devagar, e o desenho troca para subindo/escalando (SpriteActor.setSlope)
-        const g = MapGeo.slopeAlong(p.x, p.z, ux, uz);
-        speed *= MapGeo.slopeSpeed(g);
+        // relevo: a pé, encosta acima vai devagar, e o desenho troca para subindo/escalando (SpriteActor.setSlope); num paredão, para — ou,
+        // correndo sem ver a beira, cai (combat/Falls.js)
+        const g = wet ? 0 : MapGeo.slopeAlong(p.x, p.z, ux, uz), x0 = p.x, z0 = p.z;
+        speed = wet ? Config.npc.swimSpeed : speed * MapGeo.slopeSpeed(g);                 // (caiu nela: nada)
         this.actor.setSlope(g);
         p.x += ux * speed * dt; p.z += uz * speed * dt;
-        const hit = MapGeo.resolveCircle(p, 0.45);
+        const wall = MapGeo.resolveCircle(p, 0.45), foot = wet ? Falls.OK : Falls.walker(this, x0, z0, p, ux * speed, uz * speed, dt), hit = wall || foot === Falls.HELD;
+        if (foot === Falls.FALL) { this.ragdoll(Falls.body(p.x, p.z, ux * speed, uz * speed), false, 'env'); return 0; }
         if (this.free) this.free.stuck = hit ? this.free.stuck + dt : Math.max(0, this.free.stuck - dt * 2);
         let a = (Math.atan2(ux, uz) - this.heading) % (Math.PI * 2);
         if (a > Math.PI) a -= Math.PI * 2;
@@ -279,7 +282,23 @@ class PoliceOfficer {
         return speed;
     }
 
+    // Levantou longe das ruas (caiu de um penhasco, ou na água): volta andando, ou nadando (combat/Falls.js, WayBack).
+    _backStep(dt) {
+        const W = this.free.back, p = this.position, x = p.x, z = p.z, to = this.vaulting ? p : W.aim(p, dt);
+        const sp = to ? this._freeMove(to.x, to.z, dt, Config.npc.swimSpeed * 1.6) : 0, swim = MapGeo.waterDepth(p.x, p.z) > 0;
+        if (this.rag) return;                                          // (caiu de novo)
+        this.transform.rotation.y = this.heading;
+        if (!this.vaulting) this.actor.play(swim ? 'swim' : sp > 0.5 ? 'walk' : 'idle', 'none');
+        this.actor.setPosition(p.x, p.z);
+        this.actor.setHeading(this.heading);
+        this.actor.update(dt, swim || this.vaulting ? 1 : Math.max(0.5, sp / Config.anim.walk));
+        if (this.vaulting) return;
+        if (W.there(p, x, z, dt)) { this._exitFree(); this._setSpeed(this.spec.patrol); this.fsm.setState(new PolicePatrolState(this)); }
+        else if (W.gone(p) && !this.temp) this.respawn();
+    }
+
     _freeStep(dt) {
+        if (this.free.back) { this._backStep(dt); return; }
         const t = this.targetPos, p = this.position;
         this._recompute -= dt;
         if (this._recompute <= 0 && !this.vaulting) {
@@ -289,6 +308,7 @@ class PoliceOfficer {
         }
         const dist = hypot(t.x - p.x, t.z - p.z);
         const sp = dist > 1.6 ? this._freeMove(t.x, t.z, dt, this.chaseSpeed) : 0;
+        if (this.rag) return;                                          // (perdeu o chão neste passo: combat/Falls.js)
         this.transform.rotation.y = this.heading;
         if (this.vaulting) { /* clipe de pulo já tocando */ }
         else if (sp > 0.5) this.actor.play('run', this.drawn ? this.spec.clip : 'none'); else this.actor.play('idle', 'none');
@@ -382,7 +402,7 @@ class PoliceOfficer {
         this._killSource = source;
         this.fsm.setState({ name: lethal ? 'DEAD' : 'RAG', update() {} });
         this.rag = new Ragdoll(
-            { actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
+            { actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead), onFall: (B) => Falls.onOfficer(this, B, impact.kind === 'fall' ? 'env' : source) },
             Object.assign({}, impact, { lethal, onLand: () => AudioFX.thud(this.position.x, this.position.z) }));
         this.heading = this.rag.heading;
     }
@@ -398,10 +418,15 @@ class PoliceOfficer {
             return;
         }
         const pos = this.nav.closestPoint(this.transform.position);
+        this.actor.play('idle', 'none', { restart: true });
+        if (Falls.astray(this.transform.position, pos)) {
+            this.free = { stuck: 0, back: new WayBack(this.nav, this.transform.position) };
+            this.fsm.setState({ name: 'WAYBACK', update() {} });
+            return;
+        }
         this.transform.position.copyFrom(pos);
         this.params.maxSpeed = this.spec.patrol;
         this.index = this.nav.crowd.addAgent(pos, this.params, this.transform);
-        this.actor.play('idle', 'none', { restart: true });
         this.fsm.setState(new PolicePatrolState(this));        // o gerente o põe de volta na perseguição se for o caso
     }
 
@@ -452,7 +477,7 @@ class PoliceOfficer {
 
     // ----- Loop -----
     update(dt) {
-        if (this.rag) { this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda sprite e posição
+        if (this.rag) { Falls.cry(this, this.rag); this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda sprite e posição
         if (!this.alive) {
             if (this.ko) { Stealth.koTick(this, dt); return; }      // (derrubado por trás: desacordado — crime/Stealth.js)
             if (!this.persist) this.deadTimer -= dt;      // (corpo "escolhido" pelo jogador — Stealth.keep —: não some)
@@ -511,6 +536,7 @@ class PoliceOfficer {
         this.shooting = false; this.action = null; this.hurtTimer = 0;
         if (this.index < 0) {                                   // fora do NavMesh (quintal): chega em linha reta, pulando o que houver
             const sp = !A.arrived && !this.vaulting ? this._freeMove(t.x + dx / d * 1.5, t.z + dz / d * 1.5, dt, this.chaseSpeed) : (this.vaulting ? this._freeMove(0, 0, dt, 1) : 0);
+            if (this.rag) return;                               // (perdeu o chão neste passo: combat/Falls.js)
             if (d < 2.4 && !this.vaulting) A.arrived = true;
             if (A.arrived && !this.vaulting) {
                 let a = (Math.atan2(t.x - p.x, t.z - p.z) - this.heading) % (Math.PI * 2);

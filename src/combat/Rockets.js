@@ -122,9 +122,12 @@ const Rockets = {
                     o.y += (this._altOf(T) - o.y) * Math.min(1, dt / left);
                 }
             }
-            const step = o.sp * dt;
+            const step = o.sp * dt, gr = Relief.at(o.x, o.z);
             o.x += Math.sin(o.dir) * step; o.z += Math.cos(o.dir) * step;
             o.trav += step;
+            // y is the height above the ground under it: along a hillside it goes with the ground; off the edge of a cliff, or into one, straight on
+            const up = Relief.at(o.x, o.z) - gr;
+            if (!o.air && (o.y > 3.2 || Math.abs(up) > step * Config.world.cliffSlope)) o.y -= up;
             if (this._collide(o)) { this._drop(n); continue; }
             if (o.t >= D.life) { this._explode(o, o.x, o.y, o.z, null); this._drop(n); continue; }
             this._draw(o, dt);
@@ -150,6 +153,10 @@ const Rockets = {
             if (this._segDist3(o, p.x, alt, p.z) < D.prox + (kind === 'heli' ? 0.4 : 0)) air = t;
         });
         if (air) { this._explode(o, o.x, o.y, o.z, air); return true; }
+        if (o.y <= 0) {                                                      // (o paredão)
+            if (armed) this._explode(o, o.px, 0.5, o.pz, null); else this._dud(o, null, o.px, o.pz);
+            return true;
+        }
         if (o.y > 3.2) return false;                                         // (lá em cima: só quem voa)
         // gente (o atirador não)
         const sx = o.x - o.px, sz = o.z - o.pz, sl2 = sx * sx + sz * sz || 1e-6;
@@ -181,7 +188,7 @@ const Rockets = {
         for (let k = 1; k <= ns; k++) {
             const x = o.px + sx * k / ns, z = o.pz + sz * k / ns;
             for (const b of CityGrid.obstaclesNear(x, z)) {
-                if (b.h > 1.6 && b.h > o.y - 0.3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) {
+                if (b.h > 1.6 && !b.cliff && b.h > o.y - 0.3 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) {
                     const bx = x - sx / ns * 0.8, bz = z - sz / ns * 0.8;           // (explode do lado de cá da parede)
                     if (!armed) { this._dud(o, null, bx, bz); return true; }
                     this._explode(o, bx, o.y, bz, null);

@@ -22,7 +22,7 @@ const Cover = {
         };
         const g = this.game, pl = g && g.player, up = !!(pl && (pl.onDeck || pl.underBridge));      // no viaduto / sob a ponte: os muros do chão não valem
         if (!up) for (const o of CityGrid.obstaclesAround(x, z, reach)) {
-            if (o.h < T.coverMinH || o.kind === 'fence') continue;
+            if (o.h < T.coverMinH || o.kind === 'fence' || o.cliff) continue;
             if (Math.max(o.x1 - o.x0, o.z1 - o.z0) < 0.8) continue;           // poste, placa: fino demais para esconder alguém
             take(Math.max(o.x0, Math.min(o.x1, x)), Math.max(o.z0, Math.min(o.z1, z)), o.h, o.h > 2.2 ? 'wall' : 'low', o);
         }

@@ -314,13 +314,13 @@ class PoliceCar extends TrafficCar {
         return false;
     }
 
-    // Trecho reto livre? Testa o eixo e as duas laterais do carro contra prédios e a água.
+    // Trecho reto livre? Testa o eixo e as duas laterais do carro contra prédios, paredões e a água.
     _pathClear(a, b) {
         const dx = b.x - a.x, dz = b.z - a.z, len = hypot(dx, dz);
         if (len < 1) return true;
         const nx = -dz / len * 1.4, nz = dx / len * 1.4;
         for (const k of [0, 1, -1]) {
-            if (!MapGeo.hasLineOfSight(a.x + nx * k, a.z + nz * k, b.x + nx * k, b.z + nz * k)) return false;
+            if (!MapGeo.hasLineOfSight(a.x + nx * k, a.z + nz * k, b.x + nx * k, b.z + nz * k, true)) return false;
         }
         const n = Math.ceil(len / 4);
         for (let i = 1; i < n; i++) if (!MapGeo.isLand(a.x + dx * i / n, a.z + dz * i / n)) return false;

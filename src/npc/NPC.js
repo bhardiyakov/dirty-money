@@ -185,8 +185,10 @@ class NPC {
 		const v = this._freeVs = depth > 0 && this._freeVs != null ? this._freeVs + (vt - this._freeVs) * (1 - Math.exp(-2.5 * dt)) : vt;     // (na água: embala devagar)
 		this.actor.setSlope(g);
 		if (d > 0.05) {
-			p.x += (dx / d) * v * dt; p.z += (dz / d) * v * dt;
+			const x0 = p.x, z0 = p.z, vx = dx / d * v, vz = dz / d * v;
+			p.x += vx * dt; p.z += vz * dt;
 			this.heading = this._lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-(deep ? 2.6 : 6) * dt));
+			if (!deep && Falls.walker(this, x0, z0, p, vx, vz, dt) === Falls.FALL) { this.ragdoll(null, Falls.body(p.x, p.z, vx, vz), false); return d; }
 		}
 		this._freeV = d > 0.05 ? v : 0; this._freeDepth = depth;
 		// vadeando/andando: ritmo pela velocidade (pés plantados — Config.anim), não fixo; nadando: braçada no ritmo da velocidade
@@ -351,7 +353,7 @@ class NPC {
 		// (pancada feia sem zerar a vida — atropelamento leve —: sorteia agora se apaga/agoniza; o Ragdoll então não levanta — _ragEnd)
 		this._knock = !lethal && !this._rage && impact.kind !== 'trip' && typeof Injury !== 'undefined' ? Injury.knock(impact) : null;
 		this.rag = new Ragdoll(
-			{ actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead) },
+			{ actor: this.actor, pos: this.transform.position, onEnd: (dead) => this._ragEnd(dead), onFall: (B) => Falls.onNpc(this, B, impact) },
 			Object.assign({}, impact, { lethal, stay: !!this._knock, onLand: () => AudioFX.thud(this.position.x, this.position.z), onWall: (sp) => this._wallSplat(sp, impact) }));
 		this.heading = this.rag.heading;
 	}
@@ -409,8 +411,9 @@ class NPC {
 		}
 		this._ifr = Config.posture.iframes;                              // (levantou: um instante sem levar golpe — nada de apanhar no chão sem fim)
 		if (this._rage && this._rage.getUp()) return;                  // briga de trânsito: levanta ali mesmo, na pista (RoadRage)
-		// Levantou: volta ao NavMesh onde caiu e sai correndo.
+		// Levantou: volta ao NavMesh onde caiu e sai correndo; longe dele — no pé do penhasco, na água —, volta andando ou nadando até ele.
 		const pos = this.nav.closestPoint(this.transform.position);
+		if (Falls.astray(this.transform.position, pos)) { this.fsm.setState(new WayBackState(this)); return; }
 		this.transform.position.copyFrom(pos);
 		this.params.maxSpeed = Config.npc.fleeSpeed;
 		this.index = this.nav.crowd.addAgent(pos, this.params, this.transform);
@@ -650,9 +653,10 @@ class NPC {
 	walkFree(x, z, speed, dt) {
 		const p = this.transform.position, dx = x - p.x, dz = z - p.z, d = hypot(dx, dz);
 		if (d < 0.05 || speed <= 0) { this._freeV = 0; return d; }
-		const k = Math.min(d, speed * dt);
+		const k = Math.min(d, speed * dt), x0 = p.x, z0 = p.z, vx = dx / d * speed, vz = dz / d * speed;
 		p.x += dx / d * k; p.z += dz / d * k;
 		MapGeo.resolveCircle(p, Config.npc.radius);
+		if (Falls.walker(this, x0, z0, p, vx, vz, dt) === Falls.FALL) { this.ragdoll(null, Falls.body(p.x, p.z, vx, vz), false); return d; }
 		this.heading = this._lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-10 * dt));
 		this._freeV = speed;
 		return d;
@@ -892,7 +896,7 @@ class NPC {
 		if (this._ifr > 0) this._ifr -= dt;
 		if (this._gunHits && (this._gunHits.left -= dt) <= 0) this._gunHits = null;      // (a conta dos "muitos tiros" — Injury)
 		this._umbrellaTick(dt);
-		if (this.rag) { this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda o sprite e a posição
+		if (this.rag) { Falls.cry(this, this.rag); this.rag.update(dt); return; }      // arremessado: o Ragdoll comanda o sprite e a posição
 		if (this.devPreview && this.alive) {                // o NPC de teste do modo dev (src/tools/DevAnim.js): parado, só o clipe da prévia
 			this.actor.setPosition(this.transform.position.x, this.transform.position.z);
 			this.actor.setHeading(this.heading);
@@ -911,6 +915,7 @@ class NPC {
 		this.fleeAge += dt;
 		if (this._dodge) { this._dodgeTick(dt); return; }      // pulando para fora da frente do carro (StreetReact)
 		this.fsm.update(dt);
+		if (this.rag) return;                               // (perdeu o chão neste passo: combat/Falls.js)
 
 		// Deitado na areia ou nadando: sem crowd — o estado move o NPC; aqui só o sprite.
 		if (this.free) {

@@ -1637,7 +1637,8 @@ class Char3DActor {
 			}
 		}
 		r.rotation.y = this._hd;
-		const sh = !(this.wet && this._surf + ly < -0.15) && !/^(ride_|sit|swim|dive|board)/.test(a.clip.name);      // (montado, sentado, nadando: os pés não estão no chão)
+		// (montado, sentado, nadando, caindo: os pés não estão no chão)
+		const sh = !(this.wet && this._surf + ly < -0.15) && !(a._ragInst && up > 1) && !/^(ride_|sit|swim|dive|board|flail)/.test(a.clip.name);
 		// sombra projetada ao SOL (na sombra de um prédio, em interiores e de noite ela some aos poucos); a mancha macia fica por baixo
 		const sun = this._sh3 && sh ? Char3D.sunK() * Math.max(0, Math.min(1, ((a.shade || 1) - 0.7) / 0.3)) : 0;
 		if (this._sh3) { const on = sun > 0.02; if (this._sh3.isEnabled() !== on) this._sh3.setEnabled(on); this._sun = sun; }

@@ -469,15 +469,17 @@ class Vehicle {
     // (batida de lado: rola de lado; de frente, forte: dá cambalhota) enquanto o corpo físico desliza perdendo velocidade e girando;
     // quem dirige perde o controle até ele assentar. Termina de rodas no chão (segue, todo amassado) ou de TETO PARA BAIXO: aí fica
     // capotado (motor morto, não anda mais — o jogador só sai). sideK: −1..1 (lado da pancada, + = veio da direita), dv em m/s.
-    rollover(dv, sideK, frontK) {
+    // at (o pouso torto de um salto — CarDynamics._land): { roll, pitch: como ele chega ao chão, flip: cambalhota, dir, halves: quantas meias-voltas ainda dá }.
+    rollover(dv, sideK, frontK, at = null) {
         if (this.tumble || this.capsized || this.isBike || this.spec.boat || this.destroyed) return false;
-        const C = Config.crash, flip = Math.abs(frontK) > Math.abs(sideK) && dv > C.flipDv;
+        const C = Config.crash, flip = at ? at.flip : Math.abs(frontK) > Math.abs(sideK) && dv > C.flipDv;
         // meias-voltas: mais forte = mais giros; ímpar = termina de teto para baixo
-        let halves = Math.max(1, Math.min(5, Math.round((dv - C.rollDv) / 4 + 1 + Math.random() * 1.6)));
-        if (dv < C.rollAlways && Math.random() < 0.55) halves = 2;                        // (batida mais leve: costuma voltar de rodas no chão)
-        const dir = (flip ? (frontK > 0 ? -1 : 1) : (sideK >= 0 ? -1 : 1)), end = dir * halves * Math.PI;
-        const dur = 0.55 + halves * 0.24, h = Math.min(2.6, 0.45 + (dv - C.rollDv) * 0.11);
-        this.tumble = { t: 0, dur, roll: flip ? 0 : end, pitch: flip ? end : (Math.random() - 0.5) * 0.7, h, spin: (Math.random() - 0.5) * 5, wob: (Math.random() - 0.5) * 0.5 };
+        let halves = at ? at.halves : Math.max(1, Math.min(5, Math.round((dv - C.rollDv) / 4 + 1 + Math.random() * 1.6)));
+        if (!at && dv < C.rollAlways && Math.random() < 0.55) halves = 2;                        // (batida mais leve: costuma voltar de rodas no chão)
+        const dir = at ? at.dir : (flip ? (frontK > 0 ? -1 : 1) : (sideK >= 0 ? -1 : 1)), from = at ? (flip ? at.pitch : at.roll) / Math.PI : 0;
+        const end = ((dir > 0 ? Math.floor(from) : Math.ceil(from)) + dir * halves) * Math.PI;
+        const dur = 0.55 + halves * 0.24, h = Math.max(0.3, Math.min(2.6, 0.45 + (dv - C.rollDv) * 0.11));
+        this.tumble = { t: 0, dur, roll0: at ? at.roll : 0, pitch0: at ? at.pitch : 0, roll: flip ? 0 : end, pitch: flip ? end : (Math.random() - 0.5) * 0.7, h, spin: (Math.random() - 0.5) * 5, wob: (Math.random() - 0.5) * 0.5 };
         this.engineDead = true;                                                         // (o motor morre no ar; volta se assentar de rodas no chão)
         this.slide = 0;
         return true;
@@ -495,7 +497,7 @@ class Vehicle {
         this._cmd = null;                                                               // (a decolagem não é uma nova batida)
         const vis = this.visual;
         if (vis && 'tRoll' in vis) {
-            vis.tRoll = T.roll * e; vis.tPitch = T.pitch * e + Math.sin(u * Math.PI * 3) * T.wob * (1 - u);
+            vis.tRoll = T.roll0 + (T.roll - T.roll0) * e; vis.tPitch = T.pitch0 + (T.pitch - T.pitch0) * e + Math.sin(u * Math.PI * 3) * T.wob * (1 - u);
             vis.tLift = T.h * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.2);
         }
         if (u < 1) return true;
@@ -508,10 +510,11 @@ class Vehicle {
         return false;
     }
 
-    // Batida: a velocidade medida caiu bruscamente em relação à que o carro tinha comandado no frame anterior.
-    _impact(dv, dvx, dvz) {
+    // Batida: a velocidade medida caiu bruscamente em relação à que o carro tinha comandado no frame anterior. (dvx = dvz = 0: caiu do alto — o pouso
+    // de um salto, CarDynamics._land —, com `k` vezes o estrago de uma batida igual.)
+    _impact(dv, dvx, dvz, k = 1) {
         this._crashCd = Config.crash.cooldown;
-        const C = Config.crash, dmg = C.dmgK * Math.pow(dv - C.minDv, C.dmgExp);          // curva: leve quase nada, feia muito
+        const C = Config.crash, dmg = C.dmgK * Math.pow(dv - C.minDv, C.dmgExp) * k;          // curva: leve quase nada, feia muito
         if (Vehicle.onImpact) Vehicle.onImpact(this, dv, dmg, dvx, dvz);
         else if (this.spec.fire !== false) this.takeDamage(dmg, 'crash');      // (bicicleta: batida não a estraga)
     }
@@ -759,8 +762,10 @@ class Vehicle {
 
         // --- Recompõe a velocidade preservando a queda (gravidade) ---
         const newVel = this._nv.set(forward.x * fwd + right.x * lat, vel.y, forward.z * fwd + right.z * lat);
-        this.phys.setLinearVelocity(newVel);
         (this._cmd || (this._cmd = new BABYLON.Vector3())).copyFrom(newVel);
+        this._bankF = Vehicle.physFrame;
+        CarDynamics.bank(this, newVel, dt);                                      // (o paredão: o que ele tira é a batida do próximo quadro)
+        this.phys.setLinearVelocity(newVel);
     }
 
     // Batida? (o carro sempre recompõe a velocidade a partir da MEDIDA, então a diferença entre a medida e a comandada antes só é
@@ -844,7 +849,11 @@ class Vehicle {
     syncVisual(dt) {
         if (this._preStepFrames > 0 && --this._preStepFrames === 0) this.phys.disablePreStep = true;
         if (this.tumble) this._tumbleTick(dt);                   // capotando (rollover)
-        if (this.controlled || (this.air && this.air.on)) CarDynamics.airTick(this, dt);       // rodas no chão / no ar (o carro do jogador)
+        if (this._bankF !== Vehicle.physFrame && !this._asleep && dt > 0) {       // (ninguém dirige: empurrado, largado, carcaça)
+            const v = this.velocity;
+            if ((v.x * v.x + v.z * v.z > 0.04 || this._steep) && CarDynamics.bank(this, this._nv.copyFrom(v), dt)) this.phys.setLinearVelocity(this._nv);
+        }
+        if (this.controlled || this._steep || (this.air && this.air.on)) CarDynamics.airTick(this, dt);       // rodas no chão / no ar (o carro do jogador, ou na beira)
         if (this.capsized || this.tumble || this.hz) CarDynamics.hazardTick(this, dt);      // capotado: vaza, pega fogo, perda total
         if (!this.visual) return;
         if (this.visual.comK === undefined) this.visual.comK = this.arch.comY / Config.vehicle.comRef;      // (rolagem e mergulho da carroceria)

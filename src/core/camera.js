@@ -504,9 +504,9 @@ class CompassCamera {
 		// altura junto (a janela da sombra do sol segue: GameEngine.update)
 		if (typeof Relief !== 'undefined' && Relief.on && !this.flat) {
 			// (+ a altura de quem ele segue acima do chão: escada, passarela e mirante do Cristo, viaduto, telhado, bondinho — footLift, posto
-			// pelo Game a cada quadro: a câmera sobe junto e o mantém no mesmo lugar da tela)
+			// pelo Game a cada quadro: a câmera sobe junto e o mantém no mesmo lugar da tela; liftRate = com que pressa, 1/s: caindo, mais)
 			const goal = (this.under ? Relief.ground(targetPos.x, targetPos.z) : Relief.at(targetPos.x, targetPos.z)) + (this.footLift || 0);      // (under: embaixo da ponte)
-			this.lift = this.lift == null || Math.abs(goal - this.lift) > 25 ? goal : this.lift + (goal - this.lift) * (1 - Math.exp(-5 * dt));      // (salto grande — teleporte: vai direto)
+			this.lift = this.lift == null || Math.abs(goal - this.lift) > 25 ? goal : this.lift + (goal - this.lift) * (1 - Math.exp(-(this.liftRate || 5) * dt));      // (salto grande — teleporte: vai direto)
 		} else this.lift = this.flat ? 0 : this.footLift || 0;
 		this.target.y = this.lift;
 		// Tremor (batidas e explosões): desloca só a câmera, não o foco, e some rápido.
