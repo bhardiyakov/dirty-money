@@ -349,9 +349,9 @@ const RoadPlan = {
         const key = (i, j) => (i + 4096) * 8192 + (j + 4096);
         this._key = key;
         for (const e of this.edges) {
-            const seen = new Set();                                             // trecho livre: as células de cada segmento (com a largura)
+            const seen = new Set();                                             // as células de cada segmento, com a LARGURA da via (um eixo na divisa de duas células está nas duas)
             for (let p = 0; p + 1 < e.pts.length; p++) {
-                const m = e.free ? e.w / 2 + 1 : 0, A = e.pts[p], B = e.pts[p + 1];
+                const m = e.w / 2 + 1, A = e.pts[p], B = e.pts[p + 1];
                 const x0 = Math.min(A[0], B[0]) - m, x1 = Math.max(A[0], B[0]) + m, z0 = Math.min(A[1], B[1]) - m, z1 = Math.max(A[1], B[1]) + m;
                 for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) {
                     const k = key(i, j); if (seen.has(k)) continue; seen.add(k);

@@ -148,7 +148,7 @@ class WorldBuilder {
 
         // Estruturas que podem ficar ACIMA do jogador/veículo (viaduto, túnel, cobertura de posto): mesmos materiais, mas com o corte
         // do teto (render/RoofCut.js: o trecho em cima dele some inteiro). Chaves de batch 'x…'.
-        M.xroad = RoofCut.apply(this._mat('xroad', T.road));
+        M.xroad = RoofCut.apply(this._mat('xroad', T.asphalt));
         M.xsidewalk = RoofCut.apply(this._mat('xsidewalk', T.sidewalk));
         M.xcurb = RoofCut.apply(this._mat('xcurb', null, { color: '#a4a9b0' }));
         M.xrock = RoofCut.apply(this._mat('xrock', T.rock));
@@ -157,7 +157,7 @@ class WorldBuilder {
         for (const k of ['xroad', 'xsidewalk', 'xcurb', 'xrock', 'xsolid']) { M[k].alpha = 0.999; M[k].forceDepthWrite = true; }      // (na fila dos transparentes, para a ordem da camada 1: ver _flush)
         // PONTES (cidade ↔ ilha): mesmas texturas das ruas, no chão (camada 0, por baixo de quem anda nelas), mas com o corte: quem
         // NADA ou NAVEGA por baixo do tabuleiro vê aquele vão sumir. Quem anda em cima está acima do tabuleiro e não corta nada.
-        M.broad = RoofCut.apply(this._mat('broad', T.road));
+        M.broad = RoofCut.apply(this._mat('broad', T.asphalt));
         M.bsidewalk = RoofCut.apply(this._mat('bsidewalk', T.sidewalk));
         M.bcurb = RoofCut.apply(this._mat('bcurb', null, { color: '#a4a9b0' }));
         M.bsolid = RoofCut.apply(this._mat('bsolid', null));
@@ -674,7 +674,7 @@ class WorldBuilder {
                 let b = Math.min(x1, a + 4);
                 while (b < x1 - 0.01 && flat(a, Math.min(x1, b + 4)) && b - a < 48) b = Math.min(x1, b + 4);      // (trecho plano: peças maiores)
                 const ya = yAt(a), yb = yAt(b);
-                const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 8, ((zm + hw) - z) / e.w];
+                const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 4, -z / 4];
                 road.quad([a, ya, zm + hw], [b, yb, zm + hw], [a, ya, zm - hw], [b, yb, zm - hw], [0, 1, 0], [uvR(a, zm + hw), uvR(b, zm + hw), uvR(a, zm - hw), uvR(b, zm - hw)]);
                 for (const s of [-1, 1]) {
                     const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4], p = Math.max(a, from(s)), q = Math.min(b, to(s)), yp = yAt(p) + 0.02, yq = yAt(q) + 0.02;
@@ -711,12 +711,12 @@ class WorldBuilder {
         }
     }
 
-    // Postes de semáforo nos 4 cantos de cada cruzamento (as luzes são brilhos do TrafficSignals).
+    // Postes de semáforo nas esquinas de cada cruzamento com sinal (as luzes são brilhos do TrafficSignals).
     _signalPoles() {
         // (o semáforo em GLB: SignalProps monta quando o modelo chegar — game._preload; sem ele, o desenho de antes nas mesmas malhas)
         if (typeof PropGLB !== 'undefined' && PropGLB.on && typeof SignalProps !== 'undefined') {
             this.signalProps = new SignalProps(this);
-            for (const inter of CityGrid.intersections) for (const p of inter.poles) this.signalProps.add(p, inter.gen);
+            for (const inter of CityGrid.intersections) for (const p of inter.poles) this.signalProps.add(p);
             if (PropGLB.has('semaforo')) this.signalProps.build();
             return;
         }
@@ -726,7 +726,7 @@ class WorldBuilder {
                 // relevo: o poste inteiro RÍGIDO na altura do pé (o braço de ~5 m entortava acompanhando a ladeira e a caixa da lente saía
                 // torta e solta das luzes — TrafficSignals corrige a altura dos brilhos pela mesma conta)
                 MeshBatch.anchor = typeof Relief !== 'undefined' && Relief.on ? { h: Relief.at(p.x, p.z) } : null;
-                StreetFurniture.signal(trim, p, inter.gen);
+                StreetFurniture.signal(trim, p);
             }
             MeshBatch.anchor = null;
         }
@@ -1907,7 +1907,7 @@ class WorldBuilder {
             if (key === 'trimpaint') return M.trimpaint;
             if (key === 'hide_top') return M.hide;
             if (key === 'ao') return M.ao;
-            if (key === 'decal') return M.decal;
+            if (key === 'decal' || key === 'xdecal') return M.decal;                // ('xdecal': on the deck of the viaducts)
             if (key === 'signs') return M.signs;
             if (key === 'machtop' || key === 'machside') return M[key];
             if (key.startsWith('open_') || key.startsWith('yard_')) return M[key.slice(key.indexOf('_') + 1)];
@@ -1941,7 +1941,7 @@ class WorldBuilder {
             // Desenham ANTES dos carros (lote de carros: alphaIndex -3) e gravam profundidade: carro EM CIMA do viaduto passa no teste e
             // aparece; carro EMBAIXO fica escondido pelo tabuleiro (antes o tabuleiro vinha depois e cobria até quem estava em cima). O
             // trecho em cima do jogador some inteiro (RoofCut: sem profundidade), então quem está embaixo, perto dele, continua à vista.
-            if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = -5; }
+            if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = key === 'xdecal' ? -4 : -5; }      // (the paint over the deck, under the cars)
 
             if (isTrim) { if (this.shadow && key !== 'trimpaint' && Config.perf.trimShadow !== false) this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
             const caster = key.startsWith('walls_') || key.startsWith('roof_') || key === 'hide_top' || key === 'machside' || key === 'machtop';

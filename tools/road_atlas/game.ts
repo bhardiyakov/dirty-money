@@ -13,7 +13,8 @@ export interface GameNode {
 	readonly name?: string;
 	readonly uturn?: number;                                    // return in the median: metres of waiting lane
 	readonly dead?: number;                                     // dead end: radius of its turning place
-	readonly mid?: 1;                                           // crossing with a signal between two junctions
+	readonly mid?: number;                                      // crossing with a signal between two junctions: its width
+	readonly stages?: number;                                   // stages of the signal, when they are not two
 }
 
 export interface GameEdge {
@@ -47,6 +48,7 @@ export interface GameAtlas {
 }
 
 interface Foot { readonly s: number; readonly crossing: PedestrianCrossing }
+interface MidBlock { readonly at: Point; readonly widthM: number }
 interface Piece { a: string; b: string; pts: Point[]; readonly first: Edge; readonly ids: string[]; feet: Foot[]; flip: boolean }          // flip: drawn against the order of the atlas
 
 // Rank of a street where nobody has a signal: the higher one goes first.
@@ -74,7 +76,7 @@ export function toGame(A: RoadAtlas): GameAtlas {
 		return { a, b, pts, first: e, ids: [e.id], flip: false, feet: A.pedestrianCrossings.filter((c) => c.edgeId === e.id).map((c) => ({ s: c.offsetM + lead, crossing: c })) };
 	});
 	pieces = sew(pieces, (id) => { const n = byId.get(id); return !!n && (n.kind === 'socket' || n.kind === 'transition'); });
-	const middle = new Map<string, Point>();
+	const middle = new Map<string, MidBlock>();
 	pieces = pieces.flatMap((p) => splitAtMidBlock(p, middle));
 	for (const p of pieces) p.pts = withoutFlatPoints(p.pts);
 	for (const p of pieces) if (alongAxis(p.pts) && (p.pts[1][0] < p.pts[0][0] || p.pts[1][1] < p.pts[0][1])) { [p.a, p.b] = [p.b, p.a]; p.pts.reverse(); p.flip = true; }      // (the grid of the game runs to the north and to the east)
@@ -92,15 +94,16 @@ export function toGame(A: RoadAtlas): GameAtlas {
 	}
 
 	const nodes = order.map((id): GameNode => {
-		const p = middle.get(id) ?? at(id), r = centre.get(id), n = byId.get(id), base = { x: round2(p[0]), z: round2(p[1]) };
-		if (middle.has(id)) return { ...base, ctl: 'signal', mid: 1 };
+		const m = middle.get(id), p = m?.at ?? at(id), r = centre.get(id), n = byId.get(id), base = { x: round2(p[0]), z: round2(p[1]) };
+		if (m) return { ...base, ctl: 'signal', mid: m.widthM };
 		if (r) return { ...base, ring: [r.ringRadiusM[0] + RING_HALF, r.islandRadiusM[0]], name: r.name };
 		const node = n as AtlasNode, legs = pieces.map((q, i) => ({ q, i })).filter(({ q }) => q.a === id || q.b === id), list = bans.get(id);
 		if (node.kind === 'dead_end') return { ...base, dead: A.uTurns.find((u) => u.nodeId === id)?.radiusM ?? 0 };
 		if (node.kind === 'u_turn') return { ...base, uturn: A.uTurns.find((u) => u.nodeId === id)?.storageM ?? 0 };
 		const ctl = node.control === 'roundabout' ? 'yield' : node.control === 'none' ? undefined : node.control;
 		const minor = ctl === 'signal' || ctl === 'diverge' || !ctl ? [] : waits(legs, id, ovals, ctl === 'merge');
-		return { ...base, ...(ctl && { ctl }), ...(minor.length && { minor }), ...(list && { bans: list }) };
+		const stages = A.intersections.find((x) => x.nodeId === id)?.signalPhases ?? 2;
+		return { ...base, ...(ctl && { ctl }), ...(ctl === 'signal' && stages > 2 && { stages }), ...(minor.length && { minor }), ...(list && { bans: list }) };
 	});
 	const used = new Set(pieces.map((p) => p.first.profile));
 	return {
@@ -157,11 +160,11 @@ function sew(pieces: Piece[], seam: (id: string) => boolean): Piece[] {
 }
 
 // A crossing with its own signal, away from the junctions, is a node of two legs.
-function splitAtMidBlock(p: Piece, middle: Map<string, Point>): Piece[] {
+function splitAtMidBlock(p: Piece, middle: Map<string, MidBlock>): Piece[] {
 	const f = p.feet.find((q) => q.crossing.nodeId === null);
 	if (!f) return [p];
 	const id = `mid:${f.crossing.id}`, L = lengthOf(p.pts), rest = p.feet.filter((q) => q !== f), head = slice(p.pts, 0, f.s), tail = slice(p.pts, f.s, L);
-	middle.set(id, head[head.length - 1]);
+	middle.set(id, { at: head[head.length - 1], widthM: f.crossing.widthM });
 	return [
 		{ ...p, b: id, pts: head, feet: rest.filter((q) => q.s < f.s) },
 		...splitAtMidBlock({ ...p, a: id, pts: tail, feet: rest.filter((q) => q.s > f.s).map((q) => ({ ...q, s: q.s - f.s })) }, middle),

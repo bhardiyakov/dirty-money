@@ -250,7 +250,7 @@ class PoliceManager {
                 if (this.cars.some((o) => o !== c && hypot(o.position.x - l.point.x, o.position.z - l.point.z) < 12)) continue;
                 c.teleport(l.point.x, l.point.z, Math.atan2(l.d.dx, l.d.dz));
                 c.route = null; c._reverseT = 0; c._stuckT = 0; c.ramming = false; c._bestDist = Infinity; c._progressT = 0; c._relocCd = 10;
-                c.startRoute(l.point.x, l.point.z, l.d);
+                c.startRoute(l.point.x, l.point.z, l.d, l);
                 c.fsm.setState(new PolicePatrolState(c));
                 break;
             }
@@ -292,7 +292,7 @@ class PoliceManager {
                 if (!l || !this.traffic._clear(l.point.x, l.point.z, 12) || Math.random() > this._policeDensity(l.point.x, l.point.z)) continue;
                 c.teleport(l.point.x, l.point.z, Math.atan2(l.d.dx, l.d.dz));
                 c.route = null; c._reverseT = 0; c._stuckT = 0; c.ramming = false; c._bestDist = Infinity; c._progressT = 0; c._relocCd = 10;
-                c.startRoute(l.point.x, l.point.z, l.d);
+                c.startRoute(l.point.x, l.point.z, l.d, l);
                 return;
             }
         }
@@ -363,7 +363,7 @@ class PoliceManager {
             car.team = opts.kind ? { kind: opts.kind, crew: opts.crew } : null;     // quem desce do veículo
             car.crewLeft = opts.crew || 0;
             car.resupplyT = 0;
-            car.startRoute(l.point.x, l.point.z, l.d);
+            car.startRoute(l.point.x, l.point.z, l.d, l);
             if (this.shadowGenerator) this.shadowGenerator.addShadowCaster(car.body);
             this.cars.push(car);
             const m = this._mind(car);
@@ -425,7 +425,7 @@ class PoliceManager {
         if (!lane) return null;
         const car = new PoliceCar(this.scene, this.physics, lane.point, id, this.carSheet, this.traffic, Math.atan2(lane.d.dx, lane.d.dz));
         car.manager = this;
-        car.startRoute(lane.point.x, lane.point.z, lane.d);
+        car.startRoute(lane.point.x, lane.point.z, lane.d, lane);
         if (this.shadowGenerator) this.shadowGenerator.addShadowCaster(car.body);
         this.cars.push(car);
         return car;

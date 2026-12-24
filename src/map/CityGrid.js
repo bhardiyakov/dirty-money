@@ -80,6 +80,8 @@ const CityGrid = {
         this.navBlocks = [];   // áreas proibidas SÓ para a navegação a pé (interior da safe house: pedestres e policiais não entram; o jogador sim)
     },
     _buildRest(t0) {
+        this.perimeterStrips = this._edgeWalks();                        // (antes dos cruzamentos: os postes ficam nas calçadas)
+        this._bridgeHeads();
         this._buildIntersections();
         this._planTunnels();
         this._buildObstacleGrid();
@@ -541,8 +543,11 @@ const CityGrid = {
     },
 
     // ================================================================= cruzamentos
-    // Cada cruzamento é um NÓ do RoadPlan (com as 4 pernas N, S, L, O). Os urbanos têm faixas de pedestres nos braços que
-    // existem e 4 postes de semáforo nos cantos. Fonte única: o mundo 3D, a navegação, os semáforos e os pedestres leem isto.
+    // Cada cruzamento é um NÓ do RoadPlan. O que há em cada braço (semáforo, PARE, dê a preferência, faixa de pedestres) vem do atlas
+    // viário (Junctions). Fonte única: o mundo 3D, a navegação, os semáforos e os pedestres leem isto.
+    //   inter.signal      tem semáforo
+    //   inter.crosswalks  onde se atravessa. `cw.bare`: esquina sem faixa pintada — o pedestre passa quando não vem carro (CTB, art. 69)
+    //   inter.poles       os postes do semáforo (Junctions.poles)
     //
     // Faixa de um braço N/S: pedestre anda em X atravessando a rua N-S ('ns').
     // Faixa de um braço L/O: pedestre anda em Z atravessando a rua L-O ('ew').
@@ -565,62 +570,38 @@ const CityGrid = {
         for (const inter of this.intersections) {
             inter.offset = rng() * 60;
             inter.crosswalks = []; inter.poles = [];
-            inter.signal = inter.legs >= 3 && !inter.round;                      // a IA cede a vez pelo ciclo (também fora da cidade); rotatória: sem semáforo
-            inter.visible = inter.signal && (inter.kinds.has('urban') || inter.kinds.has('bridge'));      // postes/faixas só onde é urbano
+            inter.signal = inter.ctl === 'signal';
+            const R = inter.round;                                               // rotatória: o disco achata o relevo
+            if (R) this.roadRects.push({ x0: R.cx - R.R - 2, z0: R.cz - R.R - 2, x1: R.cx + R.R + 2, z1: R.cz + R.R + 2, cls: 'ave', flat: true, edge: null });
         }
-        Junctions.build(this.intersections, (n) => n.visible);
+        Junctions.build(this.intersections);
         this.medians = Junctions.medians();
         for (const inter of this.intersections) {
-            if (inter.round) { this._roundCrossings(inter); continue; }
-            if (!inter.visible) continue;
             for (const a of inter.arms) {
-                if (!a.cross) continue;
-                const cw = this._armCrosswalk(inter, a, a.cross[0], a.cross[1]);
-                if (inter.gen) cw.phase = a.phase;
-                this.crosswalks.push(cw);
-                inter.crosswalks.push(cw);
-                if (a.inner) a.to.crosswalks.push(cw);                            // (the crosswalk of a link belongs to both junctions)
-                a.cw = cw;
+                if (a.cross && !(inter.mid && a.idx)) { a.cw = this._armCrosswalk(inter, a, a.cross[0], a.cross[1]); a.cw.phases = Junctions.stages(inter, a); }
+                else if (this._footCorner(inter, a)) this._armCrosswalk(inter, a, a.cut + 1, a.cut + 4).bare = true;
             }
-            if (inter.gen) this._armPoles(inter); else this._cornerPoles(inter);
+            if (!inter.signal) continue;
+            // (na calçada, longe do meio-fio; onde não há calçada, fora da pista)
+            for (const p of Junctions.poles(inter, [(x, z) => this._kerbInset(x, z) >= 0.5, (x, z) => !RoadPlan.onAsphalt(x, z, 0.5)])) {
+                inter.poles.push(p);
+                this.obstacles.push({ x0: p.x - 0.18, z0: p.z - 0.18, x1: p.x + 0.18, z1: p.z + 0.18, h: 5.2 });
+            }
         }
+        this._indexCrosswalks();
     },
-
-    _addPole(inter, p) {
-        inter.poles.push(p);
-        this.obstacles.push({ x0: p.x - 0.18, z0: p.z - 0.18, x1: p.x + 0.18, z1: p.z + 0.18, h: 5.2 });
+    // Quantos u para dentro do meio-fio está (x, z), na calçada de um quarteirão, da borda, de uma ilha ou da cabeceira de uma ponte (-1: em nenhuma).
+    _kerbInset(x, z) {
+        const inside = (P) => PolyKit.contains(P, x, z), away = (L) => { let d = Infinity; for (let i = 0; i + 1 < L.length; i++) d = Math.min(d, PolyKit.segDist(L[i], L[i + 1], x, z)); return d; };
+        for (const b of this._blocksNear(x, z)) { const K = this.groundOf(b).kerb; if (inside(K)) return PolyKit.edgeDist(K, x, z); }
+        for (const st of this.perimeterStrips) if (inside(st.poly)) return away(st.inner);
+        for (const C of this.bridgeCorners) if (inside(C.poly)) return away(C.kerb);
+        for (const P of this.slivers) if (inside(P)) return PolyKit.edgeDist(P, x, z);
+        return -1;
     },
-    // Grid junction: one pole on the sidewalk of each corner, inside the rounded kerb. A corner cut by another street (a diagonal that
-    // passes close) has the pole farther back; if that is asphalt too, none (the other corners show the signal).
-    _cornerPoles(inter) {
-        const { x, z, hwNS, hwEW } = inter, back = Config.city.cornerRadius * 0.293 + Junctions.POLE;
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const k of [0, 1.2, 2.4]) {
-            const px = x + sx * (hwNS + back + k), pz = z + sz * (hwEW + back + k);
-            if (RoadPlan.onAsphalt(px, pz, 0.3)) continue;
-            this._addPole(inter, { x: px, z: pz, sx, sz, hwNS, hwEW });
-            break;
-        }
-    },
-    // Junction with free arms: one pole per arm where cars stop, with the lens of its phase.
-    _armPoles(inter) {
-        for (const a of inter.arms) {
-            const p = Junctions.pole(inter, a);
-            if (p) this._addPole(inter, { x: p.x, z: p.z, fx: p.dx, fz: p.dz, hw: a.hw, phase: a.phase, cw: a.cw, sx: Math.sign(p.x - inter.x) || 1, sz: Math.sign(p.z - inter.z) || 1 });
-        }
-    },
-
-    // ROTATÓRIA: o disco achata o relevo; faixas de pedestres (sem semáforo — o carro para para quem está nela) nos braços de rua,
-    // um carro antes da linha de "dê a preferência" (as pontes não têm: a faixa ficaria sob o tabuleiro).
-    _roundCrossings(inter) {
-        const R = inter.round;
-        this.roadRects.push({ x0: R.cx - R.R - 2, z0: R.cz - R.R - 2, x1: R.cx + R.R + 2, z1: R.cz + R.R + 2, cls: 'ave', flat: true, edge: null });
-        for (const a of inter.arms) {
-            const e = a.e, c0 = a.cut + 5.6;
-            if (e.cls === 'bridge' || e.cls === 'fav' || e.layer || e.len < c0 + 13) continue;
-            const cw = this._armCrosswalk(inter, a, c0, c0 + 3);
-            inter.crosswalks.push(cw);
-            this.crosswalks.push(cw);
-        }
+    // Esquina sem faixa pintada por onde se atravessa a perna `a`, no prolongamento da calçada: rua de bairro (pista simples), sem semáforo.
+    _footCorner(inter, a) {
+        return !inter.signal && !inter.round && inter.arms.length > 2 && (a.e.cls === 'city' || a.e.cls === 'isl') && !a.e.layer && a.e.len > a.cut + 5;
     },
 
     // Faixa de pedestres atravessando a perna `a` entre c0 e c1 u do nó (perna de grade: retângulo comum; diagonal: girada, axis 'o').
@@ -634,7 +615,9 @@ const CityGrid = {
             const p = Junctions.at(inter, a, (c0 + c1) / 2), hl = a.hw, hd = (c1 - c0) / 2, ex = Math.abs(p.dz) * hl + Math.abs(p.dx) * hd, ez = Math.abs(p.dx) * hl + Math.abs(p.dz) * hd;
             cw = { arm: 'D', leg: -1, axis: 'o', cx: p.x, cz: p.z, ux: -p.dz, uz: p.dx, dx: p.dx, dz: p.dz, hl, hd, x0: p.x - ex, z0: p.z - ez, x1: p.x + ex, z1: p.z + ez };
         }
-        return Object.assign(cw, { id: this.crosswalks.length, inter, armIdx: a.idx });
+        Object.assign(cw, { id: this.crosswalks.length, inter, armIdx: a.idx });
+        this.crosswalks.push(cw); inter.crosswalks.push(cw);
+        return cw;
     },
 
     // (x, z) dentro da faixa `cw` (com folga m)? (faixa girada: no referencial dela)
@@ -644,11 +627,20 @@ const CityGrid = {
         return Math.abs(rx * cw.ux + rz * cw.uz) <= cw.hl + m && Math.abs(rx * cw.dx + rz * cw.dz) <= cw.hd + m;
     },
 
-    // (x, z) dentro de alguma faixa de pedestres (com folga `m`)?
+    // As travessias a até 3 u de (x, z), por células de 32 u.
+    _indexCrosswalks() {
+        const S = 32, G = this._cwCells = new Map();
+        for (const cw of this.crosswalks) for (let i = Math.floor((cw.x0 - 3) / S); i <= Math.floor((cw.x1 + 3) / S); i++) for (let j = Math.floor((cw.z0 - 3) / S); j <= Math.floor((cw.z1 + 3) / S); j++) {
+            const k = i * 4096 + j, L = G.get(k);
+            if (L) L.push(cw); else G.set(k, [cw]);
+        }
+    },
+    crosswalksNear(x, z) { return this._cwCells.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || CityGrid.NO_CROSSWALK; },
+    NO_CROSSWALK: [],
+
+    // (x, z) dentro de alguma travessia (com folga `m`)?
     inCrosswalk(x, z, m = 0.4) {
-        const inter = this.intersectionNear(x, z, 30);
-        if (!inter) return false;
-        for (const cw of inter.crosswalks) if (this.inCw(cw, x, z, m)) return true;
+        for (const cw of m > 3 ? this.crosswalks : this.crosswalksNear(x, z)) if (this.inCw(cw, x, z, m)) return true;
         return false;
     },
 
@@ -1559,7 +1551,7 @@ const CityGrid = {
     // Calçadas de BORDA (lados de uma rua urbana sem quarteirão), calçadão/areia junto ao mar, guarda-sóis e palmeiras
     // (coastProps), lugares para deitar (beachSpots), entradas na água (shorePoints) e trilhas de corrida (jogPaths).
     // Vira dados para o mundo 3D e para quem se exercita na orla.
-    _blockAtPoint(x, z) {
+    _blocksNear(x, z) {
         if (!this._bh) {
             this._bh = new Map();
             const S = 64;
@@ -1570,8 +1562,10 @@ const CityGrid = {
                 }
             }
         }
-        const c = this._bh.get(Math.floor(x / 64) * 4096 + Math.floor(z / 64));
-        if (c) for (const b of c) {
+        return this._bh.get(Math.floor(x / 64) * 4096 + Math.floor(z / 64)) || [];
+    },
+    _blockAtPoint(x, z) {
+        for (const b of this._blocksNear(x, z)) {
             const s = b.slab;
             if (!(x >= s[0] - 4.5 && x <= s[2] + 4.5 && z >= s[1] - 4.5 && z <= s[3] + 4.5)) continue;
             if (b.poly && !RoadPlan.inPoly(b.poly, x, z) && RoadPlan.polyDist(b.poly, x, z) > 4.5) continue;
@@ -1661,8 +1655,6 @@ const CityGrid = {
     _fillCoast() {
         this.coastProps = []; this.beachSpots = []; this.shorePoints = []; this.jogPaths = [];
         const rng = Pixel.rng(8080);
-        this.perimeterStrips = this._edgeWalks();
-        this._bridgeHeads();
         // Calçadas de borda que dão para o mar: guarda-sóis, palmeiras, lugares para deitar, entradas na água e a trilha de corrida
         // (polilinha pelo meio da calçada).
         for (const st of this.perimeterStrips) {

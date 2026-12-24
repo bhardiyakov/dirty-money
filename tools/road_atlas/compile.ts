@@ -7,7 +7,7 @@ import {
 } from './types.ts';
 
 const TURNING_RADIUS = 7.5;                     // dead end: a car (turning circle of 11 to 12 m) comes round in one go
-const SNAP = 30, JOIN = 1.2, ARTERIAL = new Set(['coastal_arterial', 'bridge_approach']);
+const SNAP = 30, LEAD = 8, SHARP = 50, JOIN = 1.2, ARTERIAL = new Set(['coastal_arterial', 'bridge_approach']);
 const ROLES: Readonly<Record<TileId, string>> = {
 	tile_0_0: 'Serra, aeroporto (lado norte) e autódromo: rodovias de pista simples e estradas de encosta',
 	tile_0_1: 'Zona Norte entre o morro e a Beira-Mar: binários leste-oeste e norte-sul, cabeceira da Ponte Norte',
@@ -67,24 +67,35 @@ function trimAtRings(lines: readonly Line[], rings: readonly RoundaboutSpec[]): 
 	}
 }
 
-// Every other end is moved to the nearest street: a T, a joint, or a problem.
+// Where a street meets the line `on` when its last metres go straight on: null when that is not close to `foot`, the nearest point of the
+// line, or when the two would meet at a sharp angle.
+function meeting(P: readonly Point[], end: 'start' | 'end', on: readonly Point[], foot: Point): Point | null {
+	const L = lengthOf(P), lead = Math.min(LEAD, L / 3), a = placeAt(P, end === 'start' ? lead : L - lead), tip = end === 'start' ? P[0] : P[P.length - 1];
+	const from: Point = [a.x, a.z], d = dist(from, tip) || 1, reach = (d + SNAP) / d, to: Point = [a.x + (tip[0] - a.x) * reach, a.z + (tip[1] - a.z) * reach];
+	const square = (sb: number): boolean => { const o = placeAt(on, sb), t = Math.abs(turnDeg(to[0] - from[0], to[1] - from[1], o.ux, o.uz)); return t > SHARP && t < 180 - SHARP; };
+	const hits = crossingsOf([from, to], on).filter((h) => dist([h.x, h.z], foot) < 12 && square(h.sb)).sort((p, q) => p.sa - q.sa);
+	return hits.length ? [hits[0].x, hits[0].z] : null;
+}
+
+// Every other end is moved to the nearest street: a T, a joint, or a problem. The last metres are one straight piece: no bend right at the
+// junction.
 function snapEnds(lines: readonly Line[], problems: string[]): void {
 	for (let pass = 0; pass < 2; pass++) for (const l of lines) for (const end of ['start', 'end'] as const) {
 		if (l.loop || l.fixed[end]) continue;
 		const P = l.pts, tip = end === 'start' ? P[0] : P[P.length - 1];
-		let best = { d: SNAP, x: 0, z: 0 };
+		let best: { d: number; x: number; z: number; on: Line | null } = { d: SNAP, x: 0, z: 0, on: null };
 		for (const o of lines) {
 			if (o === l) continue;
 			const tips: Point[] = o.loop ? [] : [o.pts[0], o.pts[o.pts.length - 1]];
 			const joint = tips.find((t) => dist(t, tip) < 3);
-			if (joint) { const d = dist(joint, tip) * 0.2; if (d < best.d) best = { d, x: joint[0], z: joint[1] }; continue; }
+			if (joint) { const d = dist(joint, tip) * 0.2; if (d < best.d) best = { d, x: joint[0], z: joint[1], on: null }; continue; }
 			if (o.sec.layer !== l.sec.layer || l.sec.layer === 1) continue;             // a viaduct only joins at its feet
 			const f = nearestOn(o.pts, tip);
-			if (f.d < best.d) best = { d: f.d, x: f.x, z: f.z };
+			if (f.d < best.d) best = { d: f.d, x: f.x, z: f.z, on: o };
 		}
 		if (best.d >= SNAP) { if (pass) problems.push(`${l.id}: the ${end} (${tip.map(Math.round)}) meets no street`); continue; }
-		const hit: Point = [best.x, best.z], L = lengthOf(P), f = nearestOn(P, hit);
-		const body = end === 'start' ? slice(P, Math.min(L - 2, f.s + 0.5), L) : slice(P, 0, Math.max(2, f.s - 0.5));
+		const foot: Point = [best.x, best.z], hit = (best.on && meeting(P, end, best.on.pts, foot)) ?? foot, L = lengthOf(P), f = nearestOn(P, hit), lead = Math.min(LEAD, L / 3);
+		const body = end === 'start' ? slice(P, Math.min(L - 2, f.s + lead), L) : slice(P, 0, Math.max(2, f.s - lead));
 		l.pts = end === 'start' ? [hit, ...body] : [...body, hit];
 	}
 }

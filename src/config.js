@@ -568,7 +568,8 @@ const Config = {
 		couriers: 6,           // Entregadores de aplicativo (moto, baú vermelho): correm de restaurante em restaurante pela cidade.
 		cruiseMin: 9,          // Velocidade de cruzeiro (m/s), mín–máx por motorista.
 		cruiseMax: 14.5,
-		turnSpeed: 5.5,        // Velocidade nas curvas dos cruzamentos.
+		bendGrip: 3.2,         // Aceleração lateral nas curvas (m/s²): a esquina de 7 m de raio sai a 17 km/h, a rotatória a 27.
+		overspeed: 1.3,        // O motorista mais apressado passa no máximo a 1,3 × a velocidade da placa (entregadores, motos e carros esportivos).
 		accel: 5,              // Aceleração suave da IA (m/s²).
 		brake: 11,             // Frenagem máxima (m/s²).
 		stopGap: 1.6,          // Distância de parada atrás do carro da frente (para-choque a para-choque).

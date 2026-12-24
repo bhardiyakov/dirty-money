@@ -4,7 +4,7 @@
 //   graph(edges, node)      (RoadPlan.build) one node per junction and one edge per piece of street
 //   dress(e, src)           writes on an edge of the plan what the atlas says about its piece (also on the halves when a dirt road cuts it)
 //   profile(id, flip)       a cross-section as the game uses it: width, lanes of each direction, median, parking, sidewalks
-//   control(n)              who goes first at a node: n.ctl and, on each arm, `wait` (stop, give way, merge)
+//   control(n)              who goes first at a node: n.ctl and, on each arm, `wait` (stop, give way, merge) and the stage of the signal
 //   banned / crossings      movements the atlas forbids; where the pedestrian crossings of an arm are
 //   line(...ids)            the axis of one or more streets in a row, as a polyline (outline of the city, suburbs, favelas)
 // Right-hand traffic. Offsets are in metres to the RIGHT of the axis, looking from the start (a) to the end (b) of the edge.
@@ -72,7 +72,7 @@ const RoadAtlas = {
 	// A straight piece along an axis is a grid edge (the exporter makes it run to the north or to the east); the others are free edges.
 	graph(edges, node) {
 		const D = RoadAtlasData, nodes = D.nodes.map((d, i) => {
-			const n = Object.assign(node(d.x, d.z), { src: i, head: d.dead || 0, name: d.name || null });
+			const n = Object.assign(node(d.x, d.z), { src: i, head: d.dead || 0, mid: d.mid || 0, name: d.name || null });
 			if (d.ring) n.round = { R: d.ring[0], r: d.ring[1] };
 			if (d.uturn) n.uturn = { gap: this.UTURN_GAP, wait: d.uturn };
 			return n;
@@ -86,17 +86,17 @@ const RoadAtlas = {
 		});
 	},
 
-	// n.ctl: 'signal' | 'stop' | 'yield' | 'merge' | 'diverge' | null. Outside the atlas the street of lower rank stops.
+	// n.ctl: 'signal' | 'stop' | 'yield' | 'merge' | 'diverge' | 'right' | null. Where the atlas says nothing, the street of lower rank
+	// stops; between equals ('right') whoever comes from the right goes first (CTB, art. 29, III, c).
 	control(n) {
-		const d = n.src === undefined ? null : RoadAtlasData.nodes[n.src];
-		if (d && (d.ctl || n.arms.every((a) => a.e.src !== undefined))) {
-			n.ctl = d.ctl || null;
-			for (const a of n.arms) a.wait = !!d.minor && d.minor.includes(a.e.src);
-			return;
-		}
-		const rank = n.arms.map((a) => this.RANK[a.e.cls]), top = Math.max(...rank);
-		n.ctl = n.arms.length > 2 ? 'stop' : null;
-		n.arms.forEach((a, i) => { a.wait = !!n.ctl && rank[i] < top; });
+		const d = n.src === undefined ? {} : RoadAtlasData.nodes[n.src], rank = n.arms.map((a) => this.RANK[a.e.cls]), top = Math.max(...rank);
+		const planned = n.src !== undefined && (d.ctl || n.arms.every((a) => a.e.src !== undefined));
+		n.ctl = planned ? d.ctl || null : n.arms.length < 3 ? null : rank.every((r) => r === top) ? 'right' : 'stop';
+		n.arms.forEach((a, i) => {
+			a.wait = planned && a.e.src !== undefined ? !!d.minor && d.minor.includes(a.e.src) : !!n.ctl && n.ctl !== 'signal' && rank[i] < top;
+			if (d.stages > 2) a.phase = i;                                     // (three stages: each street has its own turn, nobody crosses the others)
+		});
+		if (d.stages > 2) n.phases = n.arms.length;
 	},
 	banned(n, from, to) {
 		const d = n.src === undefined ? null : RoadAtlasData.nodes[n.src];

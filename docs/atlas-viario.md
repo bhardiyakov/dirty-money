@@ -30,13 +30,13 @@ encontro agudo = duas pernas a menos de 45°; encosta = terreno acima de 14 m.
 <!-- atlas:medidas -->
 | setor | km | mão única | pista dupla | km de pista única por km de dupla | cruzamentos | em X | travessias |
 |---|---|---|---|---|---|---|---|
-| `atlas` | 58,6 | 39,7% | 12% | 7,3 | 446 | 9,6% | 370 |
+| `atlas` | 58,6 | 39,7% | 12,1% | 7,3 | 446 | 9,6% | 373 |
 | `tile_0_0` | 4,2 | 0% | 0% | sem pista dupla | 11 | 0% | 0 |
 | `tile_0_1` | 11,3 | 58,9% | 9% | 10,1 | 90 | 16,7% | 119 |
 | `tile_0_2` | 6,8 | 30,8% | 3% | 32,5 | 57 | 1,8% | 13 |
-| `tile_1_0` | 8,8 | 22% | 7,3% | 12,7 | 55 | 0% | 41 |
-| `tile_1_1` | 19,3 | 51,9% | 24,9% | 3 | 161 | 15,5% | 176 |
-| `tile_1_2` | 8,2 | 31,1% | 4,7% | 20,1 | 72 | 2,8% | 21 |
+| `tile_1_0` | 8,8 | 22% | 7,3% | 12,7 | 55 | 0% | 42 |
+| `tile_1_1` | 19,3 | 51,9% | 24,9% | 3 | 161 | 15,5% | 178 |
+| `tile_1_2` | 8,1 | 31,1% | 4,7% | 20,1 | 72 | 2,8% | 21 |
 <!-- /atlas:medidas -->
 
 Antes, no mapa inteiro: 87,2 km de vias com 17,5 km de pista dupla, 849 cruzamentos (260 em X) e 2 544 faixas de pedestres.
@@ -95,7 +95,7 @@ O JSON dos conectores está em `tools/road_atlas/atlas.json`, campo `tiles[].soc
 <!-- atlas:contagem -->
 | `tiles` | `nodes` | `edges` | `intersections` | `turnRestrictions` | `uTurns` | `roundabouts` | `ramps` | `pedestrianCrossings` | `crossSections` |
 |---|---|---|---|---|---|---|---|---|---|
-| 6 | 565 | 764 | 446 | 52 | 90 | 13 | 10 | 370 | 19 |
+| 6 | 565 | 764 | 446 | 52 | 90 | 13 | 10 | 373 | 19 |
 <!-- /atlas:contagem -->
 
 - **Classes.** O contrato pedido não tem classe para arterial interna. O eixo central e o BRT usam `coastal_arterial`, e `ctbClass` guarda a classe do CTB (`arterial`).
@@ -117,14 +117,14 @@ O JSON dos conectores está em `tools/road_atlas/atlas.json`, campo `tiles[].soc
 | `contract` | Contrato: ids únicos, referências existentes, geometria presa aos nós | 6321 | 0 |
 | `sections` | Seção transversal: faixas, canteiro, baias, ciclovia e calçadas somam a largura da via | 6284 | 0 |
 | `sockets` | Compatibilidade de sockets: 100% das bordas compartilhadas batem | 472 | 0 |
-| `borders` | Transição de classe, cruzamento e travessia ficam dentro do setor, nunca na borda | 879 | 0 |
+| `borders` | Transição de classe, cruzamento e travessia ficam dentro do setor, nunca na borda | 882 | 0 |
 | `medians` | Zero pista dupla injustificada | 2294 | 0 |
 | `grid` | Zero grade excessiva: poucos X, todo X estrutural com semáforo | 1785 | 0 |
 | `angles` | Interseções canalizadas: sem encontro em ângulo agudo fora de agulha | 881 | 0 |
 | `ramps` | Via expressa: entradas e saídas só por agulha, sem conversão a 90 graus | 53 | 0 |
 | `roundabouts` | Rotatórias: anel anti-horário fechado, nada corta o anel | 9369 | 0 |
 | `bridges` | Zero conflito de ponte: cabeceira em via de distribuição, com espaço de manobra | 22 | 0 |
-| `crossings` | Zero faixa de pedestre inválida | 9586 | 0 |
+| `crossings` | Zero faixa de pedestre inválida | 9667 | 0 |
 | `speeds` | Velocidades do CTB (art. 61); acima da padrão só rodovia de pista simples com acostamento | 1528 | 0 |
 | `returns` | Retornos: agulha só em canteiro, laço de quadra dirigível | 140 | 0 |
 | `flow` | Zero gargalo: toda entrada chega a uma saída; nenhum trecho sem volta | 1224 | 0 |

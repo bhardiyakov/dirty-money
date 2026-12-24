@@ -699,9 +699,8 @@ class NPC {
 	}
 	// Chamado todo frame no estado WANDER. Retorna true se está retido esperando o sinal.
 	signalGate() {
-		const p = this.position;
-		const inter = CityGrid.intersectionNear(p.x, p.z, 22);
-		if (!inter) {
+		const p = this.position, near = CityGrid.crosswalksNear(p.x, p.z);
+		if (!near.length) {
 			if (this.crossing) { this.crossing = null; this.setSpeed(Config.npc.wanderSpeed); }
 			return false;
 		}
@@ -720,7 +719,7 @@ class NPC {
 			this.setSpeed(Config.npc.wanderSpeed);
 		}
 
-		for (const cw of inter.crosswalks) {
+		for (const cw of near) {
 			if (NPC.inside(cw, p, 0)) { this.crossing = cw; return false; }     // já está na faixa
 			if (!NPC.entering(cw, p, v, sp)) continue;
 			if (signals.ped(cw).state === 'walk') { this.crossing = cw; return false; }

@@ -19,6 +19,7 @@ class TrafficManager {
         this.shadow = shadowGenerator;
 
         this.env = { obstacles: [], signals, grid: new SpatialHash(16) };       // grid: obstáculos por célula (a IA só olha a vizinhança)
+        signals.grid = this.env.grid;                                            // (o pedestre também: a brecha para atravessar onde não há semáforo)
         this._pool = [];          // objetos de obstáculo reaproveitados (sem lixo por frame)
         this.honks = 0;
         this.lastHonk = null;

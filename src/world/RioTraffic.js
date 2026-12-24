@@ -47,10 +47,10 @@ const RioTraffic = {
 		out.length = 0;
 		const e = RoadPlan.edges[s >> 1], n = (s & 1) ? e.a : e.b, inA = n.arms && n.arms.find((a) => a.e === e);
 		if (!inA) return out;
-		const W = n.uturn ? RoadNet.W_UTURN : (n.round ? RoadNet.W_ROUND : RoadNet.W_CROSS);
+		const W = RoadNet.weights(n);
 		let trail = true;
 		for (const a of n.arms) {
-			const turn = RoadNet.classify(inA, a);
+			const turn = RoadNet.classify(n, inA, a);
 			if (!W[turn] || (rules && !this.allowed(n, inA, a))) continue;
 			if (a.e.cls !== 'trail') trail = false;
 			out.push(a.e.id * 2 + (a.e.a === n ? 0 : 1), turn, a.e.cls === 'trail' ? 1 : 0);
