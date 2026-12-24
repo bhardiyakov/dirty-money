@@ -1447,14 +1447,14 @@ class WorldBuilder {
         const LY = (l) => (l.glb ? PropGLB.LAMP.lightY : StreetFurniture.LAMP_Y - 0.12);         // (a altura da luz: a luminária de cada modelo)
         this.perches = lamps.map((l) => ({ x: l.hx, z: l.hz, y: l.glb ? PropGLB.LAMP.top : 5.78 }));          // poleiros das aves (Birds): o topo da luminária
         this.streetLamps = lamps;                                                     // (as fontes do campo de luz da noite: NightLights)
-        // A COR DA LÂMPADA pelo bairro (como no Rio de verdade): vapor de sódio laranja na favela, na zona industrial, no porto e no
-        // campo; LED branco (frio ou quente) no centro, no comércio, na orla e na Lagoa; nos bairros, uma mistura das duas (a troca
-        // pela metade). A cor vale para o brilho da luminária e para a luz no chão (NightLights).
+        // The COLOUR OF THE LAMP by district, as in Rio today: the city changed its lamps to white LED (about 525 thousand by July 2026, whole
+        // favela complexes included); what is left of the orange sodium vapour is in the industrial area, the port, the hills and the country.
+        // It is the colour of the lamp's glow and of its light on the ground (NightLights).
         const SOD = [1.0, 0.6, 0.27], LED = [0.88, 0.94, 1.0], WARM = [1.0, 0.85, 0.64];
         for (const l of lamps) {
             const bk = CityGrid._blockAtPoint(l.x, l.z) || CityGrid._blockAtPoint(l.hx, l.hz), d = bk ? bk.district : '';
             const h = Pixel.hash(Math.round(l.x * 3), Math.round(l.z * 3), 517), h2 = Pixel.hash(Math.round(l.z * 3), Math.round(l.x * 3), 519);
-            const pLed = /^(downtown|commercial|resort|plaza|beach|lagoa|zonasul)$/.test(d) ? 0.88 : /^(favela|industrial|port|forest|roca|serra|rural)$/.test(d) ? 0.06 : 0.45;
+            const pLed = /^(downtown|commercial|resort|plaza|beach|lagoa|zonasul)$/.test(d) ? 0.98 : /^(industrial|port|forest|roca|serra|rural)$/.test(d) ? 0.6 : 0.9;
             l.tint = h < pLed ? (h2 < 0.35 ? WARM : LED) : SOD;
         }
 

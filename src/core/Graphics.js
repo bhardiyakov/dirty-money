@@ -318,7 +318,7 @@ const Graphics = {
 		// O NÍVEL como ficou (antes dos ajustes avançados): é o "Automático" de cada linha de Ajustes › Gráficos avançados
 		this.base = { renderScale: P.renderScale, chaseFar: Config.camera.chase ? Config.camera.chase.far : 80, horizon: P.horizon[0], shadows: !!P.shadows, shadowSize: P.shadowSize,
 			msaa: A.smooth ? A.msaa || 0 : 0, smooth: A.smooth !== false, bloom: !!P.bloom, waterMirror: P.waterMirror !== false, waterRefract: P.waterRefract, pom: !P.noPom, cover: P.cover !== false,
-			vegDensity: P.vegDensity, detailK: 1, lodBias: P.lodBias || 1, clouds: true };
+			vegDensity: P.vegDensity, detailK: 1, lodBias: P.lodBias || 1, clouds: true, photo: true };
 		this._custom(P, A);
 	},
 	// AJUSTES › GRÁFICOS AVANÇADOS (ui/GraphicsMenu.js): o que a pessoa trocou por cima do nível — settings.gfx { chave: valor }; sem a
@@ -341,6 +341,7 @@ const Graphics = {
 		if (has('detail')) P.detailK = +c.detail;
 		if (has('npc')) P.lodBias = +c.npc;
 		P.clouds = has('clouds') ? !!c.clouds : true;
+		P.photo = has('photo') ? !!c.photo : true;                                   // (the colours of a photo: gfx/FilmPost.ts)
 	},
 	// People and traffic in the living world: the light profile at medium, half of it at low.
 	_crowd(k) {

@@ -206,7 +206,10 @@ const Config = {
 		// RESPOSTA DAS SUPERFÍCIES (src/gfx/SurfaceLook.ts; `?superficie=0` desliga): brilho do sol e reflexo do céu em tudo que é do mundo.
 		surface: { on: true, sun: 1.5, key: 0.32, sky: 0.9, wetDark: 0.42 },
 		// CURVA DE FILME da passada final (src/gfx/FilmPost.ts): exposição de dia e de noite, onde o alto começa a dobrar e o que vira branco.
-		film: { exposureDay: 1.12, exposureNight: 1.0, shoulder: 0.78, white: 2.6 },
+		film: { exposureDay: 1.08, exposureNight: 1.0, shoulder: 0.82, white: 2.6 },
+		// THE COLOURS OF A PHOTO OF RIO (gfx/FilmPost.ts says what each number does; `?filtro=0` or the graphics menu turn it off). Fitted to 99
+		// street photos with a blue sky (docs/filtro-rio.md): their strong colours are two thirds of what the game had, their greens a bit over half.
+		photo: { balance: [0.985, 1, 1.015], cut: [0, 0.3, 0], fill: [0, 0.3, 0.08], squeeze: 1.0, saturation: 0.97, night: 0.5 },
 		sunDir: [0.6, -1.8, -0.45],
 		// JANELA DA SOMBRA DO SOL (src/gfx/SunShadow.ts), em metros: half = raio na rua por resolução do mapa; no alto ela cresce airGain por
 		// metro de altura do olho, até airMax; some nos últimos `fade` do alcance; maxTop = a torre mais alta; darkness = luz que sobra.
@@ -219,25 +222,25 @@ const Config = {
 		sky: true,             // luz do céu: sombra fria, sol quente, personagens na sombra com a cor dela
 		grade: true,           // gradação discreta: contraste e saturação (pós-processamento no fim da cadeia)
 		skyParams: { sky: [0.74, 0.86, 1.08], bounce: [0.62, 0.55, 0.48], sun: [1.08, 0.94, 0.78], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
-		// Visual de console HD (PS3): imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), contraste e cor mais cheios, pretos
-		// firmes, o alto em curva suave e a vinheta de lente; o brilho de verdade (Lighting.setBloom) faz o resto. (Antes: contraste 1,03,
-		// saturação 0,86, desfoque 0,22, pretos 0,025, vinheta 0,18 — o visual de filme lavado.) `?suave=0` tira o desfoque e o brilho.
-		gradeParams: { contrast: 1.08, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.012, roll: 0.34, warm: 0.025, vignette: 0.24 },
+		// Imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), pretos firmes, o alto em curva suave e só um resto de vinheta (uma câmera de
+		// celular quase não tem); o brilho de verdade (Lighting.setBloom) faz o resto. A cor é a da foto (photo, acima). `?suave=0` tira o desfoque
+		// e o brilho.
+		gradeParams: { contrast: 1.06, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.008, roll: 0.22, vignette: 0.1 },
 		// A COR DA HORA (Lighting.hourGrade), por cima da gradação: [hora, { con, sat (× os de cima), hi/lo (tom do claro/do escuro),
-		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde dourado com sombra arroxeada,
+		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde morno com sombra neutra,
 		// noite: o breu frio e quase sem cor, a luz (poste, vitrine, janela) quente — a cena se lê pelas luzes, não pelo luar.
 		wallGrime: true,       // umidade, escorrido e pichação nas paredes da periferia (world/WallGrime.js)
 		contactShadows: true,  // sombra de contato sob pessoas e carros (world/ContactShadows.js): sempre, mais forte sem sol
 		gradeHours: [
-			[0, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
-			[4.8, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
-			[6.3, { con: 1.03, sat: 0.98, hi: [1.07, 0.98, 0.9], lo: [0.94, 0.94, 1.06], dark: 0.85 }],
-			[8.5, { con: 1.02, sat: 1.0, hi: [1.0, 1.0, 0.99], lo: [0.97, 0.99, 1.04], dark: 1 }],
-			[12.5, { con: 1.03, sat: 1.0, hi: [1.02, 1.0, 0.97], lo: [0.98, 0.99, 1.02], dark: 1 }],
-			[16.5, { con: 1.04, sat: 1.04, hi: [1.05, 1.0, 0.92], lo: [0.98, 0.96, 1.03], dark: 1 }],
-			[18.2, { con: 1.06, sat: 1.08, hi: [1.1, 0.98, 0.82], lo: [0.97, 0.9, 1.06], dark: 0.95 }],
-			[19.6, { con: 1.08, sat: 0.95, hi: [1.08, 0.98, 0.86], lo: [0.86, 0.9, 1.1], dark: 0.7 }],
-			[24, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
+			[0, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
+			[4.8, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
+			[6.3, { con: 1.0, sat: 0.94, hi: [1.03, 0.99, 0.95], lo: [0.97, 0.98, 1.03], dark: 0.85 }],
+			[8.5, { con: 1.0, sat: 1.0, hi: [1.01, 1.0, 0.98], lo: [0.98, 0.99, 1.02], dark: 1 }],
+			[12.5, { con: 1.0, sat: 1.0, hi: [1.0, 1.0, 1.0], lo: [1.0, 1.0, 1.0], dark: 1 }],
+			[16.5, { con: 1.02, sat: 1.02, hi: [1.03, 1.0, 0.95], lo: [0.99, 0.98, 1.02], dark: 1 }],
+			[18.2, { con: 1.03, sat: 1.0, hi: [1.05, 0.99, 0.9], lo: [0.97, 0.96, 1.03], dark: 0.9 }],
+			[19.6, { con: 1.06, sat: 0.92, hi: [1.04, 0.99, 0.93], lo: [0.9, 0.94, 1.05], dark: 0.7 }],
+			[24, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
 		],
 		// O CÉU DE VERDADE na perseguição (render/SkyDome.js): degradê, sol, nuvens, lua e estrelas; `?ceu=0` volta à cor lisa.
 		dome: true,
@@ -991,7 +994,8 @@ const Config = {
 		refraction: { on: true, scale: 0.5, strength: 0.09 },
 		// ÓTICA. absorb: absorção por metro (R, G, B) no mar e na água doce (Beer-Lambert). shallow → deep: a cor que a água devolve, funda aos
 		// `deepAt` m; fresh = lago. sand: o fundo quando não há cena submersa. foam e ripples: força da espuma e das marolas curtas.
-		optics: { absorb: [0.62, 0.2, 0.17], absorbFresh: [0.75, 0.32, 0.42], shallow: [0.2, 0.5, 0.46], deep: [0.03, 0.2, 0.29], fresh: [0.1, 0.27, 0.22],
+		// (o verde-azulado das fotos do Rio, não o turquesa: docs/filtro-rio.md)
+		optics: { absorb: [0.6, 0.28, 0.3], absorbFresh: [0.75, 0.4, 0.46], shallow: [0.26, 0.41, 0.39], deep: [0.08, 0.195, 0.25], fresh: [0.13, 0.25, 0.22],
 			deepAt: 6, sand: [0.56, 0.49, 0.35], foam: 1, ripples: 1 } },
 
 	// Roubo de carro estacionado (trancado): rápido (quebra o vidro, dispara o alarme) ou furtivo (mini-game).

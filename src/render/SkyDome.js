@@ -105,7 +105,7 @@ const SkyDome = {
 		const cosE = Math.sqrt(Math.max(0, 1 - sinE * sinE)), az = [-0.8, 0.6];
 		const sunDir = [az[0] * cosE, sinE, az[1] * cosE];
 		const high = cl(sinE / 0.45);                                         // 0 no horizonte → 1 com o sol alto
-		let zen = mix([0.16, 0.19, 0.4], [0.17, 0.38, 0.78], high);           // fim de tarde: azul-violeta; dia: azul fundo
+		let zen = mix([0.24, 0.31, 0.47], [0.30, 0.58, 0.92], high);          // fim de tarde: ardósia; dia: o azul-aço claro das fotos (docs/filtro-rio.md)
 		zen = mix([0.006, 0.012, 0.045], zen, k);                             // noite
 		zen = mix(zen, haze.map((v) => v * 0.92), cl(weatherK) * 0.85);      // tempo fechado: cinza
 		const lit0 = mix([0.96, 0.95, 0.93], [P.sunC[0], P.sunC[1] * 0.92, P.sunC[2] * 0.85], (1 - high) * 0.75);
@@ -193,7 +193,7 @@ const SkyDome = {
 				// noite: estrelas que piscam e a lua
 				vec3 g = floor(d * 380.0);
 				float st = h3(g);
-				float star = step(0.9972, st) * smoothstep(0.06, 0.3, y) * sky.x * (1.0 - cl) * (0.55 + 0.45 * sin(sky.z * (1.5 + st * 3.0) + st * 90.0));
+				float star = step(0.9972, st) * smoothstep(0.06, 0.3, y) * smoothstep(0.6, 0.95, sky.x) * (1.0 - cl) * (0.55 + 0.45 * sin(sky.z * (1.5 + st * 3.0) + st * 90.0));
 				c += vec3(0.85, 0.9, 1.0) * star;
 				float md = max(dot(d, moonDir), 0.0);
 				c += vec3(0.86, 0.89, 0.96) * (smoothstep(0.99935, 0.9996, md) * 0.95 + pow(md, 180.0) * 0.1) * sky.x * (1.0 - cl * 0.85);

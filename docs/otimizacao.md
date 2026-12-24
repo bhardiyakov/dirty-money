@@ -710,9 +710,9 @@ longe têm limite (240 u × o preset; antes as torres de luxo do outro lado do m
 - **Sombra de contato assada** (`WorldBuilder._contactAO`, `Config.light.contactAO`): uma faixa escura e macia de 1,1 u no chão em
   volta do pé de cada prédio (alfa no vértice, cantos em leque), na altura do chão em volta (calçada, pátio ou rente ao morro). O céu
   não chega no pé da parede: o prédio "senta" no chão. Zero custo de luz por quadro (sem luz, sem névoa, sem receber sombra).
-- **A cor da lâmpada pelo bairro**: vapor de sódio laranja na favela, na zona industrial, no porto e no campo; LED branco (frio ou
-  quente) no centro, no comércio, na orla e na Lagoa; nos bairros, a mistura das duas. A cor vale para o difusor da luminária e para a
-  luz no chão (`NightLights`).
+- **A cor da lâmpada pelo bairro**: LED branco (frio ou quente) em quase toda a cidade, como no Rio de hoje (`docs/filtro-rio.md`); o que
+  resta de vapor de sódio laranja fica na zona industrial, no porto, nos morros e no campo. A cor vale para o difusor da luminária e
+  para a luz no chão (`NightLights`).
 - **A luz do térreo no chão**: a lâmpada da porta (a mesma que o shader da fachada acende) e a portaria acesa entram no campo de luz
   da noite — a calçada em frente fica iluminada.
 - **O vidro reflete o céu** independente do sol (ver as fachadas) e a luz das janelas vaza na parede em volta.

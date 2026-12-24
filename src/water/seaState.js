@@ -1,4 +1,4 @@
-// GERADO de src/water/seaState.ts (sha1 07ae8911551962b4cfb546d3fbc2293dfb5bbec1) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/seaState.ts (sha1 835418f32a6f91d92b05a42afab09342cd15a224) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // Estado do mar 3D: os parâmetros ajustados no laboratório, no MESMO formato do JSON que ele exporta.
 //
@@ -14,4 +14,4 @@
 //             expoente do brilho (Blinn-Phong)
 //   mesh      a malha do laboratório (size e subdivisions). No jogo a malha é em anéis: Config.sea3d.mesh
 // ============================================================================
-const SEA_STATE = { "version": 1, "waves": [{ "directionDeg": 10, "steepness": 0.06, "wavelength": 18 }, { "directionDeg": 70, "steepness": 0.05, "wavelength": 9 }, { "directionDeg": 130, "steepness": 0.04, "wavelength": 4 }, { "directionDeg": -50, "steepness": 0.03, "wavelength": 2 }], "physics": { "waterDensity": 1000, "dragPerProbe": 120, "crateMass": 100, "crateSize": 1, "crateCount": 8, "cpuWaveCount": 4 }, "look": { "deepColor": "#0b2f42", "shallowColor": "#1f5a66", "skyColor": "#6e7c86", "sunAzimuthDeg": 35, "sunElevationDeg": 35, "specularPower": 256 }, "mesh": { "size": 128, "subdivisions": 32 } };
+const SEA_STATE = { "version": 1, "waves": [{ "directionDeg": 10, "steepness": 0.06, "wavelength": 18 }, { "directionDeg": 70, "steepness": 0.05, "wavelength": 9 }, { "directionDeg": 130, "steepness": 0.04, "wavelength": 4 }, { "directionDeg": -50, "steepness": 0.03, "wavelength": 2 }], "physics": { "waterDensity": 1000, "dragPerProbe": 120, "crateMass": 100, "crateSize": 1, "crateCount": 8, "cpuWaveCount": 4 }, "look": { "deepColor": "#14303f", "shallowColor": "#2b5560", "skyColor": "#6e7c86", "sunAzimuthDeg": 35, "sunElevationDeg": 35, "specularPower": 256 }, "mesh": { "size": 128, "subdivisions": 32 } };

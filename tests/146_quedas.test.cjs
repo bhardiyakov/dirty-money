@@ -131,6 +131,8 @@ module.exports = {
 			if (game.autoQuality) game.autoQuality.off = true;
 			Weather.cur.set('clear', true, true);
 			game.scene.getEngine().stopRenderLoop();
+			// (the scenarios run without drawing: whoever watches that the image reaches the screen would say it does not)
+			if (SafeMode._obs) game.scene.onAfterRenderObservable.remove(SafeMode._obs);
 		});
 		await page.evaluate(helpers);
 

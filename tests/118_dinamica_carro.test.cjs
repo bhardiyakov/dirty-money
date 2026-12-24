@@ -18,13 +18,13 @@ module.exports = {
             Tutorial.skip(); Interiors.autoEnter = () => {};
             Config.time.cycleSeconds = 1e12; game.dayNight.hour = 13; game.dayNight.apply();
             if (game.autoQuality) game.autoQuality.off = true;
-            game.player.teleport(new BABYLON.Vector3(-145.35, 0, -634.18)); game.camera.snapTo(game.player.position);
+            game.player.teleport(new BABYLON.Vector3(-300, 0, 60)); game.camera.snapTo(game.player.position);      // (flat, and 90 m free to each side: the jumps need it)
         });
         await gameWait(page, 2, 120000);
         // um sedã novo no lugar, apontando para +x, com o jogador ao volante
         await page.evaluate(() => {
             const T = game.traffic, P = game.player.position;
-            for (const v of game.vehicleManager.vehicles.slice()) if (Math.hypot(v.position.x - P.x, v.position.z - P.z) < 60 && !v.controlled) v.teleport(v.position.x + 400, v.position.z + 400, 0);
+            for (const v of game.vehicleManager.vehicles.slice()) if (Math.hypot(v.position.x - P.x, v.position.z - P.z) < 100 && !v.controlled) v.teleport(v.position.x + 400, v.position.z + 400, 0);
             window.__mk = (model, dx = 0) => {
                 const car = new TrafficCar(T.scene, T.physics, new BABYLON.Vector3(P.x + dx, 0, P.z), 93000 + Math.floor(Math.random() * 999), T.carLib.sheet(model), 0, Math.PI / 2, T);
                 game.vehicleManager.vehicles.push(car); car.teleport(P.x + dx, P.z, Math.PI / 2); car.park();

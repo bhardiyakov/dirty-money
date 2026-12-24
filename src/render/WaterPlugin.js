@@ -369,7 +369,7 @@ const Water = {
             // é de lama (barrenta), na Lagoa a beira é a mureta do aterro (a água chega funda até ela). Uns reflexos de sol bem leves.
             vec3 lakeColor(vec3 base, vec2 q, float sb, float at) {
                 vec4 clk = texture2D(shoreClock, vec2(0.1, 0.5));
-                vec3 deep = vec3(0.15, 0.35, 0.37), mid = vec3(0.22, 0.46, 0.45), near = vec3(0.32, 0.56, 0.48);
+                vec3 deep = vec3(0.17, 0.32, 0.34), mid = vec3(0.24, 0.42, 0.42), near = vec3(0.34, 0.51, 0.45);
                 float t = smoothstep(0.5, 10.0, sb);
                 vec3 col = mix(mix(near, mid, smoothstep(0.0, 0.4, t)), deep, smoothstep(0.35, 1.0, t));
                 col = mix(near * 0.9, col, max(at, smoothstep(0.0, 3.0, sb)));
@@ -399,7 +399,7 @@ const Water = {
             // paralelas e juntas); a renda e a força (mais cheia aqui, mais rala ali) é que variam de lugar para lugar.
             vec3 shoreColor(vec3 sea, vec3 ground, vec2 q, float s, float sb) {
                 vec4 clk = texture2D(shoreClock, vec2(0.1, 0.5)), c1 = texture2D(shoreClock, vec2(0.3, 0.5));
-                vec3 shallow = vec3(0.373, 0.769, 0.753), mid = vec3(0.243, 0.624, 0.706), foamC = vec3(0.98, 0.995, 1.0);
+                vec3 shallow = vec3(0.37, 0.62, 0.60), mid = vec3(0.25, 0.51, 0.57), foamC = vec3(0.98, 0.995, 1.0);
                 float M = c1.b * 2.5, ph = clk.r;
                 vec3 w = surfWave(ph, floor(clk.b * 255.0 + 0.5), M);
                 float Rm = w.x, reach = w.y, upk = w.z, up = 0.3;
