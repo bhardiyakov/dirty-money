@@ -1,4 +1,4 @@
-// GERADO de src/water/waterShader.ts (sha1 2d2b870dec312ce2c9cb7526946b03f3eb3d051b) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterShader.ts (sha1 fca437fceb3300bbc624098d27745bce21d3525f) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterShader: o GLSL da água perto da câmera (a malha do WaterSystem). Mar, orla e água doce no mesmo material.
 //
@@ -80,6 +80,7 @@ const WaterShader = {
             #include<fogFragmentDeclaration>
             ${SeaShading.mask(M)}${SeaShading.waves('uniform')}
             ${WaterMath.profileGlsl()}
+            ${WaterMath.beyondGlsl()}
             ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M) { return 0.0; }'}
             // marolas curtas: inclinação (x, z) de cinco ondinhas, com o passo entortado por ruído para não virar grade
             vec2 ripples(vec2 p, float fp) {
@@ -99,8 +100,8 @@ const WaterShader = {
             }
             #endif
             void main(void) {
-                vec2 b = texture2D(bedTex, (vPos.xz - bedRect.xy) * bedRect.zw).rg;
-                float s = b.x, fresh = b.y;
+                vec2 bedUv = (vPos.xz - bedRect.xy) * bedRect.zw, b = texture2D(bedTex, bedUv).rg;
+                float s = beyondMap(b.x, bedUv, 1.0 / bedRect.zw), fresh = b.y;
                 if (s <= 0.0) discard;                                            // (terra: nem água nem espuma)
                 float bed = bedProfile(s), column = max(0.0, vPos.y + bed);
                 float fp = seaFootprint(vGrid), m = seaMask(vGrid);

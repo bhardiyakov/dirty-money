@@ -22,7 +22,7 @@ const Landform = {
 	REACH: 36,                                  // u for a cutting or an embankment to fade into the natural hill
 	STEP: 4,                                    // between two samples of a way
 	// The massif: the flat top (radius by bearing, narrower to the north and the west, where the road climbs), and its skirt outside the ring
-	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [240, 80], [270, 76], [290, 78], [320, 94], [360, 86]],
+	SUMMIT: [[0, 86], [45, 74], [90, 68], [135, 74], [180, 84], [215, 90], [253, 87], [276, 84], [292, 82], [320, 94], [360, 86]],
 	BROW: { reach: 24, r: 14 },                 // round the flat top the ground curves down into the wall: over how many u, and the radius of the curve
 	SKIRT: { from: 205, to: 515, foot: 216, low: 12, rise: 0.105, high: 84 },
 	RING: [-1230, 296, -745, 915],              // the ring of highways round it lies in this box (x0, z0, x1, z1)

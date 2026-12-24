@@ -267,7 +267,11 @@ const Water = {
         const n = (v) => v.toFixed(9), W = WaterMath, T = typeof TerrainSplat !== 'undefined' && TerrainSplat.glsl ? TerrainSplat : null;
         const HEAD = `
             uniform sampler2D bedTex;
-            vec2 bedAt(vec2 p) { return texture2D(bedTex, (p - vec2(${n(W.x0)}, ${n(W.z0)})) * vec2(${n(1 / (W.nx * W.cell))}, ${n(1 / (W.nz * W.cell))})).rg; }`;
+            ${W.beyondGlsl()}
+            vec2 bedAt(vec2 p) {
+                vec2 size = vec2(${n(W.nx * W.cell)}, ${n(W.nz * W.cell)}), uv = (p - vec2(${n(W.x0)}, ${n(W.z0)})) / size, b = texture2D(bedTex, uv).rg;
+                return vec2(beyondMap(b.r, uv, size), b.g);
+            }`;
         if (!this._bedCls) this._bedCls = class WaterBedPlugin extends BABYLON.MaterialPluginBase {
             constructor(m) { super(m, 'WaterBed', 310, { WATER_BED: false }); this._enable(true); }
             getClassName() { return 'WaterBedPlugin'; }
@@ -362,7 +366,19 @@ const Water = {
                 float on = wStep(0.8 - cap * 0.32, patchN, 0.03) * (0.6 + 0.4 * wStep(0.3, speck, 0.05));
                 return mix(col, vec3(0.92, 0.97, 0.98), cap * on * 0.9);
             }
-            float shoreDist(vec2 q) { return (texture2D(shoreField, (q - vec2(${K[0]}, ${K[1]})) * vec2(${K[2]}, ${K[3]})).r - 0.5) * 2.0 * ${R}; }
+            ${WaterMath.beyondGlsl()}
+            float shoreDist(vec2 q) {
+                vec2 k = vec2(${K[2]}, ${K[3]}), uv = (q - vec2(${K[0]}, ${K[1]})) * k;
+                return beyondMap((texture2D(shoreField, uv).r - 0.5) * 2.0 * ${R}, uv, 1.0 / k);
+            }
+            // a pegada do pixel no chão (m)
+            float wFoot(vec2 p) {
+            #if defined(WEBGL2) || defined(WEBGPU)
+                return length(fwidth(p));
+            #else
+                return 0.0;
+            #endif
+            }
             // água doce (lago) e aterro (a Lagoa), 0..1
             vec2 shoreLake(vec2 q) { return texture2D(shoreField, (q - vec2(${K[0]}, ${K[1]})) * vec2(${K[2]}, ${K[3]})).gb; }
             // A água do LAGO: verde-azulada, parada (sem ondulação nem espuma), mais clara e esverdeada no raso. No lago natural a beira
@@ -404,7 +420,7 @@ const Water = {
                 vec3 w = surfWave(ph, floor(clk.b * 255.0 + 0.5), M);
                 float Rm = w.x, reach = w.y, upk = w.z, up = 0.3;
                 float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0);
-                float pw = 0.07;
+                float blur = wSmooth > 0.5 ? smoothstep(0.2, 0.9, wFoot(q)) : 0.0, pw = mix(0.07, 0.5, blur);       // (from afar the lace of the foam is smaller than the pixel: its mean, no sparkle)
                 float rho = 0.0;
                 vec3 col;
                 if (sb <= 0.0) {
@@ -426,7 +442,7 @@ const Water = {
                     col = mix(sea, sh, min(1.0, k * 0.85 + 0.15 * (1.0 - smoothstep(0.0, 0.8, sb))));
                     rho = surfRho(q, s, ph, w, M);
                 }
-                float tex = rho > 0.004 ? foamTex(q, ph) : 0.0;
+                float tex = rho > 0.004 ? mix(foamTex(q, ph), 0.447, blur) : 0.0;
                 float foam = wStep(1.0 - rho, tex, pw) * (0.8 + 0.2 * min(1.0, rho * 1.5));         // rala = só os fios mais fortes da renda
                 wFoam = clamp(foam, 0.0, 1.0) * 0.97;
                 return mix(col, foamC, wFoam);
@@ -548,7 +564,10 @@ const Water = {
                             float wN = smoothstep(0.05, 0.45, seaM) * (1.0 - wFoam);
                             if (wN > 0.0) {
                                 vec2 sp = vPositionW.xz;
-                                vec4 nh = seaNormalH(sp, seaM, seaFootprint(sp));
+                                // from afar the swell comes in groups and its crests wander (the sum of a few waves was a cloth of straight ridges up to the horizon)
+                                float afar = smoothstep(180.0, 500.0, length(vEyePosition.xyz - vPositionW)), group = mix(1.0, 0.35 + 1.1 * wNoise(sp * 0.009 + 11.0), afar);
+                                vec2 bend = (vec2(wNoise(sp * 0.016), wNoise(sp * 0.016 + 37.0)) - 0.5) * 16.0 * afar;
+                                vec4 nh = seaNormalH(sp + bend, seaM * group, seaFootprint(sp));
                                 color.rgb = mix(color.rgb, seaColorAt(nh.xyz, normalize(vEyePosition.xyz - vPositionW), nh.w), wN);
                             }
                             wWater *= 1.0 - smoothstep(0.0, 0.05, seaM);

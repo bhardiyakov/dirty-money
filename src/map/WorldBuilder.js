@@ -181,6 +181,8 @@ class WorldBuilder {
         M.blend_sand = GroundBlend.apply(this._mat('blend_sand', T.sand), { freq: 0.55, amp: 0.9, soft: 0.32, soil: [0.9, 0.85, 0.76, 0.4] });
         M.blend_dirt = GroundBlend.apply(this._mat('blend_dirt', T.dirt), { freq: 0.7, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
         M.blend_earth = GroundBlend.apply(this._mat('blend_earth', T.earth), { freq: 0.8, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
+        // (With the stains of the ground they come out of: without them a trail and its verge met in a straight line.)
+        if (typeof GroundVariety !== 'undefined' && GroundVariety.on) for (const [k, kind] of [['grass', 'grass'], ['sand', 'sand'], ['dirt', 'earth'], ['earth', 'earth']]) GroundVariety.apply(M['blend_' + k], kind);
         // AS CAMADAS DO CHÃO: a superfície de baixo de tudo, a que cobre cada uma e a pintura ficam a 0–2 cm (muitas na MESMA altura: a
         // calçada que avança na praça, o cruzamento sobre o trecho) e piscavam. Quem ganha é a ordem daqui, por deslocamento de
         // profundidade, nunca os milímetros. (test 137: nenhum par de superfícies rentes sem ordem)
@@ -331,39 +333,37 @@ class WorldBuilder {
     // Faixa de chão tingida pelo relevo (batch key + '$'): um tom por triângulo, multiplicado por k. UV no mundo (ladrilho de 4 u).
     _shadedRibbon(e, s0, s1, hw, y, key, k = 1) {
         if (s1 <= s0 + 0.01) return;
-        const S = [s0];
-        for (let i = 1; i + 1 < e.pts.length; i++) if (e.cum[i] > s0 + 0.01 && e.cum[i] < s1 - 0.01) S.push(e.cum[i]);
-        S.push(s1);
-        const up = [0, 1, 0], uv = (p) => [p[0] / 4, p[2] / 4], P = {}, Q = {};
+        const up = [0, 1, 0], uv = (p) => [p[0] / 4, p[2] / 4], S = this._stations(e, s0, s1), side = (P, l) => [P.x + P.lx * l, y, P.z + P.lz * l];
         for (let i = 0; i + 1 < S.length; i++) {
-            RoadPlan.at(e, S[i], P); const ax = P.x, az = P.z, atx = P.tx, atz = P.tz;
-            RoadPlan.at(e, S[i + 1], Q);
-            const btx = i + 2 < S.length ? Q.tx : atx, btz = i + 2 < S.length ? Q.tz : atz;
-            const a0 = [ax - atz * hw, y, az + atx * hw], a1 = [ax + atz * hw, y, az - atx * hw], b0 = [Q.x - btz * hw, y, Q.z + btx * hw], b1 = [Q.x + btz * hw, y, Q.z - btx * hw];
-            const c = (p) => { const s = WorldMap.shadeAt(p[0], p[2]) * k; return [s, s, s]; }, bt = this._batch(key + '$', ax, az);
+            const a0 = side(S[i], hw), a1 = side(S[i], -hw), b0 = side(S[i + 1], hw), b1 = side(S[i + 1], -hw);
+            const c = (p) => { const s = WorldMap.shadeAt(p[0], p[2]) * k; return [s, s, s]; }, bt = this._batch(key + '$', S[i].x, S[i].z);
             const ca0 = c(a0), ca1 = c(a1), cb0 = c(b0), cb1 = c(b1);
             bt.tri(a0, a1, b1, up, [uv(a0), uv(a1), uv(b1)], [ca0, ca1, cb1]);
             bt.tri(a0, b1, b0, up, [uv(a0), uv(b1), uv(b0)], [ca0, cb1, cb0]);
         }
     }
 
-    // L: the lateral lines, from left to right, each with its tone [l, tone] (1 when left out): the strip between two of them goes from one tone
-    // to the other. fade(s) (0–1): how much of the tones there is at s; 0 = the plain tone. stops: places where the strips must be cut as well.
-    _ribbon(e, s0, s1, L, y, key, uvFn, max = Infinity, fade = null, stops = []) {
-        if (s1 <= s0 + 0.01) return;
+    // Where a stretch is cut, from s0 to s1 (u from node a), in pieces of at most `max`: [{ s, x, z, lx, lz }], (lx, lz) pointing to its left.
+    // stops: places where it must be cut as well.
+    _stations(e, s0, s1, max = Infinity, stops = []) {
         const S = [s0], to = (s) => { const a = S[S.length - 1], n = Math.max(1, Math.ceil((s - a) / max)); for (let k = 1; k <= n; k++) S.push(a + (s - a) * k / n); };
         for (const s of e.cum.slice(1, -1).concat(stops).sort((a, b) => a - b)) if (s > S[S.length - 1] + 0.01 && s < s1 - 0.01) to(s);
         to(s1);
-        const smp = S.map((s) => {
+        return S.map((s) => {
             const p = RoadPlan.at(e, s), q = RoadPlan.at(e, Math.max(0, s - 0.05)), r = RoadPlan.at(e, Math.min(e.len, s + 0.05));
             let tx = r.x - q.x, tz = r.z - q.z; const l = hypot(tx, tz) || 1; tx /= l; tz /= l;                   // tangente média no vértice
             return { s, x: p.x, z: p.z, lx: -tz, lz: tx };
         });
+    }
+    // L: the lateral lines, from left to right, each with its tone [l, tone] (1 when left out): the strip between two of them goes from one tone
+    // to the other. fade(s) (0–1): how much of the tones there is at s; 0 = the plain tone. stops: places where the strips must be cut as well.
+    _ribbon(e, s0, s1, L, y, key, uvFn, max = Infinity, fade = null, stops = []) {
+        if (s1 <= s0 + 0.01) return;
         const plain = WorldBuilder.WORN.plain, row = (Q) => {
             const k = fade ? fade(Q.s) : 1;
             return L.map(([l, tone = 1]) => { const x = Q.x + Q.lx * l, z = Q.z + Q.lz * l; return { p: [x, y, z], uv: uvFn(Q.s, l, x, z), tone: plain + (tone - plain) * k }; });
         };
-        this._rows(key, smp.map(row));
+        this._rows(key, this._stations(e, s0, s1, max, stops).map(row));
     }
     // Rows of points (MeshBatch.sheet), each piece in the batch of the chunk where it starts; pieces that stay in the same one share their rows.
     _rows(key, rows) {
@@ -451,31 +451,22 @@ class WorldBuilder {
 
         // ESTRADAS DO INTERIOR E RUAS DE TERRA DA FAVELA: o acostamento (terra batida; na trilha, a terra dela) entra no mato dos dois
         // lados num degradê largo (a terra rareando sobre a grama). (O asfalto fica com a faixa estreita de sempre.)
-        const SH = { dirt: ['blend_dirt', 2.6, false], earth: ['blend_earth', 2.2, true], asphalt: ['blend_earth', 1.0, false] };      // (acostamento do asfalto: terra marrom)
+        // (The verge is cut wherever the road is and comes in over its side by `lap`: on a slope or in a bend, two edges cut at different places left slits between them.)
+        const SH = { dirt: ['blend_dirt', 2.6, false, 0.3], earth: ['blend_earth', 2.2, true, 0.3], asphalt: ['blend_earth', 1.0, false, 0.1] };      // (acostamento do asfalto: terra marrom)
         const shade = (x, z) => WorldMap.shadeAt(x, z);
         const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY || !!CityGrid._blockAtPoint(x, z);
         // (rua da favela: os quarteirões 'organic' cobrem o morro todo — ali a terra espalha mesmo; só a cidade de verdade corta)
         const cityF = (x, z) => { if (wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY) return true; const b = CityGrid._blockAtPoint(x, z); return !!b && !b.organic; };
-        const tmp = {};
         for (const e of RoadPlan.edges) {
             const C = RoadPlan.CLASS[e.cls];
             if (!C || (C.kind !== 'rural' && C.kind !== 'favela') || e.layer) continue;
             const S = SH[C.surface];
             if (!S) continue;
-            const hw = e.w / 2, s0 = e.cutA, s1 = e.len - e.cutB;
+            const [key, reach, tinted, lap] = S, l = e.w / 2 - lap, s0 = e.cutA, s1 = e.len - e.cutB;
             if (s1 <= s0 + 1) continue;
-            const n = Math.max(1, Math.ceil((s1 - s0) / 3)), Lf = [], Rt = [];
-            for (let k = 0; k <= n; k++) {
-                const s = s0 + (s1 - s0) * k / n;
-                let x, z, tx, tz;
-                if (e.pts) { RoadPlan.at(e, s, tmp); x = tmp.x; z = tmp.z; tx = tmp.tx; tz = tmp.tz; }
-                else if (e.v) { x = e.a.x; z = e.a.z + s; tx = 0; tz = 1; }
-                else { x = e.a.x + s; z = e.a.z; tx = 1; tz = 0; }
-                Lf.push([x - tz * hw, z + tx * hw]); Rt.push([x + tz * hw, z - tx * hw]);
-            }
+            const P = this._stations(e, s0, s1, 3), side = (k) => P.map((p) => [p.x + p.lx * l * k, p.z + p.lz * l * k]);
             const sk = C.kind === 'favela' ? cityF : city;
-            strip(S[0], Lf, false, 1, S[1], 0.03, uvR, sk, S[2] ? shade : null);
-            strip(S[0], Rt, false, -1, S[1], 0.03, uvR, sk, S[2] ? shade : null);
+            for (const k of [1, -1]) strip(key, side(k), false, k, reach + lap, 0.03, uvR, sk, tinted ? shade : null);
         }
     }
 

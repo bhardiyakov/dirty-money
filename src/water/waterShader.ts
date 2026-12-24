@@ -82,6 +82,7 @@ const WaterShader = {
             #include<fogFragmentDeclaration>
             ${SeaShading.mask(M)}${SeaShading.waves('uniform')}
             ${WaterMath.profileGlsl()}
+            ${WaterMath.beyondGlsl()}
             ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M) { return 0.0; }'}
             // marolas curtas: inclinação (x, z) de cinco ondinhas, com o passo entortado por ruído para não virar grade
             vec2 ripples(vec2 p, float fp) {
@@ -101,8 +102,8 @@ const WaterShader = {
             }
             #endif
             void main(void) {
-                vec2 b = texture2D(bedTex, (vPos.xz - bedRect.xy) * bedRect.zw).rg;
-                float s = b.x, fresh = b.y;
+                vec2 bedUv = (vPos.xz - bedRect.xy) * bedRect.zw, b = texture2D(bedTex, bedUv).rg;
+                float s = beyondMap(b.x, bedUv, 1.0 / bedRect.zw), fresh = b.y;
                 if (s <= 0.0) discard;                                            // (terra: nem água nem espuma)
                 float bed = bedProfile(s), column = max(0.0, vPos.y + bed);
                 float fp = seaFootprint(vGrid), m = seaMask(vGrid);

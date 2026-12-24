@@ -320,6 +320,13 @@ const Corcovado = {
         for (let i = 0; i <= n; i++) { const t = i / n, x = CA.a[0] + dx * t, z = CA.a[1] + dz * t, end = i === 0 || i === n; pts.push([t * L, R(x, z) + (end ? 9 : 14)]); }
         const hull = [];                                                         // (contorno superior: o cabo esticado por cima de tudo)
         for (const p of pts) { while (hull.length >= 2) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0) hull.pop(); else break; } hull.push(p); }
+        // (a tower only where the cable has to bend: over a rounded brow the contour has a corner at every sample. It may hang up to 5 m lower.)
+        const bends = (a, b) => {
+            let k = 0, most = 5;
+            for (let i = a + 1; i < b; i++) { const d = hull[i][1] - hull[a][1] - (hull[b][1] - hull[a][1]) * (hull[i][0] - hull[a][0]) / (hull[b][0] - hull[a][0]); if (d > most) { most = d; k = i; } }
+            return k ? [...bends(a, k), ...bends(k, b)] : [hull[b]];
+        };
+        hull.splice(0, hull.length, hull[0], ...bends(0, hull.length - 1));
         const cum = [0]; for (let i = 1; i < hull.length; i++) cum.push(cum[i - 1] + Math.hypot(hull[i][0] - hull[i - 1][0], hull[i][1] - hull[i - 1][1]));
         return (this._cl = { hull, cum, L, dx: dx / L, dz: dz / L, px: -dz / L, pz: dx / L });
     },
@@ -402,7 +409,6 @@ const Corcovado = {
         this._meshRail(wb);
         this._meshGate(wb);
         this._meshTrees(wb);
-        this._meshCable(wb);
         for (const [x0, z0, x1, z1] of this._rows) { const a = this.W(x0, z0), b = this.W(x1, z1); wb._collider('corcovado', a[0], a[1], b[0], b[1], 20); }
         // (relevo: as malhas próprias do complexo — o morro, o Cristo, o vidro do elevador, as placas… — sobem até o platô; o que vai nos
         // lotes do mundo, o MeshBatch já sobe pelo chão do platô)
@@ -413,6 +419,7 @@ const Corcovado = {
             m.position.y += B;
             if (fr) m.freezeWorldMatrix();
         }
+        this._meshCable(wb);                                                     // (after it: the cable car stands on the real ground of both stations)
         console.log(`[MORRO DO VIGIA] geometria em ${(performance.now() - t0).toFixed(0)} ms`);
     },
     _c(c, k = 1) { return Landmarks._c(c, k); },

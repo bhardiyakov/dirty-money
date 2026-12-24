@@ -66,11 +66,23 @@ const WaterMath = {
         return a + (b - a) * tz;
     },
 
-    // Distância até a linha d'água (+ dentro d'água). Fora do mapa: mar aberto.
+    // Distância até a linha d'água (+ dentro d'água). Fora do mapa: mar aberto (beyondGlsl).
     shoreDistance(x: number, z: number): number {
         if (!this.shore) return typeof WorldMap === 'undefined' ? this.SHORE_MAX : WorldMap.waterDepth(x, z) || -1;
-        if (!WorldMap.inWorld(x, z)) return this.SHORE_MAX;
-        return this._bilinear(this.shore, x, z);
+        const s = this._bilinear(this.shore, x, z), x1 = this.x0 + this.nx * this.cell, z1 = this.z0 + this.nz * this.cell;
+        const past = Math.max(0, this.x0 - x, x - x1) + Math.max(0, this.z0 - z, z - z1);
+        return past > 0 ? Math.min(this.SHORE_MAX, Math.max(0, s) + past) : s;
+    },
+
+    // PAST THE EDGE OF THE MAP it is open sea, farther from the shore at every metre. The textures repeat their last texel there: a beach that meets the
+    // edge ran on to the horizon as a stripe of foam. s = the distance read at uv, size = metres of the whole grid.
+    beyondGlsl(): string {
+        return `
+            float beyondMap(float s, vec2 uv, vec2 size) {
+                vec2 o = max(abs(uv - 0.5) - 0.5, 0.0) * size;
+                float past = o.x + o.y;
+                return past > 0.0 ? max(s, 0.0) + past : s;
+            }`;
     },
 
     // Profundidade (m, água parada) a `s` u da linha d'água.
