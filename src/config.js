@@ -578,7 +578,7 @@ const Config = {
 		abandonDist: 48,       // Carro abandonado some do meio da pista quando você se afasta tanto.
 		// Mundo grande: o trânsito só existe PERTO do jogador. Quem passa de `recycleDist` reaparece numa rua entre spawnMin e spawnMax.
 		spawnMin: 90, spawnMax: 170, recycleDist: 205, relocPerSec: 3,
-		rio: true,             // regras do Rio (world/RioTraffic.js): binários de mão única, sem esquerda da avenida, viagens com destino, pico
+		rio: true,             // regras do Rio (world/RioTraffic.js): viagens com destino e pico, pela mão e pelas conversões do atlas viário
 		// FECHADA (vehicle/Fechada.js): rápido demais para o mundo acompanhar — o raio da vida (Zones.lifeB) passa em menos de edgeTime s,
 		// e nunca abaixo de minSpeed m/s — por hold s seguidos: um motorista à frente (approach m/s até o jogador chegar a react s dele)
 		// fecha o jogador e freia. Acaba com o jogador abaixo de stopSpeed m/s (parou ou bateu); a próxima, depois de cooldown s.

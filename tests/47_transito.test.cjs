@@ -17,7 +17,7 @@ module.exports = {
         // um carro do jogador na faixa, `back` u antes do ponto (x, z) da via, andando a `v` m/s
         const drive = (fn, back, v) => page.evaluate(([src, back, v]) => {
             const o = eval('(' + src + ')')(), n = RoadPlan.nearestRoadPoint(o.x, o.z, 12), e = n.edge, dir = o.dir || 1;
-            const P = RoadPlan.at(e, n.s - dir * back), tx = P.tx * dir, tz = P.tz * dir, lane = e.w / 4, x = P.x + tz * lane, z = P.z - tx * lane;
+            const P = RoadPlan.at(e, n.s - dir * back), tx = P.tx * dir, tz = P.tz * dir, lane = RoadNet.lane(e, dir > 0), x = P.x + tz * lane, z = P.z - tx * lane;
             if (game.activeCar) { game.activeCar.setControlled(false); game.activeCar = null; game.mode = 'player'; }
             game.player.teleport(new BABYLON.Vector3(x, 0, z));
             const b = game.vehicleManager.vehicles.find((q) => !q.isBike && !q.controlled && q.visual && q.visual.lampGeom && !q.wrecked);
@@ -56,14 +56,14 @@ module.exports = {
         // 3) obra na pista: a IA não entra na faixa fechada; o carro do jogador arremessa os cones
         const w = await page.evaluate(() => {
             if (game.activeCar) { game.activeCar.setControlled(false); game.activeCar = null; game.mode = 'player'; game.player.setVisible(true); }
-            const s0 = game.player.position, e = RoadPlan.edges.filter((q) => (q.cls === 'city' || q.cls === 'ave') && q.len > 75 && !q.layer).sort((a, b) => Math.hypot((a.a.x + a.b.x) / 2 - s0.x, (a.a.z + a.b.z) / 2 - s0.z) - Math.hypot((b.a.x + b.b.x) / 2 - s0.x, (b.a.z + b.b.z) / 2 - s0.z))[0];
+            const s0 = game.player.position, e = RoadPlan.edges.filter((q) => (q.cls === 'city' || q.cls === 'ave') && q.len > 75 && !q.layer && q.oneway >= 0 && RoadWorks.passable(q, true)).sort((a, b) => Math.hypot((a.a.x + a.b.x) / 2 - s0.x, (a.a.z + a.b.z) / 2 - s0.z) - Math.hypot((b.a.x + b.b.x) / 2 - s0.x, (b.a.z + b.b.z) / 2 - s0.z))[0];
             const W = RoadWorks.spawn(e, e.len / 2 + 12, 1);
             // um carro do trânsito na mesma faixa, 45 u antes
-            const P = RoadPlan.at(e, Math.max(e.cutA + 4, e.len / 2 - 30)), lane = e.w / 4, x = P.x + P.tz * lane, z = P.z - P.tx * lane;
+            const P = RoadPlan.at(e, Math.max(e.cutA + 4, e.len / 2 - 30)), lane = RoadNet.lane(e, true), x = P.x + P.tz * lane, z = P.z - P.tx * lane;
             game.player.teleport(new BABYLON.Vector3(x - P.tz * 8, 0, z + P.tx * 8)); game.camera.snapTo(game.player.position);
             for (const v of game.vehicleManager.vehicles) if (!v.controlled && v.mode === 'drive' && Math.hypot(v.position.x - x, v.position.z - z) < 60) v.teleport(v.position.x + 400, v.position.z + 400, 0);
             const t = game.vehicleManager.vehicles.find((v) => v instanceof TrafficCar && v.mode === 'drive' && !v.controlled && !v.isBike && !v.courier && !v.wrecked);
-            t.teleport(x, z, Math.atan2(P.tx, P.tz)); t.startRoute(x, z, { dx: P.tx, dz: P.tz }, { e, fwd: true });
+            t.teleport(x, z, Math.atan2(P.tx, P.tz)); t.startRoute(x, z, { dx: P.tx, dz: P.tz }, { e, fwd: true, o: lane });
             window._t = t; window._W = W; window._in = 0; window._det = 0; window._maxAl = -99;
             const o = game._update.bind(game);
             game._update = (dt) => {

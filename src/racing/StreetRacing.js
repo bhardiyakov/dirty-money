@@ -57,8 +57,8 @@ const StreetRacing = {
         for (const s of st) {
             if (picked.length >= 5) break;
             if (picked.some((m) => Math.hypot(m.st.x - s.x, m.st.z - s.z) < 380)) continue;
-            const r = RoadPlan.nearestRoadPoint(s.x, s.z, 60);
-            if (!r || r.edge.cls === 'trail' || r.edge.cls === 'fav') continue;
+            const r = RoadPlan.nearbyRoadPoints(s.x, s.z, 60).filter((q) => q.edge.len > 40 && !['trail', 'fav', 'exp', 'ramp', 'via'].includes(q.edge.cls)).sort((a, b) => a.d - b.d)[0];
+            if (!r) continue;
             // o anel fica na RUA em frente ao posto (na faixa), afastado da borracharia (a vaga do posto é a do Mechanic)
             const e = r.edge, fwd = e.oneway >= 0, t = RoadNet.place(e, fwd, Math.max(14, Math.min(e.len - 14, r.s + 16)), RoadNet.lane(e, fwd));
             picked.push({ st: s, x: t.x, z: t.z, tx: t.dx, tz: t.dz });

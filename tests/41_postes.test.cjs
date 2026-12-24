@@ -16,11 +16,11 @@ module.exports = {
                 lampRoad: L.filter((l) => RoadPlan.onAsphalt(l.x, l.z, 0)).length,
                 sigRoad: S.filter((p) => RoadPlan.onAsphalt(p.x, p.z, 0)).length,
                 lampSig: L.filter((l) => near(l.x, l.z, 2.9, S)).length,
-                heads: S.every((p) => p.hwNS || p.hw), sf: typeof StreetFurniture !== 'undefined',
+                lit: CityGrid.intersections.filter((n) => n.signal).length, heads: S.every((p) => p.reach > 0 && StreetFurniture.heads(p).length > 0), sf: typeof StreetFurniture !== 'undefined',
                 street: NightLights.street.along,
             };
         });
-        c.ok(s.lamps > 3000 && s.signals > 1500, `${s.lamps} postes e ${s.signals} semáforos`);
+        c.ok(s.lamps > 3000 && s.lit > 60 && s.signals >= s.lit * 2, `${s.lamps} postes e ${s.signals} semáforos em ${s.lit} cruzamentos (só onde o atlas manda: map/Junctions.js)`);
         c.ok(s.lampRoad === 0 && s.sigRoad === 0, `nenhum no asfalto (${s.lampRoad} postes, ${s.sigRoad} semáforos)`);
         c.ok(s.lampSig === 0, 'nenhum poste colado num semáforo');
         c.ok(s.sf && s.heads, 'o desenho novo (braço curvo; semáforo com braço projetado sobre a pista)');

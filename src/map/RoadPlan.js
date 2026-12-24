@@ -294,7 +294,7 @@ const RoadPlan = {
 
     // Praça de retorno de uma rua sem saída: o raio dela até o meio-fio (0: o nó não é uma ponta).
     headOf(n) { return n.arms.length === 1 ? n.head || 0 : 0; },
-    // Larguras do cruzamento: a rua N-S (hwNS) e a L-O (hwEW), pela maior via que chega em cada eixo; faixa = w/4.
+    // Larguras do cruzamento: a rua N-S (hwNS) e a L-O (hwEW), pela maior via que chega em cada eixo.
     _widths(n) {
         const wNS = Math.max(n.edge[0] ? n.edge[0].w : 0, n.edge[1] ? n.edge[1].w : 0);
         const wEW = Math.max(n.edge[2] ? n.edge[2].w : 0, n.edge[3] ? n.edge[3].w : 0);

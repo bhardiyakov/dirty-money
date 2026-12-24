@@ -45,7 +45,7 @@ export const SECTIONS = {
 	// inland corridors with a median: the central axis (to the bridge) and the BRT avenue
 	axis: section('coastal_arterial', 'arterial', 60, 'Eixo central com faixa de ônibus à direita', [WALK(4), BAY], [EDGE(0.3), BUS(3.3, -1), LANE(2.9, -1), PLANTED, LANE(2.9), BUS(3.3), EDGE(0.3)], [BAY, WALK(4)], { median: 'planted_median', shoulderType: 'bus_bay' }),
 	brt: section('coastal_arterial', 'arterial', 60, 'Corredor BRT junto ao canteiro', [WALK(3)], [EDGE(0.3), LANE(2.9, -1), BUS(3.3, -1), PLANTED, BUS(3.3), LANE(2.9), EDGE(0.3)], [WALK(3)], { median: 'planted_median', radiusM: 120 }),
-	bridge: section('bridge_approach', 'arterial', 60, 'Ponte', [WALK(1.5)], DECK, [WALK(1.5)], { median: 'jersey_barrier', shoulderType: 'none' }),
+	bridge: section('bridge_approach', 'arterial', 60, 'Ponte', [WALK(3)], DECK, [WALK(3)], { median: 'jersey_barrier', shoulderType: 'none' }),
 	binary3: section('binary_oneway', 'arterial', 50, 'Binário de 3 faixas com faixa de ônibus', [WALK(3.5)], [EDGE(0.3), LANE(3.1), LANE(3.1), BUS(3.2), EDGE(0.3)], [BAY, WALK(3.5)], { shoulderType: 'bus_bay', radiusM: 45 }),
 	binary2: section('binary_oneway', 'coletora', 40, 'Binário de 2 faixas com estacionamento', [WALK(3)], [EDGE(0.3), LANE(3.2), LANE(3.1), PARK(2.2), EDGE(0.2)], [WALK(3)], { shoulderType: 'parking_lane', radiusM: 40 }),
 	frontage: section('binary_oneway', 'coletora', 40, 'Marginal ao lado do elevado', [WALK(2)], [EDGE(0.4), LANE(3.6), LANE(3.6), EDGE(0.4)], [WALK(3)], { radiusM: 40 }),

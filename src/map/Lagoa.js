@@ -4,8 +4,7 @@
 //   • a ORLA (parque): a pista de caminhada (bege) e a CICLOVIA (vermelha) colada nela, palmeiras na beira d'água, árvores, bancos e
 //     postes, QUIOSQUES com guarda-sóis (Stands: vendem de verdade), carrinhos de AMBULANTE, DEQUES de madeira entrando na água (anda-se
 //     neles: MapGeo.onDock) — no do leste ficam os PEDALINHOS de cisne; no do norte, os caiaques (Boat: barco sem motor, só na Lagoa);
-//   • a AV. EPITÁCIO PESSOA dando a volta inteira (RoadPlan: via livre fechada), ligada à Rodovia da Lagoa, à Rodovia dos Lagos e à
-//     cidade (RuralRoads, ids LG*);
+//   • a AV. DA LAGOA DA PRATA dando a volta inteira (o atlas viário, via `lg`), ligada à Via Expressa da Lagoa, à Av. dos Lagos e à cidade;
 //   • os PRÉDIOS DE LUXO (quarteirões de verdade do CityGrid: calçada, jardim, torres de 8 a 13 andares com fachada residencial de
 //     varandas de vidro e PISCINA NA COBERTURA) — o metro quadrado mais caro da cidade (RealEstate: região "Lagoa"); um quarteirão vira
 //     o parque com QUADRAS e parquinho, outro o CLUBE (piscina olímpica e sede).
@@ -13,7 +12,7 @@
 // ciclista, rodando na ciclovia: LoopRoute) e movimento alto na orla (Landmarks.crowd).
 // A água doce não tem onda nem espuma nem areia (WaterPlugin: máscara de lago; Waves.open: lago parado; MapPaint: verde-azulada).
 //   R(a) / sd(x, z) / water(x, z, m) / zone(x, z, m)   a forma (a beira é uma curva lisa em volta de C)
-//   ringPath()   (RuralRoads.plan) o eixo da avenida          build()   (Landmarks.build) quarteirões, orla, barracas, trilha
+//   build()   (Landmarks.build) quarteirões, orla, barracas, trilha
 //   meshes(wb)   ciclovia, pista, mureta, deques, quiosques, quadras, piscinas      drawMap(...)   no mapa
 //   update(dt, game)   os ciclistas (aparecem com a câmera perto)       boatSpots()   (BoatManager) pedalinhos e caiaques
 // ============================================================================
@@ -70,11 +69,6 @@ const Lagoa = {
         const S = this._shore(), N = this.N, f = Math.floor(i), t = i - f, p = S[((f % N) + N) % N], q = S[(((f + 1) % N) + N) % N];
         const x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, nx = p.nx + (q.nx - p.nx) * t, nz = p.nz + (q.nz - p.nz) * t, l = Math.hypot(nx, nz) || 1;
         return [x + nx / l * d, z + nz / l * d];
-    },
-    // O eixo da Av. da Lagoa da Prata: laço fechado (o primeiro ponto repetido no fim), a cada ~6 u.
-    ringPath() {
-        const P = this.off(this.RING);
-        return typeof RuralRoads !== 'undefined' ? RuralRoads._resample(P.concat([P[0]]), 6) : P.concat([P[0]]);
     },
     // Laço (para trilha e ciclovia): { pts, cum, len } fechado, a d u da beira.
     loop(d) {
@@ -156,12 +150,14 @@ const Lagoa = {
         CityGrid.blocks.push(b);
         return b;
     },
-    // The largest square (north-south) of the ground of block `b`, 1 u away from its sidewalk.
-    _squareIn(b) {
-        const Q = b.footPoly, c = Q && CityGrid._areaCentroid(Q), O = [0, 2, -2, 4, -4, 6, -6, 8, -8];
-        const fits = (R) => [0, 0.25, 0.5, 0.75, 1].every((t) => [[R[0] + (R[2] - R[0]) * t, R[1]], [R[0] + (R[2] - R[0]) * t, R[3]], [R[0], R[1] + (R[3] - R[1]) * t], [R[2], R[1] + (R[3] - R[1]) * t]].every(([x, z]) => PolyKit.contains(Q, x, z) && PolyKit.edgeDist(Q, x, z) >= 1));
-        for (let S = Q ? 32 : 0; S >= 18; S -= 2) for (const ox of O) for (const oz of O) {
-            const R = [c[0] + ox - S / 2, c[1] + oz - S / 2, c[0] + ox + S / 2, c[1] + oz + S / 2].map(Math.round);
+    // The first rectangle of w x d u (east-west x north-south) in the ground of block `b`, from its middle out, 1 u away from its sidewalk.
+    _roomIn(b, w, d) {
+        const Q = b.footPoly, O = [0, 2, -2, 4, -4, 6, -6, 8, -8, 12, -12, 16, -16, 20, -20, 24, -24];
+        if (!Q) return null;
+        const c = CityGrid._areaCentroid(Q);
+        const fits = (R) => [0, 0.25, 0.5, 0.75, 1].every((t) => [[R[0] + (R[2] - R[0]) * t, R[1]], [R[0] + (R[2] - R[0]) * t, R[3]], [R[0], R[1] + (R[3] - R[1]) * t], [R[2], R[1] + (R[3] - R[1]) * t]].every(([x, z]) => PolyKit.contains(Q, x, z) && PolyKit.edgeDist(Q, x, z) >= 1 && !RoadPlan.onAsphalt(x, z, 2)));      // (nem debaixo do elevado)
+        for (const ox of O) for (const oz of O) {
+            const R = [c[0] + ox - w / 2, c[1] + oz - d / 2, c[0] + ox + w / 2, c[1] + oz + d / 2].map(Math.round);
             if (fits(R)) return R;
         }
         return null;
@@ -170,9 +166,10 @@ const Lagoa = {
     // na cobertura e entram na lista da Lagoa.
     _buildings(rng) {
         for (const k of ['quadras', 'clube']) {
-            const b = this._res[k] && this._faceBlock(k, k === 'clube' ? { biome: 'lagoa' } : { open: true, biome: 'park' }), R = b && this._squareIn(b);
+            const b = this._res[k] && this._faceBlock(k, k === 'clube' ? { biome: 'lagoa' } : { open: true, biome: 'park' });
+            if (k === 'quadras') { if (b) this.park.push(b); if (!b || !this._sport(b)) console.warn('[LAGOA] sem lugar: ' + k); continue; }
+            const R = b && [[32, 32], [28, 28], [18, 36], [36, 18], [22, 22], [18, 18]].reduce((found, [w, d]) => found || this._roomIn(b, w, d), null);
             if (!R) { console.warn('[LAGOA] sem lugar: ' + k); continue; }
-            if (k === 'quadras') { this.park.push(b); this._sport(R); continue; }
             this.blocks.push(b); this._club(b, R);
         }
         for (const b of CityGrid.blocks) {
@@ -182,13 +179,22 @@ const Lagoa = {
             this.blocks.push(b);
         }
     },
-    // As QUADRAS e o PARQUINHO (parque aberto): quadra de futsal, de basquete e o parquinho de areia com brinquedos.
-    _sport(R) {
-        const [x0, z0, x1, z1] = R, g = (x1 - x0 - 24) / 2;
-        if (g < 0) return;
-        this.courts.push({ x0: x0 + 2 + g, z0: z0 + 2 + g, x1: x0 + 20 + g, z1: z0 + 11 + g, kind: 'futsal' }, { x0: x0 + 2 + g, z0: z0 + 13 + g, x1: x0 + 12 + g, z1: z0 + 22 + g, kind: 'basket' },
-            { x0: x0 + 14 + g, z0: z0 + 13 + g, x1: x0 + 22 + g, z1: z0 + 22 + g, kind: 'play' });
-        CityGrid.addPoi({ type: 'quadra', name: 'Quadras e parquinho da Lagoa', x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
+    // As QUADRAS e o PARQUINHO (parque aberto): quadra de futsal, de basquete e o parquinho de areia com brinquedos, num quadrado ou, no
+    // quarteirão estreito (entre a via expressa e a avenida), em fila. [largura, comprimento, [x0, z0, x1, z1, o quê]...]
+    COURTS: [
+        [24, 24, [[2, 2, 20, 11, 'futsal'], [2, 13, 12, 22, 'basket'], [14, 13, 22, 22, 'play']]],
+        [12, 46, [[1.5, 1, 10.5, 19, 'futsal'], [1.5, 22, 10.5, 32, 'basket'], [2, 35, 10, 45, 'play']]],
+        [46, 12, [[1, 1.5, 19, 10.5, 'futsal'], [22, 1.5, 32, 10.5, 'basket'], [35, 2, 45, 10, 'play']]],
+    ],
+    _sport(b) {
+        for (const [w, d, L] of this.COURTS) {
+            const R = this._roomIn(b, w, d);
+            if (!R) continue;
+            for (const [x0, z0, x1, z1, kind] of L) this.courts.push({ x0: R[0] + x0, z0: R[1] + z0, x1: R[0] + x1, z1: R[1] + z1, kind });
+            CityGrid.addPoi({ type: 'quadra', name: 'Quadras e parquinho da Lagoa', x: (R[0] + R[2]) / 2, z: (R[1] + R[3]) / 2 });
+            return true;
+        }
+        return false;
     },
     // O CLUBE: a sede de 2 andares num lado e a piscina com o deck no resto.
     _club(b, F) {

@@ -1,19 +1,19 @@
 // ============================================================================
-// ParkingZones — os ESTACIONAMENTOS PÚBLICOS NA RUA: trechos de meio-fio com as vagas pintadas, a placa de "estacionamento permitido" e
-// muitos carros parados dos dois lados — quase todos em ruas DESERTAS (residencial, subúrbio, galpões), um ou outro numa travessa do
-// Centro. É o ponto do flanelinha (npc/ParkingGuards.js). Determinístico: os mesmos trechos em todo jogo.
+// ParkingZones — os ESTACIONAMENTOS PÚBLICOS NA RUA: trechos da faixa de estacionamento (a da seção da via: RoadNet.stands) com as vagas
+// pintadas, a placa de "estacionamento permitido" e muitos carros parados — quase todos em ruas DESERTAS (residencial, subúrbio, galpões),
+// um ou outro numa travessa do Centro. É o ponto do flanelinha (npc/ParkingGuards.js). Determinístico: os mesmos trechos em todo jogo.
 //   build(W)          (StreetDetail.build) escolhe os trechos, pinta as vagas, põe as placas e o ponto do mapa ('parking')
 //   update(game, dt)  perto do jogador, enche as vagas `busy` com carros estacionados (Config.flanelinha.cars no máximo; fora da tela);
 //                     longe, os mesmos carros vão para o próximo trecho — nada é criado de novo
 //   near(x, z, r) · areaAt(x, z) · freeSlots(game, Z)
 // Trecho Z = { id, e, x, z (o meio), ox, oz (o começo do eixo), tx, tz (direção), len, hw (meia largura da rua), slots }; vaga = { x, z, h
-// (rumo do carro), dx, dz (o mesmo, em vetor), u (posição ao longo do eixo), busy }.
+// (rumo do carro), dx, dz (o mesmo, em vetor), u (posição ao longo do eixo), side (1 = à direita do eixo), line (do eixo à linha de fora da
+// vaga, em m), busy }.
 // ============================================================================
 
 const ParkingZones = {
     MAX: 40, GAP: 170,                 // trechos no mapa · distância mínima entre dois (m)
-    PITCH: 6.6, SIDE: 6,               // comprimento da vaga · vagas de cada lado, no máximo
-    BAY: 1.3,                          // quanto a vaga avança na pista, a partir do meio-fio (m)
+    PITCH: 6.6, SIDE: 6, ONE: 9,       // comprimento da vaga · vagas de cada lado, no máximo (e na rua com faixa de um lado só)
     AREA: 60,                          // a "área deles": as ruas em volta do trecho (m)
     list: [], cars: [], lost: [], _t: 0,
 
@@ -22,7 +22,7 @@ const ParkingZones = {
         this.list = []; this.cars = []; this.lost = [];
         const rng = Pixel.rng(70531), cand = [];
         for (const e of RoadPlan.edges) {
-            if ((e.cls !== 'city' && e.cls !== 'isl') || e.layer || !this._straight(e)) continue;
+            if ((e.cls !== 'city' && e.cls !== 'isl') || e.layer || !RoadNet.stands(e).length || !this._straight(e)) continue;
             const m = RoadPlan.at(e, e.len / 2), kind = Population.kindAt(m.x, m.z);
             if (kind === 'favela' || kind === 'campo') continue;
             cand.push({ e, k: Population.people(m.x, m.z, 14) + rng() * 0.3 });          // (a rua mais vazia primeiro)
@@ -49,14 +49,13 @@ const ParkingZones = {
         return true;
     },
     _zone(e, rng) {
-        const lo = Math.max(0, e.cutA || 0) + 13, hi = e.len - Math.max(0, e.cutB || 0) - 13, n = Math.min(this.SIDE, Math.floor((hi - lo) / this.PITCH)), len = n * this.PITCH, s0 = (lo + hi - len) / 2;
+        const B = RoadNet.stands(e), lo = Math.max(0, e.cutA || 0) + 13, hi = e.len - Math.max(0, e.cutB || 0) - 13, n = Math.min(B.length > 1 ? this.SIDE : this.ONE, Math.floor((hi - lo) / this.PITCH)), len = n * this.PITCH, s0 = (lo + hi - len) / 2;
         const o = RoadPlan.at(e, s0), tx = o.tx, tz = o.tz, ox = o.x, oz = o.z, hw = e.w / 2;
         const Z = { e, x: ox + tx * len / 2, z: oz + tz * len / 2, ox, oz, tx, tz, len, hw, slots: [] };
-        for (const side of [1, -1]) for (let k = 0; k < n; k++) {
-            const u = (k + 0.5) * this.PITCH, x = ox + tx * u + tz * side * (hw - 0.1), z = oz + tz * u - tx * side * (hw - 0.1);
+        for (const { r, w, way } of B) for (let k = 0; k < n; k++) {
+            const u = (k + 0.5) * this.PITCH, x = ox + tx * u + tz * r, z = oz + tz * u - tx * r;
             if (!this._fits(e, s0 + u, x, z)) continue;
-            const d = e.oneway ? Math.sign(e.oneway) : side;                           // (mão única: todos virados para o mesmo lado)
-            Z.slots.push({ x, z, u, side, dx: tx * d, dz: tz * d, h: Math.atan2(tx * d, tz * d), busy: rng() < 0.75 });
+            Z.slots.push({ x, z, u, side: Math.sign(r), line: Math.abs(r) - w / 2, dx: tx * way, dz: tz * way, h: Math.atan2(tx * way, tz * way), busy: rng() < 0.75 });
         }
         for (const S of [...Z.slots].sort(() => rng() - 0.5)) if (Z.slots.filter((q) => !q.busy).length < 2) S.busy = false;      // (sempre sobra vaga)
         return Z;
@@ -66,12 +65,13 @@ const ParkingZones = {
         return !RoadPlan.inTunnel(e, s) && !CityGrid.intersectionNear(x, z, 14) && far(StreetDetail.busStops, 12) && far(CityGrid.stations, 26) && far(CityGrid.chargers, 6)
             && far(StreetDetail.bumps, 3) && MapGeo.isLand(x, z);
     },
-    // A linha de fora (ao longo da pista) e as divisas de cada vaga; a placa nas duas pontas de cada lado.
+    // A linha de fora (ao longo da pista; onde RoadMarks já traça a da faixa de estacionamento, é ela) e as divisas de cada vaga; a placa nas
+    // duas pontas de cada lado.
     _paint(Z) {
-        const D = StreetDetail, B = this.BAY, seen = new Set();
+        const D = StreetDetail, seen = new Set(), traced = RoadMarks.lines(Z.e).filter((L) => L.kind === 'edge').map((L) => L.r);
         for (const S of Z.slots) {
-            const rx = Z.tz * S.side, rz = -Z.tx * S.side, at = (u, o) => [Z.ox + Z.tx * u + rx * o, Z.oz + Z.tz * u + rz * o];
-            D.decal('paint', ...at(S.u, Z.hw - B), Z.tx, Z.tz, 0.06, this.PITCH / 2);
+            const rx = Z.tz * S.side, rz = -Z.tx * S.side, at = (u, o) => [Z.ox + Z.tx * u + rx * o, Z.oz + Z.tz * u + rz * o], B = Z.hw - S.line;
+            if (!traced.some((r) => Math.abs(r - S.side * S.line) < 0.1)) D.decal('paint', ...at(S.u, S.line), Z.tx, Z.tz, 0.06, this.PITCH / 2);
             for (const u of [S.u - this.PITCH / 2, S.u + this.PITCH / 2]) {
                 const k = S.side + '|' + u.toFixed(1);
                 if (seen.has(k)) continue;

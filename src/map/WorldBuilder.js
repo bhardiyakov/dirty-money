@@ -1333,10 +1333,10 @@ class WorldBuilder {
         // Em cada trecho urbano: 2 lâmpadas por lado, alternadas (14 e 26 u de um lado; 20 e 32 u do outro) a partir do cruzamento
         // de origem, repetindo a cada 12 u nos trechos longos. Vias rurais e vielas não têm poste de rua.
         for (const e of RoadPlan.edges) {
-            if (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'bridge' && e.cls !== 'ave') continue;
-            const hw = e.w / 2 + 0.9, L = e.len;
+            if (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'bridge' && e.cls !== 'ave' && e.cls !== 'exp') continue;
+            const hw = e.w / 2 + 0.9, L = e.len, step = e.cls === 'exp' ? 24 : 12;           // (via expressa: atrás da defensa, postes mais afastados)
             if (e.free) {                                                               // via livre: dos dois lados, voltados para a pista
-                for (const [s0, sg] of [[14, -1], [20, 1]]) for (let s = Math.max(s0, e.cutA + 6); s <= L - Math.max(8, e.cutB + 4); s += 12) {
+                for (const [s0, sg] of [[14, -1], [14 + step / 2, 1]]) for (let s = Math.max(s0, e.cutA + 6); s <= L - Math.max(8, e.cutB + 4); s += step) {
                     const p = RoadPlan.at(e, s), lx = -p.tz * sg, lz = p.tx * sg;
                     add(p.x + lx * hw, p.z + lz * hw, -lx, -lz);
                 }

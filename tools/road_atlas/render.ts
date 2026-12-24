@@ -163,7 +163,7 @@ function legend(x: number, k: number, title: string): string {
 	rows.forEach((r, i) => { out += `<g transform="translate(12 ${22 + i * 24})"><path d="M0 0H34" stroke="${r.color}" stroke-width="8"/><text x="44" y="4" font-size="13" fill="${INK}">${r.label}</text></g>`; });
 	marks.forEach((m, i) => { out += `<g transform="translate(12 ${22 + (rows.length + i) * 24})">${m[0]}<text x="44" y="4" font-size="13" fill="${INK}">${m[1]}</text></g>`; });
 	const bar = 200 * k;
-	return `${out}<g transform="translate(12 ${h + 44})"><path d="M0 0H${bar.toFixed(1)}M0 -5V5M${bar.toFixed(1)} -5V5" stroke="${INK}" stroke-width="1.6" fill="none"/><text x="${(bar + 8).toFixed(1)}" y="4" font-size="12" fill="${MUTED}">200 m · norte para cima</text></g></g></g>`;
+	return `${out}<g transform="translate(12 ${h + 44})"><path d="M0 0H${bar.toFixed(1)}M0 -5V5M${bar.toFixed(1)} -5V5" stroke="${INK}" stroke-width="1.6" fill="none"/><text x="0" y="22" font-size="12" fill="${MUTED}">200 m · norte para cima</text></g></g></g>`;
 }
 
 export function renderSvg(A: RoadAtlas, o: RenderOptions): string {

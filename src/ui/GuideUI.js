@@ -296,7 +296,7 @@ GuideUI.PAGES = {
         <li><b>Guerra</b>: bonde do C.V e bonde do C.P.C que se cruzam trocam tiro. Derrubar um traficante do C.P.C <b>sobe a sua moral com o tráfico</b> do Morro.</li>
         <li><b>A noite do Mirante</b> (22h–5h, toda noite): festa na quadra do alto, com DJ, playboy da cidade, turista e carrão na porta. <b>Na festa</b> (perto do palco), o C.P.C deixa o visitante em paz — se você não estiver procurado nem tiver provocado a facção. Saiu da festa, voltou a ser inimigo. O som abafa tiros, como no baile.</li></ul>
         <h3>Os bairros do oeste</h3>
-        <p>Da Av. perimetral do Centro até a Rodovia dos Lagos, a cidade continua e vai baixando: <b>Vila Colosso</b> e <b>Parque Industriário</b> (prédios médios, comércio na rua), <b>Jardim Palmeiras</b> e <b>Lago Azul</b> (prédio baixo e casa geminada) e o <b>Vale das Acácias</b> (casas, bosques e ruas em oval). Em volta da Lagoa, as torres de alto padrão da <b>Lagoa da Prata</b>.</p>
+        <p>Da Av. do Contorno até a Av. dos Lagos, a cidade continua e vai baixando: <b>Vila Colosso</b> e <b>Parque Industriário</b> (prédios médios, comércio na rua), <b>Jardim Palmeiras</b> e <b>Lago Azul</b> (prédio baixo e casa geminada) e o <b>Vale das Acácias</b> (casas, bosques e ruas em oval). Em volta da Lagoa, as torres de alto padrão da <b>Lagoa da Prata</b>.</p>
         <h3>Alto da Serra</h3>
         <p>O planalto a noroeste, entre a Serra do Norte e a do Oeste, de frente para o mar: o bairro dos ricos, frio e calmo. Estradas estreitas e sinuosas cheias de araucárias, a <b>Vila do Alto</b> (largo de pedra com chafariz e chalés: fondue, chocolate, boutique, café e bar), <b>mansões muradas</b> com piscina e chalés na mata. Tudo custa caro e passa muito carrão na estrada.</p>`,
 

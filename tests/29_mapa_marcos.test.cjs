@@ -1,6 +1,6 @@
 // O mapa reestruturado (como a referência) com os nomes do jogo: a LAGOA a oeste do Centro, o CRISTO no Corcovado, o PÃO DE
-// AÇÚCAR com o bondinho na ponta da praia do sul (calçadão, quiosques), píeres com barcos no canal, pontes estaiadas, a Rodovia da
-// Lagoa e a Via Expressa (laranja no mapa). E o mapa/GPS pintados em HD (MapPaint): mar com degradê, relevo, ladrilhos por zoom.
+// AÇÚCAR com o bondinho na ponta da praia do sul (calçadão, quiosques), píeres com barcos no canal, pontes estaiadas e a Via
+// Expressa da Lagoa (laranja no mapa). E o mapa/GPS pintados em HD (MapPaint): mar com degradê, relevo, ladrilhos por zoom.
 const { boot } = require('./lib.cjs');
 
 module.exports = {
@@ -21,7 +21,7 @@ module.exports = {
                 beach: WorldMap.biomeAt(100, -960) === B.SAND,
                 paoSolid: CityGrid.obstaclesAround(P.x, P.z, 10).some((o) => o.x0 < P.x && o.x1 > P.x && o.z0 < P.z && o.z1 > P.z),
                 onPier: !!pier && MapGeo.onDock((pier.x0 + pier.x1) / 2, (pier.z0 + pier.z1) / 2),
-                hwyLagoa: roads(/Rodovia da Lagoa/).length, express: RoadPlan.edges.filter((e) => e.express).length,
+                hwyLagoa: roads(/Via Expressa da Lagoa/).length, express: RoadPlan.edges.filter((e) => e.express).length,
                 trilha: roads(/Estrada do Morro do Vigia/).length,
                 speedway: !!Speedway.site,
                 labels: WorldMap.regions.map((r) => r.name).filter((n) => /VILA COLOSSO|LAGOA|PEDRA DO FAROL|MORRO DO VIGIA|CENTRO|FAVELA DO MORRO|ILHA DO ALMIRANTE/.test(n)).length,
@@ -37,7 +37,7 @@ module.exports = {
         c.ok(s.pao && s.paoSolid, 'Pedra do Farol: penedo de pedra, alto e sólido');
         c.ok(s.corcovado && s.beach, 'Corcovado alto e a areia da praia do sul');
         c.ok(s.onPier, 'anda-se no píer como em terra');
-        c.ok(s.hwyLagoa > 2 && s.express > 5, `Rodovia da Lagoa (${s.hwyLagoa} trechos) e Via Expressa (${s.express})`);
+        c.ok(s.hwyLagoa > 2 && s.express > 5, `Via Expressa da Lagoa (${s.hwyLagoa} trechos com as agulhas; ${s.express} de pista expressa)`);
         c.ok(s.trilha >= 1, 'Estrada do Morro do Vigia (em laço: sem beco)');
         c.ok(s.speedway, 'o autódromo achou lugar');
         c.eq(s.labels, 7, 'nomes dos lugares no mapa (antigos e novos)');
@@ -61,7 +61,7 @@ module.exports = {
             g.inventory.cash = 100; pl.hp = Math.max(1, pl.maxHp - 30); const hp0 = pl.hp;
             Stands.interact(g); out.bought = Stands.buy(g, 'coco'); out.paid = 100 - g.inventory.cash; out.healed = pl.hp > hp0;
             if (Stands._p && Stands._p.open && Stands._p.close) Stands._p.close();
-            { const zn = RegionMap.classify(k.x, k.z); out.crowd = zn && zn.regionId; }
+            out.regions = kiosks.map((q) => RegionMap.classify(q.x, q.z)?.regionId);
             // o bondinho: E na estação da praia, paga, sobe até o alto e volta à estação
             const B = L.BONDE; pl.teleport(new BABYLON.Vector3(B.a[0] - 4, 0, B.a[1] + 5));
             out.bondePrompt = /Bondinho/.test(L.prompt(g));
@@ -74,7 +74,7 @@ module.exports = {
         c.ok(live.pierBoats === s.boats && live.boatAtPier, `barcos de verdade atracados nos píeres (${live.pierBoats}): roubáveis, navegáveis`);
         c.ok(live.lagoaBoats >= 2 && live.lagoaWater >= 2, `barcos na Lagoa (${live.lagoaBoats})`);
         c.ok(live.kioskStands && live.kioskPrompt && live.bought && live.paid === 7 && live.healed, `os quiosques do calçadão vendem (água de coco: R$ ${live.paid}, cura)`);
-        c.eq(live.crowd, 16, 'o quiosque fica na região do calçadão da orla (pedestres: RegionMap)');
+        c.ok(live.regions.every((r) => r === 16 || r === 22) && live.regions.filter((r) => r === 16).length > live.regions.length / 2, `os quiosques ficam no calçadão da orla ou na marina (pedestres: RegionMap; ${live.regions})`);
         c.ok(live.bondePrompt && live.bondePaid === 30 && live.riding, `passeio de bondinho: E na estação, R$ ${live.bondePaid}`);
         c.ok(live.bondeTop > 25 && live.bondeBack, `a cabine sobe até o alto (${live.bondeTop.toFixed(1)} u) e volta à estação da praia`);
         c.ok(live.talk, 'os marcos entram na conversa da rua (News)');

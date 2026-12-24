@@ -8,7 +8,7 @@ module.exports = {
     async run(ctx, c) {
         const { page, errors, close } = await boot(ctx);
         const s = await page.evaluate(() => {
-            const E = RoadPlan.edges, C = CityGrid.CENTRO, inC = (x, z) => x > C.xs[0] - 5 && x < C.xs[C.xs.length - 1] + 5 && z > C.zs[0] - 5 && z < C.zs[C.zs.length - 1] + 5;
+            const E = RoadPlan.edges, C = CityGrid.CENTRO, inC = (x, z) => x > C.x0 - 5 && x < C.x1 + 5 && z > C.z0 - 5 && z < C.z1 + 5;
             const mean = (L) => L.reduce((a, b) => a + b, 0) / Math.max(1, L.length);
             const zone = {}, lots = [];
             for (const b of CityGrid.blocks) for (const l of b.lots) {
@@ -21,7 +21,7 @@ module.exports = {
             const sub = RoadPlan.nodes.filter((n) => Suburbios.zoneAt(n.x, n.z));
             return {
                 torto: E.filter((e) => inC(e.a.x, e.a.z) && inC(e.b.x, e.b.z) && Math.min(Math.abs(e.a.x - e.b.x), Math.abs(e.a.z - e.b.z)) > 2 && e.cls !== 'hwy').length,
-                rotatorias: RoadPlan.nodes.filter((n) => n.round && inC(n.x, n.z) && n.x < C.xs[C.xs.length - 1] - 1).length,
+                rotatorias: RoadPlan.nodes.filter((n) => n.round && inC(n.x, n.z) && n.x < C.x1 - 1).length,
                 zonas: Object.fromEntries(Object.entries(zone).map(([k, v]) => [k, [v.length, +mean(v).toFixed(1)]])),
                 alcanca: seen.size, nos: RoadPlan.nodes.length, sub: sub.length, subLigado: sub.filter((n) => seen.has(n)).length,
                 naRua: lots.filter(([x, z, l]) => !l.landmark && RoadPlan.onAsphalt(x, z, 0)).length, lots: lots.length,

@@ -274,7 +274,7 @@ class PoliceManager {
         if (Standing.policeBanned(x, z)) return 0;                  // dentro da favela não tem polícia (só na entrada)
         const n = RoadPlan.nearestRoadPoint(x, z, 80);
         if (!n) return 0.12;
-        switch (n.edge.cls) { case 'city': case 'ave': return 1; case 'isl': return 0.7; case 'bridge': return 0.6; case 'fav': return 0.25; case 'hwy': return 0.3; default: return 0.12; }
+        switch (n.edge.cls) { case 'city': case 'ave': return 1; case 'exp': case 'via': return 0.8; case 'isl': return 0.7; case 'bridge': case 'ramp': return 0.6; case 'fav': return 0.25; case 'hwy': return 0.3; default: return 0.12; }
     }
 
     _patrolRecycle(dt) {

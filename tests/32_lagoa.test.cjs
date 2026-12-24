@@ -29,7 +29,7 @@ module.exports = {
             let onRing = 0;                                       // (nos ~16 cruzamentos a rua mais perto do ponto pode ser a que chega)
             for (let i = 0; i < N; i += 12) { const p = L.at(i, L.RING), q = RoadPlan.nearestRoadPoint(p[0], p[1], 6); if (q && q.edge.name === 'Av. da Lagoa da Prata') onRing++; }
             out.ring = onRing / (N / 12);
-            out.r7 = RoadPlan.edges.filter((e) => e.name === 'Rodovia da Lagoa').length;
+            out.r7 = RoadPlan.edges.filter((e) => e.name === 'Via Expressa da Lagoa').length;
             // os prédios: quarteirões de verdade (lotes com sólido, fachada de luxo), piscinas, quadras, clube
             out.blocks = L.blocks.length; out.towers = L.blocks.reduce((n, b) => n + b.lots.filter((l) => l.lagoa).length, 0);
             out.lux = L.blocks.every((b) => b.lots.every((l) => /^lux/.test(l.facade)));
@@ -57,8 +57,8 @@ module.exports = {
         });
         c.ok(s.built && s.shore > 0.95 && s.smooth < 0.6, `a beira lisa do aterro: água dentro, terra fora (${(s.shore * 100).toFixed(0)}%, 2ª diferença máx. ${s.smooth.toFixed(3)} u)`);
         c.ok(s.noSand && s.lake, 'orla de grama, sem praia nem brejo; água de lago (doce)');
-        c.ok(s.roads >= 4 && s.ring > 0.85 && s.r7 > 2, `Av. da Lagoa da Prata em volta (${(s.ring * 100).toFixed(0)}%) e ${s.roads} ruas que chegam nela; a Rodovia da Lagoa contorna`);
-        c.ok(s.blocks >= 20 && s.towers >= 18 && s.lux && s.solid && s.inGrid, `prédios de luxo em quarteirões de verdade (${s.blocks} quarteirões, ${s.towers} torres)`);
+        c.ok(s.roads >= 4 && s.ring > 0.85 && s.r7 > 2, `Av. da Lagoa da Prata em volta (${(s.ring * 100).toFixed(0)}%) e ${s.roads} ruas que chegam nela; a Via Expressa da Lagoa passa a oeste`);
+        c.ok(s.blocks >= 12 && s.towers >= 200 && s.lux && s.solid && s.inGrid, `prédios de luxo em quarteirões de verdade (${s.blocks} quarteirões, ${s.towers} torres)`);
         c.ok(s.pools >= 8, `piscinas nas coberturas (${s.pools})`);
         c.eq(s.courts, 'basket,futsal,play', 'quadras de futsal e de basquete e o parquinho');
         c.ok(s.club, 'o clube com a piscina');

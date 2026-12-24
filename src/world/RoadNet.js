@@ -46,6 +46,17 @@ const RoadNet = {
     },
     // Metres from the axis to the lane by the kerb (of the ones open to the driver).
     lane(e, fwd = e.oneway >= 0, bus = false) { const L = this.open(e, fwd, bus); return L[L.length - 1].o; },
+    // Where a car may be left standing along a street: [{ r, w, way }], r = metres from the axis to the middle of the car (to the right of a -> b),
+    // w = the width it has there, way = 1 when it faces a -> b. The parking strips of the section and the shoulders of the country roads; the hill
+    // and dirt roads have neither: beside the carriageway. Nowhere else (CTB, art. 181): expressways, needles, viaducts, bridges, avenues.
+    BESIDE: { fav: 0.8, serra: 0.8, dirt: -0.1 },
+    stands(e) {
+        const key = 'stands_' + e.cls;
+        if (e.sec[key]) return e.sec[key];
+        const strips = e.sec.strips.filter((s) => s.kind === 'parking' || (s.kind === 'shoulder' && s.w > 2 && !e.express)), beside = this.BESIDE[e.cls];
+        const L = strips.length || beside === undefined ? strips.map((s) => ({ r: (s.r0 + s.r1) / 2, w: s.w })) : [1, -1].map((k) => ({ r: k * (e.w / 2 + beside), w: 2 }));
+        return (e.sec[key] = L.map((s) => ({ ...s, way: e.oneway || Math.sign(s.r) })));
+    },
     // Metres from the axis to a point, to the right of who drives by it.
     offset(e, fwd, x, z) { const q = RoadPlan.project(e, x, z), k = fwd ? 1 : -1; return ((x - q.x) * q.tz - (z - q.z) * q.tx) * k; },
     // Point at s u from the start of the street and `o` to the right of who drives, and the way of the traffic there (on a bend, the mean of

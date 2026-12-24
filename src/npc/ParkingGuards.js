@@ -343,9 +343,10 @@ class GuardState extends FightState {
     get game() { return this.npc.ctx.game; }
     to(phase) { if (this.phase === 'fight') FightState.live.delete(this); this.phase = phase; this.name = phase === 'fight' ? 'FIGHT' : 'FLANELA'; this.t = 0; this.clip = this.clipW = null; this.attackT = this.stagger = 0; this.path = null; this.guiding = false; this._route = this._cars = null; }
 
-    // O lugar dele: no eixo da rua, ao lado da vaga; orientando (`ahead`), à frente dela, fora do caminho do carro.
-    static post(Z, S, ahead = false) {
-        const { u } = ParkingZones.local(Z, S.x, S.z), d = S.dx * Z.tx + S.dz * Z.tz, a = ahead ? u + d * 7 : u, o = ahead ? 0.5 : 0;
+    // O lugar dele: no eixo da rua, ao lado da vaga; orientando (`ahead`), à frente dela, fora do caminho do carro; com carro do trânsito
+    // chegando (`aside`), dentro da vaga, para ele passar.
+    static post(Z, S, ahead = false, aside = false) {
+        const { u } = ParkingZones.local(Z, S.x, S.z), d = S.dx * Z.tx + S.dz * Z.tz, a = ahead ? u + d * 7 : u, o = ahead ? 0.5 : aside ? S.line + 0.5 : 0;
         return { x: Z.ox + Z.tx * a + Z.tz * S.side * o, z: Z.oz + Z.tz * a - Z.tx * S.side * o };
     }
 
@@ -490,7 +491,8 @@ class GuardState extends FightState {
         if (!S) { this._stop(); return; }
         const near = car ? hypot(car.position.x - S.x, car.position.z - S.z) : Infinity;
         this.guiding = near < 34 && !this.parkedOk;
-        const q = GuardState.post(Z, S, near < 15), d = this._walk(q.x, q.z, flatDist(p, q) > 9 ? 3.4 : 1.5);
+        const coming = g.traffic.vm.vehicles.some((c) => c !== car && c.mode === 'drive' && !c.controlled && hypot(c.position.x - p.x, c.position.z - p.z) < 26);
+        const q = GuardState.post(Z, S, near < 15, coming), d = this._walk(q.x, q.z, flatDist(p, q) > 9 ? 3.4 : 1.5);
         if (d < 0.3) this._stop();
         const at = car || g.traffic.vm.vehicles.find((c) => c.mode === 'drive' && hypot(c.position.x - p.x, c.position.z - p.z) < 26) || null;
         this.target_ = at;

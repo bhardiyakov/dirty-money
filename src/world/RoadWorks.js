@@ -4,6 +4,7 @@
 // "DEVAGAR" antes. A faixa fica FECHADA para o trânsito: a IA enxerga a obra como um obstáculo parado (TrafficManager._buildObstacles →
 // obstacles()) — reduz, buzina e passa pela faixa ao lado quando ela está livre (TrafficCar._startDetour), formando fila no horário de pico.
 // Cones e cavaletes são soltos: o carro que passa por cima arremessa (rolam e ficam deitados). A obra some depois de `life` s (fora da tela).
+// A faixa é a junto ao meio-fio da seção da via (RoadNet.open), e só onde sobra por onde passar (passable).
 //   update(dt, game) · obstacles() → [{ x, z, half, hw, ref }] · spawn(e, s, dir) (testes)
 // ============================================================================
 
@@ -37,11 +38,15 @@ const RoadWorks = {
 		}
 	},
 
+	// Room beside the closed lane: another one with the same flow or, on a street with nothing down its middle, the oncoming one.
+	passable(e, fwd) { return RoadNet.open(e, fwd).length > 1 || (!e.oneway && !e.sec.mid); },
+
 	_trySpawn(W, focus) {
 		const C = Config.roadworks, P = {};
 		for (let tries = 0; tries < 40; tries++) {
 			const e = RoadPlan.edges[Math.floor(Math.random() * RoadPlan.edges.length)];
-			if (!e || (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'ave') || e.layer || e.len < e.cutA + e.cutB + 60) continue;
+			const dir = e && (e.oneway || (Math.random() < 0.5 ? 1 : -1));
+			if (!e || (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'ave') || e.layer || e.len < e.cutA + e.cutB + 60 || !this.passable(e, dir > 0)) continue;
 			const s = e.cutA + 22 + Math.random() * (e.len - e.cutA - e.cutB - 50);
 			RoadPlan.at(e, s, P);
 			const d = Math.hypot(P.x - focus.x, P.z - focus.z);
@@ -49,7 +54,7 @@ const RoadWorks = {
 			if (this.list.some((w) => Math.hypot(w.x - P.x, w.z - P.z) < 80)) continue;
 			if (typeof StreetDetail !== 'undefined' && (StreetDetail.busStops.some((b) => Math.hypot(b.x - P.x, b.z - P.z) < 18) || StreetDetail.bumpAhead(P.x - P.tx * 12, P.z - P.tz * 12, P.tx, P.tz, 24) >= 0)) continue;
 			if (CityGrid.inCrosswalk(P.x, P.z, 12)) continue;
-			return this.spawn(e, s, Math.random() < 0.5 ? 1 : -1, W);
+			return this.spawn(e, s, dir, W);
 		}
 		return null;
 	},
@@ -57,22 +62,22 @@ const RoadWorks = {
 	spawn(e, s, dir, W = game.gameEngine.world) {
 		const C = Config.roadworks, P = RoadPlan.at(e, s), scene = W.scene, src = this._srcMeshes(scene, W.mats);
 		const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx;                 // quem passa anda em t; a direita dele é r
-		const hw = e.w / 2, med = (RoadPlan.CLASS[e.cls].median || 0) / 2, lane = (med + hw) / 2, L = 12 + Math.random() * 6;
-		const cx = P.x + rx * lane, cz = P.z + rz * lane, inner = lane - Math.min(2.0, (hw - med) / 2 - 0.4);      // linha dos cones: um pouco para dentro da faixa
+		const open = RoadNet.open(e, dir > 0), own = open[open.length - 1], hw = e.w / 2, lane = own.o, L = 12 + Math.random() * 6;
+		const cx = P.x + rx * lane, cz = P.z + rz * lane, inner = lane - own.w / 2 + 0.25, outer = lane + own.w / 2 - 0.25;      // linhas dos cones: um pouco para dentro da faixa
 		const R = (x, z) => (typeof Relief !== 'undefined' && Relief.on ? Relief.at(x, z) : 0);
 		const at = (l, a) => [cx + tx * l + rx * (a - lane), cz + tz * l + rz * (a - lane)];
 		const w = { e, s, dir, x: cx, z: cz, tx, tz, L, age: 0, life: C.life[0] + Math.random() * (C.life[1] - C.life[0]), cones: [], meshes: [], position: { x: cx, z: cz }, layer: 0 };
-		// cones: o funil (da beira da calçada até a linha de dentro, 9 u antes), a linha ao longo da vala e o fechamento depois
+		// cones: o funil (da beira de fora da faixa até a linha de dentro, 9 u antes), a linha ao longo da vala e o fechamento depois
 		const pts = [];
-		for (let k = 0; k <= 5; k++) { const t = k / 5; pts.push(at(-L / 2 - 9 + t * 9, hw - 0.6 + (inner - (hw - 0.6)) * t)); }
+		for (let k = 0; k <= 5; k++) { const t = k / 5; pts.push(at(-L / 2 - 9 + t * 9, outer + (inner - outer) * t)); }
 		for (let l = -L / 2 + 1.6; l < L / 2; l += 1.8) pts.push(at(l, inner));
-		for (let k = 0; k <= 2; k++) pts.push(at(L / 2 + k * 1.5, inner + (hw - 0.6 - inner) * k / 2));
+		for (let k = 0; k <= 2; k++) pts.push(at(L / 2 + k * 1.5, inner + (outer - inner) * k / 2));
 		pts.forEach((p, i) => {
 			const m = src.cone.createInstance('rw_cone_' + i); m.position.set(p[0], R(p[0], p[1]), p[1]); m.rotation.y = Math.random() * 6.28;
 			w.cones.push({ m, x: p[0], z: p[1], vx: 0, vz: 0, vy: 0, y: 0, up: true, flying: false, heavy: false });
 		});
 		for (const l of [-L / 2 - 0.6, L / 2 + 0.6]) {                             // cavaletes atravessados na faixa
-			const p = at(l, (inner + hw - 0.6) / 2), m = src.horse.createInstance('rw_horse');
+			const p = at(l, lane), m = src.horse.createInstance('rw_horse');
 			m.position.set(p[0], R(p[0], p[1]), p[1]); m.rotation.y = Math.atan2(rx, rz) + Math.PI / 2;
 			w.cones.push({ m, x: p[0], z: p[1], vx: 0, vz: 0, vy: 0, y: 0, up: true, flying: false, heavy: true });
 		}
@@ -82,7 +87,7 @@ const RoadWorks = {
 			const [u0, v0, u1, v1] = RoadArt.DECAL[name], lx = az, lz = -ax, Q = (a, c) => [x + lx * a + ax * c, 0.045, z + lz * a + az * c];
 			dec.tri(Q(-sw, sl), Q(sw, sl), Q(sw, -sl), up, [[u0, v0], [u1, v0], [u1, v1]]); dec.tri(Q(-sw, sl), Q(sw, -sl), Q(-sw, -sl), up, [[u0, v0], [u1, v1], [u0, v1]]);
 		};
-		const mid = (inner + hw - 0.6) / 2, half = (hw - 0.6 - inner) / 2;
+		const mid = lane, half = (outer - inner) / 2;
 		{ const p = at(-0.8, mid); decal('dig', p[0], p[1], tx, tz, half * 0.85, L / 2 - 2); }
 		{ const p = at(L / 2 - 2.5, mid); decal('dirt', p[0], p[1], tx, tz, half + 0.3, 2.2); }
 		{
@@ -105,7 +110,7 @@ const RoadWorks = {
 		if (W.shadow) W.shadow.addShadowCaster(w.meshes[0]);
 		// obstáculo para a IA: a faixa fechada, do funil ao fim
 		const ob = at(-2.5, lane);
-		w.obs = { x: ob[0], z: ob[1], half: L / 2 + 6, hw: Math.min(2.4, (hw - med) / 2) };
+		w.obs = { x: ob[0], z: ob[1], half: L / 2 + 6, hw: own.w / 2 - 0.1 };
 		this.list.push(w);
 		return w;
 	},
