@@ -15,7 +15,7 @@ module.exports = {
             const S = game.scene, E = S.getEngine(), cam = game.camera.camera, out = {};
             E.stopRenderLoop();
             game.dayNight.hour = 10;
-            game.player.teleport(new BABYLON.Vector3(-838, 0, -512));                          // (o bosque do Vale das Acácias)
+            game.player.teleport(new BABYLON.Vector3(-1400, 0, 370));                          // (the woods of the west)
             for (let i = 0; i < 40; i++) { game._update(1 / 30); if (i % 10 === 0) { S.render(); await new Promise((f) => setTimeout(f, 0)); } }
             while (!AirLod.proxy.ready) AirLod.proxy.pump(50);
 
@@ -40,7 +40,7 @@ module.exports = {
 
             // AS ÁRVORES: a mesma vista com 3 s de diferença, e com a malha trocada pelo impostor
             const W = E.getRenderWidth(), H = E.getRenderHeight(), real = performance.now.bind(performance), t0 = real(); let off = 0;
-            const at = () => { cam.position.set(-838, 3 + Relief.at(-838, -512), -512); cam.setTarget(new BABYLON.Vector3(-838, 6 + Relief.at(-838, -420), -420)); };
+            const at = () => { cam.position.set(-1400, 3 + Relief.at(-1400, 370), 370); cam.setTarget(new BABYLON.Vector3(-1400, 6 + Relief.at(-1400, 462), 462)); };
             const shot = async () => { at(); S.render(); return (await E.readPixels(0, 0, W, H)).slice(); };
             const trees = async (lod4) => { Config.lodLevels.lod4 = lod4; for (let i = 0; i < 3; i++) { Trees3D._lodTick(S); S.render(); await new Promise((f) => setTimeout(f, 260)); } return shot(); };
             if (game.player.root) game.player.root.setEnabled(false);

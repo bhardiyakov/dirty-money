@@ -209,7 +209,7 @@ const Config = {
 		film: { exposureDay: 1.08, exposureNight: 1.0, shoulder: 0.82, white: 2.6 },
 		// THE COLOURS OF A PHOTO OF RIO (gfx/FilmPost.ts says what each number does; `?filtro=0` or the graphics menu turn it off). Fitted to 99
 		// street photos with a blue sky (docs/filtro-rio.md): their strong colours are two thirds of what the game had, their greens a bit over half.
-		photo: { balance: [0.985, 1, 1.015], cut: [0, 0.3, 0], fill: [0, 0.3, 0.08], squeeze: 1.0, saturation: 0.97, night: 0.5 },
+		photo: { balance: [0.985, 1, 1.0], cut: [0, 0.3, 0], fill: [0, 0.3, 0.08], squeeze: 1.0, saturation: 0.97, night: 0.5 },
 		sunDir: [0.6, -1.8, -0.45],
 		// JANELA DA SOMBRA DO SOL (src/gfx/SunShadow.ts), em metros: half = raio na rua por resolução do mapa; no alto ela cresce airGain por
 		// metro de altura do olho, até airMax; some nos últimos `fade` do alcance; maxTop = a torre mais alta; darkness = luz que sobra.
@@ -221,7 +221,7 @@ const Config = {
 		// LUZ FÍSICA (render/Lighting.js; `?luz=ceu` ou `?luz=cor` para comparar, `?luz=0` desliga as duas). Em todos os presets.
 		sky: true,             // luz do céu: sombra fria, sol quente, personagens na sombra com a cor dela
 		grade: true,           // gradação discreta: contraste e saturação (pós-processamento no fim da cadeia)
-		skyParams: { sky: [0.74, 0.86, 1.08], bounce: [0.62, 0.55, 0.48], sun: [1.08, 0.94, 0.78], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
+		skyParams: { sky: [0.76, 0.88, 0.97], bounce: [0.6, 0.565, 0.505], sun: [1.05, 0.955, 0.84], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
 		// Imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), pretos firmes, o alto em curva suave e só um resto de vinheta (uma câmera de
 		// celular quase não tem); o brilho de verdade (Lighting.setBloom) faz o resto. A cor é a da foto (photo, acima). `?suave=0` tira o desfoque
 		// e o brilho.

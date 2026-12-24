@@ -1402,13 +1402,14 @@ class WorldBuilder {
         // Onde o poste NÃO pode ficar: no asfalto (uma diagonal ou rotatória que cruza a calçada da rua), colado num semáforo ou
         // noutro poste. O poste anda pela calçada (até 5 u para cada lado) até achar lugar; sem lugar, a rua fica sem esse poste.
         const G = new Map(), gk = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
-        const put = (x, z) => { const k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push([x, z]); };
-        const crowded = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const L = G.get(gk(x + i * 8, z + j * 8)); if (L) for (const q of L) if (Math.abs(q[0] - x) < r && Math.abs(q[1] - z) < r) return true; } return false; };
+        const put = (x, z, r = 3) => { const k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push([x, z, r]); };
+        const crowded = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const L = G.get(gk(x + i * 8, z + j * 8)); if (L) for (const q of L) if (Math.abs(q[0] - x) < q[2] && Math.abs(q[1] - z) < q[2]) return true; } return false; };
         for (const n of CityGrid.intersections) for (const p of n.poles || []) put(p.x, p.z);
+        for (const b of CityGrid.blocks) for (const p of b.props) if (p.kind === 'umbrella') put(p.x, p.z, 1.7);      // (the tables of a snack bar: a lamp stands beside the parasol, not through it)
         const add = (px, pz, tx, tz) => {                       // (px,pz) = pé do poste; (tx,tz) = direção p/ a rua
             for (const d of [0, 2.5, -2.5, 5, -5]) {
                 const x = px - tz * d, z = pz + tx * d;             // (ao longo da calçada: perpendicular à direção da rua)
-                if (RoadPlan.onAsphalt(x, z, 0.4) || crowded(x, z, 3)) continue;
+                if (RoadPlan.onAsphalt(x, z, 0.4) || crowded(x, z)) continue;
                 put(x, z);
                 lamps.push({ x, z, hx: x + tx * 1.8, hz: z + tz * 1.8, alive: true });      // a geometria (poste, braço e cabeçote) é montada por StreetProps: postes quebram
                 return;

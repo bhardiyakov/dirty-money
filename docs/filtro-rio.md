@@ -21,20 +21,21 @@ carro de quem fotografou). A cor do céu é medida à parte, para não esconder 
 
 | | fotos do Rio | jogo antes | jogo agora |
 | --- | --- | --- | --- |
-| claridade, 10% mais escuros | 0,267 | 0,273 | 0,282 |
-| claridade, meio | 0,451 | 0,454 | 0,450 |
-| claridade, 10% mais claros | 0,739 | 0,793 | 0,797 |
-| cor, 25% mais coloridos | 0,030 | 0,035 | 0,022 |
-| cor, 10% mais coloridos | **0,044** | 0,065 | **0,044** |
-| cor, 5% mais coloridos | **0,053** | 0,078 | **0,052** |
-| cor, 1% mais coloridos | 0,072 | 0,097 | 0,064 |
-| cor do verde (copas e grama) | 0,031 | 0,055 | 0,044 |
+| claridade, 10% mais escuros | 0,267 | 0,273 | 0,269 |
+| claridade, meio | 0,451 | 0,454 | 0,448 |
+| claridade, 10% mais claros | 0,739 | 0,793 | 0,795 |
+| cor, 25% mais coloridos | 0,030 | 0,035 | 0,023 |
+| cor, 10% mais coloridos | **0,044** | 0,065 | **0,046** |
+| cor, 5% mais coloridos | **0,053** | 0,078 | **0,053** |
+| cor, 1% mais coloridos | 0,072 | 0,097 | 0,065 |
+| cor do verde (copas e grama) | 0,031 | 0,055 | 0,042 |
+| matiz dos azulados (a sombra num muro branco) | 241° | 256° (lilás) | 247° |
 
 A luz já estava certa; o excesso era só de cor, e só nas cores fortes. Baixar a saturação de tudo por igual deixaria a rua de concreto: por
 isso o filtro tira mais de quem tem mais.
 
 **O céu** das fotos é quase o mesmo de cima a baixo: RGB 0,53/0,68/0,82 (L 0,74, C 0,062). O do jogo era 0,46/0,60/0,80 e bem mais escuro no
-alto; agora é 0,57/0,70/0,83 (L 0,75, C 0,061).
+alto; agora é 0,57/0,70/0,82 (L 0,75, C 0,058).
 
 **Céu nublado** (as 100 fotos de céu branco, com as de céu encoberto): cor média 0,019 nas fotos, 0,017 no jogo; os 10% mais coloridos, 0,038 e
 0,044.
@@ -43,7 +44,7 @@ alto; agora é 0,57/0,70/0,83 (L 0,75, C 0,061).
 
 Na ordem, depois da curva de filme (`FilmPost.GLSL_PHOTO`; a mesma conta em WGSL para o WebGPU):
 
-1. **`balance`** — o branco do sol do meio-dia é branco (a luz do jogo era morna demais nas pedras portuguesas e na areia).
+1. **`balance`** — o último acerto do branco: 1,5% a menos de vermelho. O resto do acerto está na cor do sol e do céu (seção 3).
 2. **`cut`** — o canal que passa dos outros dois devolve uma parte: na prática, o verde da folha (0,30).
 3. **`fill`** — o canal que falta volta em parte: areia, muro creme e reboco perdem o amarelo sem escurecer; o verde puxa para o oliva.
 4. **`squeeze`** — quanto mais forte a cor, mais ela cede: `1 ÷ (1 + força × distância entre os canais)`. Acima de 0,45 ela é solta de novo aos
@@ -61,12 +62,14 @@ De noite vale a metade (`night: 0.5`): a cor que existe é a das lâmpadas.
 
 - **Céu** (`SkyDome.fromDay`): o azul do alto às 12 h de `0,17/0,38/0,78` para `0,30/0,58/0,92` antes da passada; o tempo limpo tem um pouco mais
   de nuvem (cobertura 0,12 → 0,20, ainda sem tirar o sol).
+- **Luz do sol e do céu** (`Config.light.skyParams`): o sol do meio-dia era morno demais nas pedras portuguesas e na areia, e a luz do céu tinha
+  matiz 262°, que é violeta: todo muro branco na sombra ficava lilás. Agora ela tem matiz 240°, a do céu das fotos, com a mesma claridade.
 - **Mar e lagoa** (`Config.sea3d.optics`, `SEA_STATE.look`, `WaterPlugin`): de turquesa para o verde-azulado das fotos. Depois da passada, o fundo
   dá 0,22/0,35/0,43 e o raso 0,32/0,49/0,50. As duas cores do estado do mar vinham do laboratório (`#0b2f42`, `#1f5a66`); as de agora são
   `#14303f` e `#2b5560`. Colar um JSON novo do laboratório volta a valer o que estiver nele.
 - **Amanhecer e entardecer** (`DayNight.KEYS`, `Config.light.gradeHours`): o céu era violeta e o chão laranja; agora céu de ardósia e sol baixo
   dourado. As **estrelas** apareciam às 17h30, com o céu ainda claro: só surgem quando está escuro.
-- **Noite**: o breu era roxo; ficou cinza-azulado. E a **lâmpada dos postes** é LED branco em 9 de cada 10, como no Rio de hoje: a prefeitura
+- **Noite, 6 h e 18 h**: a luz ambiente dessas horas tinha o mesmo violeta; ficou cinza-azulada. E a **lâmpada dos postes** é LED branco em 9 de cada 10, como no Rio de hoje: a prefeitura
   já trocou 525 mil luminárias pelo programa Luz Maravilha, favelas inteiras incluídas (Penha, Alemão). O laranja do vapor de sódio sobrou na
   zona industrial, no porto, nos morros e no campo.
 
@@ -76,7 +79,7 @@ De noite vale a metade (`night: 0.5`): a cor que existe é a das lâmpadas.
   que escurece do azul para a ardósia), não por medida.
 - Nenhuma fonte consultada informa a **temperatura de cor** dos LEDs do Rio: o jogo mistura branco frio e branco quente, como já fazia no Centro.
 - As fotos são de celulares e câmeras de painel, cada uma com o seu processamento. O alvo é a mediana delas, não uma câmera calibrada.
-- O jogo continua um pouco mais claro que as fotos no alto (0,797 × 0,739): as calçadas de pedra portuguesa ocupam mais da tela a pé do que da
+- O jogo continua um pouco mais claro que as fotos no alto (0,795 × 0,739): as calçadas de pedra portuguesa ocupam mais da tela a pé do que da
   janela de um carro.
 
 ## 5. Custo
