@@ -1,4 +1,4 @@
-// GERADO de src/gfx/SunShadow.ts (sha1 8af644411a0d1cd83e641cd42c8e49f73ba944d5) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/gfx/SunShadow.ts (sha1 a49042ec5347d34b65c9b2a8353e3ae5c7f31c64) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // SunShadow: a janela do mapa de sombra do sol (um ShadowGenerator só, sem cascatas).
 //
@@ -8,8 +8,11 @@
 //   passo    o centro anda de texel em texel no espaço da luz, e o tamanho muda em degraus: as bordas não tremem quando a câmera anda
 //   fim      nos últimos 20% do alcance a sombra se dissolve na luz do céu (frustumEdgeFalloff do Babylon: círculo, vale em GLSL e WGSL)
 //   quem     só projeta quem toca o prisma da janela visto da luz; parado o quadro, o mapa não é refeito
+//   nudge    a wall almost parallel to the light crosses many metres of depth inside one texel of the map and shaded itself in a pattern
+//            of scales. Every receiver now asks the map from a point NUDGE texels in front of its own surface (install)
 // ============================================================================
 const SunShadow = {
+    NUDGE: 1.7, // (texels: the radius of the softest filter plus a margin)
     // direção da luz (para onde ela vai) e os dois eixos do mapa: os mesmos do LookAtLH do Babylon, com o Y do mundo para cima
     dir: new BABYLON.Vector3(0, -1, 0),
     _right: new BABYLON.Vector3(1, 0, 0),
@@ -97,4 +100,23 @@ const SunShadow = {
         L.sum = this._sum;
         L.age = 0;
     },
+    // The shared vertex code of every material that receives shadows: the point is moved along its normal, more when the light grazes the
+    // surface and nothing when it falls straight on it. The texel in metres comes from the light matrix itself (its first row measures
+    // 1 / half), so any window of the map gets the right step.
+    install() {
+        const I = BABYLON.Effect.IncludesShadersStore, plain = 'vPositionFromLight{X}=lightMatrix{X}*worldPos;';
+        I.shadowsVertex = I.shadowsVertex.replace(plain, `
+        #ifdef NORMAL
+        {
+            vec3 snNormal = normalize(vNormalW);
+            float snAlong = dot(snNormal, normalize(light{X}.vLightData.xyz));
+            float snTexel = 2.0 * light{X}.shadowsInfo.z / length(vec3(lightMatrix{X}[0][0], lightMatrix{X}[1][0], lightMatrix{X}[2][0]));
+            float snStep = ${this.NUDGE.toFixed(2)} * snTexel * sqrt(max(0.0, 1.0 - snAlong * snAlong));
+            vPositionFromLight{X} = lightMatrix{X} * (worldPos + vec4(snNormal * snStep, 0.0));
+        }
+        #else
+        ${plain}
+        #endif`);
+    },
 };
+SunShadow.install();
