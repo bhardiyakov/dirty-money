@@ -21,7 +21,7 @@ const GroundPhotos = {
 	// pw/ph = período por eixo quando o ladrilho não é quadrado.
 	SET: {
 		grass: { id: 'grass001', period: 40, c: '#4d5a35', k: 1.1 },
-		sand: { id: 'coast_sand_01', period: 80, c: '#d9c89a', k: 1.0 },
+		sand: { id: 'coast_sand_01', period: 80, c: '#c6b89c', k: 1.0 },
 		earth: { id: 'dirt_aerial_03', period: 80, c: '#8b7458', k: 1.1 },
 		dirt: { id: 'red_dirt_mud_01', period: 40, c: null, k: 1.0 },      // (terra vermelha)
 		rock: { id: 'aerial_rocks_02', period: 80, c: null, k: 1.0 },
@@ -29,7 +29,7 @@ const GroundPhotos = {
 	// TERRENO do mundo grande (render/TerrainSplat.js): uma camada de foto por tipo de chão (TerrainSplat.IDS), período em METROS,
 	// cor alvo, a camada de variação (grama com falhas de terra) e as leiras das roças (rows = leiras por ladrilho).
 	TERRAIN: {
-		sand: { id: 'coast_sand_01', m: 10, c: '#d9c89a' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: null, dark: 0.7 },
+		sand: { id: 'coast_sand_01', m: 10, c: '#c6b89c' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: null, dark: 0.7 },
 		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: null },
 		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },

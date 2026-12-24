@@ -386,7 +386,7 @@ vec3 srC = vec3(0.0);
             h = fr; lamp = show ? 0.25 : 0.0;
         } else if (up > 0.0 && tp.z > zc && tp.z < zc + 0.5 && tp.x > 0.25 && tp.x < 4.5) { c = vec3(0.5, 0.48, 0.46); h = tp; lamp = 0.0; }
     }
-    float day = 0.42 + 0.3 * (1.0 - smoothstep(0.0, 1.6, h.z));
-    srC = c * (mix(day, 0.82 - 0.09 * h.z, srN) + lamp * mix(0.3, 0.7, srN));
+    float day = 0.34 + 0.32 * (1.0 - smoothstep(0.0, 1.6, h.z));
+    srC = c * (mix(day, 0.98 - 0.09 * h.z, srN) + lamp * mix(0.25, 0.9, srN));
     baseColor.rgb = vec3(0.0);
 }`;
