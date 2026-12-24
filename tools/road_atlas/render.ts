@@ -118,21 +118,30 @@ function drawSockets(S: Sheet, A: RoadAtlas, b: Bounds, labels: boolean, k: numb
 	for (const t of A.tiles) {
 		const q = t.bounds;
 		S.add(`<rect x="${S.x(q.minX)}" y="${S.y(q.maxZ)}" width="${S.size(q.maxX - q.minX)}" height="${S.size(q.maxZ - q.minZ)}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="10 6"/>`);
-		for (const side of ['N', 'S', 'L', 'O'] as const) for (const s of t.sockets[side]) socketMark(S, s, side, t.bounds, labels, k);
+		for (const side of ['N', 'S', 'L', 'O'] as const) {
+			const ends: number[] = [];                                                   // px where the last label of each row ends: close connectors take the next row
+			for (const s of [...t.sockets[side]].sort((a, c) => a.at - c.at)) {
+				let row = 0;
+				if (side === 'N' || side === 'S') { while ((ends[row] ?? -Infinity) > s.at * k) row++; ends[row] = s.at * k + LABEL_PX; }
+				socketMark(S, s, side, t.bounds, labels ? row : null, k);
+			}
+		}
 		if (!labels && q.minX < b.maxX && q.maxX > b.minX) S.text(q.minX + 14 / k, q.maxZ - 34 / k, t.id, 25, `font-weight="700" fill="${INK}" paint-order="stroke" stroke="#ffffff" stroke-width="5"`);
 	}
 }
 
-function socketMark(S: Sheet, s: Socket, side: Side, b: Bounds, labels: boolean, k: number): void {
+const LABEL_PX = 60;                                                                     // room for "S.3 · 2 fx"
+
+function socketMark(S: Sheet, s: Socket, side: Side, b: Bounds, row: number | null, k: number): void {
 	const inward: Point = side === 'N' ? [0, -1] : side === 'S' ? [0, 1] : side === 'L' ? [-1, 0] : [1, 0];
 	const x = side === 'L' ? b.maxX : side === 'O' ? b.minX : s.at, z = side === 'N' ? b.maxZ : side === 'S' ? b.minZ : s.at, r = 9 / k;
 	const cx = x + inward[0] * r * 1.2, cz = z + inward[1] * r * 1.2, to = s.direction === 'IN' ? 1 : -1, tip: Point = [cx + inward[0] * to * r * 0.8, cz + inward[1] * to * r * 0.8];
 	S.add(`<circle cx="${S.x(cx)}" cy="${S.y(cz)}" r="9" fill="#ffffff" stroke="${CLASS_STYLE[s.roadClass].color}" stroke-width="3.4"/>`);
 	if (s.direction === 'BIDIRECTIONAL') S.path([[cx - inward[0] * r * 0.6, cz - inward[1] * r * 0.6], [cx + inward[0] * r * 0.6, cz + inward[1] * r * 0.6]], `stroke="${INK}" stroke-width="2.6"`);
 	else S.add(`<path d="M${S.x(tip[0])} ${S.y(tip[1])}L${S.x(cx - inward[0] * to * r * 0.5 - inward[1] * r * 0.6)} ${S.y(cz - inward[1] * to * r * 0.5 + inward[0] * r * 0.6)}L${S.x(cx - inward[0] * to * r * 0.5 + inward[1] * r * 0.6)} ${S.y(cz - inward[1] * to * r * 0.5 - inward[0] * r * 0.6)}Z" fill="${INK}"/>`);
-	if (labels) {
+	if (row !== null) {
 		const across = side === 'N' || side === 'S';
-		S.text(cx + inward[0] * 16 / k + (across ? 12 / k : 0), cz + inward[1] * 14 / k + (across ? 0 : -4 / k), `${s.id.slice(9)} · ${s.lanes} fx`, 11, `fill="${INK}" text-anchor="${side === 'L' ? 'end' : 'start'}" paint-order="stroke" stroke="#ffffff" stroke-width="3"`);
+		S.text(cx + inward[0] * 16 / k + (across ? 12 / k : 0), cz + inward[1] * (14 + 13 * row) / k + (across ? 0 : -4 / k), `${s.id.slice(9)} · ${s.lanes} fx`, 11, `fill="${INK}" text-anchor="${side === 'L' ? 'end' : 'start'}" paint-order="stroke" stroke="#ffffff" stroke-width="3"`);
 	}
 }
 
