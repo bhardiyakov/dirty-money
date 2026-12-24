@@ -62,12 +62,14 @@ module.exports = {
             Stands.interact(g); out.bought = Stands.buy(g, 'coco'); out.paid = 100 - g.inventory.cash; out.healed = pl.hp > hp0;
             if (Stands._p && Stands._p.open && Stands._p.close) Stands._p.close();
             out.regions = kiosks.map((q) => RegionMap.classify(q.x, q.z)?.regionId);
-            // o bondinho: E na estação da praia, paga, sobe até o alto e volta à estação
+            // the cable car: E at the station of the beach, pays, goes up, gets out on the rock (the ground up there is real) and comes back for free
             const B = L.BONDE; pl.teleport(new BABYLON.Vector3(B.a[0] - 4, 0, B.a[1] + 5));
             out.bondePrompt = /Bondinho/.test(L.prompt(g));
             g.inventory.cash = 100; L.interact(g); out.bondePaid = 100 - g.inventory.cash; out.riding = !!L.ride && pl.frozen;
-            let top = 0, n = 0; while (L.ride && n < 400) { L.update(0.25); top = Math.max(top, pl.deckH || 0); n++; }
-            out.bondeTop = top; out.bondeBack = !L.ride && !pl.frozen && !pl.walk && !pl.onDeck && Math.hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 9;
+            const ride = () => { let n = 0; while (L.ride && n < 400) { L.update(0.25); n++; } }, free = () => !L.ride && !pl.frozen && !pl.walk && !pl.onDeck;
+            ride(); out.bondeTop = Relief.at(pl.position.x, pl.position.z); out.bondeOut = free() && pl.alive;
+            out.bondeDown = /descer/.test(L.prompt(g)); L.interact(g); ride(); out.bondeFree = g.inventory.cash === 70;
+            out.bondeBack = free() && Math.hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 9;
             out.talk = Array.from({ length: 60 }, () => News.smallTalk()).some((t) => /Corcovado|bondinho|Pedra do Farol|calçadão|Vigia/.test(t));
             return out;
         });
@@ -76,7 +78,8 @@ module.exports = {
         c.ok(live.kioskStands && live.kioskPrompt && live.bought && live.paid === 7 && live.healed, `os quiosques do calçadão vendem (água de coco: R$ ${live.paid}, cura)`);
         c.ok(live.regions.every((r) => r === 16 || r === 22) && live.regions.filter((r) => r === 16).length > live.regions.length / 2, `os quiosques ficam no calçadão da orla ou na marina (pedestres: RegionMap; ${live.regions})`);
         c.ok(live.bondePrompt && live.bondePaid === 30 && live.riding, `passeio de bondinho: E na estação, R$ ${live.bondePaid}`);
-        c.ok(live.bondeTop > 25 && live.bondeBack, `a cabine sobe até o alto (${live.bondeTop.toFixed(1)} u) e volta à estação da praia`);
+        c.ok(live.bondeTop > 100 && live.bondeOut, `a cabine sobe e deixa o jogador no alto da pedra, a ${live.bondeTop.toFixed(0)} m, em chão de verdade`);
+        c.ok(live.bondeDown && live.bondeFree && live.bondeBack, 'lá em cima, E desce quando ele quiser, sem pagar de novo, até a estação da praia');
         c.ok(live.talk, 'os marcos entram na conversa da rua (News)');
 
         // mapa pintado: cores do mar (fundo e raso), da mata, a rodovia laranja; ladrilhos HD; o mapa da pausa no mundo inteiro

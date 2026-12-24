@@ -297,6 +297,7 @@ const Landform = {
 		return film;
 	},
 	// The correction c = height − natural height obeys Laplace, pulled back to zero with the reach REACH outside the ring; coarse grids first.
+	// Inside the ring (film) it is the height itself that obeys it: there is no natural hill there, while the highways round it lie on one.
 	_sheet(G, F, N, film) {
 		const { w, h, c } = G, C = new Float32Array(G.n), base = new Float32Array(G.n), pull = new Float32Array(G.n), m0 = (c / this.REACH) ** 2;
 		for (let k = 0; k < G.n; k++) { const f = 1 - film[k]; base[k] = N[k] * f; pull[k] = m0 * f * f; C[k] = F[k] === F[k] ? F[k] - base[k] : 0; }
@@ -305,7 +306,8 @@ const Landform = {
 			for (let j = s; j < h - s; j += s) for (let i = s; i < w - s; i += s) { const k = j * w + i; if (F[k] !== F[k]) free.push(k); }
 			const A = Int32Array.from(free), sw = s * w, s2 = s * s, red = A.filter((k) => (((k / w) | 0) / s + (k % w) / s) % 2 === 0), black = A.filter((k) => (((k / w) | 0) / s + (k % w) / s) % 2 !== 0);
 			for (let it = 0; it < sweeps; it++) for (const L of [red, black]) for (let q = 0; q < L.length; q++) {
-				const k = L[q], t = (C[k - s] + C[k + s] + C[k - sw] + C[k + sw]) / (4 + pull[k] * s2);
+				const k = L[q], f = film[k], hill = f ? f * (base[k - s] + base[k + s] + base[k - sw] + base[k + sw] - 4 * base[k]) : 0;
+				const t = (C[k - s] + C[k + s] + C[k - sw] + C[k + sw] + hill) / (4 + pull[k] * s2);
 				C[k] += (t - C[k]) * over;
 			}
 			if (s > 1) this._refine(G, F, C, s);
