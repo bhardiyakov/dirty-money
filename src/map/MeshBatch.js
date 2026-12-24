@@ -305,7 +305,7 @@ class MeshBatch {
         this.idx = out;
     }
     // Sobe cada vértice a altura do chão (ou, numa construção ancorada, toda ela por igual — ver anchor).
-    // clamp(x, z, h) → h: ajusta a altura de cada vértice (o terreno, rente às pistas: TerrainBuilder.roadCut)
+    // clamp(x, z, h) → h: ajusta a altura de cada vértice (o terreno, embaixo das pistas: TerrainBuilder.underPavement)
     _relief(clamp = null, fine = false) {
         const steps = this._reliefSteps(clamp, Infinity, fine);
         while (!steps.next().done);
@@ -318,12 +318,14 @@ class MeshBatch {
         yield* this._reliefSteps(clamp, per);
     }
     *_reliefSteps(clamp, per, fine = false) {
-        const R = Relief, P = this.pos, A = this.anc;
+        const R = Relief, P = this.pos, A = this.anc, N = this.nor;
         this._tessellate(Config.relief.tess, fine);
         yield;
         for (let v = 0, n = P.length / 3; v < n; v++) {
             if (v && v % per === 0) yield;
-            let h = A && A[v] === A[v] ? A[v] : R.ground(P[v * 3], P[v * 3 + 2]);      // (só o terreno: o tabuleiro das pontes é construído na altura dele)
+            const fixed = A && A[v] === A[v];
+            let h = fixed ? A[v] : R.ground(P[v * 3], P[v * 3 + 2]);      // (só o terreno: o tabuleiro das pontes é construído na altura dele)
+            if (!fixed && N[v * 3 + 1] > 0.85) R.tilt(N, v * 3, P[v * 3], P[v * 3 + 2]);      // (what lies on the slope faces the sun as the slope does)
             if (clamp) h = clamp(P[v * 3], P[v * 3 + 2], h);
             P[v * 3 + 1] += h;
         }

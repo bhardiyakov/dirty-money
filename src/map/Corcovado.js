@@ -9,9 +9,10 @@
 //   • o ELEVADOR panorâmico (torre de vidro) do chão até o terraço, com a ponte até ele — E sobe/desce;
 //   • o TREM DO MORRO DO VIGIA: trilhos de cremalheira subindo a encosta leste da estação do pé até a do alto, ao lado do mirante — E sobe/desce
 //     (sem ninguém, ele vai e volta sozinho).
-//   • CHEGAR AO PLATÔ (o complexo fica a Config.relief.corcovado m, com o paredão ao sul, sobre o autódromo): a ESTRADA DA SERRA sobe o
-//     paredão em zigue-zague, escavada no relevo (serraPath; WorldMap._carveSerra), do fim da Estrada da Serra do Meio até o platô — a pé
-//     ou de carro —, e o BONDINHO DO MORRO DO VIGIA (CABLE) leva do pé, ao lado dela, até o platô a oeste do morro do Cristo (E sobe/desce).
+//   • CHEGAR AO PLATÔ (o complexo fica a Config.relief.corcovado m, em cima de um maciço de granito: map/Landform.js): a ESTRADA DO MORRO
+//     DO VIGIA (serraPath) sai da rodovia do oeste, sobe o esporão sudoeste em zigue-zague e dá a volta na montanha até a praça — a pé ou de
+//     carro, 1,2 km, a única —, e o BONDINHO DO MORRO DO VIGIA (CABLE) leva do pé, ao lado do autódromo, até o platô a oeste do morro do
+//     Cristo (E sobe/desce).
 // Anda-se por tudo isso a pé: as escadas, passarelas, o terraço e o mirante são uma rede de Walkways (entra-se pelo pé de um lance).
 // Coordenadas LOCAIS: x leste, z norte, a partir do Cristo (C); alturas em u.
 //   build()  (Landmarks._cristo)   rede, sólidos, POIs        meshes(wb)  geometria        update(dt)  elevador, trem, viagens
@@ -33,32 +34,47 @@ const Corcovado = {
     STATION_LO: [56, 0.4, 68, 4.4], STATION_HI: [17, 0.4, 28.5, 4.4],
     TOPSTAIR: [[18.5, 2.4, 16], [14.6, 2.4, 18]],
     PLAZA: [-24, -80, 8, -64.5],
-    // A ESTRADA DA SERRA (mundo): o platô fica a `base` m, e logo ao sul dele está o patamar do autódromo — o paredão entre os dois não se
-    // vence em linha reta. A estrada sobe em ZIGUE-ZAGUE por ele (4 lances leste-oeste, curvas fechadas de raio 10, ~0,55 de rampa),
-    // do pé (o fim da Estrada da Serra do Meio, rente à pista) até a praça do portão; o relevo é escavado ao longo dela (WorldMap).
-    SERRA_LEGS: { x0: -1002, xE: -815, xW: -900, z: [622, 642, 662, 682], r: 10, end: [-912, 682] },      // (o 1º lance a 24 u da área do autódromo: a escavação não chega nela; a curva oeste fica fora do platô)
+    // The road up (world coordinates), the only one. ZIGZAG: from the western highway over the south-west spur, every corner with the radius
+    // it is turned at; ROUND: then west, north and east about the mountain, [bearing in degrees counter-clockwise from the east, radius];
+    // LOOP: where it ends, east of the gate — a turning circle (RuralRoads). The ground follows the road (Landform).
+    ROAD: 'Estrada do Morro do Vigia',
+    ZIGZAG: [[-1188, 340], [-1048, 353, 12], [-1048, 377, 12], [-1152, 394.5, 12], [-1152, 418.5, 12], [-1050, 425.5, 12], [-1050, 449.5, 12], [-1152, 466.5, 12], [-1152, 490.5, 12], [-1064, 508, 14], [-1100, 580, 40]],
+    ROUND: [[215, 172], [180, 158], [135, 140], [90, 101], [45, 104], [0, 108], [-20, 102]],
+    LOOP: { x: -912, z: 688, r: 9 },
     // O BONDINHO DO MORRO DO VIGIA (mundo): do pé (ao lado da estrada) até o platô, a oeste do morro do Cristo. E sobe/desce.
     CABLE: { a: [-1018, 590], b: [-1053, 710], fare: 20, dur: 24 },
     built: false, net: null, ride: null,
 
-    // A polilinha da estrada da serra, do pé até a praça (cache).
+    // The road up as a polyline, from the highway to the turning circle (cached).
     serraPath() {
         if (this._serra) return this._serra;
-        const S = this.SERRA_LEGS, out = [[S.x0, S.z[0]]], arc = (cx, cz, side) => { for (let k = 1; k < 12; k++) { const a = -Math.PI / 2 + Math.PI * k / 12; out.push([cx + side * S.r * Math.cos(a), cz + S.r * Math.sin(a)]); } };
-        for (let i = 0; i < S.z.length; i++) {
-            const z = S.z[i], east = i % 2 === 0, xa = i === 0 ? S.x0 : (east ? S.xW : S.xE), xb = east ? S.xE : S.xW;
-            if (i === S.z.length - 1) break;
-            for (let x = xa + (east ? 12 : -12); east ? x < xb : x > xb; x += east ? 12 : -12) out.push([x, z]);
-            out.push([xb, z]);
-            arc(xb, z + S.r, east ? 1 : -1);                                         // a curva fechada até o lance de cima
-            out.push([xb, z + 2 * S.r]);
+        const C = this.C, L = this.LOOP, R = this.ROUND, P = this.ZIGZAG.map((p) => p.slice());
+        for (let i = 0; i + 1 < R.length; i++) {
+            const [a0, r0] = R[i], [a1, r1] = R[i + 1], n = Math.round((a0 - a1) / 4);
+            for (let k = 0; k < n; k++) {
+                const t = k / n, a = (a0 + (a1 - a0) * t) * Math.PI / 180, r = r0 + (r1 - r0) * t * t * (3 - 2 * t);
+                P.push([C.x + Math.cos(a) * r, C.z + Math.sin(a) * r]);
+            }
         }
-        // o último lance: de leste para oeste, até entrar no platô (dali a Estrada do Morro do Vigia segue para o norte; o portão das
-        // escadarias fica a ~80 u a oeste, a pé pelo platô)
-        const zl = S.z[S.z.length - 1];
-        for (let x = S.xE - 12; x > S.end[0]; x -= 12) out.push([x, zl]);
-        out.push(S.end.slice());
-        return (this._serra = out);
+        const [a, r] = R[R.length - 1], end = [C.x + Math.cos(a * Math.PI / 180) * r, C.z + Math.sin(a * Math.PI / 180) * r], d = hypot(end[0] - L.x, end[1] - L.z);
+        P.push([end[0], end[1], 14], [L.x + (end[0] - L.x) * L.r / d, L.z + (end[1] - L.z) * L.r / d]);
+        return (this._serra = this._bends(P));
+    },
+    // A polyline [x, z, radius?] with every corner that has a radius turned along an arc of (up to) that radius.
+    _bends(P) {
+        const out = [P[0].slice(0, 2)];
+        for (let i = 1; i + 1 < P.length; i++) {
+            const [x, z, r] = P[i], a = P[i - 1], b = P[i + 1], la = hypot(a[0] - x, a[1] - z), lb = hypot(b[0] - x, b[1] - z);
+            const ux = (a[0] - x) / la, uz = (a[1] - z) / la, vx = (b[0] - x) / lb, vz = (b[1] - z) / lb, half = Math.acos(Math.max(-1, Math.min(1, ux * vx + uz * vz))) / 2;
+            if (!r || half > 1.55) { out.push([x, z]); continue; }
+            const t = Math.min(r / Math.tan(half), la / 2, lb / 2), rad = t * Math.tan(half), m = hypot(ux + vx, uz + vz), cx = x + (ux + vx) / m * rad / Math.sin(half), cz = z + (uz + vz) / m * rad / Math.sin(half);
+            const a0 = Math.atan2(z + uz * t - cz, x + ux * t - cx); let da = Math.atan2(z + vz * t - cz, x + vx * t - cx) - a0;
+            da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+            const n = Math.max(1, Math.ceil(Math.abs(da) * rad / 2.5));
+            for (let k = 0; k <= n; k++) out.push([cx + Math.cos(a0 + da * k / n) * rad, cz + Math.sin(a0 + da * k / n) * rad]);
+        }
+        out.push(P[P.length - 1].slice(0, 2));
+        return out;
     },
 
     W(x, z) { return [this.C.x + x, this.C.z + z]; },

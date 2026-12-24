@@ -2017,7 +2017,7 @@ class WorldBuilder {
             const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
             const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext' || key === 'shoproom', isStreet = key === 'asphalt' || key === 'asphalt_low' || key === 'sett';
-            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
+            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });
             this.meshes.push(mesh);
             if (key === 'decal') mesh.alphaIndex = -120;                                     // (blended marks of the asphalt: under tyre tracks, −110, blood…)
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)

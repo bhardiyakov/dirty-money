@@ -11,12 +11,13 @@
 //   covers(x, z, m) o ponto é terreno de um marco? (nada de mato ou casinha em cima)
 //   onPier(x, z)    em cima de um píer
 //   meshes(wb)      (WorldBuilder) a geometria
-//   update(dt)      o bondinho indo e vindo (e o passeio: E na estação da praia, paga a passagem, sobe e volta na cabine)
+//   update(dt)      o bondinho indo e vindo (e o passeio: E na estação da praia, paga ida e volta, desce no alto da pedra e volta quando quiser)
 //   prompt(g) / interact(g) / zoomFor(pl)   o passeio de bondinho (Game)
 // ============================================================================
 
 const Landmarks = {
-    BONDE: { a: [214, -1012, 5], b: [338, -1066, 46] },                       // (a estação do alto é uma torre sobre o cume: o cabo passa por cima da pedra)
+    BONDE: { a: [214, -1012, 5], b: [323, -1059.5, 46] },                    // (a estação do alto fica na beira do cume, do lado do cabo: ele passa por cima do ombro da pedra)
+    BONDE_EXIT: { a: [210, -1007], b: [331.5, -1062] },                         // where one gets out: on the beach, on the bare rock
     BONDE_FARE: 30,                                                              // a passagem do bondinho (ida e volta)
     BONDE_T: [22, 6, 22],                                                        // o passeio: subida, lá em cima, descida (s)
     PIERS_CITY: [392, -214, -812],
@@ -43,8 +44,9 @@ const Landmarks = {
         this.cristo = Corcovado.C;
         const B = this.BONDE, P = WorldMap.PAO;
         CityGrid.addPoi({ type: 'bondinho', name: 'Bondinho da Pedra do Farol', x: B.a[0] - 6, z: B.a[1] + 4 });
-        // o penedo: sólido no pé (a pedra sobe acima da pista: ninguém atravessa)
-        CityGrid.addObstacles([{ x0: P.x - 50, z0: P.z - 33, x1: P.x + 50, z1: P.z + 33, h: 30 }, { x0: P.x - 33, z0: P.z - 42, x1: P.x + 33, z1: P.z + 42, h: 30 }]);
+        // the rock is ground (WorldMap.rock): one walks on its top and falls off its walls. In the flat world (`?relevo=0`) it is a solid block
+        if (typeof Relief !== 'undefined' && Relief.on) CityGrid.addObstacles([{ x0: B.b[0] - 4, z0: B.b[1] - 3, x1: B.b[0] + 4, z1: B.b[1] + 3, h: 12 }]);
+        else CityGrid.addObstacles([{ x0: P.x - 50, z0: P.z - 33, x1: P.x + 50, z1: P.z + 33, h: 30 }, { x0: P.x - 33, z0: P.z - 42, x1: P.x + 33, z1: P.z + 42, h: 30 }]);
     },
 
     // O calçadão: do lado da areia da Av. Marítima, depois da calçada de borda — 9 u de largura.
@@ -286,42 +288,36 @@ const Landmarks = {
         }
     },
 
-    // O PEDRA DO FAROL: um penedo arredondado (malha própria, normais suaves), pedra cinza com veios e a mata no pé; o BONDINHO sobe da
-    // estação da praia até o topo (dois cabos, duas cabines indo e vindo).
-    _meshPao(wb) {
-        // (relevo de verdade: o penedo com Config.relief.pao m; a estação do alto do bondinho sobe junto)
-        const RL = typeof Relief !== 'undefined' && Relief.on;
-        if (RL) this.BONDE.b[2] = Config.relief.pao + 10;
-        const P = WorldMap.PAO, scene = wb.scene, R = 18, A = 48, rx = 58, rz = 46, H = RL ? Config.relief.pao : 36, pos = [], col = [], idx = [], uvs = [];
+    // The shape of the Pedra do Farol: a monolith of granite, rings of vertices round the summit. The picture (_meshPao) and the ground one
+    // stands on (WorldMap.rock) are this same surface. { pos, idx }
+    rock() {
+        if (this._rock) return this._rock;
+        const P = WorldMap.PAO, R = 30, A = 96, rx = 58, rz = 46, H = typeof Relief !== 'undefined' && Relief.on ? Config.relief.pao : 36, pos = [], idx = [];
         for (let i = 0; i <= R; i++) {
-            const r = (i / R) * 1.12;
+            const r = (i / R) * 1.12, rough = WorldMap._ss(0.12, 0.6, r);                       // (the summit is even: one walks on it)
             for (let j = 0; j < A; j++) {
-                const a = (j / A) * Math.PI * 2, n = WorldMap._fbm(Math.cos(a) * 3 + 11, Math.sin(a) * 3 + r * 2, 3, 81);
-                const rr = r * (0.92 + 0.16 * n), x = P.x + Math.cos(a) * rx * rr, z = P.z + Math.sin(a) * rz * rr;
-                const h = r < 1 ? H * Math.pow(Math.max(0, 1 - Math.pow(r, 2.6)), 0.55) * (0.94 + 0.12 * n) : 0;
-                pos.push(x, h - 0.6, z);
-                // a cor do vértice tinge a textura da pedra: veios verticais (a chuva escorrendo) e a mata no pé, em manchas
-                const streak = 0.82 + 0.3 * WorldMap._fbm(x / 3, h / 9, 2, 82), base = Math.max(0, Math.min(1, (10 - h + 6 * (WorldMap._fbm(x / 7, z / 7, 2, 83) - 0.5)) / 6));
-                const rock = [1.02 * streak, 0.98 * streak, 0.92 * streak], green = [0.42, 0.66, 0.34];
-                col.push(rock[0] + (green[0] - rock[0]) * base, rock[1] + (green[1] - rock[1]) * base, rock[2] + (green[2] - rock[2]) * base, 1);
-                uvs.push(x / 9, (h - z) / 9);
+                const a = (j / A) * Math.PI * 2, n = WorldMap._fbm(Math.cos(a) * 3 + 11, Math.sin(a) * 3 + r * 2, 3, 81), rr = r * (0.92 + 0.16 * n);
+                pos.push(P.x + Math.cos(a) * rx * rr, (r < 1 ? H * Math.pow(Math.max(0, 1 - Math.pow(r, 2.6)), 0.55) * (1 + 0.12 * (n - 0.5) * rough) : 0) - 0.6, P.z + Math.sin(a) * rz * rr);
             }
         }
         for (let i = 0; i < R; i++) for (let j = 0; j < A; j++) {
             const a = i * A + j, b = i * A + (j + 1) % A, c = (i + 1) * A + j, d = (i + 1) * A + (j + 1) % A;
             idx.push(a, d, b, a, c, d);
         }
+        return (this._rock = { pos, idx });
+    },
+    // The rock itself (painted by the ground's material, TerrainSplat: granite, its water stains, the forest at the foot) and the cable car
+    // from the station on the beach to the top (dois cabos, duas cabines indo e vindo).
+    _meshPao(wb) {
+        const RL = typeof Relief !== 'undefined' && Relief.on, scene = wb.scene, { pos, idx } = this.rock();
+        if (RL) this.BONDE.b[2] = Config.relief.pao + 7;                                    // (a estação do alto sobe junto)
         const mesh = new BABYLON.Mesh('paoDeAcucar', scene), vd = new BABYLON.VertexData(), nor = [];
         BABYLON.VertexData.ComputeNormals(pos, idx, nor);
-        vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.colors = col; vd.uvs = uvs;
+        vd.positions = pos; vd.indices = idx; vd.normals = nor;
         vd.applyToMesh(mesh);
-        const m = new BABYLON.StandardMaterial('paoDeAcucar', scene);
-        m.diffuseTexture = wb.mats.rock.diffuseTexture;                                     // (a mesma pedra HD do terreno)
-        m.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06);
-        mesh.material = m; mesh.useVertexColors = true; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
+        mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();      // (o material: TerrainBuilder)
         if (wb.shadow) wb.shadow.addShadowCaster(mesh);
-        wb.meshes.push(mesh); wb.mats.paoDeAcucar = m;
-        wb._collider('pao_a', P.x - 50, P.z - 33, P.x + 50, P.z + 33, 30);
+        wb.meshes.push(mesh); this.rockMesh = mesh;
         // bondinho: estações, cabos e as cabines (que andam: update)
         const B = this.BONDE, bt = wb._batch('trim', B.a[0], B.a[1]), c = this._c.bind(this);
         bt.solid(B.a[0] - 5, B.a[1] - 3.5, B.a[0] + 5, B.a[1] + 3.5, 0.2, 5.2, c('#e9e4d6'));
@@ -351,42 +347,53 @@ const Landmarks = {
         this._cabins = cabins;
         this.update(0);
     },
-    // ---------------------------------------------------------------- o passeio de bondinho
+    // ---------------------------------------------------------------- the ride
+    // The fare is for both ways: at the top one gets out on the bare rock and takes the car down when one wants (in the flat world there is no
+    // top to walk on: the car waits a little and comes back).
+    // The station the player is at: 'a' (beach), 'b' (top) or null.
     _bondeSpot(g) {
-        if (!this._cabins || this.ride || g.mode !== 'player') return false;
-        const pl = g.player, B = this.BONDE;
-        return !pl.onDeck && !pl.underBridge && !pl.busy && !pl.frozen && hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 7.5;
+        if (!this._cabins || this.ride || g.mode !== 'player') return null;
+        const pl = g.player, p = pl.position;
+        if (pl.onDeck || pl.underBridge || pl.busy || pl.frozen) return null;
+        const near = (k, r) => hypot(p.x - this.BONDE[k][0], p.z - this.BONDE[k][1]) < r;
+        return near('a', 7.5) ? 'a' : near('b', 10) && Relief.at(p.x, p.z) > Config.relief.pao * 0.8 ? 'b' : null;
     },
-    prompt(g) { return this._bondeSpot(g) ? `<b>E</b> Bondinho da Pedra do Farol — ${brl(this.BONDE_FARE)}<small>passeio até o alto do penedo e volta</small>` : ''; },
+    prompt(g) {
+        const at = this._bondeSpot(g);
+        return !at ? '' : at === 'a' ? `<b>E</b> Bondinho da Pedra do Farol — ${brl(this.BONDE_FARE)}<small>ida e volta, até o alto do penedo</small>` : '<b>E</b> Bondinho da Pedra do Farol<small>descer até a praia (já está pago)</small>';
+    },
     interact(g) {
-        if (!this._bondeSpot(g)) return false;
+        const at = this._bondeSpot(g);
+        if (!at) return false;
         const pl = g.player, inv = g.inventory;
-        if (inv.cash < this.BONDE_FARE) { g._flash(`Bondinho: ${brl(this.BONDE_FARE)} — dinheiro insuficiente`); return true; }
-        inv.cash -= this.BONDE_FARE;
+        if (at === 'a') {
+            if (inv.cash < this.BONDE_FARE) { g._flash(`Bondinho: ${brl(this.BONDE_FARE)} — dinheiro insuficiente`); return true; }
+            inv.cash -= this.BONDE_FARE;
+        }
         pl.cancelSequence(); pl.action = null; pl.velocity.setAll(0);
         pl.setVisible(false); pl.frozen = true; pl.invulnerable = true;
         this._net = this._net || { name: 'Bondinho', parts: [] };                  // (lá em cima a câmera mira a cabine: Game, pl.walk/deckH)
         pl.walk = this._net; pl.onDeck = true; pl.roof = null;
-        this.ride = { g, t: 0, back: { x: pl.position.x, z: pl.position.z }, top: false };
-        g._flash(`🚡 Bondinho da Pedra do Farol (−${brl(this.BONDE_FARE)}): subindo…`);
+        this.ride = { g, t: 0, up: at === 'a' };
+        g._flash(at === 'a' ? `🚡 Bondinho da Pedra do Farol (−${brl(this.BONDE_FARE)}): subindo…` : '🚡 Bondinho da Pedra do Farol: descendo…');
         return true;
     },
     // Multiplicador do zoom automático no passeio: abre com a altura da cabine.
     zoomFor(pl) { return this.ride && pl.walk === this._net ? 1 + 1.25 * Math.min(1, (pl.deckH || 0) / 30) : 1; },
     _rideStep(dt) {
-        const R = this.ride, g = R.g, pl = g.player, [tu, tw, td] = this.BONDE_T, C = this._cabins;
+        const R = this.ride, g = R.g, pl = g.player, [tu, tw, td] = this.BONDE_T, C = this._cabins, T = R.up ? tu : td, real = Relief.on;
         R.t += dt;
-        const e = (k) => k * k * (3 - 2 * k), t = R.t;
-        const k = t < tu ? e(t / tu) : t < tu + tw ? 1 : 1 - e(Math.min(1, (t - tu - tw) / td));
+        const e = Math.min(1, R.t / T), k = R.up ? e * e * (3 - 2 * e) : 1 - e * e * (3 - 2 * e);
         C[0].t = k; C[0].dir = 0; C[1].t = 1 - k; C[1].dir = 0;                      // (as duas cabines se cruzam no meio, como o de verdade)
-        if (!R.top && t >= tu) { R.top = true; g._flash('🚡 Alto da Pedra do Farol — a baía inteira lá embaixo'); }
-        if (!pl.alive || t >= tu + tw + td) {
+        if (pl.alive && R.up && !real && R.t >= T + tw) { this.ride = { g, t: 0, up: false }; return; }
+        if (!pl.alive || (R.t >= T && (real || !R.up))) {
+            const [x, z] = this.BONDE_EXIT[R.up && pl.alive ? 'b' : 'a'];
             pl.frozen = false; pl.invulnerable = false; pl.setVisible(true);
-            pl.position.x = R.back.x; pl.position.z = R.back.z;
+            pl.position.x = x; pl.position.z = z;
             pl.walk = null; pl.onDeck = false; pl.deckH = 0; pl.actor.mesh.position.y = pl.baseY;
-            C[0].dir = 1; C[1].dir = -1;
+            C[0].dir = R.up ? -1 : 1; C[1].dir = -C[0].dir;
             this.ride = null;
-            g._flash('De volta à estação da praia');
+            g._flash(R.up ? '🚡 Alto da Pedra do Farol — a baía inteira lá embaixo. Cuidado com a beirada' : 'De volta à estação da praia');
             return;
         }
         const q = C[0].mesh.position;

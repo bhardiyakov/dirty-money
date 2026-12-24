@@ -96,7 +96,6 @@ class FarProxy {
 		// de longe é delas que se vê, não do chão de folha seca)
 		const M = typeof TerrainSplat !== 'undefined' && TerrainSplat.MEAN;
 		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; }
-		FarProxy.ROCK = M ? M.rock : [0.42, 0.37, 0.29];
 		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = [0.44, 0.58, 0.3];
 	}
 	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto): [cor, KIND]
@@ -301,6 +300,7 @@ class FarProxy {
 	// cena valem por cima, como na parede de verdade. ffP = metros por pixel a 1 m · o desfoque (BLUR) · a força · —
 	// Deixa ffWin (quanto do pixel é janela, já filtrado) e ffCell (a janela) para o plugin das janelas acesas (CityLights).
 	static _facadeClass() {
+		const photo = TerrainSplat.photo;                                    // (the photos of the ground near by: the walls of rock are the same)
 		return class FarFacadePlugin extends BABYLON.MaterialPluginBase {
 			constructor(material) {
 				super(material, 'FarFacade', 250, { FARFAC: false });
@@ -309,13 +309,14 @@ class FarProxy {
 			getClassName() { return 'FarFacadePlugin'; }
 			prepareDefines(defines) { defines.FARFAC = true; }
 			getAttributes(attributes) { attributes.push('ffA'); }
-			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }, { name: 'ffL', size: 4, type: 'vec4' }, { name: 'ffK', size: 4, type: 'vec4' }], vertex: 'uniform vec4 ffL;', fragment: 'uniform vec4 ffP;\nuniform vec4 ffK;' }; }
+			getSamplers(samplers) { if (photo) samplers.push('splatArr'); }
+			getUniforms() { return { ubo: [{ name: 'ffP', size: 4, type: 'vec4' }, { name: 'ffL', size: 4, type: 'vec4' }], vertex: 'uniform vec4 ffL;', fragment: 'uniform vec4 ffP;' }; }
 			bindForSubMesh(ub) {
 				const sc = this._material.getScene(), cam = sc.activeCamera, H = sc.getEngine().getRenderHeight();
 				ub.updateFloat4('ffP', cam ? 2 * Math.tan((cam.fov || 0.9) / 2) / Math.max(1, H) : 0.001, FarProxy.BLUR, 1, 0);
-				const e = cam ? cam.globalPosition : BABYLON.Vector3.ZeroReadOnly, K = FarProxy.ROCK;
+				const e = cam ? cam.globalPosition : BABYLON.Vector3.ZeroReadOnly;
 				ub.updateFloat4('ffL', e.x, e.y, e.z, Math.min(1e6, FarProxy.liftR));
-				ub.updateFloat4('ffK', K[0], K[1], K[2], 0);
+				if (photo) ub.setTexture('splatArr', photo.tex);
 			}
 			getCustomCode(shaderType) {
 				if (shaderType === 'vertex') {
@@ -346,7 +347,9 @@ class FarProxy {
 						float ffTone(vec2 p, float m, float px) { float k = smoothstep(0.3, 0.8, px / m); if (k > 0.99) return 0.5; return mix(ffNoise(p / m), 0.5, k); }
 						// quanto de uma faixa [a, b] cai na pegada px em volta de x
 						float ffCov(float x, float a, float b, float px) { return clamp((min(x + 0.5 * px, b) - max(x - 0.5 * px, a)) / px, 0.0, 1.0); }
-						vec3 ffGround(vec3 c, float steep, float kind, vec3 p, float px) {
+						${photo ? 'uniform highp sampler2DArray splatArr;' : ''}
+						${TerrainSplat.granite('ffNoise', photo)}
+						vec3 ffGround(vec3 c, vec3 n, float steep, float kind, vec3 p, float px) {
 							float big = ffTone(p.xz, 47.0, px), mid = ffTone(p.xz + 13.7, 13.0, px), small = ffTone(p.xz + 5.1, 4.2, px);
 							float grain = big * 0.3 + mid * 0.35 + small * 0.35;
 							// verde: copas claras e vãos escuros, com manchas mais secas
@@ -354,10 +357,8 @@ class FarProxy {
 							vec3 leaf = c * mix(0.5, 1.5, grain) * mix(vec3(1.0), vec3(1.16, 1.02, 0.78), smoothstep(0.55, 0.8, big));
 							c = mix(c * mix(0.84, 1.16, grain), leaf, green);
 							if (kind > -1.5) {
-								// encosta: a rocha aparece onde é íngreme, com a divisa recortada e fendas na vertical
-								float crack = ffTone(vec2(p.x + p.z, p.y * 0.3), 2.2, px) * 0.4 + ffTone(vec2(p.x + p.z, p.y * 0.3) + 9.0, 5.5, px) * 0.35 + ffTone(vec2(p.x - p.z, p.y * 0.4) + 31.0, 15.0, px) * 0.25;
-								// (escura e com musgo nos vãos, como o paredão de perto)
-								vec3 rock = mix(ffK.rgb * vec3(0.5, 0.55, 0.32), ffK.rgb * vec3(0.92, 0.84, 0.76), smoothstep(0.25, 0.75, crack));
+								// encosta: a rocha aparece onde é íngreme, com a divisa recortada (the granite of the walls near by: TerrainSplat)
+								vec3 rock = granite(p, n);
 								c = mix(c, rock, smoothstep(-0.05, 0.05, steep - 0.34 + (grain - 0.5) * 0.35));
 							}
 							return c;
@@ -420,7 +421,7 @@ class FarProxy {
 							// chão e telhados: a pegada do pixel no plano deles (esticada de lado)
 							vec3 ffV = vEyePosition.xyz - vPositionW;
 							float ffD = length(ffV), ffPx = ffD * ffP.x / max(0.12, abs(dot(vNormalW, ffV)) / max(0.01, ffD)), ffKd = floor(vFfA.w + 0.5);
-							baseColor.rgb = ffKd > -5.0 ? ffGround(baseColor.rgb, vFfA.y, ffKd, vPositionW, ffPx) : ffRoof(baseColor.rgb, vFfA.xy, floor(vFfA.z + 0.5), ffKd, vPositionW, ffPx);
+							baseColor.rgb = ffKd > -5.0 ? ffGround(baseColor.rgb, normalize(vNormalW), vFfA.y, ffKd, vPositionW, ffPx) : ffRoof(baseColor.rgb, vFfA.xy, floor(vFfA.z + 0.5), ffKd, vPositionW, ffPx);
 						}
 						#endif`,
 				};

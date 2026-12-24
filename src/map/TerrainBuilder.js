@@ -25,6 +25,7 @@ class TerrainBuilder {
         this.ground = Water.land(TerrainSplat.create(this.scene, (i, j) => this._idFor(WorldMap.biome[j * WorldMap.nx + i], i, j)));
         // (o chão a 5 mm da pista: um pouco para TRÁS na profundidade — mais que ele, só a água. Ver WorldBuilder._createMaterials)
         this.ground.zOffset = 1; this.ground.zOffsetUnits = 4;
+        if (typeof Landmarks !== 'undefined' && Landmarks.rockMesh) Landmarks.rockMesh.material = this.ground;      // (a Pedra do Farol: a mesma pedra)
         this.cn = Math.round(this.W.chunk / this.W.cell);                // células por lado do pedaço
         this.ncx = Math.ceil(WorldMap.nx / this.cn); this.ncz = Math.ceil(WorldMap.nz / this.cn);
 
@@ -174,13 +175,20 @@ class TerrainBuilder {
 
     // Brilho do relevo no canto (i, j) (entre as células i-1..i e j-1..j): luz do sol sobre a inclinação local.
     _shade(i, j) {
+        if (typeof Relief !== 'undefined' && Relief.on) return this._canopyShade(i, j);      // (real hills: the sun falls on their own normals — Relief.tilt)
         const c = this.W.cell, K = this.W.heightScale;
         const a = this._H(i - 1, j - 1), b = this._H(i, j - 1), cc = this._H(i - 1, j), d = this._H(i, j);
         const gx = ((b + d) - (a + cc)) / (2 * c) * K, gz = ((cc + d) - (a + b)) / (2 * c) * K;
         const il = 1 / hypot(gx, 1, gz), L = this.L;
         const lam = (-gx * L[0] + L[1] - gz * L[2]) * il;
-        if (typeof Relief !== 'undefined' && Relief.on) return Math.max(0.72, Math.min(1.12, 1 + (lam - L[1]) * 0.7));      // (relevo de verdade: a encosta já tem altura — o sombreado pintado fica suave)
         return Math.max(0.5, Math.min(1.2, 1 + (lam - L[1]) * 1.5));
+    }
+
+    // The darkness under the trees: the share of wood among the 16 cells round the corner (the trees of the terrain cast no shadow of their own).
+    _canopyShade(i, j) {
+        const M = WorldMap, W = M.nx, F = M.B.FOREST; let n = 0;
+        for (let b = Math.max(0, j - 2); b < Math.min(M.nz, j + 2); b++) for (let a = Math.max(0, i - 2); a < Math.min(W, i + 2); a++) if (M.biome[b * W + a] === F && !(M.flags[b * W + a] & 1)) n++;
+        return 1 - 0.3 * n / 16;
     }
 
     // Tipo de chão da célula (índice em TerrainSplat.IDS; mar e cidade ficam de fora da mistura).
@@ -251,12 +259,10 @@ class TerrainBuilder {
                 if (bio === B.CITY) continue;
                 const under = TerrainBuilder.underRoad(x0, z0, x1, z1);
 
-                const J = (i, j) => 0.95 + 0.1 * Pixel.hash(i, j, 5);                // variação de brilho por CANTO (contínua: sem xadrez de células)
-                const cNW = S(a, b + 1) * J(gi, gj + 1), cNE = S(a + 1, b + 1) * J(gi + 1, gj + 1), cSW = S(a, b) * J(gi, gj), cSE = S(a + 1, b) * J(gi + 1, gj);
-                const col = (s) => [s * 1, s * 1, s * 1];
+                const col = (s) => [s, s, s];
                 // Um quadrado por célula, todos no material do chão: a textura, as divisas em degradê, as curvas de nível e a sombra
                 // dos paredões são pintadas no shader (TerrainSplat), em curvas — nada de degraus nas bordas das células.
-                if (!under) ground.top(x0, z0, x1, z1, y, uvT, [col(cNW), col(cNE), col(cSW), col(cSE)]);
+                if (!under) ground.top(x0, z0, x1, z1, y, uvT, [col(S(a, b + 1)), col(S(a + 1, b + 1)), col(S(a, b)), col(S(a + 1, b))]);
 
                 const hc = M.h[k];
                 this._plant(vegHi, vegLo, bio, gi, gj, x0 + c / 2, z0 + c / 2, hc, base);
@@ -265,8 +271,8 @@ class TerrainBuilder {
 
         // Monta as malhas (uma por passo).
         const mk = (bt, name, mat, o) => { const m = bt.build(`terr_${ci}_${cj}_${name}`, this.scene, mat, Object.assign({ receiveShadows: false, alwaysActive: false, relief: true }, o)); if (m) chunk.meshes.push(m); return m; };
-        yield; yield* ground.reliefSteps(TerrainBuilder.roadCut);                // (the hill under the ground, in steps)
-        yield; mk(ground, 'ground', this.ground, { vertexColors: true, relief: false });
+        yield; yield* ground.reliefSteps(TerrainBuilder.underPavement);                // (the hill under the ground, in steps)
+        yield; mk(ground, 'ground', this.ground, { vertexColors: true, relief: false, receiveShadows: true });
         yield;
         const hi = mk(vegHi, 'vhi', vegHi.empty ? null : wb.props.hiMaterial, { vertexColors: true });      // (o material só é pedido se houver desenho: o atlas é sob demanda)
         if (hi) {                                                                 // copas por cima de tudo que anda no chao (ver WorldBuilder._flush)
@@ -280,36 +286,22 @@ class TerrainBuilder {
         return chunk;
     }
 
-    // CORTE DA ESTRADA (relevo): o chão do terreno não passa por cima da pista. Os triângulos do terreno (4 u) ligam a pista aplainada aos
-    // cantos altos da encosta e cobriam o asfalto em dentes; perto da pista o chão fica no máximo na altura da beira dela (um acostamento
-    // de uma célula) e sobe dali em rampa (talude de 0,8 m/m) — como um corte de estrada de verdade. 0,4 m abaixo: a pista, linear entre
-    // os vértices dela, cede até ~0,2 m no alto de um morro.
-    static roadCut(x, z, h) {
-        const n = RoadPlan.nearestRoadPoint(x, z, 12);
-        if (!n || (n.edge && n.edge.layer)) return h;
-        const hw = n.edge.w / 2, d = n.d - hw;
-        if (d > 11) return h;
-        // (EMBAIXO da pista: o canto afunda, mais quanto mais para dentro — o terreno e a pista são cortados em triângulos diferentes e, no
-        // morro, o chão furava o asfalto em até 20 cm. Rente à água não há morro: ali o canto fica e o recuo de profundidade resolve.)
-        if (d <= 0) return !TerrainBuilder.paved(n, x, z) ? h : Math.max(h - Math.min(0.45, 0.1 - d * 0.3), Math.min(h, 0.04));
-        // (a pista inclina de lado com o morro: a referência é a BEIRA dela do lado do vértice, não o eixo)
-        const k = n.d > 1e-3 ? Math.min(n.d, hw) / n.d : 0, ex = n.x + (x - n.x) * k, ez = n.z + (z - n.z) * k, r = Relief.ground(ex, ez);
-        // (só CORTA o que sobe acima da pista: o chão plano ou mais baixo fica onde está — rebaixado, ele afundava sob o nível do mar
-        // e o plano d'água aparecia por cima da grama ao lado das ruas planas; o corte também nunca desce abaixo da lâmina d'água)
-        if (h <= r + 0.05) return h;
-        return Math.max(Math.min(h, r - 0.4 + Math.max(0, d - 4.3) * 0.8), Math.min(h, 0.04));
+    // UNDER THE PAVEMENT the ground sinks a little, more the further in: the street and the terrain are cut into different triangles and, on a
+    // hill, the ground would come through the asphalt. Beside it the shoulders are level (Landform) and only lie the thickness of the
+    // pavement lower. Rente à água não há morro: ali o canto fica e o recuo de profundidade resolve. (E sob a Pedra do Farol fica o terreno:
+    // ela tem malha própria.)
+    static underPavement(x, z, h) {
+        h = Math.min(h, WorldMap.gridAt(x, z) * Config.relief.scale);
+        const n = RoadPlan.nearestRoadPoint(x, z, 14), d = n ? n.d - n.edge.w / 2 : 0;
+        if (!n || n.edge.layer || d > 4) return h;
+        if (d <= 0 && !TerrainBuilder.paved(n, x, z)) return h;
+        return Math.max(h - (d > 0 ? 0.07 * (1 - d / 4) : Math.min(0.45, 0.1 - d * 0.3)), Math.min(h, 0.04));
     }
-
-    // As faixas de transição (blend_*): iguais ao terreno fora da pista; na beira dela, na altura do asfalto (não afundam com o chão).
-    static blendCut(x, z, h) {
-        const n = RoadPlan.nearestRoadPoint(x, z, 12);
-        return n && n.d <= n.edge.w / 2 ? h : TerrainBuilder.roadCut(x, z, h);
-    }
-    // O asfalto passa mesmo no ponto n (nearestRoadPoint)? A via livre (curva) para no corte do cruzamento, e o polígono dele deixa cunhas
-    // de chão na curva: ali o terreno continua.
+    // Is there pavement at the point n (nearestRoadPoint)? Asphalt runs from node to node; a dirt way stops where the junction is cut, and its
+    // polygon leaves wedges of ground in the bend: there the terrain goes on.
     static paved(n, x, z) {
         const e = n.edge;
-        if (!e.free || (n.s > e.cutA + 0.3 && n.s < e.len - e.cutB - 0.3)) return true;
+        if (!e.free || RoadPlan.CLASS[e.cls].surface === 'asphalt' || (n.s > e.cutA + 0.3 && n.s < e.len - e.cutB - 0.3)) return true;
         const P = (n.s <= e.cutA + 0.3 ? e.a : e.b).poly;
         return !!P && RoadPlan.inPoly(P, x, z);
     }
@@ -328,7 +320,7 @@ class TerrainBuilder {
         const real = typeof GroundPhotos !== 'undefined' && GroundPhotos.on && !GroundPhotos.mixed, q = real && !(typeof Trees3D !== 'undefined' && Trees3D.on) ? 0.12 : 0.5;
         const tufts = (p) => T ? [['tuft', p * q, 0.8, 1.3], ['tuft', p * 0.8 * q, 0.7, 1.2], ['tuft', p * 0.6 * q, 0.8, 1.3]] : [];
         const V = {
-            [B.FOREST]: [['pine', 0.7, 0.95, 1.3], ['oak', 0.55, 0.95, 1.3], ['bush', 0.45, 0.8, 1.2], ['fern', 0.3, 0.8, 1.3], ['araucaria', 0.08, 1.0, 1.35]],
+            [B.FOREST]: [['pine', 0.7, 0.95, 1.3], ['oak', 0.55, 0.95, 1.3], ['bush', 0.45, 0.8, 1.2], ['fern', 0.3, 0.8, 1.3], ['palm', 0.08, 1.0, 1.35]],
             [B.GRASS]: [['oak', 0.1, 0.9, 1.25], ['bush', 0.14, 0.8, 1.1], ['flowers', 0.05, 0.8, 1.2], ['ipe', 0.02, 0.95, 1.3]],
             [B.SCRUB]: [['dry', 0.4, 0.8, 1.2], ['boulder', 0.03, 0.6, 1.0], ['oak', 0.02, 0.9, 1.2]],
             [B.ROCK]: [['boulder', 0.16, 0.6, 1.25], ['pine', 0.1, 0.9, 1.2], ['dry', 0.08, 0.8, 1.1], ['bush', 0.05, 0.8, 1.1]],
@@ -352,10 +344,10 @@ class TerrainBuilder {
         return V;
     }
 
-    // MATA ATLÂNTICA: dossel fechado de árvores altas (jequitibá), palmitos, araucárias, ipês floridos, bananeiras e samambaias no sub-bosque.
+    // MATA ATLÂNTICA: dossel fechado de árvores altas (jequitibá), palmitos, ipês floridos, bananeiras e samambaias no sub-bosque.
     // `ATL` = miolo da mata (floresta densa); `ATL_EDGE` = franja que invade campo, encosta e morro.
     static get ATL() {
-        return [['jungle', 0.6, 1.0, 1.4], ['juca', 0.28, 0.9, 1.3], ['araucaria', 0.12, 1.0, 1.35], ['ipe', 0.1, 0.95, 1.3], ['banana', 0.08, 0.9, 1.2],
+        return [['jungle', 0.6, 1.0, 1.4], ['juca', 0.28, 0.9, 1.3], ['palm', 0.12, 1.0, 1.35], ['ipe', 0.1, 0.95, 1.3], ['banana', 0.08, 0.9, 1.2],
             ['oak', 0.2, 0.95, 1.3], ['fern', 0.55, 0.8, 1.3], ['bush', 0.4, 0.8, 1.2], ['flowers', 0.06, 0.8, 1.2], ['boulder', 0.02, 0.5, 0.9]];
     }
     static get ATL_EDGE() {
@@ -373,11 +365,11 @@ class TerrainBuilder {
         }
         if (typeof Speedway !== 'undefined' && Speedway.covers(cx, cz, 4)) return;                          // (o autódromo: sem mato na pista)
         // ROCHA EXPOSTA nas encostas (relevo de verdade): quanto mais íngreme, mais blocos de pedra meio enterrados e cascalho rolado
-        // — o barranco deixa de ser uma rampa lisa com textura (também nos paredões, onde não nasce mais nada)
+        // — o barranco deixa de ser uma rampa lisa com textura. (Up to where a stone still rests: nothing lies on the walls of rock)
         if (typeof Trees3D !== 'undefined' && Trees3D.on && typeof Relief !== 'undefined' && Relief.on && bio !== B.SAND) {
             const e = 2.5, R = (x, z) => Relief.at(x, z), gx = (R(cx + e, cz) - R(cx - e, cz)) / (2 * e), gz = (R(cx, cz + e) - R(cx, cz - e)) / (2 * e);
-            const slope = Math.hypot(gx, gz), cl = WorldMap.flags[gj * WorldMap.nx + gi] & 1, c2 = this.W.cell;
-            const pr = cl ? 0.32 : Math.min(0.32, Math.max(0, slope - 0.32) * 0.9);
+            const slope = Math.hypot(gx, gz), c2 = this.W.cell;
+            const pr = Math.min(0.32, Math.max(0, slope - 0.32) * 0.9) * Math.max(0, Math.min(1, (0.95 - slope) / 0.2));
             for (const [kind, p, s0, s1, sd] of [['rock', pr, 0.6, 1.5, 900], ['rock', pr * 0.6, 0.35, 0.8, 910], ['pebbles', Math.min(0.6, pr * 1.4), 0.8, 1.3, 920]]) {
                 if (p <= 0 || Pixel.hash(gi, gj, sd) >= p) continue;
                 const x = cx + (Pixel.hash(gi, gj, sd + 1) - 0.5) * c2 * 0.9, z = cz + (Pixel.hash(gi, gj, sd + 2) - 0.5) * c2 * 0.9;

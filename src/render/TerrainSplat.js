@@ -20,6 +20,9 @@ const TerrainSplat = {
     NONE: 255,
     TILE: 80, COLS: 3, ROWS: 2,
     HK: 32,                                  // altura × HK em 16 bits (até ~2000 u)
+    // The gneiss of the hills of Rio, by eye from photos of the Sugarloaf and the Corcovado: grey and ochre, dark where the rain runs down,
+    // moss where it is less steep. Near and far (lod/FarProxy.js) paint with the same four.
+    GRANITE: { deep: [0.44, 0.41, 0.375], pale: [0.60, 0.555, 0.49], stain: [0.25, 0.24, 0.23], moss: [0.29, 0.31, 0.17] },
 
     // CHÃO REALISTA (GroundPhotos.TERRAIN, WebGL2): as camadas de FOTO de cada tipo num texture array com mipmaps — cada uma no seu
     // período em metros, com uma segunda amostra girada e em outra escala misturada por ruído (sem a repetição de ladrilho), manchas
@@ -27,7 +30,7 @@ const TerrainSplat = {
     _photoLayers(scene) {
         const G = typeof GroundPhotos !== 'undefined' ? GroundPhotos : null;
         if (!G || !G.on || G.mixed || scene.getEngine().webGLVersion < 2 || !BABYLON.RawTexture2DArray) return null;
-        const keys = this.IDS.concat(['patch']), S = 512, layers = [];
+        const keys = this.IDS.concat(['patch', 'face']), S = 512, layers = [];
         for (const k of keys) { const d = G.layer(k, S); if (!d) return null; layers.push(d); }
         // (a cor média de cada foto: o chão do mapa de longe — lod/FarProxy.js)
         this.MEAN = Object.fromEntries(keys.map((k, n) => {
@@ -39,12 +42,41 @@ const TerrainSplat = {
         layers.forEach((d, i) => data.set(d, i * S * S * 4));
         const tex = new BABYLON.RawTexture2DArray(data, S, S, layers.length, BABYLON.Constants.TEXTUREFORMAT_RGBA, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
         tex.wrapU = tex.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE; tex.anisotropicFilteringLevel = 8;
-        return { tex, periods: keys.map((k) => G.TERRAIN[k].m), patch: keys.length - 1 };
+        const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+        return { tex, periods: keys.map((k) => G.TERRAIN[k].m), patch: keys.indexOf('patch'), face: keys.indexOf('face'), faceLum: lum(this.MEAN.face) };
+    },
+
+    // GLSL of BARE ROCK: `vec3 granite(vec3 P, vec3 N)` for the faces too steep to be painted from above (there a photo of the ground stretches
+    // into stripes). The photo of a cliff laid on the wall itself, on the two upright planes mixed by where the face looks and at two scales
+    // (no lattice), in the colours of GRANITE, with the dark stains the rain leaves down the wall. Shared by the ground near by and by the far
+    // one (lod/FarProxy.js), so a hill does not change its stone on the way. noise = the value noise of the shader that takes it; the array
+    // of photos is the uniform splatArr (without photos: the stains alone).
+    granite(noise, photo) {
+        const f = (v) => Number(v).toFixed(4), V3 = (k) => `vec3(${this.GRANITE[k].map(f).join(', ')})`;
+        return `
+            ${photo ? `vec3 graniteFace(vec2 q) {
+                vec3 c = texture(splatArr, vec3(q / ${f(photo.periods[photo.face])}, ${f(photo.face)})).rgb, d = texture(splatArr, vec3(mat2(0.985, 0.174, -0.174, 0.985) * q / ${f(photo.periods[photo.face] * 2.7)} + vec2(0.31, 0.57), ${f(photo.face)})).rgb;
+                return c * mix(vec3(1.0), d / ${f(photo.faceLum)}, 0.8) / ${f(photo.faceLum)};
+            }` : 'vec3 graniteFace(vec2 q) { return vec3(1.0); }'}
+            float graniteRun(vec2 q) {                                                             // the stains: long and narrow, never quite plumb, some stretches of wall clean
+                float x = q.x + (${noise}(q * vec2(0.021, 0.034)) - 0.5) * 9.0;
+                float r = ${noise}(vec2(x * 0.31, q.y * 0.011)) * 0.6 + ${noise}(vec2(x * 0.093 + 17.0, q.y * 0.007)) * 0.4;
+                return smoothstep(0.52, 0.80, r) * smoothstep(0.25, 0.65, ${noise}(q * vec2(0.013, 0.009) + 5.0));
+            }
+            vec3 granite(vec3 P, vec3 N) {
+                vec2 w = N.xz * N.xz; w *= w; w /= max(w.x + w.y, 1e-5);
+                vec2 a = vec2(P.z, -P.y), b = vec2(P.x + 31.7, -P.y);                              // (down the wall = down the photo)
+                float broad = ${noise}(a * 0.037) * w.x + ${noise}(b * 0.037) * w.y;
+                vec3 c = mix(${V3('deep')}, ${V3('pale')}, broad);
+                c = mix(c, ${V3('stain')}, 0.8 * (graniteRun(a) * w.x + graniteRun(b) * w.y));
+                c = mix(c, ${V3('moss')}, 0.85 * smoothstep(0.46, 0.76, N.y + (broad - 0.5) * 0.5));
+                return c * mix(vec3(1.0), graniteFace(a) * w.x + graniteFace(b) * w.y, 0.9);
+            }`;
     },
 
     // idOf(i, j) → índice em IDS ou NONE. Devolve o material.
     create(scene, idOf) {
-        const photo = this._photoLayers(scene);
+        const photo = this.photo = this._photoLayers(scene);
         if (photo) console.log(`[CHÃO] terreno de foto: ${photo.periods.length} camadas`);
         const M = WorldMap, W = Config.world, nx = M.nx, nz = M.nz, hd = !photo && typeof CityHD !== 'undefined' && CityHD.on, T = photo ? 4 : hd ? this.TILE * CityHD.Q : this.TILE;
         // atlas com as mesmas texturas (e sementes) do TileFactory.create — ou as pintadas em alta definição
@@ -123,7 +155,9 @@ const TerrainSplat = {
                     c *= mix(vec3(1.0), vec3(1.08, 1.04, 0.78), smoothstep(0.55, 0.85, tNoise(p * 0.018 + 1.7)) * 0.6);
                 }
                 return c * (0.86 + 0.26 * tNoise(p * 0.025 + id * 3.3));                              // manchas grandes (luz e umidade)
-            }` : `
+            }
+            ${S.granite('tNoise', P.photo)}
+            ` : `
             vec3 tTex(float id, vec2 p) {
                 vec2 o = vec2(mod(id, ${f(S.COLS)}), floor(id / ${f(S.COLS)})) * ${f(TL)};
                 vec2 q = fract(p / 4.0) * ${f(TL)};
@@ -176,7 +210,7 @@ const TerrainSplat = {
                     if (sl > 0.18 && own != 0.0 && own != 5.0 && own < 250.0) {
                         vec2 dn = gs / sl, ac = vec2(-dn.y, dn.x);
                         float gully = tNoise(vec2(dot(p, ac) * 0.55, dot(p, dn) * 0.06)) * 0.7 + tNoise(vec2(dot(p, ac) * 1.6, dot(p, dn) * 0.15) + 5.0) * 0.3;
-                        float rk = smoothstep(0.32, 0.75, sl + (tNoise(p * 0.19 + 4.4) - 0.5) * 0.35 + (gully - 0.5) * 0.3);
+                        float rk = smoothstep(0.72, 1.08, sl + (tNoise(p * 0.19 + 4.4) - 0.5) * 0.35 + (gully - 0.5) * 0.3);
                         col = mix(col, tTex(4.0, p) * vec3(0.95, 0.92, 0.88), rk * (own == 6.0 ? 0.3 : 0.85));      // (terra batida — beira de rua de terra, favela: pouca rocha à mostra, o chão pisado)
                         float gw = smoothstep(0.62, 0.8, gully) * smoothstep(0.18, 0.4, sl);
                         col = mix(col, tTex(6.0, p) * 0.78, gw * 0.55);
@@ -210,6 +244,8 @@ const TerrainSplat = {
                         #ifdef TSPLAT
                         ${P.lod ? `tLod = clamp(log2(max(length(dFdx(vPositionW.xz)), length(dFdy(vPositionW.xz))) * ${f(TL / 4)}) - 0.2, 0.0, 1.0);` : 'tLod = 0.0;'}
                         baseColor.rgb = terrainColor(${P.photo ? 'vPositionW.xz' : 'tSmooth > 0.5 ? vPositionW.xz : (floor(vPositionW.xz * 20.0) + 0.5) / 20.0'});     // (pixel art: na grade do mundo)
+                        ${P.photo ? `float tSteep = 1.0 - smoothstep(0.60, 0.79, normalW.y + (tNoise(vPositionW.xz * 0.31 + vPositionW.y * 0.23) - 0.5) * 0.18);
+                        if (tSteep > 0.0) baseColor.rgb = mix(baseColor.rgb, granite(vPositionW, normalW), tSteep);` : ''}
                         #ifdef VERTEXCOLOR
                         baseColor.rgb *= vColor.rgb;                                                   // (relevo: brilho por canto)
                         #endif

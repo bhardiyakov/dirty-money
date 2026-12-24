@@ -147,8 +147,9 @@ const WorldMap = {
         return -Math.min(sm(sm(xe - x, zn - z, 50), z - zs, 50), x - xw);
     },
 
-    // Altura "crua" (u) em (x, z), sem o achatamento da cidade nem o terraceamento.
-    _rawHeight(x, z) {
+    // Altura "crua" (u) em (x, z), sem o achatamento da cidade. `steps` = false: without the terraces (the shape of the hills is
+    // Landform's then; the routes of RuralRoads and FavelaPlan still read them).
+    _rawHeight(x, z, steps = true) {
         const F = (a, b, o, s) => this._fbm(a, b, o, s);
         let h = (F(x / 230, z / 230, 3, 21) - 0.5) * 10;                       // colinas suaves do campo
         let mt = 0;
@@ -166,7 +167,7 @@ const WorldMap = {
             h += Math.pow(1 - u * u, 1.4) * d.h * (0.75 + 0.5 * F(x / 70, z / 70, 3, 24));
         }
         // Terraços (degraus com paredões) nas serras/morros; o ruído deixa rampas por onde dá para subir.
-        if (mt > 0.18 && h > 6) {
+        if (steps && mt > 0.18 && h > 6) {
             const step = 6.5, q = h / step, f = Math.floor(q), r = q - f;
             const hT = (f + this._ss(0.62, 0.96, r)) * step;
             let k = this._ss(0.18, 0.55, mt) * this._ss(0.35, 0.7, F(x / 48, z / 48, 2, 25));
@@ -184,7 +185,8 @@ const WorldMap = {
         const N = nx * nz;
         this.size = { w: W.maxX - W.minX, h: W.maxZ - W.minZ };
         const land = this.land = new Uint8Array(N);
-        const h = this.h = new Float32Array(N);
+        this.h = new Float32Array(N);                          // height of each cell (the mean of its corners)
+        this.H = new Float32Array((nx + 1) * (nz + 1));        // height of each corner: what the ground is drawn with and what one stands on (heightAt)
         const biome = this.biome = new Uint8Array(N);
         const flags = this.flags = new Uint8Array(N);          // bit0 paredão (intransponível)
         const dm = this.dist = new Float32Array(N);            // metros até a terra mais próxima (0 em terra)
@@ -245,14 +247,15 @@ const WorldMap = {
     // ETAPA 2 (depois do CityGrid): relevo (achatado onde há cidade/estrada), paredões, biomas.
     buildTerrain() {
         const W = Config.world, c = W.cell, nx = this.nx, nz = this.nz, N = nx * nz;
-        if (Config.relief && Config.relief.on) { const u = this.DOMES.find((d) => d.x === 262 && d.z === -1046); if (u) u.h = Config.relief.urca; }      // (relevo de verdade: o Morro da Urca alto)
+        const relief = !!(Config.relief && Config.relief.on && typeof Landform !== 'undefined');
+        if (relief) { const u = this.DOMES.find((d) => d.x === 262 && d.z === -1046); if (u) u.h = Config.relief.urca; }      // (relevo de verdade: o Morro da Urca alto)
         const land = this.land, h = this.h, biome = this.biome, flags = this.flags;
-        const dWater = this._dWater, dSea = this._dSea, dLake = this._dLake, chamfer = this._chamfer;
+        const dWater = this._dWater, dSea = this._dSea, chamfer = this._chamfer;
         const X = (i) => W.minX + (i + 0.5) * c, Z = (j) => W.minZ + (j + 0.5) * c;
         const t0 = performance.now();
 
         // Marca o que é URBANO (células inteiras dentro de um quarteirão-com-ruas) e as ESTRADAS, para achatar o relevo.
-        const urban = new Uint8Array(N), urbanFlat = new Uint8Array(N), road = new Uint8Array(N);
+        const urban = new Uint8Array(N), urbanFlat = new Uint8Array(N);
         for (const r of CityGrid.urbanBoxes) {
             const i0 = Math.ceil((r[0] - W.minX) / c), i1 = Math.floor((r[2] - W.minX) / c) - 1, j0 = Math.ceil((r[1] - W.minZ) / c), j1 = Math.floor((r[3] - W.minZ) / c) - 1;
             for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) { urban[j * nx + i] = 1; if (r[4] !== false) urbanFlat[j * nx + i] = 1; }
@@ -268,78 +271,40 @@ const WorldMap = {
                 if (K[k] && K[k + 1] && K[k + cw] && K[k + cw + 1]) { urban[j * nx + i] = 1; urbanFlat[j * nx + i] = 1; }
             }
         }
-        for (const r of CityGrid.roadRects) {                                        // estradas que cortam o relevo (a favela segue o morro: fica de fora)
-            if (r.flat === false) continue;
-            const i0 = Math.floor((r.x0 - 4 - W.minX) / c), i1 = Math.floor((r.x1 + 4 - W.minX) / c), j0 = Math.floor((r.z0 - 4 - W.minZ) / c), j1 = Math.floor((r.z1 + 4 - W.minZ) / c);
-            for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) road[j * nx + i] = 1;
-        }
-        const dUrb = chamfer((k) => urbanFlat[k] === 1), dRoad = chamfer((k) => road[k] === 1);
-
-        // Alturas (só em terra): o relevo sobe a partir da cidade e das estradas; a ilha é quase plana.
-        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-            const k = j * nx + i;
-            if (!land[k]) continue;
-            const x = X(i), z = Z(j);
-            let v = this._rawHeight(x, z);
-            v *= Math.min(this._ss(10, 140, dUrb[k] * c), this._ss(6, 45, dRoad[k] * c));
-            if (x > 300 && hypot(x - this.PAO.x, z - this.PAO.z) > this.PAO.r + 40) v = Math.min(v, 1.5) * 0.5;      // ilha: quase plana (a Pedra do Farol, não)
-            v *= this._ss(0, 28, dWater[k] * c);                                      // e desce até o nível do mar na costa
-            if (typeof Lagoa !== 'undefined' && Lagoa.zone(x, z, Lagoa.OUT2 + 8)) v = 0;              // (a Lagoa: aterro plano — orla, avenida e prédios)
-            if (typeof Airport !== 'undefined') { const da = Airport.dist(x, z); if (da < 70) v = Airport.H0 + (v - Airport.H0) * this._ss(0, 70, da); }      // (o aeroporto: platô plano)
-            h[k] = Math.max(0, v);
-        }
-
-        // RELEVO DE VERDADE (Config.relief): o MACIÇO DO MORRO DO VIGIA — platô plano a `corcovado` m em volta do complexo do Cristo (raio Rp) e a
-        // encosta descendo até Rb (inclinação ≤ ~1, sem virar paredão); desvia dos quarteirões planos (autódromo, vila, posto: ficam em
-        // patamar, com a pedra atrás) e desce até o nível do mar na costa. As estradas sobem junto (o relevo as desloca).
-        const RC = Config.relief;
-        if (RC && RC.on && typeof Corcovado !== 'undefined') {
-            const C = Corcovado.C, P = RC.corcovado, Rp = 95, Rb = Rp + 420;
-            this.MASSIF = { x: C.x, z: C.z, r: Rb, top: P };
-            // (o AUTÓDROMO — Speedway.SITES — fica no pé, num patamar plano: a montanha sobe atrás dele)
-            const keep = [];
-            if (typeof Speedway !== 'undefined') for (const q of Speedway.SITES) keep.push(Speedway.footprint(q));
-            const kd = (x, z) => { let m = Infinity; for (const b of keep) m = Math.min(m, Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3]))); return m; };
-            for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-                const k = j * nx + i;
-                if (!land[k]) continue;
-                const x = X(i), z = Z(j), d = hypot(x - C.x, z - C.z);
-                if (d >= Rb) continue;
-                const u = Math.min(1, (Rb - d) / (Rb - Rp)), f = 0.7 * u + 0.3 * u * u * (3 - 2 * u);
-                let m = P * f * (1 + (this._fbm(x / 120, z / 120, 3, 91) - 0.5) * 0.1 * this._ss(Rp, Rp + 60, d));      // (o ruído entra aos poucos: sem degrau em volta do platô)
-                if (d > Rp) m *= this._ss(18, 90, dUrb[k] * c) * this._ss(0, 40, dWater[k] * c) * (keep.length ? this._ss(12, 85, kd(x, z)) : 1);
-                if (m > h[k]) h[k] = m;
-            }
-            this._carveSerra(h, nx, nz, c, X, Z, P);
-        }
+        const dUrb = chamfer((k) => urbanFlat[k] === 1);
+        if (relief) {
+            this.MASSIF = { x: Corcovado.C.x, z: Corcovado.C.z, r: Landform.SKIRT.to, top: Config.relief.corcovado };      // (o maciço do Morro do Vigia)
+            this.H = Landform.build(this, { urban: urbanFlat, distance: { urban: dUrb, water: dWater } });
+            this._cellsFromCorners();
+            if (typeof Landmarks !== 'undefined') this.rock = Landform.raster(Landmarks.rock());               // (a Pedra do Farol: malha própria, mais fina que a grade)
+        } else { this._paintedHills(dUrb); this._cornersFromCells(); }
         this._prof.heights = performance.now() - t0;
         // Inclinação -> paredões; biomas.
-        const R = this.B, cliffS = W.cliffSlope;
-        const hAt = (i, j) => h[Math.max(0, Math.min(nz - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
+        const R = this.B, cliffS = W.cliffSlope, H = this.H, w = nx + 1;
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
             const k = j * nx + i;
             if (!land[k]) { biome[k] = R.SEA; continue; }
-            const x = X(i), z = Z(j), hh = h[k], dwm = dWater[k] * c;
-            const sx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * c), sz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * c), slope = hypot(sx, sz);
+            const x = X(i), z = Z(j), over = this._overRock(x, z, h[k]), hh = over ? (h[k] = over.h) : h[k];
+            const q = j * w + i, sx = (H[q + 1] + H[q + w + 1] - H[q] - H[q + w]) / (2 * c), sz = (H[q + w] + H[q + w + 1] - H[q] - H[q + 1]) / (2 * c), slope = over ? over.slope : hypot(sx, sz);
+            const crag = relief && slope > 0.9, wooded = relief && hh > 14;                                 // (bare rock where no soil holds, the hills of Rio under the Mata Atlântica)
             // CITY = célula inteira dentro da malha urbana; as que só tocam a borda ficam como terreno, por baixo (sem frestas).
             if (urban[k]) { biome[k] = R.CITY; continue; }
             if (slope > cliffS && hh > 5) flags[k] |= 1;
             let b;
             const pao = hypot(x - this.PAO.x, z - this.PAO.z) < this.PAO.r + 30, BE = this.BEACH;
-            if (pao && hh > 6) b = hh > 30 || slope > 0.5 ? R.ROCK : R.FOREST;                                 // (a Pedra do Farol: mata no pé, pedra no alto)
+            if (pao && hh > 6) b = crag || (relief ? hypot((x - this.PAO.x) / 50, (z - this.PAO.z) / 39) < 1 : hh > 30 || slope > 0.5) ? R.ROCK : R.FOREST;      // (a Pedra do Farol: mata no pé, pedra no alto)
             else if (typeof Corcovado !== 'undefined' && hypot(x - Corcovado.C.x, z - Corcovado.C.z) < Corcovado.R + 14) b = R.FOREST;     // (o morro do Cristo: mata fechada)
             else if (typeof Airport !== 'undefined' && Airport.blocks(x, z, 6)) b = R.GRASS;                  // (o aeroporto: gramado)
             else if (Suburbios.zoneAt(x, z)) b = R.GRASS;                                                   // (os bairros a oeste: canteiro, parque do lago)
+            else if (relief && (crag || (hh > 5 && dSea[k] * c < 40))) b = crag || slope > 0.6 ? R.ROCK : R.FOREST;      // (a costa alta é costão: pedra e mata até a água, sem areia)
             else if (dSea[k] * c < 13 || (dSea[k] * c < 40 && x > 184 && x < 300 && Math.abs(z - this.STRIP.cz) < this.STRIP.hz + 60)) b = R.SAND;      // (orla da cidade: praia larga nas baías)
             else if (x > BE.x0 && x < BE.x1 && z < BE.z1 && hh < 8) b = R.SAND;                               // (a praia do sul)
             else if (typeof ZonaSul !== 'undefined' && ZonaSul.coastSand(x, z) && hh < 8) b = R.SAND;          // (a orla em diagonal: areia larga até a Atlântica)
             else if (typeof Lagoa !== 'undefined' && Lagoa.zone(x, z, Lagoa.OUT2 + 4)) b = R.GRASS;           // (a Lagoa: orla de grama, sem brejo nem praia)
-            else if (dLake[k] * c < 11 && hh < 6) b = R.SWAMP;
             else if (x > 300 && !pao) b = R.RESORT;
-            else if (this.MASSIF && hypot(x - this.MASSIF.x, z - this.MASSIF.z) < this.MASSIF.r && hh > 12)      // (o maciço do Morro do Vigia: Mata Atlântica,
-                b = (flags[k] & 1) || slope > 0.95 || (hh > this.MASSIF.top * 0.82 && this._fbm(x / 40, z / 40, 2, 92) > 0.55) ? R.ROCK : R.FOREST;      //  pedra nos paredões e no alto)
-            else if (hh > 36 || (hh > 20 && slope > 0.26) || (flags[k] & 1)) b = R.ROCK;
+            else if (!relief && (hh > 36 || (hh > 20 && slope > 0.26) || (flags[k] & 1))) b = R.ROCK;
             else if (this._inFavela(x, z, hh)) b = R.FAVELA;
+            else if (wooded) b = R.FOREST;
             else {
                 const f = this._fbm(x / 180, z / 180, 3, 41);
                 if (f > 0.55) b = R.FOREST;
@@ -358,6 +323,35 @@ const WorldMap = {
         this._regions();
         this.buildMs = performance.now() - t0;
         console.log(`[MAPA] ${nx}×${nz} células em ${(performance.now() - t0).toFixed(0)} ms | paredões: ${this.cliffRects.length} retângulos`);
+    },
+
+    // `?relevo=0`: the ground is flat and the hills are only painted (light and shade). The hills rise away from the city and the streets.
+    _paintedHills(dUrb) {
+        const W = Config.world, c = W.cell, nx = this.nx, nz = this.nz, h = this.h, road = new Uint8Array(nx * nz);
+        for (const r of CityGrid.roadRects) {                                        // (a favela segue o morro: fica de fora)
+            if (r.flat === false) continue;
+            const i0 = Math.floor((r.x0 - 4 - W.minX) / c), i1 = Math.floor((r.x1 + 4 - W.minX) / c), j0 = Math.floor((r.z0 - 4 - W.minZ) / c), j1 = Math.floor((r.z1 + 4 - W.minZ) / c);
+            for (let j = Math.max(0, j0); j <= Math.min(nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) road[j * nx + i] = 1;
+        }
+        const dRoad = this._chamfer((k) => road[k] === 1);
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+            const k = j * nx + i, x = W.minX + (i + 0.5) * c, z = W.minZ + (j + 0.5) * c;
+            if (!this.land[k]) continue;
+            let v = this._rawHeight(x, z) * Math.min(this._ss(10, 140, dUrb[k] * c), this._ss(6, 45, dRoad[k] * c));
+            if (x > 300 && hypot(x - this.PAO.x, z - this.PAO.z) > this.PAO.r + 40) v = Math.min(v, 1.5) * 0.5;      // ilha: quase plana (a Pedra do Farol, não)
+            v *= this._ss(0, 28, this._dWater[k] * c);                                // e desce até o nível do mar na costa
+            if (typeof Lagoa !== 'undefined' && Lagoa.zone(x, z, Lagoa.OUT2 + 8)) v = 0;              // (a Lagoa: aterro plano — orla, avenida e prédios)
+            if (typeof Airport !== 'undefined') { const da = Airport.dist(x, z); if (da < 70) v = Airport.H0 + (v - Airport.H0) * this._ss(0, 70, da); }      // (o aeroporto: platô plano)
+            h[k] = Math.max(0, v);
+        }
+    },
+    _cellsFromCorners() {
+        const nx = this.nx, H = this.H, w = nx + 1;
+        for (let j = 0, k = 0; j < this.nz; j++) for (let i = 0; i < nx; i++, k++) { const q = j * w + i; this.h[k] = this.land[k] ? (H[q] + H[q + 1] + H[q + w] + H[q + w + 1]) / 4 : 0; }
+    },
+    _cornersFromCells() {
+        const nx = this.nx, nz = this.nz, h = this.h, w = nx + 1, at = (i, j) => h[Math.max(0, Math.min(nz - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
+        for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) this.H[j * w + i] = (at(i - 1, j - 1) + at(i, j - 1) + at(i - 1, j) + at(i, j)) / 4;
     },
 
     _inFavela(x, z, hh) {
@@ -395,43 +389,6 @@ const WorldMap = {
         }
         this.cliffRects = out;
         CityGrid.addObstacles(out);
-    },
-
-    // A ESTRADA DA SERRA do Morro do Vigia (Corcovado.serraPath) ESCAVADA no maciço: o chão sob ela segue uma rampa contínua, do pé (a altura
-    // do chão ali) até o platô (P) onde ela entra nele; numa faixa de 8 u de cada lado do eixo o chão é o da rampa, e até 16 u ele volta ao
-    // relevo. Entre dois lances do zigue-zague fica o degrau do paredão (fora da pista). O PÉ DO BONDINHO (Corcovado.CABLE.a) ganha um
-    // patamar plano na altura do chão do pé.
-    _carveSerra(h, nx, nz, c, X, Z, P) {
-        const C = Corcovado, S = C.serraPath(), cum = [0];
-        for (let i = 1; i < S.length; i++) cum.push(cum[i - 1] + hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]));
-        let sTop = cum[cum.length - 1];
-        for (let i = 0; i < S.length; i++) if (hypot(S[i][0] - C.C.x, S[i][1] - C.C.z) <= 92) { sTop = cum[i]; break; }
-        const W = Config.world, idx = (x, z) => Math.max(0, Math.min(nz - 1, Math.floor((z - W.minZ) / c))) * nx + Math.max(0, Math.min(nx - 1, Math.floor((x - W.minX) / c)));
-        const h0 = Math.min(h[idx(S[0][0], S[0][1])], h[idx(S[0][0], S[0][1] - 20)]), prof = (s) => h0 + (P - h0) * Math.min(1, s / sTop);      // (o pé: a altura do patamar ao lado — a estrada que chega não sobe degrau)
-        const CORE = 8, BLEND = 16;
-        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-        for (const p of S) { x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[1]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[1]); }
-        const i0 = Math.max(0, Math.floor((x0 - BLEND - W.minX) / c)), i1 = Math.min(nx - 1, Math.floor((x1 + BLEND - W.minX) / c));
-        const j0 = Math.max(0, Math.floor((z0 - BLEND - W.minZ) / c)), j1 = Math.min(nz - 1, Math.floor((z1 + BLEND - W.minZ) / c));
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-            const x = X(i), z = Z(j), k = j * nx + i;
-            let bd = Infinity, bs = 0;
-            for (let q = 0; q + 1 < S.length; q++) {
-                const a = S[q], b = S[q + 1], sx = b[0] - a[0], sz = b[1] - a[1], L2 = sx * sx + sz * sz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * sx + (z - a[1]) * sz) / L2));
-                const d = hypot(x - a[0] - sx * t, z - a[1] - sz * t);
-                if (d < bd) { bd = d; bs = cum[q] + t * Math.sqrt(L2); }
-            }
-            if (bd >= BLEND) continue;
-            const r = prof(bs), w = bd <= CORE ? 1 : 1 - this._ss(CORE, BLEND, bd);
-            h[k] = h[k] + (r - h[k]) * w;
-        }
-        // o patamar do pé do bondinho
-        const A = C.CABLE.a, hA = h[idx(A[0] + 14, A[1])];
-        for (let j = 0; j < nz; j++) {
-            const z = Z(j); if (Math.abs(z - A[1]) > 16) continue;
-            for (let i = 0; i < nx; i++) { const x = X(i); if (Math.abs(x - A[0]) > 16) continue; const d = Math.max(Math.abs(x - A[0]) - 8, Math.abs(z - A[1]) - 7, 0), w = 1 - this._ss(0, 8, d); h[j * nx + i] += (hA - h[j * nx + i]) * w; }
-        }
-        this._serraInfo = { h0, sTop: +sTop.toFixed(0), grade: +((P - h0) / sTop).toFixed(2) };
     },
 
     _regions() {
@@ -526,11 +483,37 @@ const WorldMap = {
     },
     biomeAt(x, z) { const k = this.index(x, z); return k < 0 ? this.B.SEA : this.biome[k]; },
     isLand(x, z) { const k = this.index(x, z); return k >= 0 && this.land[k] === 1; },
+    // Slope of the terrain (dh/dx, dh/dz) at (x, z), smooth across the cells (from the corners round it); null where it is level.
+    gradient(x, z) {
+        const W = Config.world, c = W.cell, w = this.nx + 1, H = this.H, fx = Math.max(0, Math.min(this.nx - 1e-6, (x - W.minX) / c)), fz = Math.max(0, Math.min(this.nz - 1e-6, (z - W.minZ) / c));
+        const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, i0 = Math.max(0, i - 1), i2 = Math.min(this.nx, i + 2), j0 = Math.max(0, j - 1) * w, j1 = j * w, j2 = j1 + w, j3 = Math.min(this.nz, j + 2) * w;
+        const a = H[j1 + i], b = H[j1 + i + 1], d = H[j2 + i], e = H[j2 + i + 1];
+        const g = this._grad || (this._grad = [0, 0]), k = 1 / (2 * c);
+        g[0] = ((b - H[j1 + i0]) * (1 - u) * (1 - v) + (H[j1 + i2] - a) * u * (1 - v) + (e - H[j2 + i0]) * (1 - u) * v + (H[j2 + i2] - d) * u * v) * k;
+        g[1] = ((d - H[j0 + i]) * (1 - u) * (1 - v) + (e - H[j0 + i + 1]) * u * (1 - v) + (H[j3 + i] - a) * (1 - u) * v + (H[j3 + i + 1] - b) * u * v) * k;
+        return Math.abs(g[0]) + Math.abs(g[1]) < 0.01 ? null : g;
+    },
+    // The Pedra do Farol above the terrain of a cell at (x, z): its height and slope there, or null.
+    _overRock(x, z, ground) {
+        const R = this.rock;
+        if (!R || x < R.x0 + 2 || x > R.x1 - 2 || z < R.z0 + 2 || z > R.z1 - 2) return null;
+        const at = (u, v) => Landform.onRaster(R, u, v), h = at(x, z);
+        return h > ground ? { h, slope: hypot(at(x + 2, z) - at(x - 2, z), at(x, z + 2) - at(x, z - 2)) / 4 } : null;
+    },
+    rock: null,                            // the Pedra do Farol as heights every 1 u (Landform.raster), over the grid of the terrain
+    // Height of the ground one stands on (u): the terrain, or the rock above it.
     heightAt(x, z) {
-        const W = Config.world, c = W.cell, fx = (x - W.minX) / c - 0.5, fz = (z - W.minZ) / c - 0.5;
-        const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, nx = this.nx, nz = this.nz;
-        const g = (a, b) => this.h[Math.max(0, Math.min(nz - 1, b)) * nx + Math.max(0, Math.min(nx - 1, a))];
-        return (g(i, j) * (1 - tx) + g(i + 1, j) * tx) * (1 - tz) + (g(i, j + 1) * (1 - tx) + g(i + 1, j + 1) * tx) * tz;
+        const h = this.gridAt(x, z), R = this.rock;
+        return R && x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1 ? Math.max(h, Landform.onRaster(R, x, z)) : h;
+    },
+    // The terrain as it is drawn: two flat triangles per cell, split from (x0, z1) to (x1, z0) (MeshBatch.top).
+    gridAt(x, z) {
+        const W = Config.world, c = W.cell, fx = Math.max(0, Math.min(this.nx - 1e-6, (x - W.minX) / c)), fz = Math.max(0, Math.min(this.nz - 1e-6, (z - W.minZ) / c));
+        const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, w = this.nx + 1, H = this.H, k = j * w + i;
+        const h01 = H[k + w], h10 = H[k + 1];
+        if (u + v <= 1) { const h00 = H[k]; return h00 + (h10 - h00) * u + (h01 - h00) * v; }
+        const h11 = H[k + w + 1];
+        return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
     },
 
     // Brilho do relevo em (x, z) para tingir o chão urbano que segue o morro (favela): >1 = voltado ao sol, <1 = sombra.

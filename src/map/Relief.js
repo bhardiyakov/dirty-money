@@ -39,6 +39,14 @@ const Relief = {
 		o._gl = o._gl === undefined ? t : o._gl + (t - o._gl) * k;
 		return o._gl;
 	},
+	// Writes the normal of the terrain at (x, z) into N[o..o+2] (left as it is where the ground is level): the light of the sun on the hills.
+	tilt(N, o, x, z) {
+		if (!this.on || !WorldMap.inWorld(x, z)) return;
+		const g = WorldMap.gradient(x, z);
+		if (!g) return;
+		const k = Config.relief.scale, gx = g[0] * k, gz = g[1] * k, l = 1 / Math.hypot(gx, 1, gz);
+		N[o] = -gx * l; N[o + 1] = l; N[o + 2] = -gz * l;
+	},
 	slope(x, z, dx, dz) {
 		if (!this.on) return 0;
 		const e = 1.5;

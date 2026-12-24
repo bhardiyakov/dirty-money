@@ -70,6 +70,8 @@ const Trees3D = {
             case 'palm': return urban && h < 0.55 ? 'imperial' : 'palm';
             // PINHEIRO e CIPRESTE são exóticos: só no Alto da Serra (a araucária, o nativo) e nas praças da cidade; no mato, as nativas
             case 'pine': return typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'serra' ? (h < 0.6 ? 'araucaria' : 'pine') : h < 0.4 ? 'jungle' : h < 0.7 ? 'juca' : h < 0.85 ? 'mango' : 'oak';
+            // (the araucária grows on the cold plateaus, not on the hills of Rio: there it is a jerivá palm or a forest tree coming out of the canopy)
+            case 'araucaria': return typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'serra' ? 'araucaria' : h < 0.6 ? 'palm' : 'jungle';
             case 'cypress': return urban || (typeof Bairros !== 'undefined' && Bairros.zoneAt(x, z) === 'serra') ? 'cypress' : 'juca';
             case 'rock': case 'boulder': return h < 0.5 ? 'rock' : 'rockB';
             case 'bush': return h < 0.76 ? 'bush' : h < 0.9 ? 'bushR' : 'bushY';
@@ -948,15 +950,15 @@ const Trees3D = {
                 break;
             }
             case 'pine': case 'cypress': {
-                const cy = model === 'cypress';
-                B.cyl(g, [0, 0, 0], [0, cy ? 1.2 : 1.6, 0], 0.22, 0.18, 6, trunk, dark);
-                if (cy) B.blob(g, [0, 3.6, 0], [0.95, 2.8, 0.95], [0.2, 0.36, 0.2], R, 0.12, sMain);
-                else for (let k = 0; k < 4; k++) B.cone(g, [0, 1.3 + k * 1.35, 0], 2.0 - k * 0.42, 2.2 - k * 0.2, 8, [0.17, 0.34, 0.2], R);
+                const cy = model === 'cypress', col = [0.2, 0.31, 0.18], cells = ['feather1', 'feather0'];
+                B.cyl(g, [0, 0, 0], [0, cy ? 2.6 : 6.2, 0], 0.22, cy ? 0.16 : 0.06, 6, trunk, dark, B.BARK);
+                if (cy) B.crown(g, [0, 3.6, 0], [0.95, 2.8, 0.95], R, { cells, n: 24, size: 1.15, col, core: 0.86, sub: sMain, lumps: 4 });
+                else for (let k = 0; k < 5; k++) { const r = 2.0 - k * 0.38; B.crown(g, [0, 1.7 + k * 1.15, 0], [r, 0.62, r], R, { cells, n: 11 - k * 1.7, size: 1.45 - k * 0.12, col, flat: 0.3, core: 0.62, lumps: 3 }); }
                 break;
             }
             case 'araucaria': {                                                            // pinheiro-do-paraná: o candelabro — galhos em taça com tufos nas pontas
                 B.cyl(g, [0, 0, 0], [0, 8.4, 0], 0.3, 0.14, 6, [0.42, 0.32, 0.24], dark);
-                const cc = [0.17, 0.33, 0.16], FR = this.PARTS.far;                         // (de LONGE: um andar de galhos, cada um numa peça só)
+                const cc = [0.19, 0.29, 0.17], FR = this.PARTS.far;                         // (de LONGE: um andar de galhos, cada um numa peça só)
                 if (FR) {
                     for (let k = 0; k < 7; k++) {
                         const a = k / 7 * Math.PI * 2, tip = [Math.cos(a) * 2.6, 7.1, Math.sin(a) * 2.6];
@@ -970,9 +972,9 @@ const Trees3D = {
                     const a = k / 7 * Math.PI * 2 + t * 0.45, y0 = 6.2 + t * 1.2, r = 2.8 - t * 0.9, tip = [Math.cos(a) * r, y0 + 1.0 - t * 0.2, Math.sin(a) * r];
                     B.cyl(g, [0, y0, 0], [Math.cos(a) * r * 0.6, y0 - 0.1, Math.sin(a) * r * 0.6], 0.08, 0.06, 4, [0.4, 0.3, 0.22], dark);
                     B.cyl(g, [Math.cos(a) * r * 0.6, y0 - 0.1, Math.sin(a) * r * 0.6], tip, 0.06, 0.04, 4, [0.4, 0.3, 0.22], dark);
-                    B.blob(g, tip, [0.8, 0.32, 0.8], cc, R, 0.22, t === 0 && k < 2 ? sMain : 1);
+                    B.crown(g, tip, [0.8, 0.4, 0.8], R, { cells: ['feather1'], n: 5, size: 1.05, col: cc, flat: 0.25, core: 0.7, sub: t === 0 && k < 2 ? sMain : 1, lumps: 2 });
                 }
-                B.blob(g, [0, 8.6, 0], [0.9, 0.4, 0.9], cc, R, 0.2, 1);
+                B.crown(g, [0, 8.6, 0], [0.9, 0.45, 0.9], R, { cells: ['feather1'], n: 6, size: 1.05, col: cc, flat: 0.25, core: 0.7, lumps: 2 });
                 break;
             }
             case 'palm': {

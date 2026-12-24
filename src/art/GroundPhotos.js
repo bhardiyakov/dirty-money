@@ -29,10 +29,11 @@ const GroundPhotos = {
 	// TERRENO do mundo grande (render/TerrainSplat.js): uma camada de foto por tipo de chão (TerrainSplat.IDS), período em METROS,
 	// cor alvo, a camada de variação (grama com falhas de terra) e as leiras das roças (rows = leiras por ladrilho).
 	TERRAIN: {
-		sand: { id: 'coast_sand_01', m: 10, c: '#c6b89c' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: null, dark: 0.7 },
-		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: null },
+		sand: { id: 'coast_sand_01', m: 10, c: '#c6b89c' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: '#4b4030' },
+		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: '#7d756b', grey: 0.8 },
 		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },
+		face: { id: 'marble_cliff_05', m: 20, c: null },                 // (a cliff seen from the front: the walls of bare rock — TerrainSplat.granite)
 	},
 	// PAVING of the streets and sidewalks (tools/paving: tiles of 4 u painted for the game after the ones of Rio, used as they are). `nor`: the
 	// file with the relief, when it is another one's. SIDEWALKS: the ones a block may have (CityGrid.pavingOf), each in its own material.
@@ -159,6 +160,8 @@ const GroundPhotos = {
 		let nd = null;
 		const nim = this.nors[T.id];
 		if (nim) { g.drawImage(nim, 0, 0, size, size); nd = g.getImageData(0, 0, size, size).data; }
+		// (grey: a photo toned far from its own hue turns its grey stones into the opposite one — it goes to grey first)
+		if (T.grey) for (let i = 0; i < d.length; i += 4) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; for (let c = 0; c < 3; c++) d[i + c] += (l - d[i + c]) * T.grey; }
 		const m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; }
 		const tc = T.c ? [1, 3, 5].map((o) => parseInt(T.c.substr(o, 2), 16)) : m.map((v) => v / N), gain = m.map((v, c) => tc[c] / Math.max(1, v / N)) .map((x) => x * (T.dark || 1));
 		const L = [-0.42, 0.5, 0.76], Ll = Math.hypot(...L); L[0] /= Ll; L[1] /= Ll; L[2] /= Ll;
@@ -172,7 +175,24 @@ const GroundPhotos = {
 			d[i] = Math.max(0, Math.min(255, r)); d[i + 1] = Math.max(0, Math.min(255, gg)); d[i + 2] = Math.max(0, Math.min(255, b)); d[i + 3] = 255;
 		}
 		cv.width = cv.height = 0;
+		this._even(d, size);
 		return d;
+	},
+	// What is broader than an eighth of the photo (a darker corner, a band across it) is what draws a lattice over a hill when the tile repeats:
+	// it goes out, and only the grain stays.
+	_even(d, size, amount = 0.85) {
+		const B = 8, s = size / B, lum = new Float32Array(B * B), mod = (v) => (v + B) % B;
+		for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4; lum[Math.floor(y / s) * B + Math.floor(x / s)] += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+		const mean = lum.reduce((a, v) => a + v, 0) / lum.length;
+		if (!mean) return;
+		for (let y = 0; y < size; y++) {
+			const fy = (y + 0.5) / s - 0.5, j = Math.floor(fy), v = fy - j, r0 = mod(j) * B, r1 = mod(j + 1) * B;
+			for (let x = 0; x < size; x++) {
+				const fx = (x + 0.5) / s - 0.5, k = Math.floor(fx), u = fx - k, a = mod(k), b = mod(k + 1);
+				const l = (lum[r0 + a] * (1 - u) + lum[r0 + b] * u) * (1 - v) + (lum[r1 + a] * (1 - u) + lum[r1 + b] * u) * v, gain = 1 + (mean / Math.max(mean * 0.3, l) - 1) * amount, i = (y * size + x) * 4;
+				for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, d[i + c] * gain);
+			}
+		}
 	},
 
 	// Pinta a foto do tipo `kind` como base do ladrilho `t` (CityTile). false = sem foto (o pintor segue com a base desenhada).

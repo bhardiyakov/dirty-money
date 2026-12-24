@@ -34,24 +34,18 @@ const RuralRoads = {
     NET: [
         // ---- estradas de terra
         { id: 'D1', cls: 'dirt', name: 'Estrada da Favela', pts: [{ on: 'R4', near: [-600, 192] }, { on: 'VALAO', near: [-600, 342] }] },
-        // (rente à borda oeste do autódromo, onde o chão é o patamar plano dele; termina no pé da ESTRADA DA SERRA, que sobe o morro em
-        //  zigue-zague: Corcovado.serraPath)
-        { id: 'D5', cls: 'dirt', name: 'Estrada da Serra do Meio', pts: [{ on: 'R4', near: [-975, 190] }, [-1004, 330]] },      // (o resto: D5B, reto, abaixo)
-        { id: 'D6', cls: 'dirt', name: 'Estrada do Sítio', pts: [{ on: 'R2', near: [-1190, 400] }, { on: 'D5', near: [-1030, 400] }] },
+        // (até a borda oeste do autódromo; dali segue reta, no patamar plano dele, até o pé do bondinho do Cristo: _serra)
+        { id: 'D5', cls: 'dirt', name: 'Estrada da Serra do Meio', pts: [{ on: 'R4', near: [-975, 190] }, [-1004, 330]] },
+        { id: 'D6', cls: 'dirt', name: 'Estrada do Sítio', pts: [{ on: 'R2', near: [-1180, 268] }, [-1080, 292], { on: 'D5', near: [-1004, 330] }] },
         { id: 'D7', cls: 'dirt', name: 'Estrada do Valão', pts: [{ on: 'R6', near: [-780, 342] }, { on: 'VALAO', near: [-660, 342] }] },
-        { id: 'D11', cls: 'dirt', name: 'Estrada do Lago Norte', pts: [[-1075, 790], [-1040, 850], { on: 'R1', near: [-1000, 915] }] },      // (do alto da serra; não desce mais o paredão)
         { id: 'D12', cls: 'dirt', name: 'Estrada da Serra Norte', pts: [{ on: 'R1', near: [-560, 890] }, [-520, 1000], [-430, 1060], [-336, 1080], [-294, 1080]] },
         // ---- caminhos (trilhas de terra estreitas e sinuosas; todas ligam duas vias — nada de beco sem saída)
         { id: 'T1', cls: 'trail', name: 'Trilha do Morro do Norte', pts: [{ on: 'R6', near: [-779, 700] }, [-700, 760], [-630, 800], [-600, 845], { on: 'R1', near: [-600, 885] }] },
-        { id: 'T2', cls: 'trail', name: 'Trilha da Serra do Meio', pts: [{ on: 'R4', near: [-920, 188] }, [-970, 290], [-1070, 300], { on: 'D5', near: [-1028, 330] }] },
-        { id: 'T3', cls: 'trail', name: 'Trilha do Lago Norte', pts: [{ on: 'D11', near: [-1075, 800] }, [-930, 830], [-850, 780], { on: 'R6', near: [-786, 770] }] },
         { id: 'T4', cls: 'trail', name: 'Caminho da Serra do Sul', pts: [{ on: 'R3', near: [-560, -895] }, [-650, -970], [-800, -990], { on: 'R3', near: [-880, -800] }] },
         { id: 'T6', cls: 'trail', name: 'Caminho da Praia', pts: [{ on: 'R3', near: [-500, -850] }, [-470, -1010], { on: 'R3', near: [-420, -925] }] },
         { id: 'T7', cls: 'trail', name: 'Trilha do Morro Leste', pts: [{ on: 'R1', near: [-470, 880] }, [-400, 790], [-336, 760], [-294, 760]] },
         { id: 'T8', cls: 'trail', name: 'Trilha da Serra do Oeste', pts: [{ on: 'R2', near: [-1195, 700] }, [-1280, 620], [-1290, 480], { on: 'R2', near: [-1192, 430] }] },
         { id: 'T9', cls: 'trail', name: 'Trilha do Mirante', pts: [{ on: 'R1', near: [-720, 895] }, [-730, 1000], [-650, 1090], [-560, 1085], { on: 'D12', near: [-515, 1010] }] },
-        // ---- o Corcovado (o Cristo no alto: Landmarks)
-        { id: 'T11', cls: 'serra', name: 'Estrada do Morro do Vigia', pts: [{ on: 'SERRA', near: [-908, 682] }, [-900, 700], [-898, 750], [-905, 790], { on: 'T3', near: [-893, 805] }] },      // (do platô — a serra chega do pé do morro — para o norte, até a trilha do lago)
     ],
 
     routes: {},             // id → [[x, z], ...] (o traçado final)
@@ -73,21 +67,7 @@ const RuralRoads = {
             return out;
         };
         for (const [id, streets] of Object.entries(this.ATLAS)) { this.routes[id] = RoadAtlas.line(...streets); this._stampProx(this.routes[id]); }
-        // A ESTRADA DA SERRA do Morro do Vigia: traçado exato (as curvas fechadas não saem do A*), do pé — o fim da Estrada da Serra do
-        // Meio — até a praça do portão; o relevo é escavado ao longo dela (WorldMap.buildTerrain).
-        if (typeof Corcovado !== 'undefined' && Config.relief && Config.relief.on) {
-            const sp = Corcovado.serraPath();
-            this.routes.SERRA = sp;
-            P.addPath(sp, 'serra', { name: 'Estrada do Morro do Vigia' });
-            this._stampProx(sp);
-            // o fim da Estrada da Serra do Meio, RETO e rente à borda oeste do autódromo (o chão ali é o patamar plano dele): do fim do
-            // trecho traçado (D5) até o pé da serra
-            const tail = []; for (let z = 330; z < sp[0][1]; z += 12) tail.push([-1004, z]);
-            tail.push([-1004, sp[0][1] - 8], sp[0].slice());
-            this.routes.D5B = tail;
-            P.addPath(tail, 'dirt', { name: 'Estrada da Serra do Meio' });
-            this._stampProx(tail);
-        }
+        if (Config.relief && Config.relief.on) this._serra(P);
         for (const r of this.NET) {
             const S = this.STYLE[r.cls], W = [], fixed = [];
             link(r.pts).forEach((w, i, pts) => {
@@ -107,6 +87,26 @@ const RuralRoads = {
         }
         this.buildMs = performance.now() - t0;
         console.log(`[ESTRADAS] ${this.NET.length - fails} vias do interior (${P.paths.reduce((sum, q) => sum + this._len(q.pts), 0).toFixed(0)} u) em ${this.buildMs.toFixed(0)} ms`);
+    },
+
+    // The massif of the Cristo: the road up to the statue (Corcovado.serraPath: exact, no search) and the end of the Estrada da Serra do Meio,
+    // straight along the racetrack to the foot of the cable car. Both end in a turning circle.
+    _serra(P) {
+        const up = Corcovado.serraPath(), L = Corcovado.LOOP, x = Corcovado.CABLE.a[0] + 14, z1 = Corcovado.CABLE.a[1] - 28, along = [];
+        for (let z = 330; z < z1; z += 12) along.push([x, z]);
+        along.push([x, z1]);
+        this._exact(P, 'SERRA', up, 'serra', Corcovado.ROAD); this._turning(P, up, L.x, L.z, L.r, 'serra', Corcovado.ROAD);
+        this._exact(P, 'D5B', along, 'dirt', 'Estrada da Serra do Meio'); this._turning(P, along, x, z1 + 9, 9, 'dirt', 'Estrada da Serra do Meio');
+    },
+    _exact(P, id, pts, cls, name) { this.routes[id] = pts; P.addPath(pts, cls, { name }); this._stampProx(pts); },
+    // A turning circle round (x, z) at the end of a way: two half turns between the way and the far side (no dead end: RoadPlan prunes those).
+    _turning(P, way, x, z, r, cls, name) {
+        const end = way[way.length - 1], a0 = Math.atan2(end[1] - z, end[0] - x);
+        for (const side of [1, -1]) {
+            const pts = [end.slice()];
+            for (let k = 1; k <= 8; k++) pts.push([x + Math.cos(a0 + side * Math.PI * k / 8) * r, z + Math.sin(a0 + side * Math.PI * k / 8) * r]);
+            P.addPath(pts, cls, { name });
+        }
     },
 
     _len(P) { let L = 0; for (let i = 1; i < P.length; i++) L += hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; },
