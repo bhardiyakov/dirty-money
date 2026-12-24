@@ -697,7 +697,10 @@ class Combat {
 
             b.px = b.x; b.pz = b.z; b.py = b.y;
             b.x += b.vx * dt; b.z += b.vz * dt;
-            if (b.follow) b.y = Combat.ground(b.x, b.z) + b.rel; else b.y += b.vy * dt;
+            if (b.follow) {                                                    // (along the relief; off the edge of a cliff, or into one, straight on)
+                const y = Combat.ground(b.x, b.z) + b.rel;
+                if (Math.abs(y - b.y) > hypot(b.vx, b.vz) * dt * Config.world.cliffSlope) b.follow = false; else b.y = y;
+            } else b.y += b.vy * dt;
             const step = hypot(b.vx * dt, b.vz * dt, b.y - b.py);
             b.left -= step;
 

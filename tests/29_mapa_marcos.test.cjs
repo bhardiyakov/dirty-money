@@ -19,7 +19,16 @@ module.exports = {
                 pao: WorldMap.isLand(P.x, P.z) && WorldMap.biomeAt(P.x, P.z) === B.ROCK && WorldMap.heightAt(P.x, P.z) > 25,
                 corcovado: (() => { let h = 0; for (let x = -1080; x <= -870; x += 10) for (let z = 630; z <= 840; z += 10) h = Math.max(h, WorldMap.heightAt(x, z)); return h > 40; })(),
                 beach: WorldMap.biomeAt(100, -960) === B.SAND,
-                paoSolid: CityGrid.obstaclesAround(P.x, P.z, 10).some((o) => o.x0 < P.x && o.x1 > P.x && o.z0 < P.z && o.z1 > P.z),
+                // on foot nobody gets up there (combat/Falls.js): the height reached going straight at it from 24 sides
+                paoOnFoot: Math.max(...Array.from({ length: 24 }, (_, k) => {
+                    let x = P.x + Math.sin(k * Math.PI / 12) * 110, z = P.z + Math.cos(k * Math.PI / 12) * 110, top = 0;
+                    for (let i = 0; i < 1600; i++) {
+                        const d = Math.hypot(P.x - x, P.z - z) || 1, vx = (P.x - x) / d * 3, vz = (P.z - z) / d * 3, p = { x: x + vx * 0.05, z: z + vz * 0.05 };
+                        Falls.step(x, z, p, vx, vz, true); x = p.x; z = p.z; top = Math.max(top, Relief.ground(x, z));
+                    }
+                    return top;
+                })),
+                paoTop: Relief.ground(P.x, P.z),
                 onPier: !!pier && MapGeo.onDock((pier.x0 + pier.x1) / 2, (pier.z0 + pier.z1) / 2),
                 hwyLagoa: roads(/Via Expressa da Lagoa/).length, express: RoadPlan.edges.filter((e) => e.express).length,
                 trilha: roads(/Estrada do Morro do Vigia/).length,
@@ -34,7 +43,7 @@ module.exports = {
         c.eq(s.pois, 2, 'pontos no mapa: Cristo, bondinho');
         c.eq(s.missing.join(','), '', 'todo tipo de ponto do mapa tem ícone');
         c.eq(s.lagoa, 'água', 'a Lagoa a oeste do Centro');
-        c.ok(s.pao && s.paoSolid, 'Pedra do Farol: penedo de pedra, alto e sólido');
+        c.ok(s.pao && s.paoTop > 100 && s.paoOnFoot < 30, `Pedra do Farol: penedo de pedra, alto (${s.paoTop.toFixed(0)} m), e a pé ninguém passa dos ${s.paoOnFoot.toFixed(0)} m`);
         c.ok(s.corcovado && s.beach, 'Corcovado alto e a areia da praia do sul');
         c.ok(s.onPier, 'anda-se no píer como em terra');
         c.ok(s.hwyLagoa > 2 && s.express > 5, `Via Expressa da Lagoa (${s.hwyLagoa} trechos com as agulhas; ${s.express} de pista expressa)`);

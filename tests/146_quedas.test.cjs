@@ -60,11 +60,13 @@ function helpers() {
 		for (const k of calls) delete gl[k];
 		return i;
 	};
-	H.place = async (x, z) => {
+	// (yaw: where the camera looks — it stays behind him; who is out of the picture falls without the physical body)
+	H.place = async (x, z, yaw) => {
 		if (pl.rag) pl.rag._finish(false);
 		if (game.activeCar) { game.activeCar.setControlled(false); game.activeCar = null; game.mode = 'player'; }
 		game.death = null; pl._collapsed = false; pl.frozen = false; pl.hp = pl.maxHp; pl.armor = 0; pl.invulnerable = false; pl.setCrouch(false); pl.setVisible(true); H.move = null;
-		pl.teleport(new BABYLON.Vector3(x, 0, z)); game.camera.snapTo(pl.position);
+		pl.teleport(new BABYLON.Vector3(x, 0, z)); if (yaw !== undefined) game.camera.yaw = game.camera.userYaw = FootCamera.yaw = yaw;
+		game.camera.snapTo(pl.position);
 		await H.frames(30);
 	};
 	// An edge with between `lo` and `hi` metres under it and level ground on top: where to stand 5 m before it, which way to go, how high it is.
@@ -175,16 +177,18 @@ module.exports = {
 		// ------------------------------------------------------------------ a pedestrian
 		const N = await page.evaluate(async () => {
 			const { low } = __E, pl = game.player;
-			await __H.place(low.x - low.dx * 4, low.z - low.dz * 4);
+			await __H.place(low.x - low.dx * 4, low.z - low.dz * 4, Math.atan2(low.dx, low.dz));
 			pl.invulnerable = true;
 			const crowd = game.npcManager, people = crowd.npcs.filter((n) => n.alive && n.actor && !n.rag && !n.downed), at = { x: low.x + low.dx * 4.5, z: low.z + low.dz * 4.5 };
-			const put = (n) => { n.enterFree(); n.freeAnim = 'idle'; n.transform.position.set(at.x, 0, at.z); n.actor.setPosition(at.x, at.z); n.actor.play('idle', 'none'); Char3D._pick = 0; };
+			// (the one chosen — crowd.focus — is not taken back to the pool)
+			const put = (n) => { crowd.focus = n; n.enterFree(); n.freeAnim = 'idle'; n.transform.position.set(at.x, 0, at.z); n.actor.setPosition(at.x, at.z); n.actor.play('idle', 'none'); Char3D._pick = 0; };
 			for (let i = 0; i < 4; i++) { const n = crowd.recruit(); if (n) people.unshift(n); }			// (hardly anybody walks up here)
-			// (whose 3D model is there: it is built bit by bit once someone is in sight)
-			const ready = (n) => { const C = Char3D.npcs.get(n.actor); return !!(C && C.model && C.model.ready); };
+			// (whose 3D model is there and in sight: it is built bit by bit)
+			const ready = (n) => !!Char3D.shownOf(n.actor);
 			let npc = null;
 			for (let i = 0; i < 80 && !npc; i++) {
 				const n = people[Math.floor(i / 8) % people.length];
+				if (!crowd.npcs.includes(n)) continue;
 				put(n); await __H.frames(10); await new Promise((next) => setTimeout(next, 30));
 				if (ready(n)) npc = n;
 			}
@@ -197,6 +201,7 @@ module.exports = {
 				if (states[states.length - 1] !== npc.fsm.name) states.push(npc.fsm.name);
 			});
 			const p = npc.transform.position;
+			crowd.focus = null;
 			r.screams = AudioFX.screams - screams;
 			return { ...r, lost: (hp - npc.hp) / npc.maxHp, alive: npc.alive, down: y0 - Relief.ground(p.x, p.z), states: states.join(' > '), downed: !!npc.downed };
 		});

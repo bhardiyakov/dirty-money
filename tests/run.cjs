@@ -46,6 +46,7 @@ function shard(tests, k, n) {
     if (quick && !process.env.SOAK_SECONDS) process.env.SOAK_SECONDS = '60';
     const files = fs.readdirSync(__dirname).filter((f) => /^\d+_.+\.test\.cjs$/.test(f)).sort();
     let tests = files.map((f) => require(path.join(__dirname, f))).filter((t) => !only.length || only.some((o) => t.name.includes(o)));
+    for (const o of only) if (!tests.some((t) => t.name.includes(o))) { console.log(`✗ nenhum teste se chama "${o}" (vale o nome dentro do arquivo, sem o número)`); process.exit(2); }
     const sh = (args.find((a) => a.startsWith('--shard=')) || '').match(/^--shard=(\d+)\/(\d+)$/);
     if (sh) {
         const k = +sh[1], n = +sh[2], r = shard(tests, k, n);
