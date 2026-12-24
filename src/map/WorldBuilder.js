@@ -192,6 +192,7 @@ class WorldBuilder {
 
         M.roofs = {};
         for (const k of Object.keys(T.roofs)) M.roofs[k] = this._mat('roof_' + k, T.roofs[k]);
+        M.roofs.clay = this._mat('roof_clay', GroundPhotos.clay(this.scene));                 // the houses (_hip): the tone is the vertex colour
         if (T.machine) { M.machtop = this._mat('machtop', T.machine.top); M.machside = this._mat('machside', T.machine.side); }      // casas de máquinas (HD)
 
         M.facades = {};
@@ -915,7 +916,7 @@ class WorldBuilder {
                 if (Config.light.contactAO !== false) this._contactAO(lot, blk);
 
                 // Telhado: em polígonos (render/Roofs3D.js — o relevo, as peças e o nível de detalhe) ou o ladrilho de 8 u da textura.
-                if (lot.casa) this._hip(lot, H, this._batch('trim', x0, z0));                 // CASA do bairro: telhado de 4 águas de telha
+                if (lot.casa) this._hip(lot, H, trim, this._batch('roof_clay', x0, z0));      // CASA do bairro: telhado de 4 águas de telha
                 else if (typeof Roofs3D !== 'undefined' && Roofs3D.on) Roofs3D.add(lot, H + (MeshBatch.anchor ? MeshBatch.anchor.h : 0), blk.district === 'favela');
                 else this._batch('roof_' + lot.roof, x0, z0).top(x0, z0, x1, z1, H,
                     (x, z) => [x / 8 + ro, -z / 8 + ro]);
@@ -989,31 +990,36 @@ class WorldBuilder {
         if (typeof NightLights !== 'undefined' && NightLights.beacon) NightLights.beacon(mx, top + 3.4 + mh, mz);
     }
 
-    // TELHADO DE 4 ÁGUAS (a casa brasileira: telha cerâmica, beiral de 0,55 u). A cumeeira corre no lado comprido; as águas compridas
-    // são trapézios e as das pontas, triângulos — 6 triângulos e o forro do beiral, no lote 'trim' (cor por vértice, sem textura).
-    _hip(lot, H, trim) {
-        const o = 0.55, X0 = lot.x0 - o, X1 = lot.x1 + o, Z0 = lot.z0 - o, Z1 = lot.z1 + o, h = Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 77);
-        const tone = [[0.66, 0.32, 0.2], [0.58, 0.27, 0.17], [0.72, 0.4, 0.26], [0.5, 0.28, 0.2], [0.62, 0.36, 0.25]][Math.floor(h * 5)];
-        const k = (f) => tone.map((c) => c * f), alongX = X1 - X0 >= Z1 - Z0, half = (alongX ? Z1 - Z0 : X1 - X0) / 2, top = H + half * 0.4, y = H;
-        const s = half * 0.4, nl = 1 / Math.hypot(s, half), ny = half * nl, nh = s * nl;          // normal das águas: (±nh, ny) pela inclinação
-        if (alongX) {
-            const zc = (Z0 + Z1) / 2, r0 = X0 + half, r1 = X1 - half;
-            trim.tri([X0, y, Z0], [X1, y, Z0], [r1, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92)); trim.tri([X0, y, Z0], [r1, top, zc], [r0, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
-            trim.tri([X1, y, Z1], [X0, y, Z1], [r0, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05)); trim.tri([X1, y, Z1], [r0, top, zc], [r1, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
-            trim.tri([X0, y, Z1], [X0, y, Z0], [r0, top, zc], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
-            trim.tri([X1, y, Z0], [X1, y, Z1], [r1, top, zc], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
-            trim.solid(r0 - 0.08, zc - 0.1, r1 + 0.08, zc + 0.1, top - 0.06, top + 0.09, k(0.8));          // cumeeira
-        } else {
-            const xc = (X0 + X1) / 2, r0 = Z0 + half, r1 = Z1 - half;
-            trim.tri([X0, y, Z1], [X0, y, Z0], [xc, top, r0], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85)); trim.tri([X0, y, Z1], [xc, top, r0], [xc, top, r1], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
-            trim.tri([X1, y, Z0], [X1, y, Z1], [xc, top, r1], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0)); trim.tri([X1, y, Z0], [xc, top, r1], [xc, top, r0], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
-            trim.tri([X0, y, Z0], [X1, y, Z0], [xc, top, r0], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
-            trim.tri([X1, y, Z1], [X0, y, Z1], [xc, top, r1], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
-            trim.solid(xc - 0.1, r0 - 0.08, xc + 0.1, r1 + 0.08, top - 0.06, top + 0.09, k(0.8));
+    // THE ROOF OF A HOUSE (lot.casa): four slopes of clay tiles, from the eaves (`out` m past the walls) to a ridge along the longer side.
+    // → { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces: [{ p, n }] }: p = the corners seen from outside, the eave from left to
+    // right and then the top from right to left (one point in the triangles), as [x, height over the walls, z]. The one near by (_hip) and
+    // the one of the distance (lod/FarProxy.js) are the same roof.
+    static hip(lot, out = 0.55) {
+        const x0 = lot.x0 - out, z0 = lot.z0 - out, x1 = lot.x1 + out, z1 = lot.z1 + out, long = x1 - x0 >= z1 - z0;
+        const half = Math.min(x1 - x0, z1 - z0) / 2, rise = half * 0.4, s = Math.hypot(rise, half), up = half / s, lean = rise / s, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        const a = long ? [x0 + half, rise, cz] : [cx, rise, z0 + half], b = long ? [x1 - half, rise, cz] : [cx, rise, z1 - half];
+        const [sw, se, ne, nw] = [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]];
+        const south = [0, up, -lean], east = [lean, up, 0], north = [0, up, lean], west = [-lean, up, 0];
+        const faces = long ? [{ p: [sw, se, b, a], n: south }, { p: [se, ne, b], n: east }, { p: [ne, nw, a, b], n: north }, { p: [nw, sw, a], n: west }]
+            : [{ p: [sw, se, a], n: south }, { p: [se, ne, b, a], n: east }, { p: [ne, nw, b], n: north }, { p: [nw, sw, a, b], n: west }];
+        const T = WorldBuilder.CLAY, tone = T[Math.floor(Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 77) * T.length)];
+        return { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces };
+    }
+
+    _hip(lot, H, trim, clay) {
+        const { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces } = WorldBuilder.hip(lot), y = H, up = (p) => [p[0], p[1] + H, p[2]];
+        const textured = !!this.mats.roofs.clay.diffuseTexture, m = GroundPhotos.ROOF.m, k = tone.map((c) => (textured ? c / GroundPhotos.ROOF.mean : c));
+        const du = Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 78);
+        for (const { p, n } of faces) {
+            const [l, r] = p, len = Math.hypot(r[0] - l[0], r[2] - l[2]), ex = (r[0] - l[0]) / len, ez = (r[2] - l[2]) / len;
+            // (metres along the eave and up the slope: the rows of tiles run level and end at the eave)
+            const uv = (q) => { const dx = q[0] - l[0], dz = q[2] - l[2], along = dx * ex + dz * ez; return [along / m + du, -Math.hypot(dx - along * ex, dz - along * ez, q[1]) / m]; };
+            for (let i = 1; i + 1 < p.length; i++) clay.tri(up(p[0]), up(p[i]), up(p[i + 1]), n, [uv(p[0]), uv(p[i]), uv(p[i + 1])], k);
         }
-        // forro do beiral (visto de baixo) e a testeira
-        trim.quad([X0, y - 0.02, Z0], [X0, y - 0.02, Z1], [X1, y - 0.02, Z1], [X1, y - 0.02, Z0], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], [0.86, 0.84, 0.8]);
-        trim.walls(X0, Z0, X1, Z1, y - 0.18, y, () => [0, 0], [0.9, 0.88, 0.84]);
+        trim.solid(a[0] - 0.09, a[2] - 0.09, b[0] + 0.09, b[2] + 0.09, H + rise - 0.06, H + rise + 0.09, tone.map((c) => c * 0.86));      // (the cap of the ridge)
+        // the lining under the eaves and their edge
+        trim.quad([x0, y - 0.02, z0], [x0, y - 0.02, z1], [x1, y - 0.02, z1], [x1, y - 0.02, z0], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], [0.86, 0.84, 0.8]);
+        trim.walls(x0, z0, x1, z1, y - 0.18, y, () => [0, 0], [0.9, 0.88, 0.84]);
     }
 
     // SOMBRA DE CONTATO (Config.light.contactAO): o céu não chega no pé da parede — uma faixa de 1,1 u no chão em volta do prédio, do
@@ -2008,10 +2014,10 @@ class WorldBuilder {
             if (batch.empty) continue;
             const at = full.indexOf('@'), key0 = at < 0 ? full : full.slice(0, at);       // 'walls_brick0@1,-2' -> 'walls_brick0'
             const shaded = key0.endsWith('$'), key = shaded ? key0.slice(0, -1) : key0;      // 'sidewalk$' = chão tingido pelo relevo (vertex colors)
-            const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
+            const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim', isClay = key === 'roof_clay';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
             const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext' || key === 'shoproom', isStreet = key === 'asphalt' || key === 'asphalt_low' || key === 'sett';
-            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });
+            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isClay || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });
             this.meshes.push(mesh);
             if (key === 'decal') mesh.alphaIndex = -120;                                     // (blended marks of the asphalt: under tyre tracks, −110, blood…)
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
@@ -2102,6 +2108,9 @@ WorldBuilder.LAYER = {
     blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3], blend_grass: [-1, -4],
     gutter: [-0.75, -3], solid: [-1.25, -4], trimpaint: [-2, -8],
 };
+// The clay of the roofs (hip), around the mean of the photo of old tiles (0.53, 0.45, 0.38 — GroundPhotos.ROOF): fresh from the kiln it is orange,
+// after some years of sun, rain and lichen it is not.
+WorldBuilder.CLAY = [[0.49, 0.395, 0.325], [0.55, 0.4, 0.315], [0.42, 0.345, 0.29], [0.57, 0.44, 0.355], [0.51, 0.385, 0.31]];
 WorldBuilder.MARQUEE = [[0.74, 0.72, 0.68], [0.66, 0.65, 0.62], [0.8, 0.77, 0.71]];      // (concrete under old paint)
 WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext', 'shoproom']);
 WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext', 'shoproom']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)

@@ -72,11 +72,11 @@ const TileFactory = {
         tar1:    { kind: 'tar', base: ['#4a4640', '#524d46', '#5a554d', '#625c53'] },
         conc0:   { kind: 'concrete', base: ['#8f9296', '#989b9f', '#a1a4a8', '#aaadb1'] },
         conc1:   { kind: 'concrete', base: ['#a39f94', '#aca89d', '#b5b1a6', '#bebaaf'] },
-        tile0:   { kind: 'tile', colors: ['#b5533c', '#c4624a', '#a24632', '#cf6e52'] },
+        tile0:   { kind: 'tile', colors: ['#a2644c', '#aa7258', '#945843', '#ad7f63'] },      // (clay that has seen years of sun and rain, not fresh from the kiln)
         tile1:   { kind: 'tile', colors: ['#8a5f48', '#99694f', '#7a5240', '#a67358'] },
         metal0:  { kind: 'metal', a: '#6f8497', b: '#62778a', hi: '#8fa5b8' },
         metal1:  { kind: 'metal', a: '#8c8f93', b: '#7d8084', hi: '#a9acb0' },
-        garden0: { kind: 'garden', base: ['#5d9544', '#66a04b', '#538a3d', '#6faa52'] },
+        garden0: { kind: 'garden', base: ['#5a6b3c', '#627344', '#526237', '#6a7a4c'] },
         // Favela: zinco (cinza e enferrujado), lonas coloridas e laje de concreto cru.
         redmetal: { kind: 'metal', a: '#a8402f', b: '#963828', hi: '#c25a46' },
         shingle:  { kind: 'tile', colors: ['#5a4a3c', '#665443', '#4e4034', '#6e5a48'] },

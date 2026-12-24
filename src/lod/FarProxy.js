@@ -33,6 +33,7 @@ class FarProxy {
 	static get DENSE() { return !(typeof Config !== 'undefined' && Config.perf && Config.perf.phone) && (typeof Graphics === 'undefined' || !['minimal', 'low'].includes(Graphics.level)); }
 	static SINK = 2.6;                // m: o chão de longe fica abaixo do de verdade (o de verdade cobre onde existe)
 	static INSET = 0.6;               // m: a caixa do prédio entra para dentro das paredes
+	static EAVES = 0.55;              // m: how far the roof of a house reaches past its walls (WorldBuilder.hip)
 	// w do ffA nas superfícies que não são parede (x, y, z: o que cada uma guarda)
 	static KIND = { ground: -1, slab: -2, park: -3, flat: -11, tile: -12, sheet: -13, tar: -14, garden: -15 };      // chão: x = subida até o relevo, y = quão íngreme, z = altura da mata (só em ground) · telhado: x, y = metros desde o canto, z = largura e fundo
 	static liftR = Infinity;          // m do olho: daqui até 1,35 × isto o chão grosso sobe até o relevo de verdade (lod/AirLod.js: pronto antes de o terreno carregado acabar)
@@ -105,7 +106,7 @@ class FarProxy {
 		// de longe é delas que se vê, não do chão de folha seca)
 		const M = typeof TerrainSplat !== 'undefined' && TerrainSplat.MEAN;
 		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; }
-		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = [0.44, 0.58, 0.3];
+		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = M ? M.grass : [0.44, 0.58, 0.3];      // (TerrainBuilder._idFor: the lawns of the island are grass)
 	}
 	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto): [cor, KIND]
 	static roofLook(style) {
@@ -115,12 +116,12 @@ class FarProxy {
 	}
 	static roofColor(kind) {
 		switch (kind) {
-			case 'tile': return [0.66, 0.36, 0.24];
+			case 'tile': return [0.59, 0.44, 0.38];
 			case 'shingle': return [0.42, 0.3, 0.25];
 			case 'zinc': case 'metal': return [0.6, 0.62, 0.64];
 			case 'tarp': return [0.25, 0.42, 0.62];
 			case 'tar': return [0.24, 0.24, 0.25];
-			case 'garden': return [0.36, 0.5, 0.27];
+			case 'garden': return [0.38, 0.43, 0.31];
 			default: return [0.66, 0.64, 0.6];                                       // laje, concreto, slab
 		}
 	}
@@ -194,7 +195,7 @@ class FarProxy {
 			g.P.push(x, h, z); g.N.push(-hx / nl, 8 / nl, -hz / nl); g.C.push(c[0], c[1], c[2], 1); g.F.push(up, 1 - 8 / nl, wood, K.ground);
 		};
 		const d = S / n, dense = FarProxy.DENSE, tops = new Float32Array(low.length);
-		if (!dense) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) tops[b * row + a] = this._canopy(X0 + a * S, Z0 + b * S, S / 2);
+		if (!dense) for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) tops[b * row + a] = this._canopy(X0 + a * S, Z0 + b * S, S);      // (the woods slope down to the next corner: nothing but trees up to there)
 		for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) vertex(X0 + a * S, Z0 + b * S, low[b * row + a] - sink, lift[b * row + a], tops[b * row + a]);
 		// The small cells are those of the terrain, split the same way. How much the one from (x, z) on would pass over the real ground (beside a bridge),
 		// at the middle of its two triangles and between them.
@@ -257,9 +258,20 @@ class FarProxy {
 			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.colorOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof), rw = X1 - X0, rd = Z1 - Z0;
 			const sh = (k) => [wc[0] * k, wc[1] * k, wc[2] * k], fa = FarProxy._facadeOf(lot, w3, base);
 			const rv = 0.93 + 0.14 * FarProxy._h(lot.x0, lot.z1);                     // (o telhado de cada prédio num tom: a laje velha, a nova)
-			this._quad(g, [[X0, top, Z0], [X1, top, Z0], [X1, top, Z1], [X0, top, Z1]], [0, 1, 0], [rc[0] * rv, rc[1] * rv, rc[2] * rv]);     // telhado
-			const rs = Math.min(1023, Math.round(rw * 4)) * 1024 + Math.min(1023, Math.round(rd * 4));
-			g.F.splice(-16, 16, 0, 0, rs, rk, rw, 0, rs, rk, rw, rd, rs, rk, 0, rd, rs, rk);
+			if (lot.casa) {
+				// The four slopes of WorldBuilder._hip. Near by they end at these walls, inside the ones of the house: the eaves come out (ffA.xy) where
+				// only this map is drawn. Size 0: it is the light that tells one slope from the other.
+				const { faces, tone } = WorldBuilder.hip(lot, -I), mx = (X0 + X1) / 2, mz = (Z0 + Z1) / 2;
+				for (const { p, n } of faces) {
+					const Q = [p[0], p[1], p[2], p[3] || p[2]], eave = (y, d) => (y > 0 ? 0 : Math.sign(d) * (FarProxy.EAVES + I));
+					this._quad(g, Q.map(([x, y, z]) => [x, top + y, z]), n, tone);
+					g.F.splice(-16, 16, ...Q.flatMap(([x, y, z]) => [eave(y, x - mx), eave(y, z - mz), 0, FarProxy.KIND.tile]));
+				}
+			} else {
+				this._quad(g, [[X0, top, Z0], [X1, top, Z0], [X1, top, Z1], [X0, top, Z1]], [0, 1, 0], [rc[0] * rv, rc[1] * rv, rc[2] * rv]);     // telhado
+				const rs = Math.min(1023, Math.round(rw * 4)) * 1024 + Math.min(1023, Math.round(rd * 4));
+				g.F.splice(-16, 16, 0, 0, rs, rk, rw, 0, rs, rk, rw, rd, rs, rk, 0, rd, rs, rk);
+			}
 			this._quad(g, [[X0, bot, Z0], [X1, bot, Z0], [X1, top, Z0], [X0, top, Z0]], [0, 0, -1], sh(0.86), fa && fa.s);       // sul
 			this._quad(g, [[X1, bot, Z1], [X0, bot, Z1], [X0, top, Z1], [X1, top, Z1]], [0, 0, 1], sh(0.96), fa && fa.n);        // norte
 			this._quad(g, [[X0, bot, Z1], [X0, bot, Z0], [X0, top, Z0], [X0, top, Z1]], [-1, 0, 0], sh(0.9), fa && fa.w);        // oeste
@@ -390,7 +402,7 @@ class FarProxy {
 					return {
 						CUSTOM_VERTEX_DEFINITIONS: '#ifdef FARFAC\nattribute vec4 ffA;\nvarying vec4 vFfA;\n#endif',
 						// o chão grosso além do terreno carregado: do mínimo da vizinhança (escondido) até o relevo de verdade
-						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\n#endif',
+						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\nif (ffA.w < -11.5 && ffA.w > -12.5 && ffA.z < 0.5) positionUpdated.xz += ffA.xy * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\n#endif',
 						CUSTOM_VERTEX_MAIN_END: '#ifdef FARFAC\nvFfA = ffA;\n#endif',
 					};
 				}
@@ -439,7 +451,7 @@ class FarProxy {
 						vec3 ffGround(vec3 c, inout vec3 n, float steep, float kind, vec3 p, float px, float wood) {
 							float big = ffTone(p.xz, 47.0, px), mid = ffTone(p.xz + 13.7, 13.0, px), small = ffTone(p.xz + 5.1, 4.2, px);
 							float grain = big * 0.3 + mid * 0.35 + small * 0.35;
-							vec3 tree = c * vec3(${FarProxy.WOOD.tone.map((v) => v.toFixed(2)).join(', ')}) * mix(0.88, 1.12, big);
+							vec3 tree = vec3(${FarProxy.BIOME[WorldMap.B.FOREST].map((v, i) => (v * FarProxy.WOOD.tone[i]).toFixed(3)).join(', ')}) * mix(0.88, 1.12, big);
 							// verde: copas claras e vãos escuros, com manchas mais secas
 							float green = smoothstep(0.0, 0.08, c.g - max(c.r, c.b));
 							vec3 leaf = c * mix(0.5, 1.5, grain) * mix(vec3(1.0), vec3(1.16, 1.02, 0.78), smoothstep(0.55, 0.8, big));
@@ -450,6 +462,8 @@ class FarProxy {
 								c = mix(c, rock, smoothstep(-0.05, 0.05, steep - 0.34 + (grain - 0.5) * 0.35));
 								vec3 m = n, crowns = ffCrowns(tree, m, p.xz / ${FarProxy.WOOD.size.toFixed(1)}, px / ${FarProxy.WOOD.size.toFixed(1)});
 								float trees = smoothstep(0.3, 0.9, wood);
+								// (the edge of the wood, seen from outside: between the trunks it is dark)
+								c = mix(c, vec3(0.13, 0.12, 0.085), smoothstep(0.0, 0.3, wood));
 								c = mix(c, crowns, trees);
 								n = normalize(mix(n, m, trees));
 							}
@@ -457,10 +471,11 @@ class FarProxy {
 						}
 						vec3 ffRoof(vec3 c, vec2 q, float size, float kind, vec3 p, float px) {
 							vec2 S = vec2(floor(size / 1024.0), mod(size, 1024.0)) / 4.0;
-							float seed = ffHash(floor(p.xz - q + 0.5));
+							float seed = size < 0.5 ? 0.0 : ffHash(floor(p.xz - q + 0.5));
 							float stain = ffTone(p.xz + seed * 40.0, 6.0, px) * 0.6 + ffTone(p.xz, 2.1, px) * 0.4;
 							float edge = min(min(q.x, S.x - q.x), min(q.y, S.y - q.y));
 							if (kind < -14.5) return c * mix(0.62, 1.38, stain);
+							if (size < 0.5) return c * mix(0.82, 1.18, stain);
 							if (kind < -11.5 && kind > -12.5) {
 								// telha: duas águas (a cumeeira no meio do lado menor), uma no sol
 								float side = S.x < S.y ? q.x - 0.5 * S.x : q.y - 0.5 * S.y;

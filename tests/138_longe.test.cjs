@@ -20,7 +20,7 @@ module.exports = {
             while (!AirLod.proxy.ready) AirLod.proxy.pump(50);
 
             // O RELEVO: a altura do chão grosso já erguido contra o de verdade, no meio de cada triângulo de terra
-            const K = FarProxy.KIND; let above = 0, hills = 0, gapNew = 0, gapOld = 0, n = 0;
+            const K = FarProxy.KIND, M = WorldMap; let above = 0, hills = 0, gapNew = 0, gapOld = 0, n = 0, woods = 0, astray = 0, sea = 0, dry = 0;
             for (const { mesh } of AirLod.proxy.chunks) {
                 const P = mesh.getVerticesData('position') || [], A = mesh.getVerticesData('ffA'), I = mesh.getIndices();
                 for (let t = 0; t < I.length; t += 3) {
@@ -30,8 +30,13 @@ module.exports = {
                     const low = m((i) => P[i * 3 + 1]), up = low + m((i) => A[i * 4]);
                     n++; if (up > h + 0.3) above++;
                     if (h > 15) { hills++; gapNew += h - up; gapOld += h - low; }
+                    // (the woods stand on forest alone, clear of the streets; past the shoreline the ground goes on below the water)
+                    const x = m((i) => P[i * 3]), z = m((i) => P[i * 3 + 2]);
+                    if (Math.min(...v.map((i) => A[i * 4 + 2])) > 0) { woods++; if (M.biome[M.index(x, z)] !== M.B.FOREST || RoadPlan.onPavement(x, z, 0)) astray++; }
+                    if (h < 0.05 && WaterMath.shoreDistance(x, z) > 8) { sea++; if (up > -0.05) dry++; }
                 }
             }
+            out.woods = { woods, astray }; out.coast = { sea, dry };
             out.relief = { n, above, gapNew: +(gapNew / hills).toFixed(1), gapOld: +(gapOld / hills).toFixed(1) };
 
             // OS TELHADOS: o mesmo estilo, a mesma cor de Roofs3D
@@ -58,6 +63,8 @@ module.exports = {
         c.note(JSON.stringify(r));
         c.ok(r.relief.above <= r.relief.n * 0.005, `o chão de longe não passa por cima do relevo (${r.relief.above} de ${r.relief.n} triângulos)`);
         c.ok(r.relief.gapNew < r.relief.gapOld * 0.6, `nos morros ele encosta no relevo: em média ${r.relief.gapNew} m abaixo (sem subir, ${r.relief.gapOld} m)`);
+        c.ok(r.woods.woods > 20000 && r.woods.astray === 0, `a mata de longe só cresce onde há floresta, fora das ruas (${r.woods.woods} triângulos, ${r.woods.astray} fora do lugar)`);
+        c.ok(r.coast.sea > 100 && r.coast.dry === 0, `depois da linha d'água o chão de longe segue por baixo do mar (${r.coast.sea} triângulos, ${r.coast.dry} à mostra)`);
         c.ok(r.roofs.length > 5 && r.roofs.every((k) => k.d < 0.001) && new Set(r.roofs.map((k) => k.kind)).size >= 3, `telhados de longe na cor dos de perto (${r.roofs.length} estilos)`);
         c.ok(r.still.px > 2000 && r.still.moved <= r.still.px * 0.002, `árvores paradas: ${r.still.moved} de ${r.still.px} pixels mudaram em 3 s`);
         c.ok(Math.abs(r.near.lum - r.far.lum) < r.near.lum * 0.2, `o impostor tem o tom da árvore de perto (${r.near.lum.toFixed(0)} e ${r.far.lum.toFixed(0)})`);

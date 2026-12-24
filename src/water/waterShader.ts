@@ -107,7 +107,8 @@ const WaterShader = {
                 if (s <= 0.0) discard;                                            // (terra: nem água nem espuma)
                 float bed = bedProfile(s), column = max(0.0, vPos.y + bed);
                 float fp = seaFootprint(vGrid), m = seaMask(vGrid);
-                vec4 nh = seaNormalH(vGrid, m, fp);
+                vec3 afar = seaAfar(vGrid, length(cameraPosition - vPos));
+                vec4 nh = seaNormalH(afar.xy, m * afar.z, fp);
                 vec2 rp = ripples(vPos.xz, fp) * optics.w * mix(1.0, 0.55, fresh) * smoothstep(0.0, 0.5, column);
                 vec3 N = normalize(vec3(nh.x - rp.x, nh.y, nh.z - rp.y)), toCam = cameraPosition - vPos, V = normalize(toCam);
 

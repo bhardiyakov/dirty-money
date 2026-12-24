@@ -127,7 +127,9 @@ do chão e agora fica sempre pelo menos 2,3 m abaixo. Custa 83 mil triângulos n
   uma célula do terreno, com o mesmo corte em diagonal (`WorldMap.turned`);
 - na divisa com uma célula inteira a borda fica reta, então não abre fresta (0 em 277 mil amostras);
 - a subida até o relevo termina onde o terreno carregado pode acabar (`FarProxy.liftR` = 72% do raio de carga, em `lod/AirLod.js`);
-- a Pedra do Farol fica de fora: ela tem malha própria, visível de qualquer distância.
+- a Pedra do Farol fica de fora: ela tem malha própria, visível de qualquer distância;
+- na costa o chão de longe desce 15 cm por metro para baixo do mar (até 3 m), como uma praia. Rente à água, as células de 16 m
+  apareciam como degraus azuis e brancos na linha da areia.
 
 | Mapa de longe contra o relevo (morros) | Antes | Agora |
 |---|---|---|
@@ -135,7 +137,23 @@ do chão e agora fica sempre pelo menos 2,3 m abaixo. Custa 83 mil triângulos n
 | … em 97% dos triângulos | 8,8 m | 2,4 m |
 | … no pior ponto | 41,8 m | 4,7 m |
 | Triângulos que passam por cima do chão | 97 | 0 |
-| Triângulos de chão no mapa inteiro | 35.572 | 64.134 |
+| Triângulos de chão no mapa inteiro | 35.572 | 64.134 (189.504 com a mata, abaixo) |
+
+**A mata dos morros de longe** (dezembro/2026). As árvores de verdade só existem até o raio de carga (230 m). Além dele o morro era um
+gramado liso, pintado de verde. Agora o próprio chão de longe sobe até a altura das copas onde há floresta:
+
+- `FarProxy._wood(x, z)` responde o mesmo que `TerrainBuilder._plant`: célula de floresta, sem penhasco, a 3 m de qualquer pista, fora
+  das quadras e dos marcos. `_canopy` dá a altura (3 m na beira, 3,5 a 9 m no meio), guardada em `ffA.z`;
+- as células com mata são partidas em 4 m, com o mesmo corte do terreno. No celular e nos presets mínimo e baixo ficam em 16 m, e a mata
+  só sobe onde as células vizinhas também são floresta;
+- o shader desenha as copas (`ffCrowns`): contorno irregular, tom próprio, tufos de folha, 1 em 80 florida. Menor que um pixel, a copa
+  vira a cor média. O tom é o das árvores de perto: claridade 0,52 contra 0,53, matiz 129° contra 125° (OKLab, na tela);
+- custo: 150.206 → 275.576 triângulos no mapa de longe inteiro, montado em fatias (0,5 a 0,7 s no total, antes 0,34 s).
+
+**O telhado das casas de longe** (dezembro/2026). As 1.409 casas viravam uma caixa de tampa plana e rosada no mapa de longe. Agora
+`WorldBuilder.hip(lote)` dá o telhado (beiral, cumeeira, quatro águas e o tom do barro) e os dois usam o mesmo: `_hip` com a foto da telha,
+de perto; `FarProxy._block` com o tom liso, de longe. A caixa de longe continua escondida dentro da casa de verdade: o beiral dela só sai
+para fora das paredes (`ffA.xy`) com a distância, onde a casa de perto já não é desenhada.
 
 **Sem buraco no voo** (dezembro/2026, `TerrainBuilder.covers`). O pedaço do mapa de longe (512 m) só some quando, além de estar
 inteiro perto (`R.big`), **todo o chão de verdade dentro dele já está montado** — cada pedaço de terreno de 128 m que tem chão fora

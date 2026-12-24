@@ -564,10 +564,8 @@ const Water = {
                             float wN = smoothstep(0.05, 0.45, seaM) * (1.0 - wFoam);
                             if (wN > 0.0) {
                                 vec2 sp = vPositionW.xz;
-                                // from afar the swell comes in groups and its crests wander (the sum of a few waves was a cloth of straight ridges up to the horizon)
-                                float afar = smoothstep(180.0, 500.0, length(vEyePosition.xyz - vPositionW)), group = mix(1.0, 0.35 + 1.1 * wNoise(sp * 0.009 + 11.0), afar);
-                                vec2 bend = (vec2(wNoise(sp * 0.016), wNoise(sp * 0.016 + 37.0)) - 0.5) * 16.0 * afar;
-                                vec4 nh = seaNormalH(sp + bend, seaM * group, seaFootprint(sp));
+                                vec3 afar = seaAfar(sp, length(vEyePosition.xyz - vPositionW));
+                                vec4 nh = seaNormalH(afar.xy, seaM * afar.z, seaFootprint(sp));
                                 color.rgb = mix(color.rgb, seaColorAt(nh.xyz, normalize(vEyePosition.xyz - vPositionW), nh.w), wN);
                             }
                             wWater *= 1.0 - smoothstep(0.0, 0.05, seaM);

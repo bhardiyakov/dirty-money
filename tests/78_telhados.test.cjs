@@ -18,6 +18,33 @@ module.exports = {
         c.ok(a.st.tris < 260000 && a.st.draws < 40, `custo na favela: ${a.st.tris} triângulos e ${a.st.draws} desenhos de telhado`);
         c.note(`tipos: ${a.kinds.join(', ')}`);
 
+        // the houses: four slopes of clay that close over the walls, with the tiles of the photo, and the same roof on the map of the distance
+        const h = await page.evaluate(() => {
+            const houses = CityGrid.blocks.flatMap((b) => (b.lots || []).filter((l) => l.casa)), V = (a, b) => b.map((v, i) => v - a[i]), out = { n: houses.length, bad: 0, tones: new Set() };
+            for (const l of houses) {
+                const H = WorldBuilder.hip(l), w = Math.min(l.x1 - l.x0, l.z1 - l.z0) + 1.1; out.tones.add(H.tone.join());
+                // (no hole between the slopes: what they cover, seen from above, is the rectangle of the eaves. Each one looks up and out)
+                let area = 0;
+                for (const { p, n } of H.faces) {
+                    for (let i = 1; i + 1 < p.length; i++) {
+                        const a = V(p[0], p[i]), b = V(p[0], p[i + 1]), c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = Math.hypot(...c);
+                        area += Math.abs(c[1]) / 2;
+                        if (Math.abs(Math.abs(c[0] * n[0] + c[1] * n[1] + c[2] * n[2]) / len - 1) > 1e-6 || !(n[1] > 0)) out.bad++;
+                    }
+                }
+                const [x0, z0, x1, z1] = H.eaves;
+                if (Math.abs(area - (x1 - x0) * (z1 - z0)) > 0.01 || Math.abs(H.rise - w * 0.2) > 0.01) out.bad++;
+            }
+            const near = game.scene.meshes.filter((m) => m.name.startsWith('world_roof_clay')), M = near[0] && near[0].material;
+            while (!AirLod.proxy.ready) AirLod.proxy.pump(50);
+            let far = 0;
+            for (const { mesh } of AirLod.proxy.chunks) { const A = mesh.getVerticesData('ffA') || []; for (let i = 0; i < A.length; i += 4) if (Math.round(A[i + 3]) === FarProxy.KIND.tile && A[i + 2] === 0) far++; }
+            return { n: out.n, bad: out.bad, tones: out.tones.size, near: near.length, tinted: near.every((m) => m.isVerticesDataPresent('color')), photo: !!(M && M.diffuseTexture), relief: !!(M && M.bumpTexture), far };
+        });
+        c.ok(h.n > 500 && h.bad === 0 && h.tones >= 3, `casas com telhado de quatro águas fechado sobre as paredes: ${h.n} (${h.bad} com defeito, ${h.tones} tons de barro)`);
+        c.ok(h.near > 0 && h.tinted && h.photo && h.relief, `a telha é a da foto, com relevo e o tom de cada casa (${h.near} pedaços)`);
+        c.ok(h.far === h.n * 16, `no mapa de longe a casa tem o mesmo telhado (${h.far / 16} de ${h.n})`);
+
         // as faixas: perto = relevo inteiro, longe = placa; quem está perto da câmera fica na faixa 0 e quem está longe na 2
         const bands = () => page.evaluate(() => {
             const cam = game.scene.activeCamera, P = cam.globalPosition, k = Roofs3D.lodScale, R = Roofs3D.BUCKET * 0.72;

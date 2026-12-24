@@ -888,16 +888,16 @@ const CityGrid = {
         commercial:  [{ min: 9, max: 34, gap: 3, fl: [4, 9], n: 5, fac: ['reboco0', 'reboco2', 'pastilha1', 'comercio0', 'comercio1', 'concrete0', 'concrete1', 'brick1', 'reboco0', 'reboco3', 'pastilha2'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] },
                       { min: 9, max: 18, gap: 1, fl: [3, 7], n: 8, fac: ['comercio0', 'comercio1', 'reboco0', 'reboco2', 'colonial1', 'colonial2', 'azulejo0', 'pastilha1', 'brick1', 'concrete0'], roof: ['tar0', 'tar1', 'conc0', 'conc1'] }],
         residential: [{ min: 7, max: 10, gap: 3, fl: [1, 2], n: 12, fac: ['house0', 'house1', 'house2', 'house3', 'reboco3', 'modern0', 'modern1', 'colonial0', 'reboco1', 'house1', 'azulejo0'], roof: ['tile0', 'tile1', 'tar1'] },
-                      { min: 11, max: 30, gap: 3, fl: [6, 12], n: 3, fac: ['reboco3', 'pastilha2', 'pastilha1', 'reboco1', 'brick2', 'pastilha0', 'reboco3', 'brick0'], roof: ['tar0', 'tar1', 'conc1', 'garden0'] }],
+                      { min: 11, max: 30, gap: 3, fl: [6, 12], n: 3, fac: ['reboco3', 'pastilha2', 'pastilha1', 'reboco1', 'brick2', 'pastilha0', 'reboco3', 'brick0'], roof: ['tar0', 'tar1', 'conc1', 'conc0', 'tar1', 'conc1', 'tar0', 'garden0'] }],
         // the sea front: the wall of Copacabana, ten to thirteen floors shoulder to shoulder
         resort:      [{ share: 2, min: 12, max: 24, gap: 1, fl: [10, 13], n: 9, fac: ['orla0', 'orla1', 'orla2', 'orla0', 'orla1', 'pastilha0'], roof: ['conc0', 'conc1'] },
-                      { min: 12, max: 20, gap: 2, fl: [8, 12], n: 8, fac: ['orla0', 'orla1', 'orla2', 'reboco3', 'granito0', 'concrete1'], roof: ['conc0', 'conc1', 'garden0'] }],
+                      { min: 12, max: 20, gap: 2, fl: [8, 12], n: 8, fac: ['orla0', 'orla1', 'orla2', 'reboco3', 'granito0', 'concrete1'], roof: ['conc0', 'conc1', 'conc0', 'tar1', 'conc1', 'conc0', 'garden0'] }],
         industrial:  [{ min: 12, max: 40, gap: 4, fl: [3, 4], n: 3, fac: ['metal0', 'metal1', 'concrete0', 'galpao0', 'galpao0'], roof: ['metal0', 'metal1', 'tar0'] }],
         port:        [{ min: 12, max: 40, gap: 5, fl: [2, 3], n: 3, fac: ['armazem0', 'armazem0', 'galpao0', 'armazem0', 'metal1'], roof: ['metal0', 'metal1', 'tile1'] }],
         // os bairros a oeste (map/Suburbios.js), do Centro para o campo: prédio médio com loja → predinho → casa geminada → casa solta
-        bairro:      [{ min: 10, max: 24, gap: 2, fl: [5, 11], n: 8, fac: ['reboco0', 'reboco2', 'reboco3', 'pastilha0', 'pastilha1', 'pastilha2', 'comercio0', 'comercio1', 'cobogo0', 'brick1', 'brick2', 'concrete1'], roof: ['tar0', 'tar1', 'conc0', 'conc1', 'garden0'] }],
+        bairro:      [{ min: 10, max: 24, gap: 2, fl: [5, 11], n: 8, fac: ['reboco0', 'reboco2', 'reboco3', 'pastilha0', 'pastilha1', 'pastilha2', 'comercio0', 'comercio1', 'cobogo0', 'brick1', 'brick2', 'concrete1'], roof: ['tar0', 'tar1', 'conc0', 'conc1', 'tar1', 'conc1', 'conc0', 'garden0'] }],
         bairrinho:   [{ min: 8, max: 18, gap: 1, fl: [1, 3], n: 9, fac: ['reboco0', 'reboco2', 'comercio0', 'comercio1', 'colonial1', 'azulejo0', 'colonial2'], roof: ['tar0', 'tar1', 'conc1', 'tile0'] }],
-        predinhos:   [{ min: 9, max: 20, gap: 4, fl: [3, 6], n: 7, fac: ['reboco1', 'reboco3', 'pastilha1', 'pastilha2', 'brick2', 'cobogo0', 'reboco0'], roof: ['tar0', 'tar1', 'conc1', 'garden0'] }],
+        predinhos:   [{ min: 9, max: 20, gap: 4, fl: [3, 6], n: 7, fac: ['reboco1', 'reboco3', 'pastilha1', 'pastilha2', 'brick2', 'cobogo0', 'reboco0'], roof: ['tar0', 'tar1', 'conc1', 'conc0', 'tar1', 'conc1', 'tar0', 'garden0'] }],
         geminadas:   [{ min: 7, max: 9, gap: 1, fl: [2, 2], n: 20, fac: ['house0', 'house1', 'house2', 'house3', 'colonial0', 'reboco1', 'azulejo0'], roof: ['tile0', 'tile1'] }],
         casas:       [{ min: 9, max: 12, gap: 7, fl: [1, 2], n: 14, fac: ['house0', 'house1', 'house2', 'house3', 'modern0', 'modern1', 'colonial0', 'reboco1'], roof: ['tile0', 'tile1'] }],
         // a Lagoa (map/Lagoa.js): torres residenciais de luxo, afastadas, com jardim em volta
@@ -1082,7 +1082,7 @@ const CityGrid = {
                 const lw = this._snap(w - 3), ld = this._snap(d - 3);
                 const x0 = fx0 + (w - lw) / 2, z0 = fz0 + (d - ld) / 2;
                 this._addLot(block, x0, z0, x0 + lw, z0 + ld, between(6, 12),
-                    pick(['reboco3', 'pastilha0', 'brick2', 'reboco1', 'pastilha1', 'pastilha2']), pick(['tar0', 'tar1', 'conc1', 'garden0']));
+                    pick(['reboco3', 'pastilha0', 'brick2', 'reboco1', 'pastilha1', 'pastilha2']), pick(['tar0', 'tar1', 'conc1', 'conc0', 'tar1', 'conc1', 'tar0', 'garden0']));
             } else {
                 // Duas fileiras longas (sobrados geminados).
                 const ld = this._snap((d - 3) / 2);
@@ -1121,7 +1121,7 @@ const CityGrid = {
                 const s = Math.max(9, Math.floor((Math.min(w, d) - 9) / 2 / 3) * 3), gap = 4;
                 const ox = fx0 + (w - (2 * s + gap)) / 2, oz = fz0 + (d - (2 * s + gap)) / 2;
                 for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
-                    this._addLot(block, ox + a * (s + gap), oz + b * (s + gap), ox + a * (s + gap) + s, oz + b * (s + gap) + s, between(5, 9), pick(['orla0', 'orla1', 'orla2', 'reboco3']), pick(['conc0', 'conc1', 'garden0']));
+                    this._addLot(block, ox + a * (s + gap), oz + b * (s + gap), ox + a * (s + gap) + s, oz + b * (s + gap) + s, between(5, 9), pick(['orla0', 'orla1', 'orla2', 'reboco3']), pick(['conc0', 'conc1', 'conc0', 'tar1', 'conc1', 'conc0', 'garden0']));
                 }
             }
         } else if (block.biome === 'favela') {

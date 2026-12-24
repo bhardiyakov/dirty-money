@@ -21,6 +21,7 @@ no padrão OpenGL).
 | red_dirt_mud_01 | https://polyhaven.com/a/red_dirt_mud_01 | 1,5 m |
 | cobblestone_floor_04 | https://polyhaven.com/a/cobblestone_floor_04 | 1,5 m |
 | marble_cliff_05 | https://polyhaven.com/a/marble_cliff_05 | 20 m |
+| roof_09 | https://polyhaven.com/a/roof_09 | 4 m (telhado das casas, usado em 3 m) |
 
 ## Pisos do Rio (`pav_*`)
 

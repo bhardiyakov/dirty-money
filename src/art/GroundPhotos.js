@@ -30,7 +30,7 @@ const GroundPhotos = {
 	// cor alvo, a camada de variação (grama com falhas de terra) e as leiras das roças (rows = leiras por ladrilho).
 	TERRAIN: {
 		sand: { id: 'coast_sand_01', m: 10, c: '#c6b89c' }, grass: { id: 'grass001', m: 2.4, c: '#4d5a35' }, forest: { id: 'forest_leaves_02', m: 3.2, c: '#4b4030' },
-		scrub: { id: 'withered_grass', m: 2.4, c: '#8a8260' }, rock: { id: 'aerial_rocks_02', m: 18, c: '#7d756b', grey: 0.8 },
+		scrub: { id: 'withered_grass', m: 2.4, c: '#7b7a55' }, rock: { id: 'aerial_rocks_02', m: 18, c: '#7d756b', grey: 0.8 },
 		earth: { id: 'dirt_aerial_03', m: 14, c: '#8b7458' },
 		patch: { id: 'grass_patchy', m: 2.8, c: null },
 		face: { id: 'marble_cliff_05', m: 20, c: null, grey: 0.7 },                 // (a cliff seen from the front: the walls of bare rock — TerrainSplat.granite)
@@ -40,6 +40,9 @@ const GroundPhotos = {
 	PAVING: {
 		portuguesa: {}, ondas: { nor: 'portuguesa' }, ipanema: { nor: 'portuguesa' }, losango: {}, cimento: {}, cimento_velho: {}, patio: {}, granito: {}, asfalto: {}, ciclovia: { nor: 'asfalto' }, paralelepipedo: {},
 	},
+	// CLAY TILES on the roofs of the houses (WorldBuilder._hip): m = metres a photo covers, mean = the plain grey its mean is brought to, so that
+	// each house gives it its own clay.
+	ROOF: { id: 'roof_09', m: 3, mean: 0.62 },
 	SIDEWALKS: ['portuguesa', 'ondas', 'ipanema', 'losango', 'cimento', 'cimento_velho'],
 	imgs: {},
 
@@ -56,7 +59,7 @@ const GroundPhotos = {
 	// Carrega as fotos (só ligado). Uma que falhar fica de fora: aquele piso volta ao pintado.
 	load() {
 		if (!this.on || typeof Image === 'undefined') return Promise.resolve();
-		const ids = [...new Set(Object.values(this.SET).concat(Object.values(this.TERRAIN)).map((s) => s.id).concat(Object.keys(this.PAVING).map((k) => 'pav_' + k)))];
+		const ids = [...new Set(Object.values(this.SET).concat(Object.values(this.TERRAIN), this.ROOF).map((s) => s.id).concat(Object.keys(this.PAVING).map((k) => 'pav_' + k)))];
 		return Promise.all(ids.map((id) => new Promise((ok) => {
 			const im = new Image();
 			im.onload = () => { this.imgs[id] = im; ok(); };
@@ -70,19 +73,38 @@ const GroundPhotos = {
 		})))).then(() => console.log(`[CHÃO] ${Object.keys(this.imgs).length} fotos CC0${this.relief ? ` e ${Object.keys(this.nors).length} relevos` : ''} carregadas`));
 	},
 
+	// A picture as a texture that repeats. mean: its colour is brought to that plain grey, channel by channel.
+	_texture(scene, name, im, mean = 0) {
+		const px = typeof Graphics !== 'undefined' && Graphics.level === 'low' ? 256 : 512, cv = document.createElement('canvas');
+		cv.width = cv.height = px;
+		const g = cv.getContext('2d', { willReadFrequently: mean > 0 }); g.imageSmoothingQuality = 'high';
+		g.drawImage(im, 0, 0, px, px);
+		if (mean) {
+			const D = g.getImageData(0, 0, px, px), d = D.data, sum = [0, 0, 0];
+			for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += d[i + c];
+			const gain = sum.map((v) => mean * 255 * px * px / Math.max(1, v));
+			for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) d[i + c] *= gain[c];
+			g.putImageData(D, 0, 0);
+		}
+		const tex = new BABYLON.DynamicTexture(name, cv, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+		tex.update(false);
+		tex.wrapU = tex.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE; tex.anisotropicFilteringLevel = CityHD.aniso;
+		cv.width = cv.height = 0;
+		return tex;
+	},
+
+	// The clay tiles, or null (no photos): the houses then have plain slopes.
+	clay(scene) {
+		const { id, mean } = this.ROOF, im = this.imgs[id], nor = this.relief && this.nors[id];
+		if (!im) return null;
+		const tex = this._texture(scene, 'telha', im, mean);
+		if (nor) tex._dmBump = this._texture(scene, 'telha_nor', nor);
+		return tex;
+	},
+
 	// The textures of the paving that was loaded: { kind: texture }, with the relief in `_dmBump` (as in CityHD.make).
 	paving(scene) {
-		const px = typeof Graphics !== 'undefined' && Graphics.level === 'low' ? 256 : 512, out = {}, relief = {};
-		const texture = (name, im) => {
-			const cv = document.createElement('canvas'); cv.width = cv.height = px;
-			const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
-			g.drawImage(im, 0, 0, px, px);
-			const tex = new BABYLON.DynamicTexture(name, cv, scene, true, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
-			tex.update(false);
-			tex.wrapU = tex.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE; tex.anisotropicFilteringLevel = CityHD.aniso;
-			cv.width = cv.height = 0;
-			return tex;
-		};
+		const out = {}, relief = {}, texture = (name, im) => this._texture(scene, name, im);
 		for (const [kind, P] of Object.entries(this.PAVING)) {
 			const im = this.imgs['pav_' + kind], id = 'pav_' + (P.nor || kind), nor = this.relief && this.nors[id];
 			if (!im) continue;

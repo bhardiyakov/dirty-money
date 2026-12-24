@@ -332,15 +332,15 @@ class TerrainBuilder {
         };
         // (no fim de cada tabela: os sorteios das plantas que já existiam continuam os mesmos)
         for (const [b, p] of [[B.GRASS, 0.75], [B.FOREST, 0.35], [B.SCRUB, 0.5]]) if (V[b]) V[b] = V[b].concat(tufts(p));
-        // espécies só em 3D (Trees3D): cacto no cerrado e nas pedras, bambuzal no brejo e na beira da mata, costela-de-adão no sub-bosque,
+        // espécies só em 3D (Trees3D): cacto nas pedras (os morros de granito do Rio têm; no pasto, não), bambuzal no brejo e na beira da mata, costela-de-adão no sub-bosque,
         // espada-de-são-jorge e folhagem na favela
         if (typeof Trees3D !== 'undefined' && Trees3D.on) {
             const add = (b, rows) => { if (V[b]) V[b] = V[b].concat(rows); };
-            add(B.SCRUB, [['cactus', 0.03, 0.7, 1.2]]); add(B.ROCK, [['cactus', 0.02, 0.7, 1.1]]);
+            add(B.ROCK, [['cactus', 0.02, 0.7, 1.1]]);
             add(B.FOREST, [['monstera', 0.07, 0.8, 1.3], ['bamboo', 0.012, 0.8, 1.2]]); add(B.GRASS, [['bamboo', 0.004, 0.8, 1.2]]);
             add(B.FAVELA, [['sansevieria', 0.06, 0.8, 1.3], ['monstera', 0.03, 0.8, 1.2], ['capim', 0.14, 0.7, 1.1], ['fern', 0.08, 0.7, 1.1]]);
             // CAPIM-COLONIÃO (camada média, entre o tufo e o arbusto): pasto sujo, cerrado, beira de mata e de brejo
-            add(B.GRASS, [['capim', 0.16, 0.7, 1.15]]); add(B.SCRUB, [['capim', 0.32, 0.7, 1.2]]);
+            add(B.GRASS, [['capim', 0.16, 0.7, 1.15]]); add(B.SCRUB, [['capim', 0.35, 0.7, 1.2]]);
             add(B.FOREST, [['capim', 0.06, 0.7, 1.1]]); add(B.ROCK, [['capim', 0.14, 0.6, 1.0]]);
         }
         return V;

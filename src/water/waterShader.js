@@ -1,4 +1,4 @@
-// GERADO de src/water/waterShader.ts (sha1 fca437fceb3300bbc624098d27745bce21d3525f) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterShader.ts (sha1 f927110b3b50a45337f2d873b376a51210656c94) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterShader: o GLSL da água perto da câmera (a malha do WaterSystem). Mar, orla e água doce no mesmo material.
 //
@@ -105,7 +105,8 @@ const WaterShader = {
                 if (s <= 0.0) discard;                                            // (terra: nem água nem espuma)
                 float bed = bedProfile(s), column = max(0.0, vPos.y + bed);
                 float fp = seaFootprint(vGrid), m = seaMask(vGrid);
-                vec4 nh = seaNormalH(vGrid, m, fp);
+                vec3 afar = seaAfar(vGrid, length(cameraPosition - vPos));
+                vec4 nh = seaNormalH(afar.xy, m * afar.z, fp);
                 vec2 rp = ripples(vPos.xz, fp) * optics.w * mix(1.0, 0.55, fresh) * smoothstep(0.0, 0.5, column);
                 vec3 N = normalize(vec3(nh.x - rp.x, nh.y, nh.z - rp.y)), toCam = cameraPosition - vPos, V = normalize(toCam);
 
