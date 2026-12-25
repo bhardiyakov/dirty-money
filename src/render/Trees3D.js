@@ -844,7 +844,7 @@ const Trees3D = {
             case 'bush': case 'bushR': case 'bushY': {                                    // hedges and bushes: green, and the ones with red or yellow blossoms
                 const fl = model === 'bushR' ? [0.8, 0.22, 0.24] : model === 'bushY' ? [0.88, 0.7, 0.24] : null, col = [0.27, 0.4, 0.18];
                 // (it sits on the ground, a little into it: on a slope the lower side does not hang in the air)
-                B.crown(g, [0, 0.4, 0], [0.92, 0.64, 0.92], R, { cells: ['bush0', 'bush1'], n: fl ? 11 : 15, size: 0.95, col, core: 0.76, sub: sMain, lumps: 4 });
+                B.crown(g, [0, 0.4, 0], [0.92, 0.64, 0.92], R, { cells: ['bush0', 'bush1'], n: fl ? 14 : 17, size: 0.95, col, core: 0.76, deep: 0.2, sub: sMain, lumps: 4 });
                 if (fl) B.crown(g, [0, 0.47, 0], [0.88, 0.62, 0.88], R, { cells: ['flower'], n: 8, size: 0.62, col: fl, mode: 'flower', core: 0, sub: 1, lumps: 3 });
                 break;
             }
@@ -1134,19 +1134,19 @@ Trees3D.PARTS = {
             this.blob(g, [c[0] + Math.cos(a) * rad * r[0], c[1] + y * r[1], c[2] + Math.sin(a) * rad * r[2]], [q, q * 0.85, q], col, R, 0.22, sub, mode);
         }
     },
-    // A MASS OF LEAVES in an ellipsoid (centre c, radii r): a dark core (`core`, a part of the radii) and `n` cards with the tip of a branch on
+    // A MASS OF LEAVES in an ellipsoid (centre c, radii r): a dark core (`core`, a part of the radii; `deep`, of the colour) and `n` cards with the tip of a branch on
     // each, spread over the shell; one in three stands across it, so that the outline is made of leaves from wherever one looks. `flat`: how much
     // the cards lie down (crowns in storeys); `top`: only on the upper half (the blossoms). The light is that of the whole mass: rounded
     // normals, brighter above, darker below and inside.
     // Far away, or without the picture of the branches (`leaves` 0), the same mass in solid lumps (`lumps` of them around the main one).
-    crown(g, c, r, R, { cells, n, size, col, mode = 'leaf', core = 0.66, flat = 0, top = false, sub = 1, subLump = 1, lumps = 5 }) {
+    crown(g, c, r, R, { cells, n, size, col, mode = 'leaf', core = 0.66, deep = 0.5, flat = 0, top = false, sub = 1, subLump = 1, lumps = 5 }) {
         if (!this.leaves) {
             const y = c[1] + (top ? r[1] * 0.25 : 0), k = top ? 0.6 : 0.82;
             this.blob(g, [c[0], y, c[2]], [r[0] * 0.82, r[1] * k, r[2] * 0.82], col, R, 0.18, sub, mode);
             this.clumps(g, [c[0], y, c[2]], [r[0] * 0.74, r[1] * k * 0.86, r[2] * 0.74], lumps, Math.min(r[0], r[1] * 1.3) * 0.46, col, R, subLump, mode);
             return;
         }
-        if (core > 0) this.blob(g, c, [r[0] * core, r[1] * core, r[2] * core], (mode === 'flower' ? [0.3, 0.36, 0.2] : col).map((v) => v * 0.5), R, 0.16, 1);
+        if (core > 0) this.blob(g, c, [r[0] * core, r[1] * core, r[2] * core], (mode === 'flower' ? [0.3, 0.36, 0.2] : col).map((v) => v * deep), R, 0.16, 1);
         const count = Math.max(3, Math.round(n * this.leaves)), side = size / Math.sqrt(this.leaves), low = top ? 0.05 : -0.62;
         for (let k = 0; k < count; k++) {
             const y = 1 - (k + 0.5) / count * (1 - low), ring = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.39996 + R() * 0.7, d = 0.74 + 0.2 * R();

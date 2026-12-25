@@ -147,8 +147,9 @@ if (gvK.y > 0.5 && normalW.y > 0.6) {
 #if GVKIND == 3
     float wet = smoothstep(0.6, 0.85, big);
     c = mix(c, c * vec3(0.66, 0.62, 0.58), wet * 0.6);
-    float gr = gvh(floor(W * 22.0)), dg = gvdet(0.04, fw);
-    c = mix(c, mix(vec3(0.55, 0.54, 0.52), vec3(0.35, 0.33, 0.3), gvh(floor(W * 22.0) + 3.0)), step(0.9, gr) * dg * (0.4 + Z.a * 0.5));
+    vec2 gp = W * 22.0, gi = floor(gp), go = fract(gp) - 0.5 - (vec2(gvh(gi + 7.0), gvh(gi + 9.0)) - 0.5) * 0.4;
+    float gr = 1.0 - smoothstep(0.2, 0.34, length(go * vec2(1.0, 0.8 + 0.6 * gvh(gi + 5.0)))), dg = gvdet(0.04, fw);
+    c = mix(c, mix(vec3(0.55, 0.54, 0.52), vec3(0.35, 0.33, 0.3), gvh(gi + 3.0)), step(0.9, gvh(gi)) * gr * dg * (0.4 + Z.a * 0.5));
     vec2 sp = fract(W / 0.7) - 0.5, si = floor(W / 0.7);
     float hs = gvh(si);
     if (hs > 0.82) c = mix(c, vec3(0.5, 0.48, 0.45) * (0.8 + 0.4 * gvh(si + 2.0)), (1.0 - smoothstep(0.06, 0.09, length(sp - (vec2(gvh(si + 4.0), gvh(si + 5.0)) - 0.5) * 0.6))) * gvdet(0.08, fw));

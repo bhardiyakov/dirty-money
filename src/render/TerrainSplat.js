@@ -46,31 +46,38 @@ const TerrainSplat = {
         return { tex, periods: keys.map((k) => G.TERRAIN[k].m), patch: keys.indexOf('patch'), face: keys.indexOf('face'), faceLum: lum(this.MEAN.face) };
     },
 
-    // GLSL of BARE ROCK: `vec3 granite(vec3 P, vec3 N, vec3 F)` (N the smoothed normal, F the one of the triangle itself) for the faces too steep to be painted from above (there a photo of the ground stretches
-    // into stripes). The photo of a cliff laid on the wall itself, on the two upright planes mixed by where the face looks and at two scales
-    // (no lattice), in the colours of GRANITE, with the dark stains the rain leaves down the wall. Shared by the ground near by and by the far
-    // one (lod/FarProxy.js), so a hill does not change its stone on the way. noise = the value noise of the shader that takes it; the array
-    // of photos is the uniform splatArr (without photos: the stains alone).
+    // GLSL of BARE ROCK: `vec3 granite(vec3 P, vec3 N, vec3 F)` (N the smoothed normal, F the one of the triangle itself) for the faces too steep to
+    // be painted from above (there a photo of the ground stretches into stripes). The photo of a cliff laid on two of the three planes of the world,
+    // the ones the face looks at the most (on the third it would be drawn out: the brow of a cliff is almost flat), at two scales (no lattice), in the
+    // colours of GRANITE, with the dark stains the rain leaves down the wall. Shared by the ground near by and by the far one (lod/FarProxy.js), so a
+    // hill does not change its stone on the way. noise = the value noise of the shader that takes it; the array of photos is the uniform splatArr
+    // (without photos: the stains alone).
     granite(noise, photo) {
         const f = (v) => Number(v).toFixed(4), V3 = (k) => `vec3(${this.GRANITE[k].map(f).join(', ')})`;
         return `
-            ${photo ? `vec3 graniteFace(vec2 q) {
+            ${photo ? `vec3 granitePhoto(vec2 q) {
                 vec3 c = texture(splatArr, vec3(q / ${f(photo.periods[photo.face])}, ${f(photo.face)})).rgb, d = texture(splatArr, vec3(mat2(0.985, 0.174, -0.174, 0.985) * q / ${f(photo.periods[photo.face] * 2.7)} + vec2(0.31, 0.57), ${f(photo.face)})).rgb;
                 return c * mix(vec3(1.0), d / ${f(photo.faceLum)}, 0.8) / ${f(photo.faceLum)};
-            }` : 'vec3 graniteFace(vec2 q) { return vec3(1.0); }'}
+            }
+            vec3 graniteFace(vec3 P, vec3 F) {
+                vec3 n = abs(F);
+                bool x = n.x <= min(n.y, n.z), z = !x && n.z <= n.y;                               // (the plane it looks at the least: the one from above takes its place)
+                vec2 w = max(vec2(x ? n.y : n.x, z ? n.y : n.z) - 0.5774, 0.0) + 1e-4;             // (nothing left of a plane where it is about to be the least)
+                return (granitePhoto(x ? P.xz : vec2(P.z, -P.y)) * w.x + granitePhoto(z ? P.xz : vec2(P.x + 31.7, -P.y)) * w.y) / (w.x + w.y);
+            }` : 'vec3 graniteFace(vec3 P, vec3 F) { return vec3(1.0); }'}
             float graniteRun(vec2 q) {                                                             // the stains: long and narrow, never quite plumb, some stretches of wall clean
                 float x = q.x + (${noise}(q * vec2(0.021, 0.034)) - 0.5) * 9.0;
                 float r = ${noise}(vec2(x * 0.31, q.y * 0.011)) * 0.6 + ${noise}(vec2(x * 0.093 + 17.0, q.y * 0.007)) * 0.4;
                 return smoothstep(0.52, 0.80, r) * smoothstep(0.25, 0.65, ${noise}(q * vec2(0.013, 0.009) + 5.0));
             }
             vec3 granite(vec3 P, vec3 N, vec3 F) {
-                vec2 w = F.xz * F.xz; w = w * w + 1e-6; w /= w.x + w.y;                             // (the plane this very face looks at: the other one would be drawn out in streaks)
+                vec2 w = F.xz * F.xz; w = w * w + 1e-6; w /= w.x + w.y;                             // (the upright plane this very face looks at)
                 vec2 a = vec2(P.z, -P.y), b = vec2(P.x + 31.7, -P.y);                              // (down the wall = down the photo)
                 float broad = ${noise}(a * 0.037) * w.x + ${noise}(b * 0.037) * w.y;
                 vec3 c = mix(${V3('deep')}, ${V3('pale')}, broad);
-                c = mix(c, ${V3('stain')}, 0.8 * (graniteRun(a) * w.x + graniteRun(b) * w.y));
+                c = mix(c, ${V3('stain')}, 0.8 * (graniteRun(a) * w.x + graniteRun(b) * w.y) * (1.0 - smoothstep(0.7, 0.92, N.y)));
                 c = mix(c, ${V3('moss')}, 0.85 * smoothstep(0.46, 0.76, N.y + (broad - 0.5) * 0.5));
-                return c * mix(vec3(1.0), graniteFace(a) * w.x + graniteFace(b) * w.y, 0.9);
+                return c * mix(vec3(1.0), graniteFace(P, F), 0.9);
             }`;
     },
 

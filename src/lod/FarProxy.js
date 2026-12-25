@@ -438,7 +438,7 @@ class FarProxy {
 						// THE CROWNS OF A WOOD, p in crowns, px = the footprint of the pixel in them: each one a dome (n leans to its side), of its own tone, one in
 						// a hundred in flower (the ipe, the quaresmeira), with the shade in between. Smaller than the pixel, the mean.
 						vec3 ffCrowns(vec3 c, inout vec3 n, vec2 p, float px) {
-							float k = smoothstep(0.9, 0.3, px), best = 9.0, id = 0.5;
+							float k = 1.0 - smoothstep(0.3, 0.9, px), best = 9.0, id = 0.5;
 							if (k <= 0.0) return c;
 							p += (vec2(ffNoise(p * 4.3), ffNoise(p * 4.3 + 9.2)) - 0.5) * 0.4;
 							vec2 i = floor(p), f = p - i, at = vec2(0.0);
@@ -452,7 +452,7 @@ class FarProxy {
 							n = normalize(n + vec3(at.x, 0.0, at.y) * k);
 							vec3 leaf = c * mix(vec3(0.8, 0.82, 0.84), vec3(1.4, 1.3, 1.12), id * id);
 							leaf = mix(leaf, id > 0.994 ? vec3(0.56, 0.5, 0.26) : vec3(0.46, 0.31, 0.34), step(0.988, id));
-							leaf *= 0.72 + 0.56 * mix(0.5, ffNoise(p * 7.0), smoothstep(0.25, 0.08, px));
+							leaf *= 0.72 + 0.56 * mix(ffNoise(p * 7.0), 0.5, smoothstep(0.08, 0.25, px));
 							return mix(c, leaf * mix(1.16, 0.62, smoothstep(0.05, 0.45, best)), k);
 						}
 						vec3 ffGround(vec3 c, inout vec3 n, float steep, float kind, vec3 p, float px, float wood) {

@@ -808,6 +808,10 @@ const Config = {
 			// A BODY IN THE WATER (_float): `drag` 1/m and `slow` 1/s brake it; `lift` × its weight pushes it up until `line` m above Config.water.bodyFloat;
 			// `bed` = the depth (m) of the bottom it can touch. `crawl`: a body slower than `v` m/s for `t` s — creeping down a slope — is at rest.
 			water: { drag: 1.5, slow: 2, lift: 1.12, line: 0.12, bed: 6 }, crawl: { v: 0.8, t: 2 },
+			// AWAKE IN THE AIR: who loses the ground (Ragdoll 'fall') tips over towards where he goes (`tip` rad/s, from – to), and who was knocked over an
+			// edge comes to `from` m below it. The motors of the joints move the limbs, `rate` turns a second, the left side half a turn behind: `flex` and
+			// `side` = [middle, reach] in rad (the signs of tone.rom, `side` > 0 = away from the body; on the hinges, the bend).
+			flail: { rate: 1.4, tip: [0.4, 1.1], from: 2, shoulder: { flex: [-0.8, 0.8], side: [0.9, 0.3] }, elbow: { flex: [0.7, 0.4] }, hip: { flex: [-0.4, 0.45], side: [0.1, 0] }, knee: { flex: [0.9, 0.5] } },
 			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida segue no corpo, a perna atingida (plantada) fica (× `legRun`);
 			// `rest` s no chão antes de levantar.
 			trip: { legRun: 0.15, rest: 0.45 },
@@ -854,6 +858,7 @@ const Config = {
 					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: null },
 					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: null },
 					alive: { stiff: 0.12, damp: 1, maxF: 0.25, fric: 0.6, ang: 1, contract: null },      // (vivo e consciente voando: os músculos seguram um pouco)
+					air: { stiff: 0.8, damp: 0.7, maxF: 1, fric: 0.2, ang: 0.3, contract: null },          // (awake and falling: the muscles move the limbs — `flail`)
 				},
 				// ARRASTANDO: as juntas a até `hops` juntas do osso preso ganham × `boost` no atrito, no amortecimento da mola e no angular — o puxão
 				// não vira chicote no joelho/quadril.

@@ -386,22 +386,52 @@ class WorldBuilder {
         ages: [0.8, 1],
     };
     _street(e, y, uv, max) {
-        const W = WorldBuilder.WORN, hw = e.w / 2, a = Math.min(e.cutA, e.len / 2), b = Math.max(e.len - e.cutB, e.len / 2), age = W.ages[0] + (W.ages[1] - W.ages[0]) * CityGrid.textRand(e.street || '');
+        const W = WorldBuilder.WORN, hw = e.w / 2, [a, b, reach] = this._worn(e), age = W.ages[0] + (W.ages[1] - W.ages[0]) * CityGrid.textRand(e.street || '');
         const mouth = Config.city.cornerRadius;                                         // (the setts start where the rounded corners end)
         if (e.setts && b - a > 3 * mouth) {
             for (const [s0, s1] of [[0, a + mouth], [b - mouth, e.len]]) this._ribbon(e, s0, s1, [[hw, W.plain], [-hw, W.plain]], y, 'asphalt', uv, max);
             this._ribbon(e, a + mouth, b - mouth, [[hw, W.kerb], [hw - 0.6, 1], [0.6 - hw, 1], [-hw, W.kerb]], y, 'sett', (s, l) => [l / 4, s / 4], max);
             return;
         }
-        const L = [[hw, W.kerb * age]];
+        const V = WorldBuilder.VERGE, edge = this._verged(e) ? V.dust : 0, L = [[hw, W.kerb * age]];
+        if (edge) L.push([hw - edge, W.kerb * age]);
         for (const s of e.sec.strips) {
             const T = W.tones[s.kind];
             if (!T) continue;
-            for (const [r, tone] of [[s.r0, T[0]], ...(T.length > 1 ? [[(s.r0 + s.r1) / 2, T[1]]] : []), [s.r1, T[0]]]) if (-r < L[L.length - 1][0] - 0.12 && r < hw - 0.12) L.push([-r, tone * age]);
+            for (const [r, tone] of [[s.r0, T[0]], ...(T.length > 1 ? [[(s.r0 + s.r1) / 2, T[1]]] : []), [s.r1, T[0]]]) if (-r < L[L.length - 1][0] - 0.12 && r < hw - edge - 0.12) L.push([-r, tone * age]);
         }
+        if (edge) L.push([edge - hw, W.kerb * age]);
         L.push([-hw, W.kerb * age]);
-        const reach = Math.min(W.fade, (b - a) / 3), fade = (s) => Math.max(0, Math.min(1, (s - a) / reach, (b - s) / reach));
-        this._ribbon(e, 0, e.len, L, y, 'asphalt', uv, max, fade, reach > 0.5 ? [a, a + reach, b - reach, b] : []);
+        const fade = (s) => Math.max(0, Math.min(1, (s - a) / reach, (b - s) / reach));
+        this._ribbon(e, 0, e.len, L, y, 'asphalt', uv, edge ? V.step : max, fade, edge || reach > 0.5 ? [a, a + reach, b - reach, b] : []);
+    }
+    // Where the wear of a street starts and ends (past its junctions), and the metres it takes to come in.
+    _worn(e) {
+        const whole = this._verged(e), a = whole ? e.cutA : Math.min(e.cutA, e.len / 2), b = whole ? e.len - e.cutB : Math.max(e.len - e.cutB, e.len / 2);
+        return [a, b, Math.min(WorldBuilder.WORN.fade, (b - a) / 3)];
+    }
+
+    // THE EARTH ALONG AN ASPHALT ROAD OF THE COUNTRY: full at the edge of the road, it thins out to both sides, over the grass (`reach` m) and over the
+    // side of the road (`dust` m), where the wheels do not sweep it. The road has a row of points every `step` m and a column at `dust` from its sides,
+    // and the earth has the same ones: laid on the slope, both are cut at the same places and one never comes out through the other.
+    static VERGE = { reach: 1.1, dust: 0.4, step: 4 };
+    _verged(e) { const C = RoadPlan.CLASS[e.cls]; return C.kind === 'rural' && C.surface === 'asphalt' && !e.layer && e.len - e.cutB > e.cutA + 1; }
+
+    // Along both sides of `e`; a piece whose outer side falls on what `skip` says is left out.
+    _verge(e, uv, skip) {
+        const V = WorldBuilder.VERGE, hw = e.w / 2, [s0, s1, fade] = this._worn(e), P = this._stations(e, s0, s1, V.step, [s0 + fade, s1 - fade]);
+        for (const k of [1, -1]) {
+            const L = [[hw + V.reach, 0], [hw, 1], [hw - V.dust, 0]].map(([l, alpha]) => [l * k, alpha]).sort((a, b) => b[0] - a[0]), out = (hw + V.reach) * k;
+            const row = (Q) => L.map(([l, alpha]) => { const x = Q.x + Q.lx * l, z = Q.z + Q.lz * l; return { p: [x, 0.03, z], uv: uv(x, z), tone: 1, alpha }; });
+            let run = [];
+            for (let i = 0; i + 1 < P.length; i++) {
+                const [a, b] = [P[i], P[i + 1]];
+                if (skip((a.x + a.lx * out + b.x + b.lx * out) / 2, (a.z + a.lz * out + b.z + b.lz * out) / 2)) { this._rows('blend_earth', run); run = []; continue; }
+                if (!run.length) run.push(row(a));
+                run.push(row(b));
+            }
+            this._rows('blend_earth', run);
+        }
     }
 
     // ------------------------------------------------------------------ divisas em degradê
@@ -450,9 +480,9 @@ class WorldBuilder {
         }
 
         // ESTRADAS DO INTERIOR E RUAS DE TERRA DA FAVELA: o acostamento (terra batida; na trilha, a terra dela) entra no mato dos dois
-        // lados num degradê largo (a terra rareando sobre a grama). (O asfalto fica com a faixa estreita de sempre.)
+        // lados num degradê largo (a terra rareando sobre a grama). (A do asfalto, mais estreita: _verge.)
         // (The verge is cut wherever the road is and comes in over its side by `lap`: on a slope or in a bend, two edges cut at different places left slits between them.)
-        const SH = { dirt: ['blend_dirt', 2.6, false, 0.3], earth: ['blend_earth', 2.2, true, 0.3], asphalt: ['blend_earth', 1.0, false, 0.1] };      // (acostamento do asfalto: terra marrom)
+        const SH = { dirt: ['blend_dirt', 2.6, false, 0.3], earth: ['blend_earth', 2.2, true, 0.3] };
         const shade = (x, z) => WorldMap.shadeAt(x, z);
         const bare = new Uint8Array(WorldMap.nx * WorldMap.nz), onBare = (x, z) => bare[WorldMap.index(x, z)] === 1;                      // (the ground of the favelas: Favelas.groundBoxes)
         for (const F of typeof Favelas === 'undefined' ? [] : Favelas.built) for (const b of F.groundBoxes) for (let x = b[0] + 2; x < b[2]; x += Config.world.cell) bare[WorldMap.index(x, (b[1] + b[3]) / 2)] = 1;
@@ -463,6 +493,7 @@ class WorldBuilder {
         for (const e of RoadPlan.edges) {
             const C = RoadPlan.CLASS[e.cls];
             if (!C || (C.kind !== 'rural' && C.kind !== 'favela') || e.layer) continue;
+            if (this._verged(e)) this._verge(e, uvR, city);
             const S = SH[C.surface];
             if (!S) continue;
             const [key, reach, tinted, lap] = S, l = e.w / 2 - lap, s0 = e.cutA, s1 = e.len - e.cutB;

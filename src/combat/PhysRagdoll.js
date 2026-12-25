@@ -331,7 +331,7 @@ class PhysRagdollInst {
 			// (o batente macio: só com limK > 0 — senão o limite é rígido, como o Havok faz por padrão)
 			const soft = (o) => { if (G.limK > 0) { o.stiffness = G.limK; o.damping = G.limD || 0; } return o; };
 			const s = lim[0] === 'knee' ? K : -K;
-			let th0 = 0;
+			let th0 = 0, rest = null;
 			if (hinge) {
 				// dobra só num eixo, para um lado (o joelho para trás, o cotovelo para a frente). A amplitude é ABSOLUTA (do membro reto):
 				// o quanto já estava dobrado na montagem (th0, dos ossos) sai do limite — senão quem caiu de joelho dobrado não esticava mais.
@@ -347,6 +347,9 @@ class PhysRagdollInst {
 					const r = R && Array.isArray(R[rk[i]]) ? R[rk[i]] : lim[i];
 					L.push(soft({ axis: ax[i], minLimit: r[0], maxLimit: r[1] }));
 				}
+				// (the angles of a ball joint count from this pose: how far the arm or the thigh already was from hanging down, and which way is out)
+				const tip = PhysRagdoll.PARTS[ib][2], d = tip === null ? null : J(tip).subtract(P).normalize();
+				if (d) rest = { flex: -Math.atan2(V3.Dot(d, fwd), -V3.Dot(d, V3.Cross(fwd, side))), side: Math.asin(Math.max(-1, Math.min(1, V3.Dot(d, side)))), out: Math.sign(V3.Dot(P.subtract(A.node.position), side)) };
 			}
 			const cn = new BABYLON.Physics6DoFConstraint({
 				pivotA: loc(A, P), pivotB: loc(Bq, P), axisA: loc(A, side, true), axisB: loc(Bq, side, true), perpAxisA: loc(A, fwd, true), perpAxisB: loc(Bq, fwd, true),
@@ -354,10 +357,10 @@ class PhysRagdollInst {
 			A.body.addConstraint(Bq.body, cn);
 			this.joints.push(cn);
 			// (o eixo que dobra e para que lado — a "contração" do desacordado; ia/ib para achar as vizinhas de um pino)
-			this.jinfo.push({ grp, ia, ib, hinge, sign: s > 0 ? 1 : -1, th0, cn });
+			this.jinfo.push({ grp, ia, ib, hinge, sign: s > 0 ? 1 : -1, th0, rest, cn });
 		}
 		// (sem sentidos ou morto: solto; vivo: os músculos ainda seguram um pouco)
-		this.profile = rag.profile || (this.hold ? 'dead' : rag.limp ? 'fall' : 'alive');
+		this.profile = rag.profile || (this.hold ? 'dead' : rag.limp ? 'fall' : rag.kind === 'fall' ? 'air' : 'alive');
 		this._tone();
 		this._cars = !!(rag.car || rag.from);
 		if (rag.from) this._ignore(rag.from);
@@ -385,6 +388,7 @@ class PhysRagdollInst {
 			const w = this.hold ? 0 : 0.4;                                                        // (nenhuma queda igual à outra)
 			P.body.setAngularVelocity(new V3((Math.random() - 0.5) * w, (Math.random() - 0.5) * w, (Math.random() - 0.5) * w));
 		}
+		if (this.profile === 'air') this._tip(v0);
 		// os 4 pontos de cada osso no começo, no espaço do pedaço dele (para seguir o pedaço depois)
 		const W0 = PhysRagdoll.bonesToPoints(C3, new Float32Array(16 * 12)), wp = new V3();
 		for (let i = 0; i < W0.length; i += 3) { xf(wp.set(W0[i], W0[i + 1], W0[i + 2])); W0[i] = wp.x; W0[i + 1] = wp.y; W0[i + 2] = wp.z; }
@@ -619,6 +623,7 @@ class PhysRagdollInst {
 		if (this.t > (C.carDelay || 0.15) && !this._cars) { this._cars = true; this._masks(); }
 		if (this.skipV && this.t > 0.5) this._unignore();
 		this._cabTick();
+		this._flail();
 		if (this.rag.lethal && this.profile === 'alive') this.setProfile('fall');               // (morreu no ar: amolece)
 		// (caindo depressa, o retalho nasce um pouco à frente: o corpo chega antes do quadro seguinte)
 		if (Math.hypot(pel.x - this.gx, pel.z - this.gz) > 3.5) { const u = this._pvel, k = u ? Math.min(0.12, 2.5 / (Math.hypot(u.x, u.z) || 1)) : 0; this._ground(pel.x + (u ? u.x * k : 0), pel.z + (u ? u.z * k : 0)); }
@@ -655,6 +660,37 @@ class PhysRagdollInst {
 		this.slow = this.grounded && this.speed < C.crawl.v && !under ? (this.slow || 0) + dt : 0;
 		if ((this.grounded && this.still > (C.stillTime || 0.4)) || this.slow > C.crawl.t || this.t - this.tLow > (C.maxTime || 5) || this.t > Config.falls.maxTime) this.done = true;
 		return this.done;
+	}
+
+	// WHO LOSES THE GROUND goes over the edge with the feet still on it: the whole body turns about its centre of mass towards where it goes, v.
+	_tip(v) {
+		const V3 = BABYLON.Vector3, R = PhysRagdoll.C.flail.tip, l = v ? Math.hypot(v.x, v.z) : 0;
+		if (!(l > 0.1)) return;
+		const w = R[0] + Math.random() * (R[1] - R[0]), turn = new V3(v.z / l * w, 0, -v.x / l * w), c = new V3(), lv = new V3(), av = new V3();
+		let M = 0;
+		for (const P of this.parts) { M += P.mass; c.addInPlace(P.node.position.scale(P.mass)); }
+		c.scaleInPlace(1 / M);
+		for (const P of this.parts) {
+			P.body.getLinearVelocityToRef(lv); P.body.getAngularVelocityToRef(av);
+			P.body.setLinearVelocity(lv.addInPlace(V3.Cross(turn, P.node.position.subtract(c))));
+			P.body.setAngularVelocity(av.addInPlace(turn));
+		}
+	}
+	// AWAKE IN THE AIR (Config.ragdoll.phys.flail): the arms open and turn and the legs pedal — the motors of the joints follow a pose that moves —
+	// until he hits something, goes into the water or dies. The same for who was thrown over an edge, `from` metres below where he was.
+	_flail() {
+		const F = PhysRagdoll.C.flail, AXIS = BABYLON.PhysicsConstraintAxis, R = this.rag, free = !this.grounded && !R.lethal && !(this._bk && this._bk.on);
+		if (this.profile === 'alive' && free && R.falling && R.y0 - this.parts[0].node.position.y > F.from) this.setProfile('air');
+		if (this.profile !== 'air') return;
+		if (!free) { this.setProfile('alive'); return; }
+		if (this.beat === undefined) this.beat = Math.random();
+		for (const J of this.jinfo) {
+			const G = F[J.grp];
+			if (!G || !J.motor) continue;
+			const left = /L$/.test(this.parts[J.ib].name), a = (this.t * F.rate + this.beat + (left ? 0.5 : 0)) * 2 * Math.PI, flex = G.flex[0] + G.flex[1] * Math.sin(a);
+			J.cn.setAxisMotorTarget(AXIS.ANGULAR_X, J.hinge ? this._hingeT(J, flex) : flex - J.rest.flex);
+			if (G.side) J.cn.setAxisMotorTarget(AXIS.ANGULAR_Y, J.rest.out * (G.side[0] + G.side[1] * Math.cos(a)) - J.rest.side);
+		}
 	}
 
 	// THE BLOWS (combat/Falls.js): the speed the whole body — its centre of mass — loses against something. A blow is a run of frames that take more than

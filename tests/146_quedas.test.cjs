@@ -87,16 +87,32 @@ function helpers() {
 		}
 		return null;
 	};
+	// Who falls awake moves in the air: how far each arm and thigh turns against the trunk (rad, the least of the four) and how far the trunk tips over.
+	const up = (part) => BABYLON.Vector3.Up().applyRotationQuaternion(part.node.rotationQuaternion), angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, BABYLON.Vector3.Dot(a, b))));
+	H.flail = () => {
+		const seen = { uarmR: [9, 0], uarmL: [9, 0], thighR: [9, 0], thighL: [9, 0] }, tip = [9, 0];
+		const note = (range, v) => { range[0] = Math.min(range[0], v); range[1] = Math.max(range[1], v); };
+		return {
+			look(body) {
+				if (!body || body.profile !== 'air') return;
+				const trunk = up(body.parts.find((part) => part.name === 'torso'));
+				for (const name in seen) note(seen[name], angle(up(body.parts.find((part) => part.name === name)), trunk));
+				note(tip, angle(trunk, BABYLON.Vector3.Up()));
+			},
+			get swing() { return Math.min(...Object.values(seen).map(([lo, hi]) => Math.max(0, hi - lo))); },
+			get tip() { return Math.max(0, tip[1] - tip[0]); },
+		};
+	};
 	// The player goes from E towards the edge until he is still again (up to `sec` s).
 	H.walk = async (E, sprint, sec = 14) => {
-		const y0 = Relief.ground(E.x, E.z), hp = pl.hp, r = { fell: false, body: false, speed: 0 };
+		const y0 = Relief.ground(E.x, E.z), hp = pl.hp, air = H.flail(), r = { fell: false, body: false, speed: 0 };
 		H.move = [E.dx, E.dz]; H.sprint = sprint;
 		await H.frames(sec * 60, (i) => {
-			if (pl.rag) { r.fell = true; r.body = r.body || !!pl.rag.phys; r.speed = Math.max(r.speed, pl.rag.speed); H.move = null; }
+			if (pl.rag) { r.fell = true; r.body = r.body || !!pl.rag.phys; r.speed = Math.max(r.speed, pl.rag.speed); H.move = null; air.look(pl.rag.phys); }
 			return !(game.death || (r.fell && !pl.rag) || (!r.fell && i > 240));
 		});
 		H.move = null;
-		return { ...r, down: y0 - Relief.ground(pl.position.x, pl.position.z), lost: (hp - pl.hp) / pl.maxHp, alive: pl.alive && !game.death, up: Relief.ground(pl.position.x, pl.position.z) - y0 };
+		return { ...r, swing: air.swing, tip: air.tip, down: y0 - Relief.ground(pl.position.x, pl.position.z), lost: (hp - pl.hp) / pl.maxHp, alive: pl.alive && !game.death, up: Relief.ground(pl.position.x, pl.position.z) - y0 };
 	};
 	H.car = async (x, z, dx, dz, v, sec) => {
 		const T = game.traffic, heading = Math.atan2(dx, dz), car = new TrafficCar(T.scene, T.physics, new BABYLON.Vector3(x, 0, z), 93000 + Math.floor(Math.random() * 999), T.carLib.sheet('sedan_medio'), 0, heading, T);
@@ -161,6 +177,7 @@ module.exports = {
 		c.ok(!P.below.fell && P.below.up < 2.5, `de baixo, o penhasco é parede (subiu ${P.below.up.toFixed(1)} m)`);
 		c.ok(!P.careful.fell && P.careful.down < 3, `agachado, ele para na beira (desceu ${P.careful.down.toFixed(1)} m)`);
 		c.ok(P.low.fell && P.low.body && P.low.alive, `correndo, ele passa da beira e cai com o corpo físico (${P.low.down.toFixed(1)} m, até ${P.low.speed.toFixed(1)} m/s)`);
+		c.ok([P.low, P.high].every((f) => f.swing > 0.5 && f.tip > 0.3), `no ar ele se debate: braços e pernas giram ${[P.low, P.high].map((f) => `${Math.round(f.swing * 57.3)}°`).join(' e ')}, e o corpo tomba ${[P.low, P.high].map((f) => `${Math.round(f.tip * 57.3)}°`).join(' e ')}`);
 		c.ok(P.low.lost > 0.15 && P.low.lost < 0.9 && !P.again.rag, `a queda custa vida (−${pct(P.low.lost)}) e ele se levanta`);
 		c.ok(P.high.fell && !P.high.alive, `do alto (${E.high.h.toFixed(0)} m), a queda mata (−${pct(P.high.lost)}, até ${P.high.speed.toFixed(0)} m/s)`);
 
@@ -196,18 +213,19 @@ module.exports = {
 			}
 			if (!npc) return { fell: false, states: 'nenhum pedestre com modelo 3D' };
 			put(npc);
-			const y0 = Relief.ground(at.x, at.z), hp = npc.hp, states = [], r = { fell: false, body: false }, screams = AudioFX.screams;
+			const y0 = Relief.ground(at.x, at.z), hp = npc.hp, states = [], air = __H.flail(), r = { fell: false, body: false }, screams = AudioFX.screams;
 			npc.ragdoll({ x: low.x, z: low.z }, { kind: 'hit', dx: low.dx, dz: low.dz, power: 5 }, false);
 			await __H.frames(14 * 60, () => {
-				if (npc.rag) { r.fell = true; r.body = r.body || !!npc.rag.phys; }
+				if (npc.rag) { r.fell = true; r.body = r.body || !!npc.rag.phys; air.look(npc.rag.phys); }
 				if (states[states.length - 1] !== npc.fsm.name) states.push(npc.fsm.name);
 			});
 			const p = npc.transform.position;
 			crowd.focus = null;
 			r.screams = AudioFX.screams - screams;
-			return { ...r, lost: (hp - npc.hp) / npc.maxHp, alive: npc.alive, down: y0 - Relief.ground(p.x, p.z), states: states.join(' > '), downed: !!npc.downed };
+			return { ...r, swing: air.swing, lost: (hp - npc.hp) / npc.maxHp, alive: npc.alive, down: y0 - Relief.ground(p.x, p.z), states: states.join(' > '), downed: !!npc.downed };
 		});
 		c.ok(N.fell && N.body && N.lost > 0.1, `o pedestre empurrado cai de verdade${N.screams ? ', gritando' : ''} (−${pct(N.lost)} de vida; ${N.states})`);
+		c.ok(N.swing > 0.3, `e também se debate no ar (braços e pernas giram ${Math.round(N.swing * 57.3)}°)`);
 
 		// ------------------------------------------------------------------ vehicles
 		const V = await page.evaluate(async () => {

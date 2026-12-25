@@ -104,7 +104,7 @@ class MeshBatch {
     sheet(rows) {
         if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
         const base = this._nv(), m = rows[0].length;
-        for (const row of rows) for (const { p, uv, tone } of row) { this.pos.push(p[0], p[1], p[2]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, 1); this.uv.push(uv[0], uv[1]); }
+        for (const row of rows) for (const { p, uv, tone, alpha = 1 } of row) { this.pos.push(p[0], p[1], p[2]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, alpha); this.uv.push(uv[0], uv[1]); }
         this._anc(rows.length * m);
         for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i + 1 < m; i++) { const a = base + k * m + i; this.idx.push(a, a + 1, a + m + 1, a, a + m + 1, a + m); }
     }

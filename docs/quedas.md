@@ -40,6 +40,15 @@ Antes, a mesma medida achava rodovia com 58° no sentido da pista e 73° de lado
   caminho a pé (NavMesh) só passa onde o pé segura (`Falls.footing`). Quem sobrevive lá embaixo procura um caminho de volta pelo chão (`WayBack`).
 - **Quem cai de telhado, viaduto, helicóptero ou com o paraquedas fechado** usa a mesma conta.
 
+## No ar
+
+- **Acordado:** o corpo tomba para o lado em que ia, os braços se abrem e as pernas pedalam até a pancada. No chão, quem sobrevive volta a se segurar
+  e se levanta.
+- **Empurrado ou atropelado para fora da beira:** começa a se debater depois de 2 m de queda (`from`).
+- **Morto ou desmaiado:** cai solto, sem se mexer.
+- Tudo é feito pelos motores das juntas do corpo físico, sem animação pronta: `Config.ragdoll.phys.flail` (ritmo, giro e alcance de cada junta) e o
+  perfil `air`.
+
 ## Quanto custa
 
 Conta a velocidade que o corpo perde em cada pancada (`v = √(2·g·h)`), não a altura no papel: um penhasco a pique é uma pancada só, uma encosta são
