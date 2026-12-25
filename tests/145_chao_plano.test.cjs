@@ -91,6 +91,39 @@ function mapFaults(world, places) {
 	return faults;
 }
 
+// The earth along the highways lies over the side of the asphalt (WorldBuilder._verge). On a slope each surface is cut where its own points are: how
+// many places of the side of the road come out through the earth, and in how many it was looked at.
+function buried(world) {
+	const CUT = 4, cell = (x, z) => `${Math.floor(x / CUT)}|${Math.floor(z / CUT)}`, layers = { asphalt: new Map(), blend_earth: new Map() };
+	const batches = world.eval(`(() => {
+		const W = Object.assign(Object.create(WorldBuilder.prototype), { scene: null, mats: {}, batches: {}, meshes: [], colliders: [], navTargets: [] });
+		W._roads(); W._groundBlend();
+		return Object.entries(W.batches).filter(([key, b]) => !b.empty && /^(asphalt|blend_earth)@/.test(key)).map(([key, b]) => { b._unspill(); b._relief(null, true); return [key.split('@')[0], b.pos, b.idx]; });
+	})()`);
+	for (const [key, P, I] of batches) for (let t = 0; t < I.length; t += 3) {
+		const T = [I[t], I[t + 1], I[t + 2]].map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]), X = T.map((p) => p[0]), Z = T.map((p) => p[2]);
+		for (let x = Math.floor(Math.min(...X) / CUT) * CUT; x <= Math.max(...X); x += CUT) for (let z = Math.floor(Math.min(...Z) / CUT) * CUT; z <= Math.max(...Z); z += CUT) {
+			const k = cell(x, z), layer = layers[key]; if (!layer.has(k)) layer.set(k, []); layer.get(k).push(T);
+		}
+	}
+	const height = (layer, x, z) => (layer.get(cell(x, z)) || []).reduce((top, [a, b, c]) => {
+		const area = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]), u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / area, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / area;
+		return u >= 0 && v >= 0 && u + v <= 1 ? Math.max(top, u * a[1] + v * b[1] + (1 - u - v) * c[1]) : top;
+	}, -Infinity);
+	const places = world.eval(`RoadPlan.edges.filter((e) => WorldBuilder.prototype._verged(e)).flatMap((e) => {
+		const L = [], l = e.w / 2 - WorldBuilder.VERGE.dust / 2;
+		for (let s = e.cutA + 1; s < e.len - e.cutB - 1; s++) { const p = RoadPlan.at(e, s, {}); for (const k of [l, -l]) L.push([p.x - p.tz * k, p.z + p.tx * k]); }
+		return L;
+	})`);
+	let looked = 0, under = 0;
+	for (const [x, z] of places) {
+		const road = height(layers.asphalt, x, z), earth = height(layers.blend_earth, x, z);
+		if (road === -Infinity || earth === -Infinity) continue;
+		looked++; if (earth <= road) under++;
+	}
+	return { looked, under };
+}
+
 module.exports = {
 	name: 'chao_plano',
 	async run(ctx, c) {
@@ -108,6 +141,8 @@ module.exports = {
 		check('faixa de pedestres em cima de outra', grid.places((v, k) => grid.crosswalks[k] > 1), 2);
 		check('faixa de pedestres fora da pista', grid.places((v) => (v & KIND.crosswalk) && !(v & (ROAD | KIND.bridge))), 6);
 		check('buracos entre a rua e a calçada', grid.places((v, k) => !(v & ANY) && byRoad[k] && byWalk[k]), 160);
+		const verge = buried(world);
+		c.ok(verge.looked > 5000 && !verge.under, `a terra do acostamento por cima da beira do asfalto: por baixo em ${verge.under} de ${verge.looked} pontos`);
 		const faults = mapFaults(world, [[-250, 0, 0.5], [-267, -75, 2.2], [0, 0, 2.2], [-535, -770, 3], [600, 0, 1]]);
 		c.ok(!faults.length, `o mapa é desenhado em todo lugar ${faults.join(' · ')}`);
 	},

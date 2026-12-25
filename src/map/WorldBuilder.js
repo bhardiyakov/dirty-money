@@ -548,7 +548,7 @@ class WorldBuilder {
 
     // The strips in the middle of the avenues: granite kerb and grass (paved when short).
     _medians() {
-        for (const M of CityGrid.medians) for (const T of this._kerb(M.poly)) {
+        for (const M of CityGrid.medians) for (const T of this._kerb(M.poly, M.foot)) {
             const paved = PolyKit.length(M.axis) < 14;
             this._fill(paved ? 'sidewalk' : 'open_grass', T, Config.city.curbHeight, paved ? this._uvAlong(M.poly) : (x, z) => [x / 4, -z / 4]);
         }
@@ -902,8 +902,9 @@ class WorldBuilder {
     }
 
     // Kerb around a block: foot, face and granite top. Returns what is left inside it (one outline; more in a block with a narrow waist).
-    _kerb(P) {
-        this._kerbFoot(P, true);
+    // `foot`: the only side with a road at its foot (the rest of the block is up against another one).
+    _kerb(P, foot = null) {
+        this._kerbFoot(foot || P, !foot);
         this._kerbFace(P, true);
         const top = WorldBuilder.KERB.top, uv = (s, d) => [s / 4, d / 4], h = Config.city.curbHeight;
         // (a finger under the sidewalk: LAYER draws the sidewalk over it, and no gap shows where the two are cut in different places)
@@ -1228,8 +1229,9 @@ class WorldBuilder {
             for (const w of blk.towers || []) {
                 const t = this._batch('trim', w.x, w.z), x = w.x, z = w.z;
                 if (w.station) {                                                                     // totem do posto: dois pés, a cor da marca no alto e o quadro de preços (as letras: GasStation)
-                    for (const s of [-0.85, 0.85]) t.solid(x + s - 0.12, z - 0.12, x + s + 0.12, z + 0.12, 0, 6.9, steel);
-                    t.solid(x - 1.1, z - 0.2, x + 1.1, z + 0.2, 2.6, 5.4, dark); t.solid(x - 1.25, z - 0.26, x + 1.25, z + 0.26, 5.4, 6.9, w.color); t.solid(x - 1.25, z - 0.27, x + 1.25, z + 0.27, 5.34, 5.46, white);
+                    const slab = (at, half, deep, y0, y1, c) => (w.across ? t.solid(x - deep, z + at - half, x + deep, z + at + half, y0, y1, c) : t.solid(x + at - half, z - deep, x + at + half, z + deep, y0, y1, c));
+                    for (const s of [-0.85, 0.85]) slab(s, 0.12, 0.12, 0, 6.9, steel);
+                    slab(0, 1.1, 0.2, 2.6, 5.4, dark); slab(0, 1.25, 0.26, 5.4, 6.9, w.color); slab(0, 1.25, 0.27, 5.34, 5.46, white);
                 } else if (w.kind === 'sign') { t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 8, steel); t.solid(x - 1.8, z - 0.3, x + 1.8, z + 0.3, 6.4, 8.2, red); t.solid(x - 1.5, z - 0.35, x + 1.5, z + 0.35, 7.0, 7.6, white); }
                 else if (w.kind === 'water') {                                                       // caixa-d'água elevada: 4 pernas, tanque e tampa
                     for (const [a, b] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) t.solid(x + a - 0.35, z + b - 0.35, x + a + 0.35, z + b + 0.35, 0, 13, steel);

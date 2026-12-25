@@ -145,7 +145,7 @@ const RuralPlan = {
     },
     // The ground of a station, up to the road (W: its side, from west to east): the outline (poly) and the part of it at the height of the kerb (kerb),
     // the two mouths (stretch s0–s1 of the edge e where the line at the side of the road opens; rows: the ramp, [x, z at the top, z at the road])
-    // and the lawn between them, with its price board.
+    // and the lawn between them, with its price board (foot: the side of it that has the road at its foot, the lawn on the left).
     _forecourt({ e, side, front, W, rect }) {
         const F = this.FRONT, [x0, z0, x1, z1] = rect, cx = (x0 + x1) / 2, zf = front < 0 ? z0 : z1, zb = front < 0 ? z1 : z0;
         const on = (x, key) => { const i = Math.max(1, W.findIndex((q) => q.x >= x)), a = W[i - 1], b = W[i]; return a[key] + (b[key] - a[key]) * (x - a.x) / (b.x - a.x); };
@@ -153,11 +153,11 @@ const RuralPlan = {
         const L = [x0 - F.flare, cx - F.lawn], R = [cx + F.lawn, x1 + F.flare];
         const outline = (up) => PolyKit.fillet([[x1, zb], [x0, zb], [x0, zf], ...road(...L, up), [L[1], zf], [R[0], zf], ...road(...R, up), [x1, zf]], 0, F.ramp);
         const mouth = (a, b, a1, b1) => ({ edge: e, side: -side, s0: Math.min(on(a, 's'), on(b, 's')), s1: Math.max(on(a, 's'), on(b, 's')), rows: road(a1, b1).map(([x, z]) => [x, z - front * F.ramp, z]) });
-        const poly = outline(0), xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+        const foot = road(L[1] + F.ramp, R[0] - F.ramp), poly = outline(0), xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
         return {
             x: cx, z: (z0 + z1) / 2, rect, front, poly, kerb: outline(F.ramp), slab: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)],
             mouths: [mouth(...L, L[0], L[1] + F.ramp), mouth(...R, R[0] - F.ramp, R[1])],                    // (the ramps end under the round corners of the lawn)
-            lawn: { axis: [[L[1], zf], [R[0], zf]], poly: PolyKit.fillet([...road(L[1], R[0]), [R[0], zf], [L[1], zf]], F.ramp) },
+            lawn: { axis: [[L[1], zf], [R[0], zf]], foot: front < 0 ? foot : foot.reverse(), poly: PolyKit.fillet([...road(L[1], R[0]), [R[0], zf], [L[1], zf]], F.ramp) },
         };
     },
 

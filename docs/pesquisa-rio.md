@@ -45,6 +45,8 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
 - Mão única em quase tudo na Zona Sul e no Centro (71% a 95% das ruas, no OpenStreetMap), aos pares; avenida de pista dupla é exceção.
   → `docs/atlas-viario.md`.
 - Paralelepípedo em becos, ladeiras, vilas e no Centro antigo. → Vinte trechos (`RoadAtlas.SETTS`).
+- Na rodovia, a terra do acostamento avança sobre a beira do asfalto e rareia, sem linha reta. → A terra e a pista têm os mesmos pontos
+  (`WorldBuilder._verge`): no morro, uma nunca passa por baixo da outra (antes, em 18% da beira).
 
 **Calçadas**
 
@@ -77,7 +79,10 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
   e nas estradas de terra; Centro e orla sem fios.
 - Quiosques e postos de salva-vidas na orla, guarda-sóis desbotados, pontos de ônibus, bancos. → `StreetFurniture`.
 - Amendoeira, oiti, mangueira e palmeira; copas que se fecham sobre a rua, verde escuro e puxado para o oliva. → `Trees3D`, `Foliage`: galhos com
-  folhas recortadas, montados com folhas fotografadas (CC0), e as cores das copas medidas nas fotos (L 0,42, C 0,035, matiz 127°).
+  folhas recortadas, montados com folhas fotografadas (CC0), e as cores das copas medidas nas fotos (L 0,42, C 0,035, matiz 127°). O miolo da copa também é de
+  galhos, na sombra (`PARTS.inside`).
+- Posto de gasolina: toda unidade fica numa rua por onde os carros entram e saem, e o totem de preços é posto de lado para a rua, como os de
+  verdade, para quem dirige ler de longe. → `CityGrid._pickStations`, `CityGrid.stationPlan`, `GasStation`.
 
 **Morros**
 

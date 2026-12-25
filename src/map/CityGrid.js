@@ -379,6 +379,7 @@ const CityGrid = {
         for (const b of ok) {
             const x = (b.slab[0] + b.slab[2]) / 2, z = (b.slab[1] + b.slab[3]) / 2;
             if (picked.length >= 24 || picked.some((p) => hypot(p.x - x, p.z - z) < 230)) continue;
+            if (![-1, 1].some((front) => this.stationStreet(b._stationRect || b.foot, front))) continue;                 // (no street the cars can come in from)
             picked.push({ x, z }); b.station = true;
         }
     },
@@ -439,10 +440,11 @@ const CityGrid = {
         // vagas dos lados da loja, de frente para o muro do fundo (2,7 u cada; as que couberem no terreno)
         const bays = [];
         for (const s of [-1, 1]) for (let x = hw + 2.2; x + 1.35 <= W / 2 && bays.length < 6; x += 2.7) bays.push({ x: cx + s * x, z: Z(sd + 2.4), h: front < 0 ? 0 : Math.PI });
-        // o totem de preços na frente, no canto
-        const [bx, bd] = board || (W < 32 ? [0, 0.45] : [1.4 - W / 2, 1.4]), sign = { kind: 'sign', x: cx + bx, z: Z(bd), color, station: true };      // (terreno estreito: no meio, as entradas ficam nos cantos)
+        // o totem de preços na frente, no canto. It stands across the street, as the real ones do: who drives along reads it from afar
+        // (terreno estreito: no meio, as entradas ficam nos cantos, e de frente para a rua)
+        const narrow = !board && W < 32, [bx, bd] = board || (narrow ? [0, 0.45] : [1.4 - W / 2, 1.4]), sign = { kind: 'sign', x: cx + bx, z: Z(bd), color, station: true, across: !narrow };
         (block.towers || (block.towers = [])).push(sign);
-        box(sign.x, bd, 1.1, 0.25, 7);
+        box(sign.x, bd, narrow ? 1.1 : 0.25, narrow ? 0.25 : 1.1, 7);
         const st = {
             x: cx, z: (Z(r1) + Z(r2)) / 2, pumps, name, color, front, rect, store, bays, sign, sd,
             zone: [cx - Math.min(W / 2, 13), Math.min(Z(0.5), Z(sd)), cx + Math.min(W / 2, 13), Math.max(Z(0.5), Z(sd))],

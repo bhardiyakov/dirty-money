@@ -155,10 +155,11 @@ const GasStation = {
         const M = this._mats(sc), tex = this._signs.get(s) || this._signTex(sc, s), sign = new BABYLON.StandardMaterial('postoLetras', sc);
         sign.diffuseTexture = tex; sign.specularColor = BABYLON.Color3.Black(); M.signs.push(sign); this._n = -1;
         // letreiros: o totem (nome + preços, nas duas faces) e a testeira da cobertura (nas duas faces compridas)
-        const quads = [], q = (x, z, w, h, y, f, uv) => quads.push({ x, z, w, h, y, f, uv }), T = s.sign, yT = this.y(T.x, T.z) - Config.city.curbHeight, yC = this.y(s.x, s.z) - Config.city.curbHeight;
+        const quads = [], q = (x, z, w, h, y, f, uv, across = false) => quads.push({ x, z, w, h, y, f, uv, across }), T = s.sign, yT = this.y(T.x, T.z) - Config.city.curbHeight, yC = this.y(s.x, s.z) - Config.city.curbHeight;
         const c = (this._canopyOf(s) || { x0: s.x - 9, x1: s.x + 9, z0: s.z - 7, z1: s.z + 7, h: 4.8 });
         for (const f of [-1, 1]) {
-            q(T.x, T.z + f * 0.28, 2.3, 1.32, yT + 6.18, f, [0, 0, 512, 294]); q(T.x, T.z + f * 0.215, 2.1, 2.68, yT + 4, f, [512, 0, 912, 510]);
+            const face = (out, w, h, y, uv) => q(T.x + (T.across ? f * out : 0), T.z + (T.across ? 0 : f * out), w, h, yT + y, f, uv, T.across);
+            face(0.28, 2.3, 1.32, 6.18, [0, 0, 512, 294]); face(0.215, 2.1, 2.68, 4, [512, 0, 912, 510]);
             q(s.x, (f < 0 ? c.z0 : c.z1) + f * 0.05, 5.4, 0.66, yC + c.h + 0.5, f, [0, 330, 512, 393]);
         }
         D.all.push(this._quads(sc, quads, sign));
@@ -184,15 +185,15 @@ const GasStation = {
         pool.disableLighting = true; pool.emissiveColor = BABYLON.Color3.Black(); pool.alpha = 0.99; pool.alphaMode = BABYLON.Constants.ALPHA_ADD; pool.disableDepthWrite = true; pool.backFaceCulling = false;
         return (this._mat = { lamp, hose, pool, signs: [] });
     },
-    // Quadros em pé virados para −Z (f = −1) ou +Z (f = +1), numa malha só; uv = o retângulo do quadro na folha de 1024×512.
+    // Quadros em pé virados para −Z (f = −1) ou +Z (f = +1), numa malha só; uv = o retângulo do quadro na folha de 1024×512. across: towards −X or +X.
     _quads(sc, list, mat) {
         const P = [], U = [], N = [], I = [];
-        for (const { x, z, w, h, y, f, uv } of list) {
-            const b = P.length / 3, l = x + (f * w) / 2, r = x - (f * w) / 2;                    // (a esquerda de quem olha de frente)
-            P.push(l, y + h / 2, z, r, y + h / 2, z, r, y - h / 2, z, l, y - h / 2, z);
+        for (const { x, z, w, h, y, f, uv, across } of list) {
+            const b = P.length / 3, half = (f * w) / 2, [lx, lz, rx, rz] = across ? [x, z - half, x, z + half] : [x + half, z, x - half, z];          // (a esquerda e a direita de quem olha de frente)
+            P.push(lx, y + h / 2, lz, rx, y + h / 2, rz, rx, y - h / 2, rz, lx, y - h / 2, lz);
             const u0 = uv[0] / 1024, u1 = uv[2] / 1024, v0 = 1 - uv[1] / 512, v1 = 1 - uv[3] / 512;
             U.push(u0, v0, u1, v0, u1, v1, u0, v1);
-            for (let k = 0; k < 4; k++) N.push(0, 0, f);
+            for (let k = 0; k < 4; k++) N.push(across ? f : 0, 0, across ? 0 : f);
             I.push(b, b + 2, b + 1, b, b + 3, b + 2);
         }
         const m = new BABYLON.Mesh('postoLetras', sc), v = new BABYLON.VertexData();
