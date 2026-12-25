@@ -46,6 +46,24 @@ module.exports = {
         c.ok(h.near > 0 && h.tinted && h.photo && h.relief, `a telha é a da foto, com relevo e o tom de cada casa (${h.near} pedaços)`);
         c.ok(h.far === h.n * 16, `no mapa de longe a casa tem o mesmo telhado (${h.far / 16} de ${h.n})`);
 
+        // the cornice goes around the building: a slab from wall to wall lay over the clay of the old houses, and just under the roof of the
+        // others, where from afar the two fought for the same depth. And flat roofs are not all of one colour, near or far
+        const flat = await page.evaluate(() => {
+            const out = { n: 0, slabs: 0, tones: new Set(), pale: 0, city: 0 }, tops = [];
+            const rec = { solid: (x0, z0, x1, z1, y0, y1, c, skip = '') => { if (!skip.includes('t')) tops.push([x0, z0, x1, z1]); }, top: (x0, z0, x1, z1) => tops.push([x0, z0, x1, z1]), cyl() {} };
+            for (const blk of CityGrid.blocks) for (const l of blk.lots) {
+                if (l.casa || blk.district === 'favela') continue;
+                tops.length = 0; WorldBuilder.prototype._roof3d.call(null, l, blk, l.height, false, false, rec, () => 0.5);
+                out.n++; if (tops.some((r) => (r[2] - r[0]) * (r[3] - r[1]) > (l.x1 - l.x0) * (l.z1 - l.z0) * 0.6)) out.slabs++;
+                if (!/^conc/.test(l.roof)) continue;
+                const [r, g, b] = Roofs3D.toneOf(l.roof, l.x0, l.z0), far = FarProxy.roofLook(l.roof, l)[0];
+                out.city++; out.tones.add([r, g, b].map((v) => Math.round(v * 8)).join()); if (Math.min(r, g, b) > 0.62 || far.some((v, i) => Math.abs(v - [r, g, b][i]) > 1e-9)) out.pale++;
+            }
+            return { ...out, tones: out.tones.size };
+        });
+        c.ok(flat.n > 1000 && flat.slabs === 0, `a cornija é um anel em volta do prédio: ${flat.slabs} placas por cima ou por baixo do telhado em ${flat.n} prédios`);
+        c.ok(flat.city > 300 && flat.tones >= 8 && flat.pale === 0, `lajes em ${flat.tones} tons, os mesmos de longe, nenhuma clara demais (${flat.pale} de ${flat.city})`);
+
         // as faixas: perto = relevo inteiro, longe = placa; quem está perto da câmera fica na faixa 0 e quem está longe na 2
         const bands = () => page.evaluate(() => {
             const cam = game.scene.activeCamera, P = cam.globalPosition, k = Roofs3D.lodScale, R = Roofs3D.BUCKET * 0.72;

@@ -109,11 +109,11 @@ class FarProxy {
 		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; }
 		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = M ? M.grass : [0.44, 0.58, 0.3];      // (TerrainBuilder._idFor: the lawns of the island are grass)
 	}
-	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto): [cor, KIND]
-	static roofLook(style) {
+	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto — a do lote, se vier): [cor, KIND]
+	static roofLook(style, lot = null) {
 		const st = (typeof TileFactory !== 'undefined' && TileFactory.roofStyles[style]) || {}, K = FarProxy.KIND;
 		const kind = st.kind === 'tile' ? K.tile : /^(metal|zinc|tarp)$/.test(st.kind) ? K.sheet : st.kind === 'tar' ? K.tar : st.kind === 'garden' ? K.garden : K.flat;
-		return [typeof Roofs3D !== 'undefined' && st.kind ? Roofs3D.colorOf(style) : FarProxy.roofColor(st.kind), kind];
+		return [typeof Roofs3D === 'undefined' || !st.kind ? FarProxy.roofColor(st.kind) : lot ? Roofs3D.toneOf(style, lot.x0, lot.z0) : Roofs3D.colorOf(style), kind];
 	}
 	static roofColor(kind) {
 		switch (kind) {
@@ -258,7 +258,7 @@ class FarProxy {
 			const A = WorldBuilder.lotAnchor(lot), I = FarProxy.INSET, X0 = lot.x0 + I, X1 = lot.x1 - I, Z0 = lot.z0 + I, Z1 = lot.z1 - I;
 			if (X1 - X0 < 0.5 || Z1 - Z0 < 0.5) continue;
 			const base = A ? A.h : R((X0 + X1) / 2, (Z0 + Z1) / 2), top = base + lot.height - 0.5, bot = Math.min(R(X0, Z0), R(X1, Z1), R(X0, Z1), R(X1, Z0)) - FarProxy.SINK;
-			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.meanOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof), rw = X1 - X0, rd = Z1 - Z0;
+			const w3 = typeof Walls3D !== 'undefined' && Walls3D.on, wc = w3 ? Walls3D.meanOf(lot) : [0.78, 0.76, 0.72], [rc, rk] = FarProxy.roofLook(lot.roof, lot), rw = X1 - X0, rd = Z1 - Z0;
 			const sh = (k) => [wc[0] * k, wc[1] * k, wc[2] * k], fa = FarProxy._facadeOf(lot, w3, base);
 			const rv = 0.93 + 0.14 * FarProxy._h(lot.x0, lot.z1);                     // (o telhado de cada prédio num tom: a laje velha, a nova)
 			if (lot.casa) {

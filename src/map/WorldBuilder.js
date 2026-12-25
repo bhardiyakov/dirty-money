@@ -947,7 +947,7 @@ class WorldBuilder {
 
     // ----------------------------------------------------------------- prédios
     _buildings() {
-        const hexTrim = [0.73, 0.71, 0.68];
+        const hexTrim = [0.66, 0.64, 0.61];
         const hvac = [0.62, 0.65, 0.68];
         const rng = Pixel.rng(2024);
 
@@ -1120,16 +1120,21 @@ class WorldBuilder {
         // (the cornice: above the windows of the last floor, with their frame and lintel — the tall ones of the old houses go almost to the roof)
         const cor = [0.66, 0.64, 0.6], o = 0.32, st = typeof Walls3D !== 'undefined' && Walls3D.style(lot.facade);
         const cy = st ? Math.max(H - 0.62, H - Walls3D.FH * (1 - st.w[3]) + (st.lintel ? 0.23 : 0.09)) : H - 0.62;
-        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, cy, cy + 0.32, cor);                     // cornija
+        // (a RING, never a slab from wall to wall: it would lie just under the roof, or over it — and from afar the two fight for the same depth.
+        // The parapet hides the inner edge)
+        const ct = cy + 0.32, e = 0.2, uv = () => [0, 0];
+        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, cy, ct, cor, 't');                       // cornija
+        for (const [a0, b0, a1, b1] of [[x0 - o, z0 - o, x1 + o, z0 + e], [x0 - o, z1 - e, x1 + o, z1 + o], [x0 - o, z0 + e, x0 + e, z1 - e], [x1 - e, z0 + e, x1 + o, z1 - e]]) trim.top(a0, b0, a1, b1, ct, uv, cor);
         if (w < 6 || d < 6) return;
         // caixa-d'água num suporte de concreto
         const tx = pick(x0 + 2, x1 - 2), tz = pick(z0 + 2, z1 - 2);
         trim.solid(tx - 1.1, tz - 1.1, tx + 1.1, tz + 1.1, H, H + 0.6, [0.55, 0.55, 0.56]);
-        trim.cyl(tx, tz, 0.95, H + 0.6, H + 2.0, [0.84, 0.85, 0.87], 10);
-        trim.cyl(tx, tz, 0.85, H + 2.0, H + 2.2, [0.74, 0.76, 0.8], 10);
+        const tank = WorldBuilder.TANKS[lot.floors >= 8 ? 1 : Math.floor(Pixel.hash(Math.round(x0 * 7), Math.round(z0 * 7), 41) * 2.6)];
+        trim.cyl(tx, tz, 0.95, H + 0.6, H + 2.0, tank, 10);
+        trim.cyl(tx, tz, 0.85, H + 2.0, H + 2.2, tank.map((v) => v * 0.9), 10);
         // condensadoras de ar-condicionado em fila
         const n = 1 + Math.floor(rng() * 4), ax = pick(x0 + 1.2, x1 - 1.2 - n * 1.1), az = pick(z0 + 1.2, z1 - 2);
-        for (let k = 0; k < n; k++) trim.solid(ax + k * 1.1, az, ax + k * 1.1 + 0.9, az + 0.6, H, H + 0.7, [0.78, 0.79, 0.8]);
+        for (let k = 0; k < n; k++) trim.solid(ax + k * 1.1, az, ax + k * 1.1 + 0.9, az + 0.6, H, H + 0.7, [0.6, 0.6, 0.57]);
         // antena (mastro e a parabólica)
         if (rng() < 0.4) {
             const mx = pick(x0 + 1, x1 - 1), mz = pick(z0 + 1, z1 - 1);
@@ -1849,9 +1854,9 @@ class WorldBuilder {
         const base = PropSprites.FRAME / Config.art.ppu;
 
         const SIDE = { dumpster: [0.16, 0.32, 0.21], crate_big: [0.5, 0.33, 0.16], crate: [0.5, 0.33, 0.16], barrel: [0.32, 0.35, 0.4] };
-        const fenceC = [0.52, 0.56, 0.6], postC = [0.28, 0.3, 0.34], wallC = [0.74, 0.71, 0.66], capC = [0.86, 0.84, 0.8];
+        const ironC = [[0.12, 0.13, 0.14], [0.13, 0.2, 0.17], [0.66, 0.66, 0.63]], postC = [0.28, 0.3, 0.34], wallC = [0.74, 0.71, 0.66], capC = [0.86, 0.84, 0.8];
 
-        // Grades e muros dos quintais: grade = tela fina com mourões; muro = concreto com capa clara.
+        // Grades e muros dos quintais: grade = gradil de ferro sobre uma mureta (o da frente dos prédios do Rio); muro = concreto com capa clara.
         for (const blk of CityGrid.blocks.concat(CityGrid.extraBlocks || [])) {
             for (const f of blk.fences || []) {
                 const trim = trimAt(f.x0, f.z0);
@@ -1873,12 +1878,16 @@ class WorldBuilder {
                     for (const y of [f.h * 0.45, f.h * 0.85]) alongX ? trim.solid(f.x0, my - t, f.x1, my + t, y - 0.07, y + 0.07, [0.5, 0.36, 0.22]) : trim.solid(mx - t, f.z0, mx + t, f.z1, y - 0.07, y + 0.07, [0.5, 0.36, 0.22]);
                     for (let s = 0; s <= len + 0.01; s += 2.2) { const px = alongX ? f.x0 + Math.min(s, len) : mx, pz = alongX ? my : f.z0 + Math.min(s, len); trim.solid(px - 0.12, pz - 0.12, px + 0.12, pz + 0.12, 0, f.h + 0.1, [0.38, 0.27, 0.16]); }
                 } else {
-                    trim.solid(f.x0, f.z0, f.x1, f.z1, 0.18, f.h, fenceC);
-                    const alongX = (f.x1 - f.x0) >= (f.z1 - f.z0), len = alongX ? f.x1 - f.x0 : f.z1 - f.z0;
-                    for (let s = 0; s <= len + 0.01; s += 1.6) {
-                        const px = alongX ? f.x0 + s : (f.x0 + f.x1) / 2, pz = alongX ? (f.z0 + f.z1) / 2 : f.z0 + s;
-                        trim.solid(px - 0.14, pz - 0.14, px + 0.14, pz + 0.14, 0.18, f.h + 0.25, postC);
-                    }
+                    const alongX = (f.x1 - f.x0) >= (f.z1 - f.z0), len = alongX ? f.x1 - f.x0 : f.z1 - f.z0, my = (f.z0 + f.z1) / 2, mx = (f.x0 + f.x1) / 2, low = 0.62;
+                    const iron = ironC[Math.floor(Pixel.hash(Math.round(f.x0 * 5), Math.round(f.z0 * 5), 61) * 3)];
+                    // (from s to s + l along the railing, t to each side of its middle)
+                    const bar = (s, l, t, y0, y1, skip = '') => (alongX ? trim.solid(f.x0 + s, my - t, f.x0 + s + l, my + t, y0, y1, iron, skip) : trim.solid(mx - t, f.z0 + s, mx + t, f.z0 + s + l, y0, y1, iron, skip));
+                    trim.solid(f.x0, f.z0, f.x1, f.z1, 0.18, low - 0.06, wallC);
+                    trim.solid(f.x0 - 0.03, f.z0 - 0.03, f.x1 + 0.03, f.z1 + 0.03, low - 0.06, low, capC);
+                    for (const y of [low + 0.1, f.h - 0.12]) bar(0, len, 0.02, y, y + 0.04);
+                    const posts = Math.max(1, Math.round(len / 2.2)), bars = Math.max(1, Math.round(len / 0.16));
+                    for (let i = 0; i <= posts; i++) bar((len - 0.07) * i / posts, 0.07, 0.035, low, f.h + 0.04);
+                    for (let i = 1; i < bars; i++) bar(len * i / bars - 0.011, 0.022, 0.011, low, f.h, 't');
                 }
             }
         }
@@ -1946,7 +1955,7 @@ class WorldBuilder {
     // CASA DE MÁQUINAS em polígonos (no lugar das texturas machtop/machside): a caixa de chapa, os MONTANTES a cada ~1 u, o rufo claro
     // em cima e a tampa com a aba, uma VENEZIANA (lâminas em degrau) e a PORTINHOLA de inspeção num lado, e a GRELHA de exaustão na tampa.
     _machine3d(t, bx, bz, bw, bd, H, bh, k) {
-        const x1 = bx + bw, z1 = bz + bd, sheet = [0.74, 0.76, 0.79], post = [0.46, 0.49, 0.53], cap = [0.84, 0.86, 0.88], dark = [0.23, 0.25, 0.28];
+        const x1 = bx + bw, z1 = bz + bd, sheet = [0.56, 0.56, 0.55], post = [0.4, 0.42, 0.44], cap = [0.62, 0.62, 0.61], dark = [0.2, 0.21, 0.23];
         t.solid(bx, bz, x1, z1, H, H + bh, sheet);
         t.solid(bx - 0.06, bz - 0.06, x1 + 0.06, z1 + 0.06, H + bh, H + bh + 0.06, cap);                                   // a tampa com a aba
         t.solid(bx - 0.02, bz - 0.02, x1 + 0.02, z1 + 0.02, H, H + 0.12, [0.5, 0.48, 0.44]);                              // a sujeira embaixo
@@ -2173,5 +2182,6 @@ WorldBuilder.LAYER = {
 // after some years of sun, rain and lichen it is not.
 WorldBuilder.CLAY = [[0.49, 0.395, 0.325], [0.55, 0.4, 0.315], [0.42, 0.345, 0.29], [0.57, 0.44, 0.355], [0.51, 0.385, 0.31]];
 WorldBuilder.MARQUEE = [[0.74, 0.72, 0.68], [0.66, 0.65, 0.62], [0.8, 0.77, 0.71]];      // (concrete under old paint)
+WorldBuilder.TANKS = [[0.25, 0.42, 0.58], [0.58, 0.57, 0.54], [0.7, 0.71, 0.7]];      // (water tanks: blue plastic under the sun, fibre cement, white fibreglass gone grey)
 WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext', 'shoproom']);
 WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext', 'shoproom']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)
