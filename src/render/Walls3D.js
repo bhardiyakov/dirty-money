@@ -886,7 +886,7 @@ const Walls3D = {
                         #endif`,
                 };
                 if (type === 'fragment') return {
-                    CUSTOM_FRAGMENT_DEFINITIONS: Walls3D.GLSL_DEFS,
+                    CUSTOM_FRAGMENT_DEFINITIONS: WindowLights.fallGlsl() + Walls3D.GLSL_DEFS,
                     CUSTOM_FRAGMENT_BEFORE_LIGHTS: Walls3D.GLSL_MAIN,
                     CUSTOM_FRAGMENT_BEFORE_FOG: `
                         #ifdef WALL3D
@@ -1401,7 +1401,7 @@ if (wfK.w > 5.0) {
 #if defined(W3BALC)
         w3N *= 1.0 - hidden;
 #endif
-        w3E += w3N * wfK.x;
+        w3E += w3N * wfK.x * winFall(length(vPositionW - vEyePosition.xyz));
     }
 #endif
 }
