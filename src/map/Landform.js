@@ -347,10 +347,10 @@ const Landform = {
 	},
 
 	// ---------------------------------------------------------------- level ground under what is built outside the city
-	// The level a site [x0, z0, x1, z1] takes, out to the corners of the cells it touches: that of the ground there, within STEP_UP of the road at
-	// its gate and never so far from a way near it, or from a site levelled before (done: corner → height), that the bank between the two would be
+	// The level a site [x0, z0, x1, z1, step] takes, out to the corners of the cells it touches: that of the ground there, within `step` of the road
+	// at its gate (0: the level of the road) and never so far from a way near it, or from a site levelled before (done: corner → height), that the bank between the two would be
 	// steeper than loose earth holds (SOIL). fits: false where no level does that, or where the bank would not meet the hill within BANK.
-	site(H, [x0, z0, x1, z1], done = null) {
+	site(H, [x0, z0, x1, z1, step = this.STEP_UP], done = null) {
 		const G = this.grid, held = this.held, S = this.SOIL, B = this.BANK, c = G.c, low = (v, o) => Math.floor((v - o) / c) * c + o, high = (v, o) => Math.ceil((v - o) / c) * c + o;
 		const a0 = low(x0, G.x0), b0 = low(z0, G.z0), a1 = high(x1, G.x0), b1 = high(z1, G.z0), far = (x, z) => hypot(Math.max(a0 - x, 0, x - a1), Math.max(b0 - z, 0, z - b1));
 		let sum = 0, n = 0, gate = 0, m = 0, lo = -Infinity, hi = Infinity, least = Infinity, most = -Infinity, wall = false;
@@ -364,7 +364,7 @@ const Landform = {
 			if (held[k] === 1 && d <= 12) { const w = 1 / (4 + d * d); gate += v * w; m += w; }
 			lo = Math.max(lo, v - bank); hi = Math.min(hi, v + bank);
 		});
-		const ground = m ? Math.max(gate / m - this.STEP_UP, Math.min(gate / m + this.STEP_UP, sum / n)) : sum / n, h = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, ground)), end = S * (B - 1.5 * c);
+		const ground = m ? Math.max(gate / m - step, Math.min(gate / m + step, sum / n)) : sum / n, h = lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, ground)), end = S * (B - 1.5 * c);
 		return { a0, b0, a1, b1, far, h, fits: !wall && lo <= hi && most <= h + end && least >= h - end };
 	},
 	// Cuts and fills the ground to the level of each site; from there it goes back to the hill as steep as loose earth holds, a cutting above and an

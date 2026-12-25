@@ -457,7 +457,8 @@ class WorldBuilder {
         const bare = new Uint8Array(WorldMap.nx * WorldMap.nz), onBare = (x, z) => bare[WorldMap.index(x, z)] === 1;                      // (the ground of the favelas: Favelas.groundBoxes)
         for (const F of typeof Favelas === 'undefined' ? [] : Favelas.built) for (const b of F.groundBoxes) for (let x = b[0] + 2; x < b[2]; x += Config.world.cell) bare[WorldMap.index(x, (b[1] + b[3]) / 2)] = 1;
         // (The blocks of a favela, 'organic', cover the whole hill, woods and all: earth does spread there. Only the real city holds it.)
-        const paved = (x, z) => { const b = CityGrid._blockAtPoint(x, z); return WorldMap.biomeAt(x, z) === WorldMap.B.CITY || (!!b && !b.organic); };
+        const yard = (x, z) => (RuralPlan.forecourts || []).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);      // (a filling station, with the lawn in front of it)
+        const paved = (x, z) => { const b = CityGrid._blockAtPoint(x, z); return WorldMap.biomeAt(x, z) === WorldMap.B.CITY || (!!b && !b.organic) || yard(x, z); };
         const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || (!onBare(x, z) && paved(x, z)), cityF = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || paved(x, z);
         for (const e of RoadPlan.edges) {
             const C = RoadPlan.CLASS[e.cls];
@@ -543,9 +544,6 @@ class WorldBuilder {
 
     // Túneis (CityGrid._planTunnels): maciço de pedra sobre a pista, com portais de concreto nas duas bocas.
     _tunnels() {
-        // (RELEVO de verdade: a serra tem altura na tela e a estrada sobe e desce por ela — o maciço do túnel, feito para o mapa plano,
-        // ficava flutuando 7 m acima da pista como uma laje de pedra por cima do morro e cobria o asfalto: sem túnel)
-        if (typeof Relief !== 'undefined' && Relief.on) return;
         const rock = [0.42, 0.4, 0.37], rockD = [0.3, 0.28, 0.26], conc = [0.62, 0.61, 0.58], dark = [0.05, 0.05, 0.07], H = 7;
         for (const t of RoadPlan.tunnels || []) {
             if (t.free) { this._tunnelFree(t, H, rock, rockD, conc, dark); continue; }
@@ -1189,7 +1187,7 @@ class WorldBuilder {
                 t.solid(c.x0, c.z0, c.x1, c.z1, c.h, c.h + 0.5, c.color);
                 t.solid(c.x0, c.z0, c.x1, c.z0 + 0.7, c.h + 0.5, c.h + 0.56, white); t.solid(c.x0, c.z1 - 0.7, c.x1, c.z1, c.h + 0.5, c.h + 0.56, white);        // frisos brancos (a cor do posto aparece no resto)
             }
-            for (const s of blk.stationPlans || []) this._stationGround(s);
+            for (const s of blk.stationPlans || []) this._stationGround(s, blk);
             for (const d of blk.docks || []) {
                 const t = this._batch('trim', d.x0, d.z0);
                 t.solid(d.x0, d.z0, d.x1, d.z1, 0.18, 0.3, wood);
@@ -1235,9 +1233,13 @@ class WorldBuilder {
         for (const b of c.bol) for (let n = 0; n < 4; n++) t.solid(b.x - 0.07, b.z - 0.07, b.x + 0.07, b.z + 0.07, y + 0.12 + n * 0.19, y + 0.31 + n * 0.19, n % 2 ? blk : yel);
     }
     // O chão do posto: o pátio de asfalto sob a cobertura, as setas das pistas (o sentido da rua da frente) e as faixas das vagas.
-    _stationGround(s) {
+    // (On a highway the whole block is asphalt, and goes down to the road by a ramp at each mouth: RuralPlan._forecourt.)
+    _stationGround(s, blk) {
         const y = Config.city.curbHeight, w = [0.86, 0.86, 0.82], yel = [0.88, 0.7, 0.12], L = CityGrid.PUMP_LANE, [ax0, az0, ax1, az1] = s.apron;
-        this._batch('open_asphalt_over', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
+        if (blk.mouths) {
+            const uv = this._uvAlong(CityGrid.kerbOf(blk)), up = (r) => (s.front < 0 ? r : r.slice().reverse());      // (the station on the left)
+            for (const m of blk.mouths) this._rows('open_asphalt', up(m.rows).map(([x, top, road]) => [[top, y], [road, 0.014]].map(([z, h]) => ({ p: [x, h, z], uv: uv(x, z), tone: 1 }))));
+        } else this._batch('open_asphalt_over', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
         const t = this._batch('trim', s.x, s.z), line = (x0, z0, x1, z1, c) => t.solid(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y, y + 0.03, c);
         const dir = s.front;                                                             // (mão direita: a pista encostada no posto corre para −X com a rua ao sul, +X ao norte)
         for (const p of s.pumps) for (const sd of [-1, 1]) {

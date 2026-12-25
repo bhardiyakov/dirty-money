@@ -7,6 +7,7 @@
 //                    30 m of the block, where whoever turns right may enter
 //   edge             unbroken white line along shoulders, medians, barriers and parked cars; none along the kerb of a street
 //   needle           the edge line of the expressway goes on in short marks across its mouth; the wedge between the two roads is hatched
+//   filling station  so does the edge line of a highway across the two mouths of its forecourt
 //   roundabout       broken circle between its two lanes, the "give way" line at each entry, a hatched wedge between who enters and who leaves
 //   junction         what the arm finds there (Junctions: arm.cross, arm.give, arm.stop): crosswalk, stop line with PARE, "give way" line with
 //                    its triangle, an arrow per lane at the signals and, where two avenues meet, the yellow box nobody may stop in
@@ -30,6 +31,7 @@ const RoadMarks = {
 		this.stats = { lines: 0, crosswalks: 0, stops: 0, gives: 0, arrows: 0, words: 0, boxes: 0, gores: 0 };
 		this._mouths = new Map();
 		for (const n of CityGrid.intersections) this._needles(n);
+		for (const b of CityGrid.blocks) for (const m of b.mouths || []) this._mouths.set(m.edge, (this._mouths.get(m.edge) || []).concat(m));
 		for (const e of RoadPlan.edges) if (this.painted(e)) this._street(e);
 		for (const cw of CityGrid.crosswalks) if (!cw.bare) this._crosswalk(cw);
 		for (const n of CityGrid.intersections) {
@@ -73,11 +75,16 @@ const RoadMarks = {
 		const A = this._arm(e, e.a), B = this._arm(e, e.b), mouth = this._mouths.get(e);
 		for (const L of this.lines(e)) {
 			const s0 = this._start(e.a, A, L, L.flow <= 0), s1 = e.len - this._start(e.b, B, L, L.flow >= 0);
-			if (s1 - s0 < 1.5 || RoadPlan.inTunnel(e, (s0 + s1) / 2, 0)) continue;
+			if (s1 - s0 < 1.5) continue;
 			this.stats.lines++;
-			// the mouth of a needle: the edge line on that side goes on in short marks
-			const gap = L.kind === 'edge' && !L.middle && mouth && mouth.find((m) => Math.sign(m.side) === Math.sign(L.r));
-			if (gap) { this.line(e, L, s0, gap.s0); this._broken(e, L, gap.s0, gap.s1, [2, 2]); this.line(e, L, gap.s1, s1); continue; }
+			// the mouth of a needle or of a forecourt: the edge line on that side goes on in short marks
+			const gaps = L.kind === 'edge' && !L.middle && mouth ? mouth.filter((m) => Math.sign(m.side) === Math.sign(L.r)).sort((a, b) => a.s0 - b.s0) : [];
+			if (gaps.length) {
+				let from = s0;
+				for (const g of gaps) { this.line(e, L, from, g.s0); this._broken(e, L, g.s0, g.s1, [2, 2]); from = g.s1; }
+				this.line(e, L, from, s1);
+				continue;
+			}
 			// what changes on the way to a junction: only for who arrives there
 			const near = (arm, arrives) => (!arrives || arm.stop === null ? 0 : L.enter ? (this._turns(arm).R ? this.ENTER : 0) : L.dash && (L.kind === 'opposite' || arm.give === 'signal') ? this.SOLID : 0);
 			const a = Math.min(s1, s0 + near(A, L.flow <= 0)), b = Math.max(a, s1 - near(B, L.flow >= 0));

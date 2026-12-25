@@ -133,6 +133,8 @@ class FarProxy {
 		if (/praia|areia|sand/.test(g)) return [0.86, 0.79, 0.6];
 		if (/mata|forest|bosque/.test(g)) return [0.2, 0.36, 0.17];
 		if (/terra|earth|dirt/.test(g)) return [0.55, 0.43, 0.31];
+		if (/plaza|concrete/.test(g)) return [0.6, 0.59, 0.56];                       // (a square: paved like the sidewalk round it)
+		if (/asphalt/.test(g)) return [0.31, 0.32, 0.34];                             // (a filling station on a highway: like the road)
 		return [0.38, 0.55, 0.25];                                                   // parque, gramado
 	}
 
@@ -361,7 +363,9 @@ class FarProxy {
 	// Sem Walls3D: a janela comum numa baia de 3 m. y0 = a base do prédio (o andar 0 começa nela, como nas paredes de perto).
 	static _facadeOf(lot, w3, y0) {
 		if (!FarProxy.facade) return null;
-		const st = w3 ? Walls3D.style(lot.facade) : null, W = st ? st.w : [0.3, 0.7, 0.3, 0.78], G = st ? st.glassRGB : [0.17, 0.24, 0.31];
+		const st = w3 ? Walls3D.style(lot.facade) : null, G = st ? st.glassRGB : [0.17, 0.24, 0.31];
+		// (a veranda all along the floor: its parapet, 1 m high, stands in front of the window; one of iron bars lets it through)
+		const V = st ? st.w : [0.3, 0.7, 0.3, 0.78], W = st && st.balc >= 1 && st.rail !== 'iron' ? [V[0], V[1], Math.max(V[2], 0.32), V[3]] : V;
 		const q = (v) => Math.max(0, Math.min(31, Math.round(v * 31)));
 		const win = q(W[0]) * 32768 + q(W[1]) * 1024 + q(W[2]) * 32 + q(W[3]), gl = q(G[0]) * 1024 + q(G[1]) * 32 + q(G[2]), out = {};
 		if (st) {

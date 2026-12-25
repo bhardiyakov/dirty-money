@@ -19,7 +19,7 @@ function plan(c) {
 			// (its middle and a metre from each side; of a mountain trail, the middle: its shoulder crumbles)
 			for (let s = 2; s < e.len - 2; s += 4) for (const side of e.cls === 'trail' ? [0] : [-1, 0, 1]) {
 				const q = RoadPlan.at(e, s), x = q.x - q.tz * side * (e.w / 2 - 1), z = q.z + q.tx * side * (e.w / 2 - 1);
-				if (!MapGeo.isLand(x, z) || RoadPlan.inTunnel(x, z)) continue;
+				if (!MapGeo.isLand(x, z)) continue;
 				Falls.slope(x, z, S);
 				out.samples++; out.worst = Math.max(out.worst, S.s);
 				if (S.s > Config.falls.walk) out.steep++;

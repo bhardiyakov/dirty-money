@@ -31,8 +31,16 @@ module.exports = {
                 dCv: E.districtAt(SafeHouse.spawnWorld().x, SafeHouse.spawnWorld().z),
                 stats: Bairros.stats, villages: Bairros.villages.map((v) => v.id).join(','),
                 rise: rise(Bairros.VILLAGE.slab), houses: RuralPlan.blk.lots.map((l) => rise([l.x0, l.z0, l.x1, l.z1])).sort((a, b) => b - a),
-                yards: Bairros.reserved.map(rise).sort((a, b) => b - a), fuel: CityGrid.blocks.filter((b) => /^posto:/.test(b.id)).map((b) => rise(b.slab)).sort((a, b) => b - a),
-                wild: wild(Bairros.reserved.concat(RuralPlan.blk.lots.map((l) => [l.x0, l.z0, l.x1, l.z1]), CityGrid.blocks.filter((b) => /^posto:/.test(b.id)).map((b) => b.slab))),
+                yards: Bairros.reserved.map(rise).sort((a, b) => b - a), fuel: CityGrid.blocks.filter((q) => q.mouths).map((q) => {
+                    // the forecourt; from it to the road: how steep the ways in are, whether they end at the asphalt with nothing in between, and whether the traffic finds them
+                    const st = q.stationPlans[0], front = st.front < 0 ? q.foot[1] : q.foot[3], ways = q.mouths.flatMap((m) => m.rows);
+                    GasStation._roads(st);
+                    return {
+                        rise: rise(q.foot), steep: Math.max(...ways.map(([x, , road]) => Math.abs(Relief.at(x, front) - Relief.at(x, road)) / Math.abs(front - road))), way: !!st.way,
+                        open: q.mouths.length === 2 && ways.every(([x, , road]) => RoadPlan.onPavement(x, road + st.front * 0.1) && !RoadPlan.onPavement(x, road - st.front * 0.1) && !CityGrid.blockedAt(x, (road + front) / 2, 0.8)),
+                    };
+                }),
+                wild: wild(Bairros.reserved.concat(RuralPlan.blk.lots.map((l) => [l.x0, l.z0, l.x1, l.z1]), CityGrid.blocks.filter((q) => q.mouths).map((q) => q.slab))),
                 shopsSerra: shops('serra'), labels: WorldMap.regions.map((r) => r.name).filter((n) => /^(MORRO DO MIRANTE|ALTO DA SERRA)$/.test(n)).length,
                 cpcGroups: game.gangs.groups ? game.gangs.groups.filter((g) => g.t.id === 'cpc').length : -1,
             };
@@ -47,7 +55,9 @@ module.exports = {
         c.ok(s.rise < 0.05, `o largo da vila é plano (desnível de ${s.rise.toFixed(2)} m; antes, 53 m em 60)`);
         c.ok(s.houses.length > 40 && s.houses[0] < 1, `casa fora da cidade em chão nivelado: ${s.houses.length}, a pior com ${s.houses[0].toFixed(1)} m de desnível (antes, 7,6)`);
         c.ok(s.yards[0] < 5 && s.yards[s.yards.length >> 1] < 1.6, `quintais da serra em platô: pior ${s.yards[0].toFixed(1)} m, o do meio ${s.yards[s.yards.length >> 1].toFixed(1)} m (antes, 15,6 e 8,2)`);
-        c.ok(s.fuel.length >= 3 && s.fuel[0] < 3, `pátio dos postos de estrada: pior ${s.fuel[0].toFixed(1)} m (antes, 7,2)`);
+        const worst = (k) => Math.max(...s.fuel.map((f) => f[k]));
+        c.ok(s.fuel.length >= 3 && worst('rise') < 0.3, `pátio dos ${s.fuel.length} postos de estrada: pior com ${worst('rise').toFixed(2)} m de desnível (antes, 7,2)`);
+        c.ok(s.fuel.every((f) => f.open && f.way) && worst('steep') < 0.2, `as duas entradas de cada posto terminam no asfalto, sem nada na frente (rampa de ${(worst('steep') * 100).toFixed(0)} % no pior; antes, barranco de até 24 m)`);
         c.eq(s.wild, 0, 'nenhuma planta do mato dentro de casa, quintal ou posto (antes, 4.200)');
         c.ok(s.shopsSerra >= 4, `lojas com interior na vila (${s.shopsSerra})`);
         c.eq(s.labels, 2, 'nomes dos bairros no mapa');

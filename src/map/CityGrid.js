@@ -109,7 +109,7 @@ const CityGrid = {
     _tendGround() {
         if (typeof RuralPlan === 'undefined') return;
         const { lots, towers } = RuralPlan.blk, wide = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
-        const yards = Bairros.reserved.concat(this.blocks.filter((b) => b.open && !b.organic).map((b) => b.slab));
+        const yards = Bairros.reserved.concat(this.blocks.filter((b) => b.open && !b.organic).map((b) => (b.mouths ? [...b.slab, 0] : b.slab)));      // (a forecourt: at the level of its road)
         const alone = lots.map((l) => [l.x0, l.z0, l.x1, l.z1]).concat(towers.map((t) => [t.x, t.z, t.x, t.z])).filter((r) => !yards.some((y) => r[0] >= y[0] && r[2] <= y[2] && r[1] >= y[1] && r[3] <= y[3]));
         WorldMap.level(yards.concat(alone.map((r) => wide(r, 1.5))));
         for (const r of yards.concat(alone.map((q) => wide(q, 3)))) WorldMap.tend(...r);
@@ -233,8 +233,10 @@ const CityGrid = {
     // ================================================================== túneis
     // Onde uma rodovia atravessa uma serra alta (relevo CRU > 24 u por 70+ u), o trecho vira TÚNEL: o relevo não é achatado
     // ali, os paredões saem do corredor e o WorldBuilder cobre a pista com um maciço de pedra com portais (os carros somem lá dentro).
+    // Only in the flat world (`?relevo=0`): in the real one the road goes over the hill, or through it in a cut (Landform), under the open sky.
     _planTunnels() {
         const T = RoadPlan.tunnels = [], Q = {};
+        if (Config.relief.on) return;
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'hwy' || T.length >= 8) continue;
             const pt = (s) => { RoadPlan.at(e, s, Q); return [Q.x, Q.z]; };
@@ -403,6 +405,7 @@ const CityGrid = {
     // Da rua para o fundo (d): duas FILEIRAS de bombas (2 + 2, cada uma na sua ilha), com pista dos dois lados de cada uma — os carros param
     // ao longo de X, a LANE u da bomba —, a cobertura sobre elas e a loja (conveniência e lanchonete) no fundo, com VAGAS dos lados.
     // Quem dá vida a isto é o world/GasStation.js. Devolve { station, lot, solids (obstáculos a pôr no mapa) }.
+    // board: [x from the middle, d] of the price board, where the front corner is not its place.
     PUMP_LANE: 2.15,
     // A faixa da rua que passa na frente do retângulo (front: −1 = lado z0, +1 = z1) no sentido da mão direita: os carros entram por ela.
     stationStreet(rect, front) {
@@ -410,7 +413,7 @@ const CityGrid = {
         for (let d = 3; d <= 24; d += 3) if ([-10, 0, 10].every((k) => { const l = RoadNet.snapToLane(cx + k, z(d), front, 0); return l && l.d.dx * front > 0.9 && (l.point.z - z(0)) * front > 0; })) return true;
         return false;
     },
-    stationPlan(block, rect, front, color, name) {
+    stationPlan(block, rect, front, color, name, board = null) {
         const [x0, z0, x1, z1] = rect, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, big = D >= 28, Z = (d) => (front < 0 ? z0 + d : z1 - d);
         const r1 = big ? 6 : 4.8, r2 = big ? 13 : 11.2, dep = big ? 8 : 7, back = big ? 2 : 0.5, hw = Math.min(9, W / 2 - 1), solids = [];
         const box = (x, d, hx, hz, h, extra) => solids.push(Object.assign({ x0: x - hx, z0: Z(d) - hz, x1: x + hx, z1: Z(d) + hz, h }, extra));
@@ -437,9 +440,9 @@ const CityGrid = {
         const bays = [];
         for (const s of [-1, 1]) for (let x = hw + 2.2; x + 1.35 <= W / 2 && bays.length < 6; x += 2.7) bays.push({ x: cx + s * x, z: Z(sd + 2.4), h: front < 0 ? 0 : Math.PI });
         // o totem de preços na frente, no canto
-        const slim = W < 32, sign = { kind: 'sign', x: slim ? cx : x0 + 1.4, z: Z(slim ? 0.45 : 1.4), color, station: true };      // (terreno estreito: no meio, as entradas ficam nos cantos)
+        const [bx, bd] = board || (W < 32 ? [0, 0.45] : [1.4 - W / 2, 1.4]), sign = { kind: 'sign', x: cx + bx, z: Z(bd), color, station: true };      // (terreno estreito: no meio, as entradas ficam nos cantos)
         (block.towers || (block.towers = [])).push(sign);
-        box(sign.x, slim ? 0.45 : 1.4, 1.1, 0.25, 7);
+        box(sign.x, bd, 1.1, 0.25, 7);
         const st = {
             x: cx, z: (Z(r1) + Z(r2)) / 2, pumps, name, color, front, rect, store, bays, sign, sd,
             zone: [cx - Math.min(W / 2, 13), Math.min(Z(0.5), Z(sd)), cx + Math.min(W / 2, 13), Math.max(Z(0.5), Z(sd))],
@@ -1023,6 +1026,7 @@ const CityGrid = {
         return (blk._ground = { kerb: this.kerbOf(blk), rooms: paved || bare ? [] : this.roomsOf(blk), inside: 'open_' + blk.ground, walk: 'sidewalk_' + this.pavingOf(blk) });
     },
     kerbOf(blk) {
+        if (blk.kerb) return blk.kerb;                                                                   // (a forecourt: RuralPlan._forecourt)
         const [x0, z0, x1, z1] = blk.slab;
         return blk.poly ? PolyKit.ccw(blk.poly) : PolyKit.fillet([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], blk.r || 0);
     },
