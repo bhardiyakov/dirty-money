@@ -177,7 +177,11 @@ const CityLights = {
 						#endif`,
 					CUSTOM_FRAGMENT_BEFORE_FOG: `
 						#if defined(FARWIN) && defined(NORMAL)
-						if (fwP.x > 0.002 && abs(vNormalW.y) < 0.35) {
+						bool fwWall = fwP.x > 0.002 && abs(vNormalW.y) < 0.35;
+						#ifdef FARFAC
+						fwWall = fwWall && vFfA.w > -0.5;                        // (not the ground, a cliff is as steep as a wall)
+						#endif
+						if (fwWall) {
 							vec2 fp = vec2(abs(vNormalW.x) > abs(vNormalW.z) ? vPositionW.z : vPositionW.x, vPositionW.y);
 							vec2 cl = floor(fp / vec2(3.4, 3.1)), fr = fract(fp / vec2(3.4, 3.1));
 							float bld = fwHash(floor(vPositionW.xz / 24.0) + vec2(3.0, 9.0));
