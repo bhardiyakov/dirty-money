@@ -61,9 +61,20 @@ const Roofs3D = {
         if (st.a) return avg([st.a, st.b || st.a]);
         return [0.6, 0.6, 0.6];
     },
+    // FLAT ROOFS of the city as one sees them from a hill over Copacabana: concrete with years of rain on it (half of them), bitumen sheets with
+    // an aluminium face, bare black ones, clay floor tiles, faded green paint. Drawn by the place of the building: the same near and far
+    // (lod/FarProxy.js). [how far up the draw goes, colour (null: the style's own, times OLD)]
+    FINISH: [[0.52, null], [0.72, [0.54, 0.555, 0.57]], [0.84, [0.24, 0.245, 0.25]], [0.95, [0.47, 0.32, 0.26]], [1.01, [0.36, 0.43, 0.38]]],
+    OLD: 0.74,
+    toneOf(style, x0, z0) {
+        const c = this.colorOf(style);
+        if (!/^conc/.test(style)) return c;
+        const h = (k) => Pixel.hash(Math.round(x0 * 7), Math.round(z0 * 7), k), d = h(31), v = 0.88 + 0.24 * h(37);
+        return (this.FINISH.find((f) => d < f[0])[1] || c.map((q) => q * this.OLD)).map((q) => q * v);
+    },
     // ajustes por estilo para o shader: [ferrugem/musgo 0..1, sujeira 0..1]
     wearOf(style) {
-        return { zinc0: [0.25, 0.4], zinc1: [0.7, 0.6], tile0: [0.25, 0.3], tile1: [0.35, 0.4], clay0: [0.7, 0.6], cedar0: [0.45, 0.4], slate0: [0.15, 0.2],
+        return { conc0: [0, 0.7], conc1: [0, 0.7], zinc0: [0.25, 0.4], zinc1: [0.7, 0.6], tile0: [0.25, 0.3], tile1: [0.35, 0.4], clay0: [0.7, 0.6], cedar0: [0.45, 0.4], slate0: [0.15, 0.2],
             shingle: [0.2, 0.3], tarp0: [0, 0.35], tarp1: [0, 0.35], tarp2: [0, 0.35], slab0: [0, 0.6], slab1: [0, 0.5], tar0: [0, 0.4], tar1: [0, 0.5],
             redmetal: [0.3, 0.2], metal0: [0.05, 0.15], metal1: [0.1, 0.2], hosp: [0, 0.05], police: [0, 0.05] }[style] || [0.1, 0.3];
     },
@@ -90,7 +101,7 @@ const Roofs3D = {
             const w = f.x1 - f.x0, d = f.z1 - f.z0;
             if (w < 0.6 || d < 0.6) continue;
             roofs++;
-            const kind = this.kindOf(f.style), col = this.colorOf(f.style), rnd = R(Math.round(f.x0 * 7 + f.z0 * 131 + 17));
+            const kind = this.kindOf(f.style), col = this.toneOf(f.style, f.x0, f.z0), rnd = R(Math.round(f.x0 * 7 + f.z0 * 131 + 17));
             const v = 0.93 + 0.14 * rnd(), wear = this.wearOf(f.style);
             const ic = [col[0] * v, col[1] * v, col[2] * v, 1];
             // sentido da água: ao longo do lado MENOR (a cumeeira no maior); a lona e as lajes, tanto faz
@@ -572,8 +583,10 @@ const Roofs3D = {
                             } else if (rk < 8.5) {
 #if ROOFK == 8
                                 // concreto: as juntas das placas (a borda do painel), o tom de cada placa e as manchas
-                                float e = min(1.0 - abs(L.x), 1.0 - abs(L.z));
-                                k = (0.93 + 0.12 * rfH(vec2(sd, 1.0))) * mix(1.0, 0.62, (1.0 - smoothstep(0.004, 0.018, e)) * mid) * mix(1.0, 0.8, smoothstep(0.66, 0.82, big) * dirt);
+                                // (e o que a chuva deixou: manchas largas, o encardido, a beira escura onde a água fica parada)
+                                float e = min(1.0 - abs(L.x), 1.0 - abs(L.z)), rim = plate * smoothstep(0.82, 1.0, max(abs(rfL.x), abs(rfL.z)));
+                                k = (0.93 + 0.12 * rfH(vec2(sd, 1.0))) * mix(1.0, 0.62, (1.0 - smoothstep(0.004, 0.018, e)) * mid) * mix(1.0, 0.66, smoothstep(0.42, 0.8, big) * dirt);
+                                k *= (1.0 + (rfN(W * 1.9 - sd) - 0.5) * 0.24 * dirt) * (1.0 - 0.32 * rim * dirt);
 #endif
                             } else if (rk < 9.5) {
 #if ROOFK == 9

@@ -43,6 +43,11 @@ module.exports = {
             const styles = [...new Set(CityGrid.blocks.flatMap((b) => (b.lots || []).map((l) => l.roof)))].filter((k) => TileFactory.roofStyles[k]);
             out.roofs = styles.map((k) => { const a = FarProxy.roofLook(k), b = Roofs3D.colorOf(k); return { k, kind: a[1], d: Math.max(...a[0].map((v, i) => Math.abs(v - b[i]))) }; });
 
+            // THE GROUND: each kind of soil has the mean colour of the photo it is drawn with up close, the bare earth of the favelas too
+            const near2far = { sand: 'SAND', grass: 'GRASS', rock: 'ROCK', scrub: 'SCRUB', earth: 'FAVELA' }, favela = CityGrid.blocks.find((q) => q.district === 'favela');
+            out.soil = TerrainSplat.MEAN ? Object.entries(near2far).filter(([k, id]) => FarProxy.BIOME[WorldMap.B[id]].some((v, i) => Math.abs(v - TerrainSplat.MEAN[k][i]) > 0.01)).map(([k]) => k) : ['sem foto'];
+            if (favela && FarProxy.groundColor(favela).some((v, i) => Math.abs(v - TerrainSplat.MEAN.earth[i]) > 0.01)) out.soil.push('quadra da favela');
+
             // AS ÁRVORES: a mesma vista com 3 s de diferença, e com a malha trocada pelo impostor
             const W = E.getRenderWidth(), H = E.getRenderHeight(), real = performance.now.bind(performance), t0 = real(); let off = 0;
             const at = () => { cam.position.set(-1400, 3 + Relief.at(-1400, 370), 370); cam.setTarget(new BABYLON.Vector3(-1400, 6 + Relief.at(-1400, 462), 462)); };
@@ -58,6 +63,14 @@ module.exports = {
             let px = 0, moved = 0;
             for (let i = 0; i < a.length; i += 4) if (diff(a, none, i) > 30) { px++; if (diff(a, b, i) > 18) moved++; }
             out.still = { px, moved }; out.near = mean(near); out.far = mean(far); out.build = AirLod.proxy.stats;
+
+            // AT NIGHT no window is lit on the rock of the hills (a cliff is as steep as the wall of a building): the Corcovado seen from the favela
+            game.dayNight.hour = 21; for (let i = 0; i < 10; i++) game._update(1 / 30); game.dayNight.apply();
+            const fov = cam.fov; let lit = 0;
+            cam.fov = 0.8; cam.position.set(-449, 54.3, 577); cam.setTarget(new BABYLON.Vector3(-500, 46, 577)); S.render();
+            const X0 = Math.round(W * 0.42), Y0 = Math.round(H * 0.73), rw = Math.round(W * 0.5), rock = await E.readPixels(X0, Y0, rw, Math.round(H * 0.1));      // (rows from the bottom up)
+            for (let i = 0; i < rock.length; i += 4) if (rock[i] + rock[i + 1] + rock[i + 2] > 270) lit++;
+            cam.fov = fov; out.rock = { px: rock.length / 4, lit, night: +game.dayNight.night.toFixed(2) };
             return out;
         });
         c.note(JSON.stringify(r));
@@ -66,6 +79,8 @@ module.exports = {
         c.ok(r.woods.woods > 20000 && r.woods.astray === 0, `a mata de longe só cresce onde há floresta, fora das ruas (${r.woods.woods} triângulos, ${r.woods.astray} fora do lugar)`);
         c.ok(r.coast.sea > 100 && r.coast.dry === 0, `depois da linha d'água o chão de longe segue por baixo do mar (${r.coast.sea} triângulos, ${r.coast.dry} à mostra)`);
         c.ok(r.roofs.length > 5 && r.roofs.every((k) => k.d < 0.001) && new Set(r.roofs.map((k) => k.kind)).size >= 3, `telhados de longe na cor dos de perto (${r.roofs.length} estilos)`);
+        c.ok(r.rock.night > 0.8 && r.rock.lit < r.rock.px * 0.0005, `no window is lit on the rock of the hills at night (${r.rock.lit} of ${r.rock.px} pixels)`);
+        c.ok(!r.soil.length, `o chão de longe tem a cor média da foto do de perto ${r.soil.join(', ')}`);
         c.ok(r.still.px > 2000 && r.still.moved <= r.still.px * 0.002, `árvores paradas: ${r.still.moved} de ${r.still.px} pixels mudaram em 3 s`);
         c.ok(Math.abs(r.near.lum - r.far.lum) < r.near.lum * 0.2, `o impostor tem o tom da árvore de perto (${r.near.lum.toFixed(0)} e ${r.far.lum.toFixed(0)})`);
         c.noErrors(errors, 'mapa de longe');

@@ -416,7 +416,8 @@ src/storage/LookStore.js                     o IndexedDB dos visuais: o esquema 
   - **Animações**: as de sempre (sacar, mirar, atirar, andar/correr armado, agachado, cobertura, assalto). O revólver tem coice
     próprio (`revolverShoot`), a ogiva do RPG some no disparo, os canos da minigun giram e o fogo do molotov aceso, preso no pano
     da garrafa, troca entre 4 desenhos da folha (`molotov_fogo0..3`). A boca do cano de cada arma do jogador é medida no
-    build (`npc-data.json` → `muzzle`), então o clarão e a bala saem da ponta do desenho.
+    build (`npc-data.json` → `muzzle`), então o clarão e a bala saem da ponta do cano, que gira com
+    o corpo de quem atira (`Combat.muzzleOffset`).
   - Mudou a folha ou os ajustes (`PICK` em `armas.cjs`): `node tools/asset_baker/armas.cjs`, confira com
     `node tools/asset_baker/weapons_preview.cjs saida.png protagonista_armas:aim:ak47 --dirs 4,8,12` e asse os tipos que desenham
     armas.

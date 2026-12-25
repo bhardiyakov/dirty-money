@@ -437,9 +437,20 @@ const Trees3D = {
         e.impKey = canopy && !this.RIGID.has(source.model) ? source.model : null;
         if (e.impKey && LodLevels.on) {
             const C = Config.lodLevels.impostor;
-            if (!this._bank) this._bank = new ImpostorBank(scene, { size: C.size, alphaCutOff: C.alphaCutOff, flushMs: C.flushMs, look: (m) => { if (!this._look) this._look = this._lookClass(); new this._look(m, true); } });
+            if (!this._bank) this._bank = new ImpostorBank(scene, { size: C.size, alphaCutOff: C.alphaCutOff, flushMs: C.flushMs, tint: (vd) => this._selfShade(vd), look: (m) => { if (!this._look) this._look = this._lookClass(); new this._look(m, true); } });
             if (!this._bank.has(e.impKey)) this._bank.define(e.impKey, this._model(scene, source.model, -1));
         }
+    },
+    // The shade a plant casts on itself, for the picture of its impostor (which the light then falls on from above, the same all over it):
+    // a leaf is darker the more it looks down, and the wood stands under the crown.
+    SELF_SHADE: { up: 0.96, down: 0.5, wood: 0.6 },
+    _selfShade({ colors, normals }) {
+        const S = this.SELF_SHADE, out = new Float32Array(colors);
+        for (let v = 0; v * 4 < out.length; v++) {
+            const up = Math.min(1, Math.max(0, 0.5 + 0.7 * normals[v * 3 + 1])), k = out[v * 4 + 3] < 0.25 ? S.wood : S.down + (S.up - S.down) * up;
+            for (let c = 0; c < 3; c++) out[v * 4 + c] *= k;
+        }
+        return out;
     },
     _ladderEntry(scene, e, m, d, px, pz, L) {
         const lo = LodLevels.pick(d, e.lvLo || 0, L.bands, L.h), hi = LodLevels.pick(d + 2 * e.r, e.lvHi || 0, L.bands, L.h);

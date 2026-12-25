@@ -83,6 +83,10 @@ metro que afunda mais depressa depois do banco de areia e tende a 14 m. A GPU l�
 água doce) e aplica o mesmo perfil, então o pé e o desenho do fundo batem. O terreno perto da câmera para na linha d'água; dali em
 diante quem desenha o chão é a malha `waterBed`.
 
+A areia da praia sai de três materiais: o terreno, uma faixa do plano antigo embaixo da emenda e o `waterBed`. Os três usam a mesma cor
+(`terrainColor`) e a mesma luz direta: o `SurfaceLook` deixa a água de fora, então `Water._sandLight` soma na faixa e no fundo o que ele
+soma no terreno (até 1,5 m de fundo). Sem isso a praia escurecia num degrau onde o terreno acaba.
+
 ## A malha em anéis e a cena submersa
 
 - **Malha** (`Config.sea3d.mesh`): célula de 1 u até 32 u da câmera, dobrando a cada anel até 1024 u. A célula grossa que encosta num anel

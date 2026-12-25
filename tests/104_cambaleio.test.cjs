@@ -77,7 +77,11 @@ module.exports = {
                 const P = game.player.position, ok = (m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.fsm.name !== 'SWIM';
                 const by = (a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z);
                 const L = game.npcManager.npcs.filter(ok), n = L.filter((m) => Char3D.shownOf(m.actor)).sort(by)[0] || L.sort(by)[0];
-                if (n) game.player.teleport(new BABYLON.Vector3(n.position.x + 4, 0, n.position.z + 4));
+                if (!n) return;
+                // (at their side, where it is open: four metres off a narrow sidewalk may be inside a building)
+                const {x, z} = n.position, open = ([a, b]) => !CityGrid.obstaclesNear(x + a, z + b).some((o) => x + a > o.x0 - 0.6 && x + a < o.x1 + 0.6 && z + b > o.z0 - 0.6 && z + b < o.z1 + 0.6);
+                const [a, b] = [[4, 4], [-4, 4], [4, -4], [-4, -4], [0, 4], [4, 0], [0, -4], [-4, 0]].find(open) || [4, 4];
+                game.player.teleport(new BABYLON.Vector3(x + a, 0, z + b));
             });
             await gameWait(page, 1, 400000);
             const got = await page.evaluate(() => {

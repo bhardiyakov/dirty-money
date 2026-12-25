@@ -81,13 +81,16 @@ module.exports = {
             await new Promise((res) => setTimeout(res, 2500));
             game.dayNight.hour = 21; game.dayNight.apply();
             const eng = game.gameEngine.engine, w = eng.getRenderWidth(), h = eng.getRenderHeight();
-            const L = async () => { game.scene.render(); const d = await eng.readPixels(0, 0, w, h); let s = 0, n = 0; for (let i = 0; i < d.length; i += 16) { s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } return s / n; };
+            // (from above the alley, to the four sides: from inside it the camera, against a wall, may see no window at all)
+            const cam = game.scene.activeCamera, H = (x, z, up) => new BABYLON.Vector3(x, Relief.at(x, z) + up, z);
+            const look = (dx, dz) => { cam.position.copyFrom(H(-449, 577, 14)); cam.setTarget(H(-449 + dx, 577 + dz, 6)); game.scene.render(); };
+            const L = async () => { let s = 0, n = 0; for (const [dx, dz] of [[0, 60], [55, 0], [0, -60], [-55, 0]]) { look(dx, dz); const d = await eng.readPixels(0, 0, w, h); for (let i = 0; i < d.length; i += 16) { s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } } return s / n; };
             const on = await L(), keep = WindowLights.state[0];
             WindowLights.state[0] = 0; const off = await L(); WindowLights.state[0] = keep;
             game.dayNight.hour = 13; game.dayNight.apply();
             return { on, off, day: WindowLights.state[0] };
         });
-        c.ok(lum.on > lum.off * 1.06 + 0.5, `janelas acesas à noite: quadro ${lum.on.toFixed(1)} com a luz, ${lum.off.toFixed(1)} sem`);
+        c.ok(lum.on > lum.off * 1.1 + 1, `janelas acesas à noite: quadro ${lum.on.toFixed(1)} com a luz, ${lum.off.toFixed(1)} sem`);
         c.eq(lum.day, 0, 'de dia as janelas ficam apagadas');
 
         // pixel art de volta com Config.art.cityHD = false

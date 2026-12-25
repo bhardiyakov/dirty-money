@@ -56,7 +56,7 @@ module.exports = {
 		await gameWait(page, 3, 120000);
 		const mn = await page.evaluate(perfil), lo = globalThis.__low;
 		c.ok(mn.level === 'low' && mn.minimal && mn.pm && mn.name === 'Mínimo', `?gfx=min: Mínimo (Graphics.level ${mn.level}, minimal)`);
-		c.ok(mn.far <= 50 && mn.hz >= 1600 && mn.load <= 130 && mn.hR === 8 && mn.every === '1,2,4,6', `vida (pessoas, trânsito) a ${mn.far} m, horizonte ${mn.hz} m, terreno em ${mn.load} m, lógica de longe além de ${mn.hR} m`);
+		c.ok(mn.far <= 50 && mn.hz >= 1600 && mn.load <= 130 && mn.hR === 8 && mn.every === '1,3,5,8', `vida (pessoas, trânsito) a ${mn.far} m, horizonte ${mn.hz} m, terreno em ${mn.load} m, lógica de longe além de ${mn.hR} m`);
 		c.ok(mn.npc < lo.npc && mn.cars <= lo.cars, `menos gente e trânsito: ${mn.npc} pedestres e ${mn.cars} carros (Low: ${lo.npc} e ${lo.cars})`);
 		c.ok(mn.peças === 0 && mn.molduras > 0 && mn.props === 0 && mn.birds === 0 && !mn.cover && mn.life === 'baixa', `sem peças miúdas (${mn.molduras} molduras/ar-condicionado ficam), sem peças nos telhados, pássaros nem rasteiras; vida da cidade ${mn.life}`);
 		c.ok(lo.ao > 0 && lo.wires > 0 && lo.dish > 0 && !lo.halfLogic, `Low com a sombra de contato (${lo.ao}), a fiação (${lo.wires}) e as antenas/ar-condicionados da favela (${lo.dish} assadas)`);

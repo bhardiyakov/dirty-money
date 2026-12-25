@@ -31,6 +31,12 @@ const WindowLights = {
         return (this._lod = off ? new Float32Array([1e6, 2e6, 1, 0]) : new Float32Array([C.near, C.far, C.dim, C.blur]));
     },
 
+    // GLSL of the same fall for whoever draws lit windows and signs in a shader of its own (Walls3D, Shops3D): × the light at d metres.
+    fallGlsl() {
+        const [near, far, dim] = Array.from(this.lod, (v) => v.toFixed(3));
+        return `float winFall(float d) { return mix(1.0, ${dim}, smoothstep(${near}, ${far}, d)); }\n`;
+    },
+
     frac(K, h) {
         let i = 0;
         while (i < K.length - 2 && h > K[i + 1][0]) i++;

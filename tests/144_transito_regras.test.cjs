@@ -28,7 +28,7 @@ const SIM_CAR = `(class SimCar extends TrafficCar {
 
 class City {
 	constructor(world, moving, parked) {
-		Object.assign(this, world.eval('({ RoadPlan, RoadNet, RioTraffic, CityGrid, Config, TrafficSignals, SpatialHash, Route })'), { SimCar: world.eval(SIM_CAR), random: world.eval('Math').random });
+		Object.assign(this, world.eval('({ RoadPlan, RoadNet, RoadWorks, RioTraffic, CityGrid, Config, TrafficSignals, SpatialHash, Route })'), { SimCar: world.eval(SIM_CAR), random: world.eval('Math').random });
 		const S = this.Config.signals;
 		this.signals = Object.assign(Object.create(this.TrafficSignals.prototype), { G: S.green, Y: S.yellow, A: S.allRed, half: S.green + S.yellow + S.allRed, time: 0 });
 		this.env = { obstacles: [], signals: this.signals, grid: new this.SpatialHash(16) };
@@ -74,7 +74,7 @@ class City {
 			c.layer = c._on.e && c._on.e.layer ? 1 : 0;
 			G.insert({ kind: 'car', ref: c, x: c.at.x, z: c.at.z, vx: c.move.x, vz: c.move.z, half: c.halfLen, hw: c.halfW, layer: c.layer }, c.at.x, c.at.z);
 		}
-		for (const o of this.parked) G.insert(o, o.x, o.z);
+		for (const o of this.parked) if (o.ref.obs) this.RoadWorks.into(G, o); else G.insert(o, o.x, o.z);
 		for (const c of this.cars) c.aiUpdate(DT, this.env);
 	}
 }
@@ -87,13 +87,21 @@ class Inspector {
 		const R = c.route, j = R && R.junctions.find((q) => q.exitIdx > R.seg);
 		return j ? { j, room: R.cum[j.entryIdx] - R.progress(c.at.x, c.at.z) - j.line - c.halfLen } : null;
 	}
+	// Has the light of a junction been red for `s` seconds? (Whoever went for it on the yellow and lost a moment behind another car is not a red light run.)
+	redFor(s, j) {
+		const S = this.city.signals, now = S.time;
+		S.time = now - s;
+		const red = S.vehicle(j.inter, j.arm.phase).color === 'red';
+		S.time = now;
+		return red && S.vehicle(j.inter, j.arm.phase).color === 'red';
+	}
 	watch(frame) {
-		const { city } = this, before = city.cars.map((c) => this.lineOf(c)), S = city.signals;
+		const { city } = this, before = city.cars.map((c) => this.lineOf(c));
 		city.step();
 		city.cars.forEach((c, i) => {
 			const was = before[i];
-			if (!was || was.room <= 0 || !c.route || c.route.cum[was.j.entryIdx] - c.route.progress(c.at.x, c.at.z) - was.j.line - c.halfLen > 0) return;
-			if (was.j.arm.give === 'signal' && S.vehicle(was.j.inter, was.j.arm.phase).color === 'red') this.reds.push(this.place(c));
+			if (frame * DT < 1 || !was || was.room <= 0 || !c.route || c.route.cum[was.j.entryIdx] - c.route.progress(c.at.x, c.at.z) - was.j.line - c.halfLen > 0) return;	// (the draw may put a car on the line itself: the first second does not count)
+			if (was.j.arm.give === 'signal' && this.redFor(0.5, was.j)) this.reds.push(this.place(c));
 			if (was.j.arm.give === 'stop' && !(was.j.halt >= 0.5)) this.stops.push(this.place(c));
 		});
 		for (const c of city.cars) {
@@ -129,9 +137,11 @@ const overlap = (P, Q) => ![[P, Q], [Q, P]].some(([R]) => R.some((a, i) => {
 	return h0 < l1 || h1 < l0;
 }));
 
-// One car behind a closed lane, on up to `count` streets of all kinds: how many get past it within 16 s, and where one did not.
-function roadWorks(world, city, count) {
-	const { RoadWorks, RoadPlan, RoadNet } = world.eval('({ RoadWorks, RoadPlan, RoadNet })'), any = world.eval('document'), stuck = [], cars = city.cars, parked = city.parked;
+// One car (`kind`: of any kind, if none is given) behind a closed lane, on up to `count` streets of all kinds: how many get past it within
+// 16 s, and where one did not.
+function roadWorks(world, city, count, kind = null) {
+	const { RoadWorks, RoadPlan, RoadNet } = world.eval('({ RoadWorks, RoadPlan, RoadNet })'), any = world.eval('document'), stuck = [], cars = city.cars, parked = city.parked, pickKind = city.pickKind;
+	if (kind) city.pickKind = () => kind;
 	world.eval('RoadArt.DECAL = new Proxy({}, { get: () => [0, 0, 1, 1] }); RoadArt.sign = () => {}');			// (painted by the browser)
 	const streets = RoadPlan.edges.filter((e) => ['city', 'isl', 'ave'].includes(e.cls) && e.len / 2 - e.cutB > 34 && !e.layer && e.oneway >= 0 && RoadWorks.passable(e, true) && RoadWorks.straight(e, e.len / 2 + 12));
 	const chosen = streets.filter((_, i) => i % Math.ceil(streets.length / count) === 0);
@@ -147,7 +157,7 @@ function roadWorks(world, city, count) {
 		}
 		if (!passed || inside) stuck.push(`${e.sec.id}@${Math.round(w.x)},${Math.round(w.z)}${inside ? ' (dentro)' : ''}`);
 	});
-	Object.assign(city, { cars, parked }); RoadWorks.list.length = 0;
+	Object.assign(city, { cars, parked, pickKind }); RoadWorks.list.length = 0;
 	return { count: chosen.length, stuck };
 }
 
@@ -172,6 +182,8 @@ module.exports = {
 		c.ok(I.stuck.size === 0, `ninguém parado por mais de 45 s (${I.stuck.size}) ${few(I.stuck)}`);
 		const works = roadWorks(world, city, 40);
 		c.ok(works.count >= 25 && works.stuck.length === 0, `obra na pista: ${works.count - works.stuck.length} de ${works.count} carros passam ao lado da faixa fechada ${few(works.stuck)}`);
+		const buses = roadWorks(world, city, 1e3, KINDS.find((k) => k.kind === 'bus'));					// (the widest one, on every street: it fits to the centimetre)
+		c.ok(buses.count >= 60 && buses.stuck.length === 0, `e ${buses.count - buses.stuck.length} de ${buses.count} ônibus também ${few(buses.stuck)}`);
 		c.ok(kmh > 20 && I.moving > I.samples * 0.7, `o trânsito flui: ${kmh.toFixed(1)} km/h em média, ${(I.moving / I.samples * 100).toFixed(0)}% andando`);
 	},
 };

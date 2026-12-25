@@ -153,7 +153,11 @@ class TrafficCar extends Vehicle {
         // A velocidade da via: a da placa (e.kmh, do atlas viário) ou, nas estradas de terra, a da classe (viatura em perseguição ignora).
         const on = R.street(u, this._on), pace = !on.e ? 1 : on.e.kmh ? TrafficCar.pace(on.e.kmh) : TrafficCar.CLS_SPEED[on.e.cls] || 1;
         let vt = this.cruise * (this.ignoreSignals ? 1 : pace * (Weather.cur ? Weather.cur.trafficMul : 1));       // chuva: motoristas mais cautelosos (viatura em perseguição ignora)
-        if (!this.ignoreSignals && on.e && on.e.kmh) vt = Math.min(vt, on.e.kmh / 3.6 * T.overspeed);                      // (nem o mais apressado passa muito da placa)
+        if (!this.ignoreSignals && on.e && on.e.kmh) {
+            vt = Math.min(vt, on.e.kmh / 3.6 * T.overspeed);                      // (nem o mais apressado passa muito da placa)
+            const next = R.junctions.find((j) => R.cum[j.exitIdx] > u);            // (the limit of the next street holds from its first metre: slows down on the way to it)
+            if (next && next.eOut.kmh < on.e.kmh) vt = Math.min(vt, hypot(next.eOut.kmh / 3.6 * T.overspeed, Math.sqrt(T.brake * 0.6 * (R.cum[next.exitIdx] - u))));
+        }
         const scared = this._scared > 0;                                // ouviu tiro (StreetReact.onShot): acelera e fura o sinal por uns segundos
         if (scared) { this._scared -= dt; vt *= Config.react.scaredSpeed; }
         let reason = '';
@@ -192,25 +196,30 @@ class TrafficCar extends Vehicle {
         }
 
         // ---------------- obstáculos à frente (carros e pedestres), medidos ao longo da rota
-        const look = 8 + Math.abs(v) * 1.2;
+        const look = Math.max(8, this.halfLen * 2 + 3.4) + Math.abs(v) * 1.2, LONG = TrafficCar.LONG;
         let hitS = -1, hit = null, hitRoot = '';
         const near = this._near || (this._near = []);
         near.length = 0;
-        const reach2 = (look + 6) * (look + 6);
         for (const o of env.grid.query(p.x, p.z, look + 6, TrafficCar._q1)) {
             if (o.ref === this || (o.layer || 0) !== (this.layer || 0)) continue;
             if (this.ramming && o.kind === 'car') continue;      // viatura em perseguição fura a fila (empurra o carro)
-            const dx = o.x - p.x, dz = o.z - p.z;
-            if (dx * dx + dz * dz < reach2) near.push(o);
+            const dx = o.x - p.x, dz = o.z - p.z, reach = look + 6 + (o.half > LONG ? o.half : 0);
+            if (dx * dx + dz * dz < reach * reach) near.push(o);
         }
         if (near.length) {
+            const over = this.detour ? this.latTarget - this.lat : 0;            // (going round something: the way ahead is where it will be by then, half a metre to the side for each one on)
             for (let s = this.halfLen + 0.2; s <= look && !hit; s += 1.5) {
                 R.pointAt(u + s, this._pt);
-                if (this.lat !== 0) { const t2 = this._pt2 || (this._pt2 = { x: 0, z: 0 }); R.pointAt(u + s + 0.6, t2); const tx = t2.x - this._pt.x, tz = t2.z - this._pt.z, tl = hypot(tx, tz) || 1; this._pt.x += (-tz / tl) * this.lat; this._pt.z += (tx / tl) * this.lat; }
+                const lat = this.lat + Math.sign(over) * Math.min(Math.abs(over), (s - this.halfLen) * 0.5);
+                if (lat !== 0) { const t2 = this._pt2 || (this._pt2 = { x: 0, z: 0 }); R.pointAt(u + s + 0.6, t2); const tx = t2.x - this._pt.x, tz = t2.z - this._pt.z, tl = hypot(tx, tz) || 1; this._pt.x += (-tz / tl) * lat; this._pt.z += (tx / tl) * lat; }
                 for (const o of near) {
                     if (o.ref && o.ref._ahead === this && this._goesFirst(o, f)) continue;      // (um no caminho do outro: um dos dois tem de ir)
                     const rad = o.kind === 'car' ? (this.halfW + o.hw) * (this.squeeze || 0.92) : (this.impatient ? 0.95 : 1.15);      // moto de entrega: passa no corredor entre os carros (e rente às pessoas)
-                    const dx = o.x - this._pt.x, dz = o.z - this._pt.z;
+                    let dx = o.x - this._pt.x, dz = o.z - this._pt.z;
+                    if (o.half > LONG) {                                        // (a closed lane: by its nearest place, not by its middle)
+                        const { tx, tz } = o.ref, l = o.half - o.hw, t = Math.max(-l, Math.min(l, -dx * tx - dz * tz));
+                        dx += tx * t; dz += tz * t;
+                    }
                     if (dx * dx + dz * dz < rad * rad) { hit = o; hitS = s; break; }
                 }
             }
@@ -222,7 +231,7 @@ class TrafficCar extends Vehicle {
         if (hit) {
             const isCar = hit.kind === 'car';
             const centerDist = hitS + 1.0;
-            const gap = centerDist - this.halfLen - (isCar ? hit.half : 0.4);
+            const gap = centerDist - this.halfLen - (!isCar ? 0.4 : hit.half > LONG ? hit.hw : hit.half);
             const stopGap = isCar ? T.stopGap : 2.4;
             this._gap = gap;
             // Velocidade do da frente no sentido em que ando; limite = velocidade da qual ainda
@@ -246,12 +255,14 @@ class TrafficCar extends Vehicle {
 
             // REFLEXO: em velocidade e vendo alguém/algo PARADO à frente que não dá mais para parar a tempo (ou perto demais), desvia
             // para o lado livre em vez de só frear (pedestre: acostamento da direita ou faixa contrária; carro: faixa contrária).
-            if (!this.detour && !this.ignoreSignals && v > (this.impatient ? 3 : 6)) {
-                const still = isCar ? lead < 1.5 : hypot(hit.vx || 0, hit.vz || 0) < 0.8, queue = isCar && !TrafficCar.stays(hit);
-                const stopD = (v * v) / (2 * T.brake * 0.6) + T.stopGap + 1.5;       // distancia de parada confortavel: se vai ficar curto, prefere desviar a frear em cima
+            const stays = isCar && TrafficCar.stays(hit);                      // (what will not leave — road works, a parked car — is passed at any speed, from further away: a bus needs its room to get over)
+            if (!this.detour && !this.ignoreSignals && v > (this.impatient || stays ? 3 : 6) && (!stays || (this._tryT = (this._tryT || 0) - dt) <= 0)) {
+                const still = isCar ? lead < 1.5 : hypot(hit.vx || 0, hit.vz || 0) < 0.8, queue = isCar && !stays;
+                const stopD = Math.max((v * v) / (2 * T.brake * 0.6) + T.stopGap + 1.5, stays ? 1.5 * this.halfLen + 4 : 0);       // distancia de parada confortavel: se vai ficar curto, prefere desviar a frear em cima
+                this._tryT = 0.25;
                 // (fila parada no sinal ou na preferencial: fica atrás dela, a não ser que já não dê para parar)
-                if (still && gap < (queue ? (v * v) / (2 * T.brake) + 0.3 : stopD * 1.4) && this._startDetour(hit, env, u, true)) {
-                    if (this.honkCd <= 0 && this.honks < 2) { this.honks++; this.honk('freada', { v, gap, kind: hit.kind }); }
+                if (still && gap < (queue ? (v * v) / (2 * T.brake) + 0.3 : stopD * 1.4) && this._startDetour(hit, env, u, !stays || gap < v * v / (2 * T.brake * 0.6) + T.stopGap)) {
+                    if (this.detour.emergency && this.honkCd <= 0 && this.honks < 2) { this.honks++; this.honk('freada', { v, gap, kind: hit.kind }); }
                 }
             }
             // APRESSADO (entregador): não fica atrás de ninguém mais lento — ultrapassa pela faixa contrária assim que ela está livre,
@@ -266,8 +277,9 @@ class TrafficCar extends Vehicle {
             const d = this.detour, rp = d.ref && d.ref.position ? d.ref.position : null;
             d.t += dt;
             const along = rp ? (rp.x - p.x) * f.x + (rp.z - p.z) * f.z : -99;
-            if (along < -(this.halfLen + d.half + 1.2) || d.t > 14) { this.detour = null; this.latTarget = 0; this.latRate = 1.6; this.waitAfter = 0; }      // (a conta de buzinadas só zera quando volta a andar: _freeT)
-            else vt = Math.min(vt, d.emergency ? Math.max(v * 0.85, 6) : 8);        // contornando: devagar
+            d.held = hit && hit.ref === d.ref && Math.abs(v) < 0.3 ? (d.held || 0) + dt : 0;                    // (stood still beside it after all: starts again, with some reverse)
+            if (along < -(this.halfLen + d.half + 1.2) || d.t > 14 || d.held > 1) { this.detour = null; this.latTarget = 0; this.latRate = 1.6; this.waitAfter = 0; }      // (a conta de buzinadas só zera quando volta a andar: _freeT)
+            else vt = Math.min(vt, d.emergency ? Math.max(v * 0.85, 6) : hypot(8, Math.sqrt(6 * Math.max(0, along - d.half - this.halfLen))));        // contornando: devagar (3 m/s² até lá)
         }
         // esperando vaga na faixa ao lado: o deslocamento é o que falta para continuar na mesma, por mais que a rota já vá para a outra
         if (this._keep !== null && !this.detour) {
@@ -316,16 +328,21 @@ class TrafficCar extends Vehicle {
     _startDetour(o, env, u, emergency) {
         const { e, fwd } = this._on;
         if (this._inRound || !e) return false;
-        const p = this.position, [from, to] = RoadNet.span(e), room = this.halfW + 0.2;
-        const at = RoadNet.offset(e, fwd, p.x, p.z) + this.lat, him = RoadNet.offset(e, fwd, o.x, o.z), need = this.halfW + (o.kind === 'car' ? o.hw + 0.4 : 0.8);      // (metros do eixo para a direita: a minha faixa e ele)
-        const left = at - (him - need), right = at - (him + need);                  // (quanto sair da faixa para passar por cada lado, + = esquerda)
+        const p = this.position, [from, to] = RoadNet.span(e), room = this.halfW + 0.1;      // (0.1 less than _keepIn: a bus beside a closed lane of a local street fits to the centimetre)
+        const him = RoadNet.offset(e, fwd, o.x, o.z), need = this.halfW + (o.kind === 'car' ? o.hw + 0.4 : 0.8), away = hypot(o.x - p.x, o.z - p.z), l = o.half > TrafficCar.LONG ? o.half : 0;
+        // where the route goes by it (the lane may change on the way there), in metres from the axis: beside its middle and, if it is long, both ends
+        const R = this.route, jn = R.junctions.find((j) => R.cum[j.exitIdx] > u), end = jn ? Math.max(0, R.cum[jn.entryIdx] - u - 1) : Infinity, T = this._pt3 || (this._pt3 = { x: 0, z: 0 });
+        let a0 = Infinity, a1 = -Infinity;
+        for (let s = away - l; s <= away + l + 0.01; s += l || 1) { R.pointAt(u + Math.max(0, Math.min(s, end)), T); const a = RoadNet.offset(e, fwd, T.x, T.z); a0 = Math.min(a0, a); a1 = Math.max(a1, a); }
+        const left = a1 - (him - need), right = a0 - (him + need);                  // (quanto sair da faixa para passar por cada lado, + = esquerda)
         const cands = o.kind === 'car' || !emergency ? [left, right] : [right, left];
         for (const off of cands) {
-            if (Math.abs(off) > 4.5 || at - off < from + room || at - off > to - room || !this._sideClear(off, o, env, u)) continue;
+            const by = off === left ? him - need : him + need;                       // (onde passa, em metros do eixo)
+            if (Math.abs(off) > 4.5 || by < from + room || by > to - room || !this._sideClear(off, o, env, u)) continue;
             this.detour = { ref: o.ref, half: o.kind === 'car' ? o.half : 0.5, t: 0, emergency };
-            if (!emergency && (this._gap === undefined || this._gap < 3.2)) this.reverseT = 1.0;      // colado no obstaculo: da uma re curta para ter espaco de contornar
+            if (!emergency && this.forwardSpeed < 1 && (this._gap === undefined || this._gap < 3.2)) this.reverseT = 1.0;      // colado no obstaculo: da uma re curta para ter espaco de contornar
             this.latTarget = off;
-            this.latRate = emergency ? 5 : 2.4;
+            this.latRate = emergency ? 5 : Math.max(2.4, Math.abs(off - this.lat) * this.forwardSpeed / Math.max(4, this._gap || 0));      // (over there by the time it gets to it)
             return true;
         }
         return false;
@@ -368,9 +385,11 @@ class TrafficCar extends Vehicle {
             if ((along > reach && !moves) || along < -reach - 14 || vo < -1 || Math.abs(dx * f.z - dz * f.x) > 6) continue;      // (à frente, longe atrás, na contramão)
             const at = across(o.x, o.z), gap = Math.max(0, vo - (ring ? 3 : 1.5));      // (na saída da rotatória, não há onde esperar: fica para trás depressa)
             if (at + o.hw < lo || at - o.hw > hi) continue;
-            if (along > reach) { lim = Math.min(lim, Math.sqrt(vo * vo + 2 * GiveWay.BRAKE * Math.max(0, along - reach - Config.traffic.stopGap))); continue; }      // (vai ficar atrás dele)
+            if (o.ref && o.ref._ahead === this && !this._ahead && Math.abs(vo) < 0.5) continue;      // (it stands because of me, and nothing is in my way: I go, or both stand for good)
+            const stays = Math.abs(vo) < 0.5 && TrafficCar.stays(o);              // (o que fica parado ali — obra, carro estacionado — não vai sair da frente)
+            if (along > reach) { if (!stays) lim = Math.min(lim, Math.sqrt(vo * vo + 2 * GiveWay.BRAKE * Math.max(0, along - reach - Config.traffic.stopGap))); continue; }      // (vai ficar atrás dele; what stays is a matter of the way ahead)
             if (!moves || (at - mine) * (goal - mine) <= 0) {                     // não vou para cima dele: se ele se aperta na minha faixa e está à frente, espero
-                if (along + o.half > this.halfLen && !(Math.abs(vo) < 0.5 && TrafficCar.stays(o))) lim = Math.min(lim, gap);      // (o que fica parado ali — obra, carro estacionado — não vai sair da frente)
+                if (along + o.half > this.halfLen && !stays) lim = Math.min(lim, gap);
                 continue;
             }
             const beside = along > -reach, late = this._keepT > 4 && vo < 4;        // (fila lenta: depois de esperar um pouco, entra na primeira folga)
@@ -426,5 +445,6 @@ TrafficCar.stays = (o) => { const c = o.ref; return !(c instanceof TrafficCar) |
 // expressa de 80 a ~74) e, nas vias sem placa, pela classe.
 TrafficCar.pace = (kmh) => 0.25 + 0.75 * kmh / 40;
 TrafficCar.CLS_SPEED = { hwy: 1.5, dirt: 0.62, fav: 0.5, trail: 0.42 };
+TrafficCar.LONG = 8;      // half of the length from which an obstacle (a closed lane: RoadWorks) is looked at along all of it
 // Listas de consulta à grade de obstáculos (reaproveitadas: sem lixo por quadro). Uma por ponto de uso.
 TrafficCar._q1 = []; TrafficCar._q2 = [];

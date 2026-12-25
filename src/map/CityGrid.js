@@ -1416,6 +1416,9 @@ const CityGrid = {
         for (const l of lots) for (const s of l.shops || []) zones.push(s.side === 'S' ? { x0: s.a - 0.6, z0: l.z0 - 3.4, x1: s.a + 6.6, z1: l.z0 } : s.side === 'N' ? { x0: s.a - 0.6, z0: l.z1, x1: s.a + 6.6, z1: l.z1 + 3.4 } : s.side === 'W' ? { x0: l.x0 - 3.4, z0: s.a - 0.6, x1: l.x0, z1: s.a + 6.6 } : { x0: l.x1, z0: s.a - 0.6, x1: l.x1 + 3.4, z1: s.a + 6.6 });
         const inShop = (r) => zones.some((z) => hit(r, z, 0));
         block.fences = block.fences || [];
+        // (a railing closes a yard. With a building right behind it there is no yard: it would only stand before the doors, on the pavement.
+        // How many metres of `r` have a wall closer than `d`)
+        const walled = (r, alongX, d = 2.4) => lots.reduce((s, l) => s + (hit(r, l, d) ? Math.max(0, alongX ? Math.min(r.x1, l.x1) - Math.max(r.x0, l.x0) : Math.min(r.z1, l.z1) - Math.max(r.z0, l.z0)) : 0), 0);
 
         // Grades (70%) e muros (30%) ao longo da borda do quintal, com vãos de passagem.
         const edge = (alongX, fixed, inward, a0, a1) => {
@@ -1424,7 +1427,7 @@ const CityGrid = {
                 const e = Math.min(s + len, a1 - 1.5);
                 const lo = fixed + (inward > 0 ? 0 : -th), hi = lo + th;
                 const r = alongX ? { x0: s, z0: lo, x1: e, z1: hi } : { x0: lo, z0: s, x1: hi, z1: e };
-                if (rng() < 0.82 && !overlapsLot(r, 0.35) && !overlapsObs(r, 0.1) && !inShop(r)) {
+                if (rng() < 0.82 && !overlapsLot(r, 0.35) && !overlapsObs(r, 0.1) && !inShop(r) && walled(r, alongX) < (e - s) * 0.4) {
                     const f = Object.assign({}, r, { h: wall ? 1.7 : 1.5, vault: true, kind: wall ? 'wall' : 'fence' });
                     block.fences.push(f); this.obstacles.push(f); this.vaultables.push(f); near.push(f);
                 }

@@ -138,7 +138,7 @@ const Shops3D = {
         this._roomed(room);
         return { solid, glass, text, room };
     },
-    // ShopGlow: color += a cor da peça × (1 − alfa) × 2 × noite (WindowLights.state[0]).
+    // ShopGlow: color += a cor da peça × (1 − alfa) × 2 × noite (WindowLights.state[0]) × the fall with the distance of every lit window.
     _glow(material) {
         if (!this._GlowCls) {
             this._GlowCls = class ShopGlowPlugin extends BABYLON.MaterialPluginBase {
@@ -159,10 +159,10 @@ const Shops3D = {
                             #endif`,
                     };
                     return {
-                        CUSTOM_FRAGMENT_DEFINITIONS: 'varying float sgA;',
+                        CUSTOM_FRAGMENT_DEFINITIONS: WindowLights.fallGlsl() + 'varying float sgA;',
                         CUSTOM_FRAGMENT_BEFORE_FOG: `
                             #if defined(SHOPGLOW) && defined(VERTEXCOLOR)
-                            if (sgN > 0.002 && sgA < 0.995) color.rgb += baseColor.rgb * (1.0 - sgA) * 2.0 * sgN;
+                            if (sgN > 0.002 && sgA < 0.995) color.rgb += baseColor.rgb * (1.0 - sgA) * 2.0 * sgN * winFall(length(vPositionW - vEyePosition.xyz));
                             #endif`,
                     };
                 }

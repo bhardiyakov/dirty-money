@@ -13,7 +13,14 @@ module.exports = {
             Tutorial.skip(); game.gps = null; game.player.invulnerable = true; Config.time.cycleSeconds = 1e12; game.dayNight.hour = 14; game.dayNight.apply();
             const P = game.player.position, R0 = Math.random; let sd = 4242;
             Math.random = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-            let s = null; for (let k = 0; k < 40 && !s; k++) s = RoadNet.randomLanePoint(20, { x: P.x, z: P.z, rMin: 0, rMax: 200 });
+            // (nothing in the 8 m behind the camera: against a wall it comes closer to the character, and what is measured here is where it stays)
+            const Q = Config.camera.chase.collide, solid = (o) => !o.cliff && !o.bridgeRail && o.h >= Q.minH && (o.x1 - o.x0 >= 0.6 || o.z1 - o.z0 >= 0.6);
+            const open = (x, z, yaw) => [1, 2, 3, 4, 5, 6, 7, 8].every((d) => !CityGrid.obstaclesAround(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, 1.2).some(solid));
+            let s = null;
+            for (let k = 0; k < 80 && !s; k++) {
+                const q = RoadNet.randomLanePoint(20, { x: P.x, z: P.z, rMin: 0, rMax: 200 }), h = q && Math.atan2(q.d.dx, q.d.dz);
+                if (q && open(q.point.x + 3, q.point.z, 0) && open(q.point.x + 3, q.point.z, h) && open(q.point.x, q.point.z, h)) s = q;
+            }
             Math.random = R0;
             game.player.teleport(new BABYLON.Vector3(s.point.x, 0, s.point.z)); game.camera.snapTo(game.player.position);
             return { x: s.point.x, z: s.point.z, h: Math.atan2(s.d.dx, s.d.dz) };

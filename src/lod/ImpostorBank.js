@@ -23,11 +23,12 @@ class ImpostorBank extends ThinTypeBank {
     static MARGIN = 0.06;                   // margem transparente da foto, em fração da caixa (de cada lado)
     static THIN = 0.2;                      // a row of the picture with less than this share of it covered has a trunk or a tip, not a crown
 
-    constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200, look = null } = {}) {
+    constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200, look = null, tint = null } = {}) {
         super(scene, { flushMs, attr: { kind: 'impSlot', size: 1 } });
         this.size = size;
         this.alphaCutOff = alphaCutOff;
         this.look = look;                    // (material) => liga o plugin de folhagem na foto
+        this.tint = tint;                    // (vertexData) => the colours for the picture (the shade a plant casts on itself), or null
     }
 
     define(typeKey, vertexData) {
@@ -83,7 +84,7 @@ class ImpostorBank extends ThinTypeBank {
         const data = new BABYLON.VertexData();
         data.positions = vertexData.positions;
         data.indices = vertexData.indices;
-        if (vertexData.colors) data.colors = vertexData.colors;
+        if (vertexData.colors) data.colors = this.tint ? this.tint(vertexData) : vertexData.colors;
         if (vertexData.uvs) data.uvs = vertexData.uvs;                        // (the cut-out branches: src/art/Foliage.js)
         data.applyToMesh(model, false);
         model.layerMask = ImpostorBank.CAPTURE_LAYER;
@@ -132,7 +133,8 @@ class ImpostorBank extends ThinTypeBank {
     }
 
     // The picture 2^level times smaller. In the rows with little in them (THIN) a run of pixels thinner than the texel fills one whole
-    // texel; everywhere else a texel is as opaque as the part of it that is covered.
+    // texel; everywhere else a texel is as opaque as the part of it that is covered. The colours are averaged as light (their squares):
+    // the mean of the codes is darker than the leaves it stands for.
     _smaller(px, level) {
         const S = this.size, B = 1 << level, s = S >> level, sum = new Float32Array(s * s * 4), out = new Uint8Array(s * s * 4);
         for (let y = 0; y < S; y++) {
@@ -145,13 +147,14 @@ class ImpostorBank extends ThinTypeBank {
                 const one = thin && x1 - x0 < B, w = one ? B / (x1 - x0) : 1, mid = (x0 + x1) >> 1 >> level;
                 for (let x = x0; x < x1; x++) {
                     const o = (to + (one ? mid : x >> level)) * 4, i = (row + x) * 4;
-                    sum[o] += px[i] * w; sum[o + 1] += px[i + 1] * w; sum[o + 2] += px[i + 2] * w; sum[o + 3] += w;
+                    for (let c = 0; c < 3; c++) sum[o + c] += px[i + c] * px[i + c] * w;
+                    sum[o + 3] += w;
                 }
             }
         }
         for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
             const o = (y * s + x) * 4, w = sum[o + 3], from = (y * B * S + x * B) * 4;                      // (an empty texel: the mean colour _bleed left there)
-            for (let c = 0; c < 3; c++) out[o + c] = w ? sum[o + c] / w : px[from + c];
+            for (let c = 0; c < 3; c++) out[o + c] = w ? Math.sqrt(sum[o + c] / w) : px[from + c];
             out[o + 3] = Math.min(255, w / (B * B) * 255);
         }
         return out;
@@ -210,10 +213,17 @@ class ImpostorBank extends ThinTypeBank {
                     CUSTOM_FRAGMENT_DEFINITIONS: `
                         #ifdef IMPATLAS
                         varying vec2 impTone;
+                        varying vec2 impFace;
                         #endif`,
+                    // (the quad the camera sees from its edge fades: it was a dark bar in the middle of the crown the other one shows)
                     CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
                         #ifdef IMPATLAS
                         baseColor.rgb *= mix(0.74, 1.02, impTone.x) * vec3(1.0 + (impTone.y - 0.5) * 0.2, 1.0, 1.0 - (impTone.y - 0.5) * 0.26);
+                        #endif`,
+                    CUSTOM_FRAGMENT_UPDATE_ALPHA: `
+                        #ifdef IMPATLAS
+                        vec2 impV = vEyePosition.xz - vPositionW.xz;
+                        alpha *= smoothstep(0.12, 0.4, abs(dot(impFace, impV)) / max(length(impFace) * length(impV), 1.0e-6));
                         #endif`,
                 };
                 return {
@@ -221,10 +231,12 @@ class ImpostorBank extends ThinTypeBank {
                         #ifdef IMPATLAS
                         attribute float impSlot;
                         varying vec2 impTone;
+                        varying vec2 impFace;
                         #endif`,
                     CUSTOM_VERTEX_UPDATE_WORLDPOS: `
                         #ifdef IMPATLAS
                         impTone = fract(sin(vec2(dot(finalWorld[3].xz, vec2(12.9898, 78.233)), dot(finalWorld[3].xz, vec2(39.346, 11.135)))) * 43758.5453);
+                        impFace = finalWorld[2].xz * abs(position.x) + finalWorld[0].xz * abs(position.z);      // (the way the quad looks)
                         #endif`,
                     CUSTOM_VERTEX_MAIN_END: `
                         #if defined(IMPATLAS) && defined(DIFFUSE)

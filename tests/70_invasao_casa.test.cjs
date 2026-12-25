@@ -71,7 +71,7 @@ module.exports = {
         const A = await page.evaluate(() => {
             Economy.day = 1; game.dayNight.hour = 14;
             Outfit.give('luvas');
-            const r = __pick((q) => q.style === 'home_casa' && !q.alarm && Residences.who(q, game) === 'away'); if (!r) return null;
+            const r = __pick((q) => q.style === 'home_casa' && !q.alarm && Residences.who(q, game) === 'away' && Residences.discoverAt(q, 'away', 0, 14) < 24); if (!r) return null;      // (at work, not on a trip)
             window.__A = r;
             const x = __in(r), cash0 = game.inventory.cash; window.__c0 = cash0;
             return { name: r.name, region: r.region, pr: x.pr, lp: x.lp };

@@ -161,8 +161,9 @@ node tools/road_atlas/render.ts tools/road_atlas/atlas.json secoes.svg --section
 | `ParkingZones`, `Garage`, `RoadWorks`, `StreetRacing` | onde cabe carro parado, faixa fechada por obra, rua de encontro de racha |
 
 Testes sem navegador: `tests/144_transito_regras.test.cjs` põe 240 veículos na cidade inteira por um minuto e acusa sinal vermelho furado, PARE
-sem parada, contramão, excesso de velocidade, carro fora do asfalto, batida e trânsito travado; `tests/145_chao_plano.test.cjs` pinta o chão
-desenhado numa grade de meio metro e acusa calçada sobre pista, dois pavimentos no mesmo lugar, travessia fora da pista e buraco.
+sem parada, contramão, excesso de velocidade, carro fora do asfalto, batida e trânsito travado, e depois fecha uma faixa com obra em cada rua e
+confere que carro e ônibus passam ao lado; `tests/145_chao_plano.test.cjs` pinta o chão desenhado numa grade de meio metro e acusa calçada sobre
+pista, dois pavimentos no mesmo lugar, travessia fora da pista e buraco.
 
 Diferenças entre o atlas e o jogo:
 

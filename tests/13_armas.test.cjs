@@ -70,6 +70,19 @@ module.exports = {
             c.ok(r.tip && Math.hypot(r.tip[0], r.tip[1]) > 0.3 && r.d != null && r.d < 0.05, `${w}: a bala sai da ponta do cano desenhado (${r.tip ? Math.hypot(r.tip[0], r.tip[1]).toFixed(2) : '—'} m à frente; desvio ${r.d == null ? '—' : r.d.toFixed(3)})`);
         }
 
+        // whoever fires, seen from any side, the bullet leaves along the line to where it is aimed
+        const aside = await page.evaluate(() => {
+            const keep = CompassCamera.yaw; let worst = 0;
+            for (let view = 0; view < 4; view++) for (let k = 0; k < 8; k++) {
+                CompassCamera.yaw = view * Math.PI / 2;
+                const a = k * Math.PI / 4, t = Combat.muzzleOffset('pistol', a, game.player.actor);
+                worst = Math.max(worst, Math.abs(t[0] * Math.cos(a) - t[1] * Math.sin(a)));
+            }
+            CompassCamera.yaw = keep;
+            return worst;
+        });
+        c.ok(aside < 0.15, `the bullet leaves the barrel on the line of the shot from any side (${aside.toFixed(2)} m aside)`);
+
         // visual do guarda-roupa sem o atlas das armas: o revólver sai como a pistola na roupa dele (não na roupa inicial)
         const alt = await page.evaluate(() => {
             const f = PlayerLook.drawsArms; PlayerLook.drawsArms = () => false;

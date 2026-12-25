@@ -883,7 +883,7 @@ const GasStation = {
             <div class="dm-sec">Quanto vai?</div>
             <div class="dm-btns">${[10, 20, 50, 100].filter((r) => r / P < full).map((r) => B('l', brl(r), { arg: r / P, on: r / P <= max + 0.01, pri: is(r / P) })).join('')}${B('l', `Completar — ${brl(Math.round(full * P))}`, { arg: full, on: max > full - 0.01, pri: is(full) })}</div>
             <div class="dm-btns">${B('d', '− 5 L', { arg: -5, on: L > 0.1 })}${B('d', '− 1 L', { arg: -1, on: L > 0.1 })}<span class="dm-tag">${f(L)} L</span>${B('d', '+ 1 L', { arg: 1, on: L < max - 0.05 })}${B('d', '+ 5 L', { arg: 5, on: L < max - 0.05 })}</div>
-            ${car.isBike ? '' : `<div class="dm-btns">${B('w', `${Q.wipe ? '☑' : '☐'} Lavar o para-brisa — gorjeta ${brl(Config.gasStation.tip)}`, { pri: Q.wipe })}</div>`}
+            ${car.isBike ? '' : `<div class="dm-btns">${B('w', `${Q.wipe ? '✅' : '🧽'} Lavar o para-brisa — gorjeta ${brl(Config.gasStation.tip)}`, { pri: Q.wipe })}</div>`}
             <div class="dm-card">${Panel.kv('Total', brl(Math.round(L * P) + tip))}${Panel.kv('Você tem', brl(this._money()))}</div>
             <div class="dm-btns">${B('go', '⛽ Pode abastecer', { on: L > 0.2, pri: true })}</div>`;
         this.panel.show(this.st.name, `Gasolina comum · R$ ${f(P, 2)} o litro`, body);

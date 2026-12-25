@@ -116,11 +116,14 @@ module.exports = {
             const L = Array.from(WindowLights.lod), C = Config.light.windowsLod;
             const eff = (name) => game.scene.materials.filter((m) => m.getEffect && m.getEffect() && m.getEffect().isReady()
                 && m.getEffect().getUniformNames && m.getEffect().getUniformNames().includes(name)).length;
-            return { L, C, near: eff('winL'), far: eff('fwL') };
+            // (the walls and the shops have shaders of their own, with the same curve written into them: WindowLights.fallGlsl)
+            const curve = WindowLights.fallGlsl().trim(), near = game.scene.materials.filter((m) => m.getEffect && m.getEffect() && m.getEffect().isReady() && (m.getEffect().fragmentSourceCode || '').includes('winFall('));
+            return { L, C, near: near.length, walls: near.filter((m) => !/^shop/.test(m.name)).length, curve, far: eff('fwL') };
         });
         c.ok([wl.C.near, wl.C.far, wl.C.dim, wl.C.blur].every((v, i) => Math.abs(wl.L[i] - v) < 1e-4) && wl.L[2] < 1 && wl.L[3] > 0,
             `janelas apagam e desfocam com a distância (de ${wl.L[0]} a ${wl.L[1]} m, brilho ×${wl.L[2]}, desfoque ${wl.L[3]})`);
-        c.ok(wl.near > 0 && wl.far > 0, `a mesma curva nas janelas de perto (${wl.near} materiais) e nos prédios distantes (${wl.far})`);
+        c.ok(wl.walls > 0 && wl.near > wl.walls && wl.far > 0 && wl.curve.includes(`mix(1.0, ${wl.C.dim.toFixed(3)}, smoothstep(${wl.C.near.toFixed(3)}, ${wl.C.far.toFixed(3)}, d))`),
+            `a mesma curva nas janelas de perto (${wl.walls} materiais), nas lojas (${wl.near - wl.walls}) e nos prédios distantes (${wl.far})`);
         c.ok(errors.length === 0, `sem erros (${errors.slice(0, 3).join(' | ')})`);
         await close();
     },

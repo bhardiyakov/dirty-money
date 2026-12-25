@@ -141,6 +141,14 @@ module.exports = {
 		check('faixa de pedestres em cima de outra', grid.places((v, k) => grid.crosswalks[k] > 1), 2);
 		check('faixa de pedestres fora da pista', grid.places((v) => (v & KIND.crosswalk) && !(v & (ROAD | KIND.bridge))), 6);
 		check('buracos entre a rua e a calçada', grid.places((v, k) => !(v & ANY) && byRoad[k] && byWalk[k]), 160);
+		// (a railing closes a yard: it does not stand on the pavement before the doors of the building right behind it)
+		const rails = CityGrid.blocks.flatMap((b) => (b.fences || []).filter((f) => f.kind === 'fence').map((f) => ({ f, lots: b.lots })));
+		const shut = rails.filter(({ f, lots }) => {
+			const alongX = f.x1 - f.x0 > f.z1 - f.z0, len = Math.max(f.x1 - f.x0, f.z1 - f.z0);
+			const wall = lots.filter((l) => f.x1 > l.x0 - 2.4 && f.x0 < l.x1 + 2.4 && f.z1 > l.z0 - 2.4 && f.z0 < l.z1 + 2.4).reduce((s, l) => s + Math.max(0, alongX ? Math.min(f.x1, l.x1) - Math.max(f.x0, l.x0) : Math.min(f.z1, l.z1) - Math.max(f.z0, l.z0)), 0);
+			return wall > len * 0.5;
+		});
+		c.ok(rails.length > 5 && !shut.length, `grade de quintal na frente de parede: ${shut.length} de ${rails.length}`);
 		const verge = buried(world);
 		c.ok(verge.looked > 5000 && !verge.under, `a terra do acostamento por cima da beira do asfalto: por baixo em ${verge.under} de ${verge.looked} pontos`);
 		const faults = mapFaults(world, [[-250, 0, 0.5], [-267, -75, 2.2], [0, 0, 2.2], [-535, -770, 3], [600, 0, 1]]);
