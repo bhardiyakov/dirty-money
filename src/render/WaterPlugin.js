@@ -277,6 +277,22 @@ const Water = {
             }`;
     },
 
+    // THE DIRECT SUN ON THE SAND these materials draw (the strip under the seam and the bed). SurfaceLook leaves the water out, and its key
+    // light is on the terrain beside them: without it the beach went darker in one step where the terrain ends. `share` = how much of the
+    // pixel is sand (GLSL); the uniforms sl* are in every StandardMaterial.
+    _sandKey() { return typeof SurfaceLook !== 'undefined' && SurfaceLook.on; },
+    _sandLight(share) {
+        const wet = typeof SurfaceLook !== 'undefined' ? SurfaceLook.family('terrain').wet.toFixed(3) : '0.0';
+        return `
+            #ifdef SAND_KEY
+            {
+                float sandK = ${share}, sandLit = slSunDir.w > 0.985 ? 1.0 : clamp((shadow - slSunDir.w) / max(1.0 - slSunDir.w, 0.02), 0.0, 1.0);
+                color.rgb *= 1.0 - slHorizon.w * slZenith.w * ${wet} * sandK;                      // (rain darkens it as it does the terrain)
+                color.rgb += baseColor.rgb * slKey.rgb * (max(dot(normalW, slSunDir.xyz), 0.0) * sandLit * sandK);
+            }
+            #endif`;
+    },
+
     // O FUNDO (a malha waterBed do WaterSystem): o vértice desce até o perfil do WaterMath e a cor é a do terreno na beira, areia mais
     // para dentro (lodo na água doce), molhada, com a luz que as ondas juntam (cáusticas) no raso.
     bed(material, bedTex) {
@@ -289,9 +305,9 @@ const Water = {
                 return vec2(beyondMap(b.r, uv, size), b.g);
             }`;
         if (!this._bedCls) this._bedCls = class WaterBedPlugin extends BABYLON.MaterialPluginBase {
-            constructor(m) { super(m, 'WaterBed', 310, { WATER_BED: false }); this._enable(true); }
+            constructor(m) { super(m, 'WaterBed', 310, { WATER_BED: false, SAND_KEY: false }); this._enable(true); }
             getClassName() { return 'WaterBedPlugin'; }
-            prepareDefines(defines) { defines.WATER_BED = true; }
+            prepareDefines(defines) { defines.WATER_BED = true; defines.SAND_KEY = Water._sandKey(); }
             getSamplers(samplers) {
                 samplers.push('bedTex', 'shoreClock');
                 if (T) { samplers.push('splatMap', 'splatAtlas', 'splatAtlas2'); if (T.tex.arr) samplers.push('splatArr'); }
@@ -329,8 +345,10 @@ const Water = {
                                 float t = k.r + k.b * 255.0, l = wLace(p * 1.15 + vec2(sin(p.y * 1.3 + t * 5.0), cos(p.x * 1.1 - t * 4.0)) * 0.3, t * 2.0);
                                 light *= l * l * 0.24 - 0.05;
                             }
-                            baseColor.rgb = sand * (0.82 + light);                              // (0,82: a areia molhada da orla)
+                            baseColor.rgb = sand * (0.82 + light)                               // (0,82: a areia molhada da orla)
+                                * mix(vec3(0.95, 0.985, 0.975), vec3(1.0), smoothstep(0.0, 4.0, b.x));      // (and the tone of the thin sheet of water on it, as in shoreColor)
                         }`,
+                    CUSTOM_FRAGMENT_BEFORE_FOG: Water._sandLight('1.0 - smoothstep(0.0, 1.5, -vPositionW.y)'),      // (deeper, the water's own colours were fitted without it)
                 };
             }
         };
@@ -464,7 +482,7 @@ const Water = {
             }`;
         return class WaterPlugin extends BABYLON.MaterialPluginBase {
             constructor(material, mode) {
-                super(material, 'Water', 310, { SHORE_SEA: false, SHORE_LAND: false, SHORE_GROUND: false, SEA3D: false, SEA3D_LAND: false });
+                super(material, 'Water', 310, { SHORE_SEA: false, SHORE_LAND: false, SHORE_GROUND: false, SEA3D: false, SEA3D_LAND: false, SAND_KEY: false });
                 this._mode = mode;
                 this._enable(true);
             }
@@ -472,7 +490,7 @@ const Water = {
             // SHORE_GROUND (só o mar): onde a beira suavizada entra numa célula de mar, o chão é o mesmo do terreno (TerrainSplat), não
             // uma cor lisa de areia
             _ground() { return this._mode === 'sea' && typeof TerrainSplat !== 'undefined' && !!TerrainSplat.glsl; }
-            prepareDefines(defines) { defines.SHORE_SEA = this._mode === 'sea'; defines.SHORE_LAND = this._mode === 'land'; defines.SHORE_GROUND = this._ground(); defines.SEA3D = this._mode === 'sea' && S3; defines.SEA3D_LAND = this._mode === 'land' && S3; }
+            prepareDefines(defines) { defines.SHORE_SEA = this._mode === 'sea'; defines.SHORE_LAND = this._mode === 'land'; defines.SHORE_GROUND = this._ground(); defines.SEA3D = this._mode === 'sea' && S3; defines.SEA3D_LAND = this._mode === 'land' && S3; defines.SAND_KEY = this._mode === 'sea' && Water._sandKey(); }
             getSamplers(samplers) {
                 samplers.push('shoreField', 'shoreClock', 'wMirror');
                 if (this._ground()) { samplers.push('splatMap', 'splatAtlas', 'splatAtlas2'); if (TerrainSplat.tex.arr) samplers.push('splatArr'); }
@@ -498,6 +516,7 @@ const Water = {
                         #endif
                         #ifdef SHORE_SEA
                         float wWater = 0.0;
+                        float wSand = 0.0;                                                          // (how much of the pixel is sand)
                         uniform sampler2D wMirror;
                         #endif
                         #ifdef SHORE_GROUND
@@ -547,7 +566,12 @@ const Water = {
                                 float wob = shoreWobble(q, s);
                                 vec3 gr = vec3(0.80, 0.70, 0.49);
                                 #ifdef SHORE_GROUND
-                                if (sb + wob <= 0.0) { tNone = 0.0; gr = terrainColor(q); }        // (o chão de verdade, como no terreno ao lado, ou areia sem terra em volta)
+                                #ifdef SEA3D
+                                bool onLand = near3d || sb + wob <= 0.0;                           // (near the camera the strip under the seam too: it is the sand of the place)
+                                #else
+                                bool onLand = sb + wob <= 0.0;
+                                #endif
+                                if (onLand) { tNone = 0.0; gr = terrainColor(q); wSand = 1.0 - lk.x; }      // (o chão de verdade, como no terreno ao lado, ou areia sem terra em volta)
                                 #endif
                                 float s1 = s + wob, s2 = sb + wob;
                                 #ifdef SEA3D
@@ -559,7 +583,10 @@ const Water = {
                             wWater = smoothstep(0.2, 2.5, sb);                                     // (água aberta: o reflexo — na espuma e na areia, não)
                             #else
                             vec3 ground0 = baseColor.rgb;
-                            if (s > -5.0 && vPositionW.y < 0.4 && lk.x < 0.999) { float wob = shoreWobble(q, s); if (s + wob > -4.5) baseColor.rgb = shoreColor(vec3(0.17, 0.41, 0.54), baseColor.rgb, q, s + wob, sb + wob); }
+                            if (s > -5.0 && vPositionW.y < 0.4 && lk.x < 0.999) {                 // (up a slope the wet sand fades out: it used to end in a line at 0.4 m)
+                                float wob = shoreWobble(q, s);
+                                if (s + wob > -4.5) baseColor.rgb = mix(shoreColor(vec3(0.17, 0.41, 0.54), baseColor.rgb, q, s + wob, sb + wob), baseColor.rgb, smoothstep(0.12, 0.4, vPositionW.y));
+                            }
                             if (lk.x > 0.001 && s > -4.0 && vPositionW.y < 0.4) {                 // a beira do lago: terra molhada e, depois da linha d'água, a água doce
                                 float wet = 1.0 - smoothstep(0.0, 2.2, -sb);
                                 vec3 g = ground0 * (1.0 - 0.22 * wet * (1.0 - lk.y));
@@ -574,6 +601,9 @@ const Water = {
                     // vira cintilas que piscam nas cristas. Some na beira (espuma, lâmina d'água) e de noite (o reflexo das luzes é do
                     // NightLights).
                     CUSTOM_FRAGMENT_BEFORE_FOG: `
+                        #ifdef SHORE_SEA
+                        ${Water._sandLight('wSand')}
+                        #endif
                         #ifdef SEA3D
                         {   // o mar 3D (o mesmo GLSL da malha): entra da beira para fora, por baixo da espuma. O reflexo antigo fica só no lago
                             float wN = smoothstep(0.05, 0.45, seaM) * (1.0 - wFoam);

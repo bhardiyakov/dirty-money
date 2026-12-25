@@ -252,6 +252,13 @@ module.exports = {
         okn(span(hs) > 0.1 && span(ys) > 0.1 && rho > 0.95 && dev < 0.04, `com ondas a lancha sobe e desce com a água sob as probes (água ${(span(hs) * 100).toFixed(0)} cm, casco ${(span(ys) * 100).toFixed(0)} cm, correlação ${rho.toFixed(3)}, desvio ≤ ${(dev * 100).toFixed(1)} cm)`);
         const near = await page.evaluate(() => ({ cx: WaterSystem.cx, cz: WaterSystem.cz, fx: game.camera.focus.x, fz: game.camera.focus.z, cell: WaterSystem.STEP, vis: WaterSystem.visible }));
         c.ok(near.vis && near.cx === Math.round(near.fx / near.cell) * near.cell && near.cz === Math.round(near.fz / near.cell) * near.cell, 'a malha segue o centro da tela com passo de 4 u');
+        // The sand the water's materials draw (the strip under the seam and the bed) takes the direct sun the terrain beside it has from SurfaceLook
+        // (without it the beach went darker in one step where the terrain ends)
+        const lit = await page.evaluate(() => {
+            const has = (test, define) => { const m = game.gameEngine.scene.meshes.find((q) => q.subMeshes && q.subMeshes[0] && q.subMeshes[0].materialDefines && test(q)); return m ? !!m.subMeshes[0].materialDefines[define] : null; };
+            return { on: SurfaceLook.on, land: has((q) => q.material && q.material.name === 'terrain', 'SURFLOOK'), plane: has((q) => q.name === 'water', 'SAND_KEY'), bed: has((q) => q.name === 'waterBed', 'SAND_KEY') };
+        });
+        c.ok(lit.land === lit.on && lit.plane === lit.on && lit.bed === lit.on, `a areia da faixa e do fundo do mar com a mesma luz direta do terreno (${JSON.stringify(lit)})`);
         // longe do mar (no meio da cidade) a malha não desenha
         const city = await page.evaluate(() => {
             const W = Config.world;
