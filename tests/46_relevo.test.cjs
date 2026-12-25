@@ -9,9 +9,11 @@ module.exports = {
         const probe = (page) => page.evaluate(() => {
             Tutorial.skip(); game.player.invulnerable = true;
             const s = CityGrid.startPos();
-            // o ponto mais alto da favela perto do começo (até 220 m)
+            // o ponto mais alto da favela perto do começo (até 220 m), em chão livre
+            // (inside a house the player was pushed out, and where to depended on the speed of the machine: under a slab, on GitHub)
+            const open = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (CityGrid.blockedAt(x + i * 1.5, z + j * 1.5)) return false; return true; };
             let best = null;
-            for (let k = 0; k < 400; k++) { const a = k * 2.4, r = (k % 20) * 11, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r; if (!MapGeo.isLand(x, z)) continue; const h = WorldMap.heightAt(x, z); if (!best || h > best.h) best = { x, z, h }; }
+            for (let k = 0; k < 400; k++) { const a = k * 2.4, r = (k % 20) * 11, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r; if (!MapGeo.isLand(x, z) || !open(x, z)) continue; const h = WorldMap.heightAt(x, z); if (!best || h > best.h) best = { x, z, h }; }
             game.player.teleport(new BABYLON.Vector3(best.x, 0, best.z)); game.camera.snapTo(game.player.position);
             return best;
         });
