@@ -16,6 +16,7 @@ uma "mola" que segura a pose e atrito, e tudo isso depende do estado do NPC. Tud
 | `joints[g].limK / limD` | o batente macio (`stiffness` / `damping` do limite) | 0 = batente rígido (o padrão). Acima de 0, absorve o tranco ao chegar no limite |
 | `profiles` | multiplica cada valor acima pelo estado | `unconscious` (apagado ou agonizando): tônus residual e `contract` (dobra leve de joelho e cotovelo). `dead`: só um resto. `fall`: a queda solta, igual ao de antes |
 | `mass` | a massa de cada pedaço | tronco e bacia (33 de ~72 kg) dão o peso no ombro |
+| `inertiaFloor` | a menor inércia de um pedaço, em fração da maior | a junta do braço fino aguenta o peso do corpo em cima (0: o cotovelo entorta de lado) |
 | `drag` | nas juntas a até `hops` do osso preso, o atrito e os amortecimentos são multiplicados por `boost` | o puxão pelos pés não vira chicote no joelho e no quadril |
 | `carry.noBlock` | os pedaços que não colidem com a cápsula do jogador | os presos (bacia, tronco, coxas) não brigam com a cápsula (era o tremor) |
 | `carry.tilt / legTilt / kneeBend` | a pose fixa do ombro: o tronco soldado (`weld`) e os joelhos presos | a cabeça desce pelas costas (`tilt` rad do vertical), as coxas à frente (`legTilt`), os joelhos quase retos (`kneeBend`) |

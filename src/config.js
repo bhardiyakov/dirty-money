@@ -822,16 +822,21 @@ const Config = {
 			tone: {
 				// Massa por pedaço (os dois lados iguais). Somam ~72 kg; o tronco + bacia (33 kg) é o que dá o peso no ombro.
 				mass: { pelvis: 11, torso: 22, head: 5, uarm: 2.2, farm: 1.8, thigh: 8, shin: 4.5 },
+				// No axis of a piece has less inertia than this share of its largest one. A forearm turns around its own length ten times more
+				// easily than across it, and its joint gave way under the weight of the body: the elbow was bent sideways in 30% of a fall
+				// (0.4: 1.5%; 0.7: 0.2%).
+				inertiaFloor: 0.6,
 				// AMPLITUDE (Range of Motion) por junta, a partir da pose de quando o corpo foi montado. flex = dobra (eixo lateral),
 				// side = abre para o lado (eixo da frente), twist = torce no eixo do membro. Joelho e cotovelo: dobram só para um lado
-				// (`flex` máx.), com `hyper` de hiperextensão e `twist` de folga.
+				// (`flex` máx.), com `hyper` de hiperextensão e `twist` de folga. (0: straight is the end of it — a hard landing still pushes
+				// the arm some 0.1 to 0.2 rad past the stop for an instant.)
 				rom: {
 					waist: { flex: [-0.5, 0.8], side: [-0.35, 0.35], twist: [-0.35, 0.35] },        // coluna
 					neck: { flex: [-0.6, 0.6], side: [-0.4, 0.4], twist: [-0.7, 0.7] },
 					shoulder: { flex: [-2.8, 0.9], side: [-1.4, 1.4], twist: [-0.9, 0.9] },          // (− = para a frente/cima: ~160°; trás ~50°)
 					hip: { flex: [-2.0, 0.5], side: [-0.7, 0.5], twist: [-0.5, 0.5] },               // (− = a coxa para a frente: ~115°)
-					elbow: { flex: 2.3, hyper: 0.1, twist: 0.12 },
-					knee: { flex: 2.3, hyper: 0.08, twist: 0.1 },
+					elbow: { flex: 2.3, hyper: 0, twist: 0.12 },
+					knee: { flex: 2.3, hyper: 0, twist: 0.1 },
 				},
 				// ANGULAR DRIVE por grupo de junta (tronco/quadril mais duros, pontas mais moles). Cada eixo angular tem um motor de POSIÇÃO
 				// do Havok — uma mola-amortecedor que puxa para a pose de quando o corpo foi montado (a do chão):

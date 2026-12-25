@@ -7,6 +7,26 @@
 //   • o orçamento (Config.ragdoll.phys.max) é respeitado e `?ragfisica=0` volta ao arremesso antigo.
 const { boot, gameWait } = require('./lib.cjs');
 
+// Goes where people are until `want` of them are drawn in 3D within 30 m (only who is near the camera and in its picture is).
+async function meet(page, want = 1) {
+    for (let i = 0; i < 14; i++) {
+        const there = await page.evaluate(([n, k]) => {
+            const P = game.player.position, far = (m) => Math.hypot(m.position.x - P.x, m.position.z - P.z);
+            const L = game.npcManager.npcs.filter((m) => m.alive && !m.rag && m.index >= 0).sort((a, b) => far(a) - far(b));
+            if (L.filter((m) => far(m) < 30 && Char3D.shownOf(m.actor)).length >= n) return true;
+            // (6 m short of one of them, the way the camera looks: the nearest first; for more than one, who has the most company)
+            const near = (m) => L.filter((o) => Math.hypot(o.position.x - m.position.x, o.position.z - m.position.z) < 20).length;
+            if (n > 1) L.sort((a, b) => near(b) - near(a));
+            const to = L[k % L.length], f = game.scene.activeCamera.getDirection(BABYLON.Axis.Z), l = Math.hypot(f.x, f.z) / 6 || 1;
+            if (to) game.player.teleport(new BABYLON.Vector3(to.position.x - f.x / l, 0, to.position.z - f.z / l));
+            return false;
+        }, [want, i]);
+        if (there) return true;
+        await gameWait(page, 0.5, 100000);
+    }
+    return false;
+}
+
 module.exports = {
     name: 'ragdoll_fisico',
     async run(ctx, c) {
@@ -14,6 +34,7 @@ module.exports = {
         page.setDefaultTimeout(0);
         await page.evaluate(() => {
             Tutorial.skip(); game.player.invulnerable = true;
+            Interiors.autoEnter = () => {};                                  // (in a shop the street stands still)
             const C = CityGrid.center(); game.player.teleport(new BABYLON.Vector3(C.x + 3, 0, C.z + 3));
         });
         await gameWait(page, 2, 400000);
@@ -21,7 +42,7 @@ module.exports = {
         // ------------------------------------------------------------------ o jogador atropelado
         const s0 = await page.evaluate(() => {
             const P = game.player; P.root.rotation.y = Math.PI / 2; P.actor.setHeading(Math.PI / 2);
-            const W = window.__w = { knee: [], elbow: [], det: true, phases: [], held: false, minGap: 9 };
+            const W = window.__w = { knee: [], elbow: [], side: [], det: true, phases: [], held: false, minGap: 9 };
             const rel = (B, a, b) => {
                 const A = (i, j) => B[a * 12 + i * 4 + j], C = (i, j) => B[b * 12 + i * 4 + j];
                 const m = (i, j) => A(0, i) * C(0, j) + A(1, i) * C(1, j) + A(2, i) * C(2, j);
@@ -38,6 +59,7 @@ module.exports = {
                 if (!I && R && R.phase === 'rest') W.held = true;
                 const B = C3._B;
                 W.knee.push(rel(B, 7, 8), rel(B, 13, 14)); W.elbow.push(rel(B, 4, 5), rel(B, 10, 11));
+                for (const [a, b] of [[4, 5], [10, 11], [7, 8], [13, 14]]) W.side.push(Math.acos(Math.min(1, B[a * 12] * B[b * 12] + B[a * 12 + 4] * B[b * 12 + 4] + B[a * 12 + 8] * B[b * 12 + 8])));
                 for (let b = 0; b < 16; b++) if (Math.abs(det(B, b) - 1) > 2e-3) W.det = false;
             });
             return { phys: !!(P.rag && P.rag.phys), live: PhysRagdoll.live.size };
@@ -51,26 +73,45 @@ module.exports = {
         const r = await page.evaluate(() => {
             const W = window.__w; game.scene.onAfterRenderObservable.remove(W.obs);
             const mm = (a) => [Math.min(...a), Math.max(...a)];
-            return { phases: W.phases.join('>'), knee: mm(W.knee), elbow: mm(W.elbow), det: W.det, held: W.held, minGap: W.minGap,
+            const back = (W.knee.filter((v) => v > 0.1).length + W.elbow.filter((v) => v < -0.1).length) / (W.knee.length + W.elbow.length || 1);
+            return { phases: W.phases.join('>'), knee: mm(W.knee), elbow: mm(W.elbow), back, side: W.side.filter((v) => v > 0.21).length / (W.side.length || 1), det: W.det, held: W.held, minGap: W.minGap,
                 pose: !!game.player.actor._ragPose, inst: !!game.player.actor._ragInst, live: PhysRagdoll.live.size, stats: PhysRagdoll.stats };
         });
         c.note(`fases: ${r.phases}  joelho ${r.knee.map((v) => v.toFixed(2))}  cotovelo ${r.elbow.map((v) => v.toFixed(2))}  stats ${JSON.stringify(r.stats)}`);
         c.ok(/^phys>rest>rise/.test(r.phases), `voa pela física, assenta, deita e levanta (${r.phases})`);
         c.ok(done && !r.pose && !r.inst && r.live === 0, 'de pé de novo: a pose física foi largada e o corpo Havok descartado');
         c.ok(r.held, 'deitado, os ossos seguem com a pose em que a física assentou');
-        c.ok(r.knee[1] < 0.2 && r.elbow[0] > -0.2, 'joelhos e cotovelos só dobram para o lado natural (sem hiperextensão)');
+        // (the stop gives way for an instant when he lands on his arm; what cannot happen is a limb that stays bent backwards)
+        c.ok(r.back < 0.05 && r.knee[1] < 0.3 && r.elbow[0] > -0.3, `joelhos e cotovelos só dobram para o lado natural (além de 6° para trás em ${(r.back * 100).toFixed(1)}% da queda; no máximo ${(Math.max(r.knee[1], -r.elbow[0], 0) * 57.3).toFixed(0)}°)`);
+        c.ok(r.side < 0.05, `e não entortam de lado (além de 12° em ${(r.side * 100).toFixed(1)}% da queda)`);
         c.ok(r.det, 'os ossos continuam rotações puras durante a física');
         c.ok(r.minGap > -0.05, `nenhuma peça entra no chão (folga mínima ${r.minGap.toFixed(2)} m)`);
 
-        // ------------------------------------------------------------------ um pedestre atropelado e morto
-        // (os pedestres 3D ficam longe do centro: o jogador vai até o mais próximo)
-        await page.evaluate(() => {
-            const P = game.player.position;
-            const n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && Char3D.shownOf(m.actor))
-                .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
-            if (n) game.player.teleport(new BABYLON.Vector3(n.position.x + 4, 0, n.position.z + 4));
+        // ------------------------------------------------------------------ o jogo congela no meio da queda
+        // (a pause, another tab, a frame of 2 s: with somebody else hit in it, the body in use was taken for an orphan and every frame after that failed)
+        const hang = await page.evaluate(() => {
+            const P = game.player, bodyOf = () => (P.rag && P.rag.phys ? P.rag.phys.parts.length : 0);
+            P.ragdoll({ dx: 1, dz: 0.3, power: 9 });
+            const before = bodyOf(), t0 = performance.now();
+            while (performance.now() - t0 < 1700);
+            PhysRagdoll.why(P.actor, P.position);
+            const after = bodyOf();
+            game.menu.open('map');
+            for (let i = 0; i < 40; i++) game._update(0.05);                 // (2 s of pause)
+            game.menu.close();
+            PhysRagdoll.why(P.actor, P.position);
+            return { before, after, paused: bodyOf() };
         });
-        await gameWait(page, 1, 400000);
+        c.ok(hang.before > 0 && hang.after === hang.before, `um quadro de 1,7 s não tira o corpo de quem está caindo (${hang.before} → ${hang.after} peças)`);
+        c.ok(hang.before > 0 && hang.paused === hang.before, `nem 2 s de pausa (${hang.before} → ${hang.paused} peças)`);
+        // …and if the body does go away, he falls the rest of the way without one, and gets up
+        const lost = await page.evaluate(() => { const R = game.player.rag; if (!R || !R.phys) return false; R.phys.dispose(); return true; });
+        let up = false;
+        for (let i = 0; i < 40 && !up; i++) { await gameWait(page, 0.25, 100000); up = await page.evaluate(() => !game.player.rag); }
+        c.ok(lost && up, 'sem o corpo físico, ele termina a queda e levanta');
+
+        // ------------------------------------------------------------------ um pedestre atropelado e morto
+        await meet(page);
         const n0 = await page.evaluate(() => {
             const P = game.player.position;
             const npc = game.npcManager.npcs.filter((n) => n.alive && !n.rag && Char3D.shownOf(n.actor) && Math.hypot(n.position.x - P.x, n.position.z - P.z) < 30)
@@ -93,6 +134,7 @@ module.exports = {
 
         // ------------------------------------------------------------------ morto a tiro: DESABA (Ragdoll 'collapse')
         // (o pedestre na frente da câmera — fora dela não há pose para seguir e ele cai com o clipe 'dead' de sempre)
+        await meet(page);
         await page.evaluate(() => {
             const P = game.player, Q = P.position, f = game.scene.activeCamera.getDirection(BABYLON.Axis.Z), l = Math.hypot(f.x, f.z) || 1;
             const n = game.npcManager.npcs.filter((m) => m.alive && !m.rag && m.index >= 0)
@@ -135,6 +177,7 @@ module.exports = {
             if (keep) c.ok(keep.w && keep.pose, 'o morto mostrando a parada de passagem (clipe chegando) continua com a pose da queda');
         }
         // ------------------------------------------------------------------ o orçamento e o desligar
+        await meet(page, 2);
         const b = await page.evaluate(() => {
             const C = Config.ragdoll.phys, max = C.max, maxLow = C.maxLow, rad = C.radius, P = game.player.position, s = PhysRagdoll.stats.skipped;
             C.max = 1; C.maxLow = 1; C.radius = 200;

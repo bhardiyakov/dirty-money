@@ -605,7 +605,11 @@ presas por `Physics6DoFConstraint` com limites de articulação.
   o `Ragdoll` dá o dano e o estalo de sempre (`onWall`). Caído no chão, ele já conta como alvo baixo (`Posture.prone`).
 - **Ossos.** A cada quadro, `Char3D._pose` escreve a pose das peças nos 16 ossos do boneco, sempre como rotações puras.
   O clipe e a reação parcial ficam desligados enquanto isso.
+- **Cotovelo e joelho.** A dobradiça gira no eixo do próprio membro (o X do osso de cima), e não no eixo do tronco: com o celular
+  na mão ou acenando, os dois ficam a 50–86° um do outro. O membro reto é o fim do curso.
 - **Fim.** O corpo é descartado quando assenta, depois de `stillTime` parado, ou ao passar de `maxTime`.
+  - Se o dono some do mundo no meio da queda, o corpo sai depois de 1,5 s **de jogo** (`PhysRagdoll.now`): pausa e travada não contam.
+  - Se o corpo sai com o dono ainda nele, ele termina a queda sem o corpo físico (`Ragdoll._lost`).
   - A pose final fica guardada (`actor._ragPose`) enquanto o clipe for de deitar ou de morto.
   - O lado do peito decide se ele está de bruços (`lie_f` / `getup_f`) ou de costas (`lie` / `getup`).
   - A mistura de `fadeFall` leva da pose física até a animação de levantar.
@@ -617,7 +621,8 @@ presas por `Physics6DoFConstraint` com limites de articulação.
 
 `Config.ragdoll.phys`; `?ragfisica=0` desliga. Teste: `tests/102_ragdoll_fisico.test.cjs`, que cobre:
 - as fases;
-- as juntas sem hiperextensão;
+- cotovelos e joelhos: a parte da queda em que dobram para trás (além de 6°) ou de lado (além de 12°);
+- a queda que atravessa uma travada de 1,7 s, 2 s de pausa e a perda do corpo físico;
 - os ossos como rotações puras;
 - nenhuma peça dentro do chão;
 - o pedestre morto;

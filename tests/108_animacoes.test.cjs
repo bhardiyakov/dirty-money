@@ -7,7 +7,7 @@
 const { boot } = require('./lib.cjs');
 
 module.exports = {
-    name: 'animacoes',
+    name: 'animacoes_catalogo',
     async run(ctx, c) {
         // ---- a página
         const { chromium } = require('playwright');
