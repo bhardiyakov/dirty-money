@@ -21,6 +21,7 @@ class ImpostorBank extends ThinTypeBank {
     static CAPTURE_LAYER = 0x10000000;      // (a câmera do jogo não vê esta camada: o modelo da foto nunca aparece na tela)
     static GRID = 8;                        // casas por lado do atlas (até 64 tipos)
     static MARGIN = 0.06;                   // margem transparente da foto, em fração da caixa (de cada lado)
+    static THIN = 0.2;                      // a row of the picture with less than this share of it covered has a trunk or a tip, not a crown
 
     constructor(scene, { size = 128, alphaCutOff = 0.5, flushMs = 200, look = null } = {}) {
         super(scene, { flushMs, attr: { kind: 'impSlot', size: 1 } });
@@ -113,8 +114,7 @@ class ImpostorBank extends ThinTypeBank {
             camera.dispose();
             texture.readPixels().then((px) => {
                 this._bleed(px);
-                const G = ImpostorBank.GRID, x = (slot % G) * size, y = Math.floor(slot / G) * size;
-                if (this.atlas) scene.getEngine().updateTextureData(this.atlas.getInternalTexture(), new Uint8Array(px.buffer, px.byteOffset, px.byteLength), x, y, size, size, 0, 0, true);
+                if (this.atlas) this._upload(px, slot);
                 texture.dispose();
             }, () => texture.dispose());
         };
@@ -122,6 +122,39 @@ class ImpostorBank extends ThinTypeBank {
             scene.customRenderTargets.push(texture);
             texture.onAfterRenderObservable.addOnce(() => scene.onAfterRenderObservable.addOnce(release));
         });
+    }
+
+    // The picture and its smaller copies (the mipmaps of its place in the atlas). They are made here and not by the card, whose mean erases
+    // what is thinner than the texel: from afar the trunks vanished and the crowns hung in the air above the ridges.
+    _upload(px, slot) {
+        const G = ImpostorBank.GRID, S = this.size, engine = this.scene.getEngine(), tex = this.atlas.getInternalTexture(), x = (slot % G) * S, y = Math.floor(slot / G) * S;
+        for (let l = 0, s = S; s >= 1; l++, s >>= 1) engine.updateTextureData(tex, l ? this._smaller(px, l) : new Uint8Array(px.buffer, px.byteOffset, px.byteLength), x >> l, y >> l, s, s, 0, l, false);
+    }
+
+    // The picture 2^level times smaller. In the rows with little in them (THIN) a run of pixels thinner than the texel fills one whole
+    // texel; everywhere else a texel is as opaque as the part of it that is covered.
+    _smaller(px, level) {
+        const S = this.size, B = 1 << level, s = S >> level, sum = new Float32Array(s * s * 4), out = new Uint8Array(s * s * 4);
+        for (let y = 0; y < S; y++) {
+            const row = y * S, to = (y >> level) * s, full = (x) => px[(row + x) * 4 + 3] > 127;
+            let covered = 0;
+            for (let x = 0; x < S; x++) if (full(x)) covered++;
+            const thin = covered < S * ImpostorBank.THIN;
+            for (let x0 = 0, x1 = 0; x0 < S; x0 = x1 + 1) {
+                for (x1 = x0; x1 < S && full(x1); x1++);
+                const one = thin && x1 - x0 < B, w = one ? B / (x1 - x0) : 1, mid = (x0 + x1) >> 1 >> level;
+                for (let x = x0; x < x1; x++) {
+                    const o = (to + (one ? mid : x >> level)) * 4, i = (row + x) * 4;
+                    sum[o] += px[i] * w; sum[o + 1] += px[i + 1] * w; sum[o + 2] += px[i + 2] * w; sum[o + 3] += w;
+                }
+            }
+        }
+        for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+            const o = (y * s + x) * 4, w = sum[o + 3], from = (y * B * S + x * B) * 4;                      // (an empty texel: the mean colour _bleed left there)
+            for (let c = 0; c < 3; c++) out[o + c] = w ? sum[o + c] / w : px[from + c];
+            out[o + 3] = Math.min(255, w / (B * B) * 255);
+        }
+        return out;
     }
 
     // O vazio da foto (alfa 0) leva a cor média da planta: os mipmaps misturam cor de folha na borda, e não preto.
