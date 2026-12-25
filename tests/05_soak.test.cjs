@@ -15,7 +15,8 @@ module.exports = {
     name: 'soak',
     async run(ctx, c) {
         const secs = +(process.env.SOAK_SECONDS || 240);
-        const { page, errors, close } = await boot(ctx);
+        // (no picture is judged here: on a small screen a machine without a video card plays close to real time)
+        const { page, errors, close } = await boot(ctx, { width: 480, height: 270 });
         await page.evaluate(() => {
             const S = window.__soak = { honks: [], issues: {}, t: 0 };
             const o = AudioFX.honk.bind(AudioFX);

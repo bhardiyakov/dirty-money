@@ -27,6 +27,12 @@ module.exports = {
                 return BABYLON.Vector3.Dot(u, BABYLON.Vector3.Cross(BABYLON.Axis.Y, f).normalize());
             };
             window.__cam = () => { const C = game.camera, cam = C.camera; return { yaw: C.yaw, rotX: cam.rotation.x, fov: cam.fov, tilt: C.tiltDeg, roll: C.roll, lead: C.lead, bounce: C.bounceMul, pitch: FootCamera.pitch, userYaw: C.userYaw, chFoot: C._chFoot, resets: C.resets || 0, img: __tiltOf() }; };
+            // the straightest 60 m of the race track: open ground, nobody ahead (from a parking space the car hit the one in front and never turned)
+            let start = null;
+            for (let s = 0; s < Speedway.L; s += 5) {
+                const a = Speedway.at(s), b = Speedway.at(s + 60), turn = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
+                if (!start || turn < start.turn) start = { x: a.x, z: a.z, head: Math.atan2(a.tx, a.tz), turn };
+            }
             // entra num carro perto e dirige fazendo curvas (o balanço inclina a câmera)
             window.__drive = (skip) => {
                 const g = game, P = g.player.position;
@@ -34,7 +40,9 @@ module.exports = {
                     .sort((a, b) => Math.hypot(a.position.x - P.x, a.position.z - P.z) - Math.hypot(b.position.x - P.x, b.position.z - P.z))[0];
                 if (!car) return null;
                 car.__dv = true;
-                g.player.teleport(new BABYLON.Vector3(car.position.x + 2, 0, car.position.z)); car.mode = 'parked'; car.route = null;
+                for (const v of g.vehicleManager.vehicles) if (v !== car && Math.hypot(v.position.x - start.x, v.position.z - start.z) < 90) v.teleport(v.position.x + 400, v.position.z + 400, 0);
+                car.teleport(start.x, start.z, start.head); car.parkBrake = false;
+                g.player.teleport(new BABYLON.Vector3(start.x + 2, 0, start.z)); car.mode = 'parked'; car.route = null;
                 g.player.setVisible(false); car.setControlled(true); g.activeCar = car; g.mode = 'car';
                 car.hp = car.maxHp; car.fuel = car.tank; car.engineDead = false; car.hotwire = 0; car._ccOff = false; if (car.cond) { car.cond.battery = 1; car.cond.engine = 1; car.cond.temp = 0; }
                 let maxRoll = 0;

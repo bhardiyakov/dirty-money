@@ -34,8 +34,12 @@ module.exports = {
             mug = await page.evaluate(() => {
                 // (vítima a ~12 m do jogador e o assaltante a ~6 m dela, os dois andando: teleporte no crowd, sem relocate)
                 const P = game.player.position, cand = game.npcManager.npcs.filter((n) => n.alive && !n.rag && !n.free && !n.party && !n.mugger && n.index >= 0 && n.actor && n.actor.sheet && n.actor.sheet.isNpc).slice(0, 2);
+                // (ground for people `far` metres from `o`, in the first direction that has it: a fixed offset may be inside a building)
+                const spot = (o, far, ok) => { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, q = game.nav.closestPoint(new BABYLON.Vector3(o.x + Math.sin(a) * far, 0, o.z + Math.cos(a) * far), 3); if (q && ok(q)) return q; } return null; };
+                const from = (o, q) => Math.hypot(q.x - o.x, q.z - o.z);
+                const v = spot(P, 13, (q) => from(P, q) > 10 && from(P, q) < 20), m = v && spot(v, 8, (q) => from(v, q) > 5.5 && from(v, q) < 14);
                 cand.forEach((n, i) => {
-                    const q = game.nav.closestPoint(new BABYLON.Vector3(P.x + 12 + i * 6, 0, P.z + 1), 8);
+                    const q = [v, m][i];
                     if (!q) return;
                     game.nav.crowd.agentTeleport(n.index, q); n.transform.position.copyFrom(q);
                     if (n.fsm.name !== 'WANDER' && n.toWander) n.toWander();
