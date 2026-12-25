@@ -66,6 +66,10 @@ Varredura do mapa inteiro a cada meio metro (`tests/145_chao_plano.test.cjs`):
   varandas. De longe, a mureta da varanda também conta: a janela cobre de 34 a 37% da parede, e não 76%.
 - Casas de telha de barro nos bairros baixos. A telha nova é laranja; com alguns anos de sol, chuva e líquen, não é mais. → As casas baixas do
   jogo têm telhado de quatro águas com [telha fotografada](https://polyhaven.com/a/roof_09) (CC0) em cinco tons gastos, no lugar do laranja liso.
+- De cima, a cidade é um tabuleiro de lajes gastas, nenhuma igual à outra: concreto manchado de chuva, manta com face de alumínio, manta preta,
+  piso de barro; caixa-d'água azul ou de fibrocimento em cima de quase todas. → `Roofs3D.toneOf` sorteia o acabamento pelo lugar do prédio, o mesmo
+  de perto e de longe. A cornija é um anel em volta do prédio: a placa inteira de antes tampava a telha de 395 sobrados e piscava com a laje dos outros.
+- Mureta baixa com gradil de ferro na frente dos prédios que têm recuo. → As grades de quintal, que eram caixas maciças; e só onde há quintal.
 - A cor das paredes: metade das fotos fica abaixo de C 0,021 (quase cinza) e só um décimo passa de 0,055. → As tintas das fachadas foram trocadas
   por essa faixa.
 
