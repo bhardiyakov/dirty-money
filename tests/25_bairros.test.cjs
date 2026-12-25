@@ -10,7 +10,7 @@ module.exports = {
         const s = await page.evaluate(() => {
             // how much the ground rises under a rectangle, and the wild plants of the terrain that would stand inside a list of them
             const rise = ([x0, z0, x1, z1]) => { const h = []; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) h.push(Relief.at(x0 + (x1 - x0) * i / 12, z0 + (z1 - z0) * j / 12)); return Math.max(...h) - Math.min(...h); };
-            const wild = (rects) => {
+            const wild = (rects, inside = (x, z) => rects.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) => {
                 const G = game.gameEngine.world.terrain, W = Config.world, M = WorldMap, q = W.cell, add = Trees3D.add, sprite = G.wb._spriteQuad, got = [];
                 Trees3D.add = (b, kind, x, y, z) => { got.push([x, z]); }; G.wb._spriteQuad = (b, i, r, x, z) => { got.push([x, z]); };
                 try {
@@ -18,8 +18,10 @@ module.exports = {
                         const k = j * M.nx + i; if (M.biome[k] !== M.B.SEA && M.biome[k] !== M.B.CITY) G._plant({}, {}, M.biome[k], i, j, W.minX + (i + 0.5) * q, W.minZ + (j + 0.5) * q, M.h[k], 1);
                     }
                 } finally { Trees3D.add = add; G.wb._spriteQuad = sprite; }
-                return got.filter(([x, z]) => rects.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])).length;
+                return got.filter(([x, z]) => inside(x, z)).length;
             };
+            // the paving of the sea front: the walks that border no block and the promenade of the beach
+            const front = CityGrid.perimeterStrips.concat(Landmarks.beach.strips).flatMap(({ inner, outer }) => inner.slice(1).map((p, k) => [inner[k], p, outer[k + 1], outer[k]]));
             const E = game.empire, T = Standing.territories.find((t) => t.id === 'cpc'), mid = FavelaSul.squares.find((q) => q.kind === 'quadra');
             const shops = (zone) => Interiors._doors.filter((d) => d.district === zone).length;
             return {
@@ -42,6 +44,7 @@ module.exports = {
                 }),
                 shut: CityGrid.stations.filter((st) => { GasStation._roads(st); return !st.way; }).map((st) => `${st.name} ${Math.round(st.x)},${Math.round(st.z)}`),
                 wild: wild(Bairros.reserved.concat(RuralPlan.blk.lots.map((l) => [l.x0, l.z0, l.x1, l.z1]), CityGrid.blocks.filter((q) => q.mouths).map((q) => q.slab))),
+                front: front.length, tufts: wild(front.map((P) => PolyKit.box(P)), (x, z) => front.some((P) => PolyKit.contains(P, x, z))),
                 shopsSerra: shops('serra'), labels: WorldMap.regions.map((r) => r.name).filter((n) => /^(MORRO DO MIRANTE|ALTO DA SERRA)$/.test(n)).length,
                 cpcGroups: game.gangs.groups ? game.gangs.groups.filter((g) => g.t.id === 'cpc').length : -1,
             };
@@ -61,6 +64,7 @@ module.exports = {
         c.ok(s.fuel.every((f) => f.open && f.way) && worst('steep') < 0.2, `as duas entradas de cada posto terminam no asfalto, sem nada na frente (rampa de ${(worst('steep') * 100).toFixed(0)} % no pior; antes, barranco de até 24 m)`);
         c.eq(s.shut.join(' · '), '', 'todo posto, da cidade ou da estrada, tem uma rua por onde os carros entram e saem');
         c.eq(s.wild, 0, 'nenhuma planta do mato dentro de casa, quintal ou posto (antes, 4.200)');
+        c.ok(s.front > 100 && s.tufts === 0, `nenhuma planta do mato no calçadão da praia nem nas calçadas da orla: ${s.tufts} em ${s.front} trechos (antes, 37)`);
         c.ok(s.shopsSerra >= 4, `lojas com interior na vila (${s.shopsSerra})`);
         c.eq(s.labels, 2, 'nomes dos bairros no mapa');
         c.ok(s.cpcGroups >= 8, `bondes do C.P.C no Mirante (${s.cpcGroups} grupos)`);

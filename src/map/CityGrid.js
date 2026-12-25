@@ -1644,12 +1644,13 @@ const CityGrid = {
         const { bike } = this._walkOf({ e, fwd });
         return bike && d + r > bike[0] ? bike[1] + 0.3 + r : d;
     },
-    // Is (x, z) on the sidewalk of a street that borders no block (perimeterStrips), or closer than `m` to it?
+    // Is (x, z) on the sidewalk of a street that borders no block (perimeterStrips) or on the promenade of the beach, or closer than `m` to it?
     onEdgeWalk(x, z, m = 0) {
         const S = 16, key = (i, j) => i * 65536 + j;
         if (!this._walkCells) {
             this._walkCells = new Map();
-            for (const { inner, outer } of this.perimeterStrips) for (let k = 0; k + 1 < inner.length; k++) {
+            const beach = typeof Landmarks !== 'undefined' && Landmarks.beach ? Landmarks.beach.strips : [];
+            for (const { inner, outer } of this.perimeterStrips.concat(beach)) for (let k = 0; k + 1 < inner.length; k++) {
                 const piece = [inner[k], inner[k + 1], outer[k + 1], outer[k]], [x0, z0, x1, z1] = PolyKit.box(piece);
                 for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) {
                     const cell = this._walkCells.get(key(i, j));
