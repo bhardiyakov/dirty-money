@@ -154,6 +154,7 @@ const GasStation = {
         }
         const M = this._mats(sc), tex = this._signs.get(s) || this._signTex(sc, s), sign = new BABYLON.StandardMaterial('postoLetras', sc);
         sign.diffuseTexture = tex; sign.specularColor = BABYLON.Color3.Black(); M.signs.push(sign); this._n = -1;
+        sign.zOffset = -2.5; sign.zOffsetUnits = -8;                                     // (in front of the board it lies on, which has an offset of its own: from afar the board covered the prices)
         // letreiros: o totem (nome + preços, nas duas faces) e a testeira da cobertura (nas duas faces compridas)
         const quads = [], q = (x, z, w, h, y, f, uv, across = false) => quads.push({ x, z, w, h, y, f, uv, across }), T = s.sign, yT = this.y(T.x, T.z) - Config.city.curbHeight, yC = this.y(s.x, s.z) - Config.city.curbHeight;
         const c = (this._canopyOf(s) || { x0: s.x - 9, x1: s.x + 9, z0: s.z - 7, z1: s.z + 7, h: 4.8 });

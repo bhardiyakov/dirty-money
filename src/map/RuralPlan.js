@@ -114,7 +114,7 @@ const RuralPlan = {
             // um quarteirão de verdade (chão, lojas com interior, gente), a frente para a rodovia (CityGrid.stationPlan)
             const blk = { id: 'posto:' + n, district: 'rural', i: 9200 + n, j: 9200, biome: 'commercial', open: true, ground: 'asphalt', slab, foot: rect, poly: at.poly, kerb: at.kerb, mouths: at.mouths, sw: 0, r: 0, lots: [], props: [], fences: [], pieces: [], station: true };
             G.blocks.push(blk); G.medians.push(at.lawn); this.forecourts.push(slab);
-            const n0 = G.obstacles.length, p = G.stationPlan(blk, rect, front, [0.85, 0.2, 0.18], 'Posto da Estrada ' + (G.stations.length + 1), [2 - F.lawn, -F.gap / 2]), st = p.station;
+            const n0 = G.obstacles.length, p = G.stationPlan(blk, rect, front, [0.85, 0.2, 0.18], 'Posto da Estrada ' + (G.stations.length + 1), [3 - F.lawn, -F.gap / 2]), st = p.station;
             G._carveDoors(p.lot);
             for (const o of G.obstacles.slice(n0)) G._gridInsert(o);                    // (a grade de sólidos já está montada: a loja entra nela com o vão da porta)
             G.addObstacles(p.solids);
