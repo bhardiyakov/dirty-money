@@ -68,8 +68,8 @@ module.exports = {
         // 5) gasolina na reserva: o tanque não zera e o carro ainda anda (devagar)
         const res = await page.evaluate(() => {
             const b = _ev; b.electric = false; b.tank = 45; b.fuel = 0.4;
-            const P = game.player.position; let s = null; for (let k = 0; k < 40 && !s; k++) s = RoadNet.randomLanePoint(20, { x: P.x, z: P.z, rMin: 0, rMax: 250 });
-            b.teleport(s.point.x, s.point.z, Math.atan2(s.d.dx, s.d.dz)); game.player.teleport(new BABYLON.Vector3(s.point.x, 0, s.point.z)); game.camera.snapTo(b.position);
+            const s = Speedway.at(20);                                            // (the race track: on a lane of the city it could land behind a car waiting at the light)
+            b.teleport(s.x, s.z, Math.atan2(s.tx, s.tz)); b.parkBrake = false; game.player.teleport(new BABYLON.Vector3(s.x, 0, s.z)); game.camera.snapTo(b.position);
             return true;
         });
         await page.keyboard.down('w'); await gameWait(page, 3, 90000);
