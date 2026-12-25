@@ -225,7 +225,7 @@ class TrafficManager {
         if (game.motoRide && game.motoRide.hx !== undefined) moto(game.motoRide.hx, game.motoRide.hz, game.motoRide.heading, game.motoRide.v, game.motoRide);
         if (game.motoTaxis) for (const m of game.motoTaxis.list) if (m.hx !== undefined && !m.down) moto(m.hx, m.hz, m.heading, m.v, m);
         // obras na pista (RoadWorks): a faixa fechada é um "carro parado" comprido — a IA reduz, buzina e passa pela faixa ao lado
-        if (typeof RoadWorks !== 'undefined') for (const w of RoadWorks.list) if (w.obs) { const o = this._push(n, 'car', w.obs.x, w.obs.z, 0, 0, w, w.obs.half, w.obs.hw); out[n++] = o; G.insert(o, o.x, o.z); }
+        if (typeof RoadWorks !== 'undefined') for (const w of RoadWorks.list) if (w.obs) { const o = this._push(n, 'car', w.obs.x, w.obs.z, 0, 0, w, w.obs.half, w.obs.hw); out[n++] = o; RoadWorks.into(G, o); }
         out.length = n;
     }
 

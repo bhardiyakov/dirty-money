@@ -126,6 +126,12 @@ const RoadWorks = {
 	},
 
 	obstacles() { return this.list; },
+	// Puts the obstacle `o` of one of the works ({ x, z, half, ref }) in the grid of the drivers: in the middle and at both ends, for whoever is
+	// still too far from the middle to find it there.
+	into(grid, o) {
+		const l = o.half - o.hw;
+		for (const k of [0, -l, l]) grid.insert(o, o.x + o.ref.tx * k, o.z + o.ref.tz * k);
+	},
 
 	// Carro que passa por cima arremessa os cones e cavaletes (voam, giram, quicam e ficam deitados).
 	_knock(dt, w, game) {

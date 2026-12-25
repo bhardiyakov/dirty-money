@@ -48,8 +48,9 @@ const RoadNet = {
     lane(e, fwd = e.oneway >= 0, bus = false) { const L = this.open(e, fwd, bus); return L[L.length - 1].o; },
     // Where a car may be left standing along a street: [{ r, w, way }], r = metres from the axis to the middle of the car (to the right of a -> b),
     // w = the width it has there, way = 1 when it faces a -> b. The parking strips of the section and the shoulders of the country roads; the hill
-    // and dirt roads have neither: beside the carriageway. Nowhere else (CTB, art. 181): expressways, needles, viaducts, bridges, avenues.
-    BESIDE: { fav: 0.8, serra: 0.8, dirt: -0.1 },
+    // and dirt roads have neither: beside the carriageway (on a dirt road half on the verge: at -0.1 it stood flush with the lane, and who passed
+    // on a bend scraped it). Nowhere else (CTB, art. 181): expressways, needles, viaducts, bridges, avenues.
+    BESIDE: { fav: 0.8, serra: 0.8, dirt: 0.25 },
     stands(e) {
         const key = 'stands_' + e.cls;
         if (e.sec[key]) return e.sec[key];

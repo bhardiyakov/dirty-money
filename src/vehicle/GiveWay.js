@@ -20,6 +20,8 @@ const GiveWay = {
 	LANE: 1.6,           // half of a lane, in m
 	HALT: 0.5,           // seconds of a full stop
 	CORNER: 5,           // m/s round a corner, more or less
+	ENTERS: 0.8,         // m/s towards the middle of a roundabout: whoever is at its edge comes in
+	GAINS: 3,            // m/s that a car on the ring gains while the driver looks at it
 	QUEUE: 3,            // seconds of green in which the cars on the other side of the junction get going
 	PEOPLE: 5,           // u between somebody on a crosswalk and the car: closer than this, the car waits...
 	PATIENCE: 8,         // ...this many seconds (then it is somebody who stands there: an obstacle)
@@ -158,20 +160,22 @@ const GiveWay = {
 	},
 
 	// ROUNDABOUT: is there a car on the ring that gets to where the driver joins it (jn.th1) before the driver does, or passes by there now? The
-	// ones that signal to the right leave by the next arm: by the one the driver comes from, if they are not past it yet.
+	// ones that signal to the right leave by the next arm: by the one the driver comes from, if they are not past it yet. A car on its way in by
+	// another arm counts, too. Slow at the mouth of the ring, it gathers speed on it: the gap is for the speed it is about to have.
 	_ring(car, jn, env) {
-		const D = jn.inter.round, TAU = Math.PI * 2, path = (D.R + D.r) / 2, close = Math.min(0.6, 6 / path), gap = this._gap(car, jn, 'ring');
+		const D = jn.inter.round, TAU = Math.PI * 2, path = (D.R + D.r) / 2, close = Math.min(0.6, 6 / path), gap = this._gap(car, jn, 'ring'), pace = Math.sqrt(Config.traffic.bendGrip * path);
 		let past = (jn.th1 || 0) - Math.atan2(jn.arm.dz, jn.arm.dx);                    // (from that arm to where the driver joins the ring)
 		past -= Math.floor(past / TAU) * TAU;
 		for (const o of env.grid.query(D.cx, D.cz, D.R + 3, this._near)) {
 			if (o.kind !== 'car' || o.ref === car || (o.layer || 0) !== (car.layer || 0)) continue;
 			const rx = o.x - D.cx, rz = o.z - D.cz, r = hypot(rx, rz);
-			if (r < D.r || r > D.R - 0.3) continue;                                    // (waits at an entry, or has left)
+			const enters = r > D.R - 0.3;
+			if (r < D.r || (enters && (rx * o.vx + rz * o.vz) / r > -this.ENTERS)) continue;      // (waits at an entry, or has left)
 			let turn = (jn.th1 || 0) - Math.atan2(rz, rx);                              // how far it still goes round to get here
 			turn -= Math.floor(turn / TAU) * TAU;
 			if (turn > TAU - 0.4) return true;
-			const v = (-rz * o.vx + rx * o.vz) / (r || 1), leaves = o.ref && o.ref.signal === 1 && turn > Math.max(close, Math.min(past, 1.2) + 0.3);
-			if (turn < close || (v > 0.8 && !leaves && turn * path < Math.max(12, v * gap))) return true;
+			const v = enters ? this.CORNER : (-rz * o.vx + rx * o.vz) / (r || 1), leaves = o.ref && o.ref.signal === 1 && turn > Math.max(close, Math.min(past, 1.2) + 0.3);
+			if (turn < close || (v > 0.8 && !leaves && turn * path < Math.max(12, Math.max(v, Math.min(v + this.GAINS, pace)) * gap))) return true;
 		}
 		return false;
 	},
