@@ -541,7 +541,7 @@ const Water = {
                             float s3 = shoreDist(vPositionW.xz);
                             s3 += shoreWobble(vPositionW.xz, s3);
                             #ifdef SEA3D
-                            if (s3 > 0.35) discard;
+                            if (s3 > 0.8) discard;                                                 // (wider than the film the mesh withdraws from where it finds no bed, 0.54 m: with less, a dark crack from afar)
                             #else
                             if (s3 > 0.0 && shoreLake(vPositionW.xz).y < 0.5) discard;
                             #endif
