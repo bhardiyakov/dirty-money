@@ -310,7 +310,7 @@ class CompassCamera {
 		const t = Q.radius ? Math.min(ray(0, 0), ray(rx, rz), ray(-rx, -rz)) : ray(0, 0);
 		// distância livre (m), com a folga antes da parede — nunca colada na cabeça dele
 		const want = t < 1 ? Math.max(0.9, Math.min(len, t * len - Q.pad)) : len, dt = Math.min(0.1, this._dtCam || 0.016);
-		let d = this._collD == null ? want : this._collD;
+		let d = Number.isFinite(this._collD) ? this._collD : want;
 		// (bateu: na hora — nunca se vê através da parede; a diferença pequena, até 0,8 m — a folga `pad` cobre —, desliza rápido em vez de pular)
 		if (want < d - 0.02) { d = d - want < 0.8 ? Math.max(want, d + (want - d) * (1 - Math.exp(-30 * dt))) : want; if (d - want > 0.35) d = want + 0.35; this._collHold = Q.hold || 0; }
 		else if ((this._collHold = (this._collHold || 0) - dt) <= 0) {
