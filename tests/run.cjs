@@ -4,7 +4,7 @@
 //   node tests/run.cjs              todos (o teste de longa duração com SOAK_SECONDS, padrão 240 s de jogo por cenário)
 //   node tests/run.cjs --quick      versão curta (CI): longa duração de 60 s por cenário
 //   node tests/run.cjs smoke doors  só os que têm esses nomes
-//   node tests/run.cjs --shard=2/8  só a parte 2 de 8 (o CI roda as 8 em paralelo: a suíte inteira não cabe em 60 min num job só).
+//   node tests/run.cjs --shard=2/20 só a parte 2 de 20 (o CI roda as 20 em paralelo: a suíte inteira não cabe em 60 min num job só).
 //                                   As partes são repartidas pelo TEMPO de cada teste (PESO, segundos no CI): o mais lento vai para a
 //                                   parte mais vazia, e as partes terminam juntas. Teste novo sem peso conta PESO_PADRAO.
 // Cada arquivo tests/NN_nome.test.cjs exporta { name, run(ctx, check) }. Sai com código 1 se algum falhar.
@@ -13,19 +13,28 @@ const fs = require('fs'), path = require('path');
 const { serve, Check } = require('./lib.cjs');
 
 // Tempo de cada teste no CI (s, --quick), para repartir as partes. (Medido no runner do GitHub em dezembro/2026; os que faltam contam
-// PESO_PADRAO.)
+// PESO_PADRAO. The ones that were always cut there by the limit of the job: the time on another machine of the same speed.)
 const PESO = {
-    soak: 1657, personagens3d: 1138, telhados: 987, low_poly: 940, poligonos: 654, predios: 652, pelada: 487, camera: 481, bichos3d: 466,
-    sprites_hd: 464, modelo_base: 460, doors: 426, mapa_marcos: 398, lojas: 361, camera3p: 337, fachadas: 315, poligonos_resto: 295,
-    aggression: 288, visual_ps3: 265, caos: 250, racha: 249, chao_luz: 239, corrida: 237, ceu_clima_voo: 233, transito: 231,
-    desempenho: 226, suco_desafios: 203, transito_rio: 200, agua3d: 200, minimo: 182, postura: 178, dano_carros: 150, modo_seguro: 132,
-    luz: 125, graficos_menu: 120, flanelinha: 200, pedestres_regioes: 150, atlas_viario: 5, transito_regras: 35, chao_plano: 60, ponte_niveis: 113, celular: 112, veiculos_vida: 111, relevo: 101, luta: 96, favela_detalhe: 95, chuva: 93,
-    bairros: 91, assalto: 88, noite: 85, teste_desenho: 81, chao: 80, conversa: 80, agua: 77, graphics: 76, som_distancia: 75,
-    aeroporto: 72, moto: 70, teto_divisas: 67, postes: 66, fumaca: 63, arvores: 61, sons: 60, armas: 60, variedade: 53,
-    autodromo_torcida: 52, tutorial: 48, animacoes: 48, lagoa: 47, interiores: 47, barraco: 46, perspectiva: 45, bicicleta: 44, icones: 44,
-    populacao: 43, corcovado: 43, roubo_furtivo: 43, flagrante: 42, inquerito_furtividade: 42, smoke: 40, invasao_casa: 40, mobile: 38,
-    direcao: 38, rua_calma: 38, roupa: 37, controles: 36, systems: 36, perseguicao_furtividade: 36, medicao: 35, camera_ape: 33,
-    rua_reage: 33, pe_combate: 32, hud: 29, cidade_hd: 23, quedas: 190, filtro_rio: 90,
+    soak: 1682, horizonte_vida: 1601, fluidez: 1506, low_poly: 1474, vfx: 1316, fisica_carro: 909, dinamica_carro: 896,
+    arrastar_carregar: 807, doors: 796, carros_visual: 751, aggression: 714, telhados: 693, poligonos: 680, transito_rio: 679,
+    cambaleio: 651, camera3p: 616, carros_luzes: 614, pelada: 612, ragdoll_fisico: 560, skins_npc: 559, personagens3d: 525, fachadas: 505,
+    racha: 416, chao_luz: 400, sombra_sem_sol: 384, lod_niveis: 357, portas_carro: 340, desfechos: 337, todos_npcs: 329, lojas: 325,
+    camera: 315, corrida: 312, modelo_base: 310, agua3d: 308, dano_arcade: 305, caos: 292, atropelamento: 272, teste_desenho: 269,
+    npc_glb: 267, desempenho: 258, heroi_glb: 249, teste_esconder: 238, voo_sem_buraco: 235, ceu_clima_voo: 234, reacoes: 206, chao: 205,
+    mototaxi: 201, graficos_menu: 200, postura: 200, relevo: 200, luz: 198, impactos: 197, longe: 192, minimo: 192, suco_desafios: 191,
+    agua_nado: 190, cidade_cheia: 189, tela_limpa_camera: 189, modo_seguro: 186, procurado_evidencias: 185, arvores: 184, flanelinha: 181,
+    graphics: 179, transito: 173, dano_carros: 172, poligonos_resto: 171, visual_ps3: 171, animacoes_catalogo: 171, postes: 170,
+    veiculos_vida: 165, ponte_niveis: 164, chuva: 163, conversa: 163, agua: 155, visual_gpu: 149, perspectiva: 148, desenho_junto: 146, mira_fps: 146,
+    armas: 140, lote_other: 139, mesma_pessoa: 138, som_distancia: 136, luta: 134, pedestres_regioes: 134, celular: 133, golpes: 132,
+    alta_velocidade: 131, moto: 131, noite: 131, predios: 128, luz_veiculos: 126, favela_detalhe: 123, interiores: 118, tiros: 117,
+    sombra_ar: 114, sons: 113, fumaca: 112, submundo_justica: 112, quedas: 111, teto_divisas: 109, animacoes: 107, bairros: 107, populacao: 105,
+    andares_interiores: 104, sprites_hd: 104, pe_combate: 103, assalto: 102, roubo_furtivo: 101, contato_sujeira: 98, mapa_marcos: 96,
+    mapa_novo: 96, bicicleta: 93, impacto: 93, autodromo_torcida: 92, hud: 91, posto: 91, puzzles: 91, bichos3d: 90, barraco: 89,
+    rua_reage: 89, toque_npc: 88, crime_organizado: 87, dirigibilidade: 86, filtro_rio: 86, postes_semaforos_glb: 84, controles: 83,
+    medicao: 83, icones: 82, mobile: 82, submundo_rua: 82, corres: 81, perseguicao_furtividade: 80, rede_esquemas: 78, rua_calma: 77,
+    inquerito_furtividade: 75, smoke: 75, direcao: 72, lagoa: 71, variedade: 71, cidade_hd: 70, corcovado: 70, aeroporto: 69, flagrante: 68,
+    invasao_casa: 67, posto_explode: 65, camera_ape: 63, tutorial: 60, systems: 57, camadas_chao: 52, chao_plano: 50, roupa: 46,
+    transito_regras: 21, atlas_viario: 2,
 };
 const PESO_PADRAO = 120;
 // Parte k de n: o mais lento primeiro, sempre na parte com menos tempo somado (empate: a de menor número) — determinístico.
