@@ -95,7 +95,7 @@ const Residences = {
         const until = (h) => now + (((((h - hour) % 24) + 24) % 24) || 24);
         if (who === 'asleep') return until(6.5);
         const travel = Pixel.hash(Economy._h(r.id), Economy.day * 13 + 1, 7) < 0.08;
-        return travel ? now + 30 + (Economy._h(r.id) % 18) : until(18.5);
+        return travel ? now + 30 + Math.abs(Economy._h(r.id) % 18) : until(18.5);
     },
 };
 
