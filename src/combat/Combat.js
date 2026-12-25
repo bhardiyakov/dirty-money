@@ -239,6 +239,9 @@ class Combat {
         }
         const M = T[look];
         if (!M) return null;
+        // (people in 3D: the tip of the barrel turns with the body. The projection below is of the 2.5D drawing, where the height of the gun
+        // counted as metres towards the top of the screen: who fired across the view missed by 0.8 m, with the flash off the gun)
+        if (typeof Char3D !== 'undefined' && Char3D.on) { const s = Math.sin(angle), c = Math.cos(angle), p = M.p; return [c * p[0] + s * p[1], c * p[1] - s * p[0]]; }
         const c = typeof SpriteActor !== 'undefined' && actor instanceof SpriteActor ? actor.clip : null, npc = !!(c && c.npc);
         const yaw = npc ? SpriteActor.viewYaw() : 0;
         let a = angle - yaw;                                                     // (2,5D: a direção desenhada é relativa à tela)
