@@ -11,7 +11,8 @@ module.exports = {
             Tutorial.skip(); Interiors.autoEnter = () => {}; Config.time.cycleSeconds = 1e12; if (game.autoQuality) game.autoQuality.off = true;
             game.player.invulnerable = true; game.scene.getEngine().stopRenderLoop(); game.dayNight.hour = 12;
             const mid = (q) => [(q.slab[0] + q.slab[2]) / 2, (q.slab[1] + q.slab[3]) / 2];
-            const at = (k) => mid(CityGrid.blocks.find((q) => !q.virtual && Population._kindOf(q) === k && CityGrid._blockAtPoint(...mid(q)) === q));      // (the middle of the box of a bent block may be on the street)
+            const inside = (q, [x, z]) => [-12, 0, 12].every((a) => [-12, 0, 12].every((b) => CityGrid._blockAtPoint(x + a, z + b) === q));      // (the middle of the box of a bent block may be on the street, or beside the next one)
+            const at = (k) => mid(CityGrid.blocks.find((q) => !q.virtual && Population._kindOf(q) === k && inside(q, mid(q))));
             const P = {}; for (const k of ['centro', 'orla', 'residencial', 'suburbio']) { const [x, z] = at(k); P[k] = { tipo: Population.kindAt(x, z), gente: [3, 8, 12, 18].map((h) => +(Population.people(x, z, h) * StreetLife.density(h, 0, 1)).toFixed(2)), carros: [3, 8, 12, 18].map((h) => +(Population.cars(x, z, h) * RioTraffic.densityMul(h)).toFixed(2)) }; }
             return P;
         });

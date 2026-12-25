@@ -1,7 +1,7 @@
 // SOM E DISTÂNCIA (Ambience.seaAt / _bed, AudioFX.dist / lift): o mar se ouve pela distância real até a linha d'água do MAR — cheio
 // na areia, baixo a uma quadra, nada no interior —, a ALTURA de quem ouve conta (do avião não se ouve a rua: nem trânsito, nem
 // burburinho, nem buzina) e as camadas caladas são DESLIGADAS (longe do mar não fica loop de mar rodando).
-const { boot } = require('./lib.cjs');
+const { boot, gameWait } = require('./lib.cjs');
 
 module.exports = {
     name: 'som_distancia',
@@ -39,7 +39,7 @@ module.exports = {
         const atK = await beds();
         c.ok((atK.sea_surf || 0) > 0.005 && atK.sea_surf < atB.sea_surf * 0.7, `uma quadra para dentro: mais baixo ${atK.sea_surf} < ${atB.sea_surf}`);
         await go(I);
-        let atI; for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); atI = await beds(); if (i > 12 && atI.sea_surf == null && atI.sea_open == null) break; }
+        let atI; for (let i = 0; i < 20; i++) { await gameWait(page, 1); atI = await beds(); if (i > 3 && atI.sea_surf == null && atI.sea_open == null) break; }      // (a silent layer stops after 6.4 s of the clock of the game)
         c.ok(atI.sea_surf == null && atI.sea_open == null && atI.waves == null, `no interior o mar não roda (camadas vivas: ${JSON.stringify(atI)})`);
 
         // ------------------------------------------------------------------ no ar: a rua some

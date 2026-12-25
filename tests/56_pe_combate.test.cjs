@@ -132,9 +132,11 @@ module.exports = {
             out.hit = A.hits > h0; out.mark = !!document.getElementById('hitMark');
             // derrubou: o marcador vermelho
             n.hp = 1;
+            const injury = Config.injury.on; Config.injury.on = false;        // (a shot in the body kills on the spot 3 times in 10; here it has to)
             A._markT = 0;
             game.combat.fire({ x: P.x, z: P.z, angle: ang, owner: 'player', ref: p }, 'pistol');
             for (let i = 0; i < 40 && A.kills === k0; i++) game.combat.update(1 / 60);
+            Config.injury.on = injury;
             out.kill = A.kills > k0;
             return out;
         });
