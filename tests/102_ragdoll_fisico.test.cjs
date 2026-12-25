@@ -95,9 +95,15 @@ module.exports = {
             const before = bodyOf(), t0 = performance.now();
             while (performance.now() - t0 < 1700);
             PhysRagdoll.why(P.actor, P.position);
-            return { before, after: bodyOf() };
+            const after = bodyOf();
+            game.menu.open('map');
+            for (let i = 0; i < 40; i++) game._update(0.05);                 // (2 s of pause)
+            game.menu.close();
+            PhysRagdoll.why(P.actor, P.position);
+            return { before, after, paused: bodyOf() };
         });
         c.ok(hang.before > 0 && hang.after === hang.before, `um quadro de 1,7 s não tira o corpo de quem está caindo (${hang.before} → ${hang.after} peças)`);
+        c.ok(hang.before > 0 && hang.paused === hang.before, `nem 2 s de pausa (${hang.before} → ${hang.paused} peças)`);
         // …and if the body does go away, he falls the rest of the way without one, and gets up
         const lost = await page.evaluate(() => { const R = game.player.rag; if (!R || !R.phys) return false; R.phys.dispose(); return true; });
         let up = false;

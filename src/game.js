@@ -787,7 +787,6 @@ class Game {
 		this._slowTick();
 		AutoSave.update(this, dt);                                              // salvamento automático, quando der (player/AutoSave.js)
 		this._dt = dt;
-		PhysRagdoll.now += dt;
 		Rush.update(dt, this);
 		this._pollInput();
 		this.input.sprintTick(dt);                                              // impulso do sprint (a pé, nadando, pedalando): InputManager
@@ -837,6 +836,7 @@ class Game {
 		Physique.update(dt, this);                                                        // fome, gordura, músculo (o relógio do jogo)
 		if (this.mode !== 'player') Bags.stamina(this.player, false, false, dt);         // (dirigindo/pilotando: recupera o fôlego)
 		if (Interiors.active) { this._updateInterior(dt); return; }                       // dentro de uma loja: o mundo fica congelado
+		PhysRagdoll.now += dt;                                                    // (from here on the world runs)
 		const frozenUI = this.stashUI.open || this.carUI.open || !!this.sleeping || Interiors.busy || this.motoUI.open || !!this.motoRide || Panel.anyOpen() || !!CarCare.job;                              // janela do baú aberta / dormindo: personagem parado
 		if (frozenUI) for (const k of Object.keys(this.input.justPressed)) delete this.input.justPressed[k];
 		this.stashUI.update(dt);

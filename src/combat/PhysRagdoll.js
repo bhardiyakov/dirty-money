@@ -35,7 +35,7 @@ const PhysRagdoll = {
 	RAG: 64,                        // bit de colisão dos pedaços (os carros usam 1 e 2, os barcos 4, as muretas 8, o chão do mar 16)
 	WORLD: 32,                      // o retalho de chão e os muros de cada corpo: só ele bate neles
 	live: new Set(),
-	now: 0,                                                                 // seconds played (Game._update)
+	now: 0,                                                                 // seconds the world has run (Game._update: not in the pause menu, nor inside a shop)
 	stats: { started: 0, ended: 0, skipped: 0, maxLive: 0, lastWhy: '' },
 
 	// O boneco 3D deste ator (jogador ou NPC), se está à mostra com pose.
