@@ -115,6 +115,7 @@ const RoadRage = {
             if (P.veh && P.who === 'npc') {
                 P.veh._rage = inc;
                 P.veh.mode = 'abandoned'; P.veh.route = null;                   // (freia e para: o motorista desce com o carro parado)
+                P.veh.parkBrake = true;                                         // (the driver brakes: with the brake off an abandoned car rolls for 15 s and more)
                 if (P.veh.isBike) { P.variant = P.veh.riderVariant; const r = P.veh.visual && P.veh.visual.rider; P.look = r && r.sheet && r.sheet.isNpc ? { sheet: r.sheet, row: r.npcRow } : null; }
             }
         }
@@ -195,7 +196,7 @@ const RoadRage = {
             if (P.variant == null) return;
             v.setRider(P.variant);
         }
-        v.driver = true;
+        v.driver = true; v.parkBrake = false;
         v.mode = 'drive'; v.route = null; v.detour = null; v.lat = v.latTarget = 0; v.stuck = 0;
         if (v.courier && typeof Couriers !== 'undefined') Couriers.onRemount(v);
     },

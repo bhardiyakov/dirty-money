@@ -120,6 +120,7 @@ module.exports = {
             game.camera.snapTo(game.player.position);
             window.__phases = new Set();                                          // (toda fase por onde passaram — a briga pode ser rápida demais para amostrar)
             const to0 = RageState.prototype._to; RageState.prototype._to = function (ph) { __phases.add(ph); return to0.call(this, ph); };
+            A.phys.setLinearVelocity(new BABYLON.Vector3(f.x * 12, 0, f.z * 12));      // (the one in front at 43 km/h: he has to brake before he gets out)
             const inc = RoadRage._crash(game, A, f.x * 6, f.z * 6);
             window.__inc = inc; window.__AB = [A, B];
             const o = RoadRage._contact(game, A, f.x * 6, f.z * 6);
@@ -131,7 +132,9 @@ module.exports = {
         }
         if (!rr.skip && rr.inc) {
             await gameWait(page, 3);
-            const S1 = () => page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free) })));
+            const sp = await page.evaluate(() => __AB.map((v) => v.speed));
+            c.ok(sp.every((v) => v < 1), `quem vai descer freia: os dois carros parados 3 s depois (${sp.map((v) => v.toFixed(1)).join(' / ')} m/s)`);
+            const S1 = () => page.evaluate(() => __inc.parties.map((P) => ({ npc: !!P.npc, st: P.npc && P.npc.state, ph: P.state && P.state.phase, stay: P.stay, free: !!(P.npc && P.npc.free), done: P.done, car: `${P.veh.mode} ${P.veh.speed.toFixed(1)} m/s ${RoadRage.vehOk(game, P.veh) ? 'ok' : 'lost'}`, open: RoadRage.list.includes(__inc), cam: Math.round(hypot(__inc.x - game.camera.target.x, __inc.z - game.camera.target.z)), inside: !!Interiors.active, me: `${game.mode}${game.death ? ' dead' : ''}` })));
             let s1 = await S1();
             for (let k = 0; k < 8 && !s1.some((p) => p.npc && p.st === 'RAGE' && p.free); k++) { await gameWait(page, 1); s1 = await S1(); }      // (CI lento: o motorista desce alguns segundos depois)
             c.ok(s1.some((p) => p.npc && p.st === 'RAGE' && p.free), `um motorista desceu para a pista (${JSON.stringify(s1)})`);
@@ -146,7 +149,7 @@ module.exports = {
             c.ok(done, 'a briga termina e cada um segue o seu caminho');
             let back = null;                                                      // (quem perdeu ainda corre até a calçada — até 6 s — antes de virar pedestre)
             for (let k = 0; k < 6; k++) {
-                back = await page.evaluate(() => ({ rage: game.npcManager.npcs.filter((n) => n._rage).length, free: game.npcManager.npcs.filter((n) => n.free && n.state === 'RAGE').length }));
+                back = await page.evaluate(() => ({ rage: __inc.parties.filter((P) => P.npc && P.npc._rage === P.state).length, free: game.npcManager.npcs.filter((n) => n.free && n.state === 'RAGE').length }));      // (theirs only: a parking guard at work uses the same field)
                 if (!back.rage && !back.free) break;
                 await gameWait(page, 2);
             }
