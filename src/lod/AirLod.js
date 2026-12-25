@@ -92,7 +92,8 @@ const AirLod = {
 			// (e só some onde o chão de verdade JÁ ESTÁ montado — TerrainBuilder.covers: no voo rápido o terreno chega atrasado e o longe
 			// segura o lugar; antes ficava o buraco até o pedaço carregar)
 			const cov = this._cov || (this._cov = (c) => { const TT = game.gameEngine && game.gameEngine.world && game.gameEngine.world.terrain; return !TT || TT.covers(c.x0, c.z0, c.x1, c.z1); });
-			FarProxy.liftR = tr * 1.05;
+			FarProxy.nearR = R.big;
+			FarProxy.liftR = tr * 0.72;                                            // (the shader ends the lift at 1.35 x this: all of it is done where the terrain in pieces may end)
 			this.proxy.show(E, (air ? R.big : Math.min(R.big, tr)) * 0.98, cov);
 		}
 		if (air) { this._terrain(game, alt > C.terrainAlt ? C.terrainMul : 1); this._physics(game, alt > C.physicsAlt); }

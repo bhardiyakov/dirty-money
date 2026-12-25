@@ -1,4 +1,4 @@
-// GERADO de src/water/sea.ts (sha1 d51bbb5b45e9aa8dc603107afc6d77348c18c6b3) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/sea.ts (sha1 772ace3965a65e416648111d8f0696c4963fca10) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // Sea: liga o mar 3D ao jogo.
 //
@@ -73,11 +73,11 @@ const Sea = {
     },
     // Física pronta: o chão (o plano d'água, y = 0) vira o bit FLOOR — quem boia o ignora — e o empuxo entra no passo da física.
     attachPhysics(game, ground) {
+        if (ground && ground.shape)
+            ground.shape.filterMembershipMask = Buoyancy.FLOOR;
         if (!this.on)
             return;
         this.game = game;
-        if (ground && ground.shape)
-            ground.shape.filterMembershipMask = Buoyancy.FLOOR;
         const scene = game.scene, plugin = game.physics && game.physics.plugin;
         if (this._observer)
             scene.onBeforePhysicsObservable.remove(this._observer);

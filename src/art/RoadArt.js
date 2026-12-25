@@ -2,13 +2,15 @@
 // RoadArt — o desenho do TRÂNSITO (referência: a folha de sprites de ruas e sinalização). Tudo gerado por código no carregamento:
 //
 //   decals(scene)   atlas do CHÃO (1024²; alfa recortado — a tinta gasta vira buracos no alfa): rachaduras, buracos, remendos, manchas de
-//                   óleo, tampas de bueiro (redonda e quadrada), boca de lobo, grelha, setas de faixa, "PARE", "ÔNIBUS", tinta branca e
-//                   amarela gastas, a vala de obra. DECAL[nome] = [u0, v0, u1, v1] (v = 0 no topo da imagem).
-//   signs(scene)    atlas das PLACAS (1024²): PARE, proibido estacionar/parar, velocidade 40/50/60/80, lombada, pedestre, curva, ponto de
-//                   ônibus, obras, devagar; o verso cinza de cada formato; e as placas de NOME DE RUA (azul: rua; verde: avenida).
+//                   óleo, tampas de bueiro (redonda e quadrada), boca de lobo, grelha, setas de faixa (simples e combinadas), "PARE", o
+//                   triângulo da preferência, "ÔNIBUS" amarelo e branco, tinta branca e amarela gastas, a vala de obra.
+//                   DECAL[nome] = [u0, v0, u1, v1] (v = 0 no topo da imagem).
+//   signs(scene)    atlas das PLACAS (2048×1024): PARE, dê a preferência, sentido proibido, proibido virar, rotatória, retorno, só ônibus,
+//                   proibido estacionar/parar, velocidade 30 a 80, lombada, pedestre, curva, ponto de ônibus, obras, devagar; o verso
+//                   cinza de cada formato; e as placas de NOME DE RUA do atlas viário (azul: rua; verde: avenida), NAMES: nome → célula.
 //   Geometria (MeshBatch; cores por vértice — `b` é o lote sólido, `f` o lote das faces do atlas de placas):
 //     sign(b, f, x, z, fx, fz, kind)   placa num poste; (fx, fz) = para onde a face olha (para quem chega)
-//     nameSign(b, f, x, z, a, b2)      poste de esquina com as duas placas de nome (a, b2: { i, dx, dz } — índice do nome e direção da rua)
+//     nameSign(b, f, x, z, A, B)       poste de esquina com as duas placas de nome (A, B: { name, dx, dz } — o nome e a direção da rua)
 //     busStop(b, f, x, z, fx, fz)      abrigo de ônibus (cobertura, vidro, banco, painel de anúncio); (fx, fz) = do abrigo para a rua
 //     bin(b, x, z)                     lixeira laranja num poste
 //     bump(b, x, z, tx, tz, hw)        quebra-molas amarelo e preto atravessando a pista (tx, tz = direção da via, hw = meia largura)
@@ -21,42 +23,58 @@
 
 const RoadArt = {
 	N: 1024, C: 128,
-	DECAL: {}, SIGN: {}, NAMES: [],
+	DECAL: {}, SIGN: {}, NAMES: new Map(),
 
 	// ------------------------------------------------------------------ utilidades de desenho
-	_canvas() { const c = document.createElement('canvas'); c.width = c.height = this.N; return c; },
-	_tex(scene, canvas, name) {
-		const ctx = canvas.getContext('2d'), img = ctx.getImageData(0, 0, this.N, this.N);
-		const tex = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(img.data.buffer), this.N, this.N, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+	_canvas(w = this.N) { const c = document.createElement('canvas'); c.width = w; c.height = this.N; return c; },
+	_tex(scene, canvas, name, blended = false) {
+		const { width: w, height: h } = canvas, img = canvas.getContext('2d').getImageData(0, 0, w, h);
+		if (blended) this._spread(img.data);
+		const tex = BABYLON.RawTexture.CreateRGBATexture(new Uint8Array(img.data.buffer), w, h, scene, true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
 		tex.name = name; tex.wrapU = tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; tex.hasAlpha = true; tex.anisotropicFilteringLevel = 4;
 		return tex;
 	},
-	_mat(scene, name, tex) {
+	_mat(scene, name, tex, blended = false) {
 		const m = new BABYLON.StandardMaterial(name, scene);
 		m.diffuseTexture = tex; m.specularColor = BABYLON.Color3.Black();
-		m.useAlphaFromDiffuseTexture = true; m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.5;
+		m.useAlphaFromDiffuseTexture = true;
+		if (blended) { m.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND; return m; }
+		m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.5;
 		return Smooth.coverage(m);
+	},
+	// Gives the empty pixels of each cell the mean colour of its drawing: the smaller mips and the filtering mix neighbours in, and with black
+	// ones every line had a dark fringe.
+	_spread(D) {
+		const N = this.N, C = this.C;
+		for (let cy = 0; cy < N; cy += C) for (let cx = 0; cx < N; cx += C) {
+			let r = 0, g = 0, b = 0, n = 0;
+			for (let y = cy; y < cy + C; y++) for (let x = cx; x < cx + C; x++) { const i = (y * N + x) * 4, a = D[i + 3]; if (a) { r += D[i] * a; g += D[i + 1] * a; b += D[i + 2] * a; n += a; } }
+			if (!n) continue;
+			r /= n; g /= n; b /= n;
+			for (let y = cy; y < cy + C; y++) for (let x = cx; x < cx + C; x++) { const i = (y * N + x) * 4; if (D[i + 3] < 8) { D[i] = r; D[i + 1] = g; D[i + 2] = b; } }
+		}
 	},
 	_rect(T, name, c, r, w = 1, h = 1) { const N = this.N, C = this.C; T[name] = [c * C / N, r * C / N, (c + w) * C / N, (r + h) * C / N]; },
 	// ruído de valor (blocos suaves): 0..1
-	_noise(seed, cells) {
+	_noise(seed, cells, rows = cells) {
 		const rng = Pixel.rng(seed), G = [];
-		for (let i = 0; i < (cells + 1) * (cells + 1); i++) G.push(rng());
+		for (let i = 0; i < (cells + 1) * (rows + 1); i++) G.push(rng());
 		return (u, v) => {
-			const x = u * cells, y = v * cells, i = Math.min(cells - 1, Math.floor(x)), j = Math.min(cells - 1, Math.floor(y)), fx = x - i, fy = y - j;
+			const x = u * cells, y = v * rows, i = Math.min(cells - 1, Math.floor(x)), j = Math.min(rows - 1, Math.floor(y)), fx = x - i, fy = y - j;
 			const s = (t) => t * t * (3 - 2 * t), a = G[j * (cells + 1) + i], b = G[j * (cells + 1) + i + 1], c = G[(j + 1) * (cells + 1) + i], d = G[(j + 1) * (cells + 1) + i + 1];
 			return a + (b - a) * s(fx) + (c - a) * s(fy) + (a - b - c + d) * s(fx) * s(fy);
 		};
 	},
-	// TINTA GASTA: apaga o alfa da célula em manchas (ruído) e pontinhos — a sinalização velha do asfalto
-	_wear(ctx, x0, y0, w, h, amount, seed) {
-		const img = ctx.getImageData(x0, y0, w, h), D = img.data, nz = this._noise(seed, 7), nz2 = this._noise(seed + 9, 23), rng = Pixel.rng(seed + 3);
+	// WORN PAINT: thinner in patches (noise of `mx` × `my` m) and rubbed off here and there, down to the grain of the asphalt.
+	_wear(ctx, x0, y0, w, h, amount, seed, mx = 1.5, my = mx * h / w) {
+		const img = ctx.getImageData(x0, y0, w, h), D = img.data, rng = Pixel.rng(seed + 3);
+		const c = (m, k) => Math.max(1, Math.round(m * k)), big = this._noise(seed, c(mx, 1.6), c(my, 1.6)), fine = this._noise(seed + 9, c(mx, 9), c(my, 9));
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			const i = (y * w + x) * 4;
 			if (!D[i + 3]) continue;
-			const k = nz(x / w, y / h) * 0.6 + nz2(x / w, y / h) * 0.4;
-			if (k < amount || rng() < amount * 0.25) D[i + 3] = 0;
-			else { const g = 0.86 + rng() * 0.14; D[i] *= g; D[i + 1] *= g; D[i + 2] *= g; }
+			const k = big(x / w, y / h) * 0.55 + fine(x / w, y / h) * 0.45, t = Math.max(0, Math.min(1, (k - amount) / 0.22)), g = 0.9 + rng() * 0.1;
+			D[i + 3] *= (0.16 + 0.7 * t * t * (3 - 2 * t)) * (0.86 + rng() * 0.14);
+			D[i] *= g; D[i + 1] *= g; D[i + 2] *= g;
 		}
 		ctx.putImageData(img, x0, y0);
 	},
@@ -161,7 +179,7 @@ const RoadArt = {
 			this._rect(D, 'grate', 2, 2);
 		}
 		// --- setas de faixa (linhas 3–4: células de 1 × 2, a ponta para cima = para onde o carro vai)
-		const W = 'rgb(236,236,230)', Y = 'rgb(238,188,40)';
+		const W = 'rgb(228,228,222)', Y = 'rgb(222,170,48)';
 		const arrow = (ox, oy, kind) => {
 			ctx.fillStyle = W;
 			const shaft = (x, y0, y1) => ctx.fillRect(x - 9, y0, 18, y1 - y0);
@@ -169,9 +187,19 @@ const RoadArt = {
 			const cx = ox + 64;
 			if (kind === 'S') { shaft(cx, oy + 60, oy + 240); head(cx, oy + 14, 'up'); }
 			else if (kind === 'R' || kind === 'L') { const s = kind === 'R' ? 1 : -1, x = cx - s * 16; shaft(x, oy + 110, oy + 240); ctx.fillRect(Math.min(x, x + s * 30) - 9 * (s < 0), oy + 101, 30 + 9, 18); head(x + s * 28, oy + 110, kind === 'R' ? 'right' : 'left'); }
-			else { const s = kind === 'SR' ? 1 : -1, x = cx - s * 14; shaft(x, oy + 60, oy + 240); head(x, oy + 14, 'up'); ctx.fillRect(Math.min(x, x + s * 26), oy + 141, 26, 18); head(x + s * 24, oy + 150, s > 0 ? 'right' : 'left'); }
+			else if (kind === 'RL' || kind === 'SRL') {
+				shaft(cx, oy + (kind === 'RL' ? 110 : 60), oy + 240); if (kind === 'SRL') head(cx, oy + 14, 'up');
+				ctx.fillRect(cx - 24, oy + 141, 48, 18); head(cx + 20, oy + 150, 'right'); head(cx - 20, oy + 150, 'left');
+			} else { const s = kind === 'SR' ? 1 : -1, x = cx - s * 14; shaft(x, oy + 60, oy + 240); head(x, oy + 14, 'up'); ctx.fillRect(Math.min(x, x + s * 26), oy + 141, 26, 18); head(x + s * 24, oy + 150, s > 0 ? 'right' : 'left'); }
 		};
-		['S', 'R', 'L', 'SR', 'SL'].forEach((k, i) => { arrow(i * C, 3 * C, k); this._rect(D, 'arrow' + k, i, 3, 1, 2); this._wear(ctx, i * C, 3 * C, C, 2 * C, 0.2, 501 + i); });
+		['S', 'R', 'L', 'SR', 'SL', 'SRL', 'RL'].forEach((k, i) => { arrow(i * C, 3 * C, k); this._rect(D, 'arrow' + k, i, 3, 1, 2); this._wear(ctx, i * C, 3 * C, C, 2 * C, 0.2, 501 + i); });
+		// --- the triangle of "give way" (row 3, column 7: 1 × 2 cells), its point towards who arrives
+		{
+			const x = 7 * C + 64, y = 3 * C;
+			ctx.fillStyle = W; ctx.beginPath(); ctx.moveTo(x - 54, y + 14); ctx.lineTo(x + 54, y + 14); ctx.lineTo(x, y + 242); ctx.closePath();
+			ctx.moveTo(x - 34, y + 36); ctx.lineTo(x, y + 184); ctx.lineTo(x + 34, y + 36); ctx.closePath(); ctx.fill();
+			this._rect(D, 'give', 7, 3, 1, 2); this._wear(ctx, 7 * C, 3 * C, C, 2 * C, 0.2, 509);
+		}
 		// --- textos (linha 5): PARE (colunas 0–1, branco) e ÔNIBUS (colunas 2–3, amarelo); estreitos e altos, como a tinta da rua
 		const text = (s, col, ox, oy, w, h, seed) => {
 			ctx.save(); ctx.fillStyle = col; ctx.font = 'bold 100px "Arial Narrow", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -180,12 +208,10 @@ const RoadArt = {
 		};
 		text('PARE', W, 0, 5 * C, 2 * C, C, 601); this._rect(D, 'pare', 0, 5, 2, 1);
 		text('ÔNIBUS', Y, 2 * C, 5 * C, 2 * C, C, 602); this._rect(D, 'onibus', 2, 5, 2, 1);
+		text('ÔNIBUS', W, 3 * C, 7 * C, 2 * C, C, 603); this._rect(D, 'onibusW', 3, 7, 2, 1);      // (na faixa exclusiva; o amarelo é do ponto)
 		// --- tinta lisa gasta (linha 5, colunas 4–5): branca (linha de retenção) e amarela; a vala de obra (coluna 6) e terra (7)
 		ctx.fillStyle = W; ctx.fillRect(4 * C, 5 * C, C, C); this._wear(ctx, 4 * C, 5 * C, C, C, 0.22, 611); this._rect(D, 'paint', 4, 5);
 		ctx.fillStyle = Y; ctx.fillRect(5 * C, 5 * C, C, C); this._wear(ctx, 5 * C, 5 * C, C, C, 0.22, 612); this._rect(D, 'paintY', 5, 5);
-		// tracejado BRANCO quase sem desgaste (célula 5,3): pinta por cima do amarelo do meio nas ruas de MÃO ÚNICA (RioTraffic) — no
-		// Brasil a linha que separa faixas do mesmo sentido é branca; a amarela separa sentidos opostos
-		ctx.fillStyle = W; ctx.fillRect(5 * C, 3 * C, C, C); this._wear(ctx, 5 * C, 3 * C, C, C, 0.04, 613); this._rect(D, 'laneW', 5, 3);
 		{
 			const ox = 6 * C, oy = 5 * C, rng = Pixel.rng(701);
 			this._blob(ctx, ox + 64, oy + 64, 58, 0.12, 702, 24); ctx.fillStyle = 'rgb(92,68,46)'; ctx.fill();
@@ -201,9 +227,18 @@ const RoadArt = {
 			}
 			ctx.putImageData(img, ox2, oy); this._rect(D, 'dirt', 7, 5);
 		}
-		this.decalTex = this._tex(scene, cv, 'roadDecals');
-		this._dMat = this._mat(scene, 'roadDecals', this.decalTex);
-		this._dMat.zOffset = -2; this._dMat.zOffsetUnits = -4;      // (por cima do asfalto e da faixa de pedestre, sem brigar pela profundidade)
+		// --- lines (rows 6–7): white, yellow, blue; each half paint, half margin across, and 8 m long
+		[['lineW', W], ['lineY', Y], ['lineB', 'rgb(52,104,176)']].forEach(([name, ink], i) => {
+			ctx.fillStyle = ink; ctx.fillRect(i * C + C / 4, 6 * C, C / 2, 2 * C); this._wear(ctx, i * C, 6 * C, C, 2 * C, 0.2, 621 + i, 0.24, 8);
+			const m = 10; D[name] = [i * C / this.N, (6 * C + m) / this.N, (i + 1) * C / this.N, (8 * C - m) / this.N];
+		});
+		// --- crosswalk (row 6, columns 3–5): four bars of 0.40 m, one each 0.90 m, 3 m long
+		for (let k = 0; k < 4; k++) { ctx.fillStyle = W; ctx.fillRect(3 * C + 96 * k + 27, 6 * C + 3, 42, C - 6); }
+		this._wear(ctx, 3 * C, 6 * C, 3 * C, C, 0.24, 631, 3.6, 3); this._rect(D, 'zebra', 3, 6, 3, 1);
+		this.decalTex = this._tex(scene, cv, 'roadDecals', true);
+		// (blended, in the order it is laid, over the asphalt and before everything else that lies on the ground: tyre tracks, −110)
+		this._dMat = this._mat(scene, 'roadDecals', this.decalTex, true);
+		this._dMat.zOffset = -2; this._dMat.zOffsetUnits = -4;
 		return this._dMat;
 	},
 
@@ -216,30 +251,42 @@ const RoadArt = {
 		devagar: { c: [5, 1], shape: 'rect', s: 0.75 },
 		estac: { c: [3, 2], shape: 'circle', s: 0.62 },          // R-6b ESTACIONAMENTO REGULAMENTADO: as vagas de rua (ParkingZones)
 		contramao: { c: [2, 2], shape: 'circle', s: 0.62 },      // R-3 SENTIDO PROIBIDO: na saída de uma rua de mão única (RioTraffic)
+		preferencia: { c: [4, 2], shape: 'tri', s: 0.78 },       // R-2 DÊ A PREFERÊNCIA
+		v30: { c: [6, 2], shape: 'circle', s: 0.62 }, v70: { c: [7, 2], shape: 'circle', s: 0.62 },
+		noLeft: { c: [8, 0], shape: 'circle', s: 0.62 }, noRight: { c: [9, 0], shape: 'circle', s: 0.62 },      // R-4a, R-4b PROIBIDO VIRAR
+		rotatoria: { c: [10, 0], shape: 'circle', s: 0.62 },     // R-33 SENTIDO DE CIRCULAÇÃO NA ROTATÓRIA
+		soOnibus: { c: [11, 0], shape: 'circle', s: 0.62 },      // R-32 CIRCULAÇÃO EXCLUSIVA DE ÔNIBUS
+		retorno: { c: [12, 0], shape: 'rect', s: 0.9 },
 	},
-	BACK: { oct: [6, 1], circle: [7, 1], diamond: [0, 2], rect: [1, 2] },
-	PLATE_Y: 384,
-	// nomes das ruas (fictícios): rua (azul) e avenida (verde)
-	RUAS: ['R. DAS FLORES', 'R. DA PAZ', 'R. SÃO JOÃO', 'R. SETE DE SETEMBRO', 'R. DAS ACÁCIAS', 'R. DOS MERCADORES', 'R. SANTA LUZIA', 'R. DA CONCEIÇÃO',
-		'R. DOS ANDRADAS', 'R. DA ALFÂNDEGA', 'R. DO COLÉGIO', 'R. DAS PALMEIRAS', 'R. BOA VISTA', 'R. DO ROSÁRIO', 'R. DOS ARTÍFICES', 'R. DA CONSTITUIÇÃO',
-		'R. DOS LAVRADORES', 'R. SÃO BENTO', 'R. DAS MARRECAS', 'R. DO PARLAMENTO', 'R. DA QUITANDA', 'R. DOS ARCOS', 'R. DO MERCADO', 'R. DA LADEIRA',
-		'R. DO RIACHO', 'R. DA FONTE', 'R. DOS OURIVES', 'R. DO PASSEIO', 'R. VISCONDE DE MONTE ALTO', 'R. DOS LIMOEIROS', 'R. DO CAMPO VERDE', 'R. DO BOSQUE'],
-	AVES: ['AV. CENTRAL', 'AV. BEIRA-MAR', 'AV. DO CONTORNO', 'AV. DAS NAÇÕES', 'AV. INDEPENDÊNCIA', 'AV. DOS ESTADOS', 'AV. MARÍTIMA', 'AV. DO PORTO'],
+	BACK: { oct: [6, 1], circle: [7, 1], diamond: [0, 2], rect: [1, 2], tri: [5, 2] },
+	SIGN_W: 2048,                                                // (the atlas of the signs is 2048 × 1024: 16 cells a row; the street names below)
+	PLATE: { y: 384, w: 204, h: 30 },                            // plates with the names of the streets, one line each (lower when they are many: all must fit)
+	// The names on the corners: the ones of the streets that meet another one (RoadAtlas: e.name).
+	_streetNames() {
+		const out = new Set();
+		if (typeof RoadPlan !== 'undefined') for (const n of RoadPlan.nodes || []) {
+			const L = [...new Set(n.arms.map((a) => a.e.name).filter(Boolean))];
+			if (n.arms.length > 2 && L.length > 1) for (const t of L) out.add(t);
+		}
+		return [...out];
+	},
 
 	signs(scene) {
 		if (this._sMat) return this._sMat;
-		const cv = this._canvas(), ctx = cv.getContext('2d'), C = this.C;
-		const R = '#c8102e', WH = '#f4f4f0', K = '#141414', YE = '#f2c200', OR = '#f07a14', BL = '#1d4f9c', GR = '#1b7a44';
+		const cv = this._canvas(this.SIGN_W), ctx = cv.getContext('2d'), C = this.C, H = this.N, WD = this.SIGN_W;
+		const R = '#c8102e', WH = '#f4f4f0', K = '#141414', YE = '#f2c200', OR = '#f07a14', BL = '#1d4f9c', GR = '#1b7a44', NAME = '#1c3f86';
+		const rect = (name, [c, r]) => { this.SIGN[name] = [c * C / WD, r * C / H, (c + 1) * C / WD, (r + 1) * C / H]; };
 		const shapePath = (shape, cx, cy, r) => {
 			ctx.beginPath();
 			if (shape === 'oct') for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; k ? ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
 			else if (shape === 'circle') ctx.arc(cx, cy, r, 0, Math.PI * 2);
+			else if (shape === 'tri') { ctx.moveTo(cx - r, cy - r * 0.86); ctx.lineTo(cx + r, cy - r * 0.86); ctx.lineTo(cx, cy + r * 0.87); }
 			else if (shape === 'diamond') { ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); }
 			else ctx.rect(cx - r * 0.82, cy - r, r * 1.64, r * 2);
 			ctx.closePath();
 		};
 		const cell = (k) => [k[0] * C + C / 2, k[1] * C + C / 2];
-		const draw = (name, fn) => { const S = this.SIGNS[name], [cx, cy] = cell(S.c); fn(cx, cy); this._rect(this.SIGN, name, S.c[0], S.c[1]); };
+		const draw = (name, fn) => { const S = this.SIGNS[name], [cx, cy] = cell(S.c); fn(cx, cy); rect(name, S.c); };
 		const label = (t, cx, cy, size, col, w = 0) => { ctx.save(); ctx.fillStyle = col; ctx.font = `bold ${size}px Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const m = ctx.measureText(t).width; ctx.translate(cx, cy); if (w && m > w) ctx.scale(w / m, 1); ctx.fillText(t, 0, 0); ctx.restore(); };
 		draw('pare', (x, y) => { shapePath('oct', x, y, 62); ctx.fillStyle = WH; ctx.fill(); shapePath('oct', x, y, 56); ctx.fillStyle = R; ctx.fill(); label('PARE', x, y + 2, 38, WH, 96); });
 		const ring = (x, y) => { ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fillStyle = R; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 50, 0, 7); ctx.fillStyle = WH; ctx.fill(); };
@@ -247,7 +294,7 @@ const RoadArt = {
 		draw('noPark', (x, y) => { ring(x, y); label('E', x, y + 3, 64, K); slash(x, y, Math.PI / 4); });
 		draw('estac', (x, y) => { ring(x, y); label('E', x, y + 3, 70, K); });
 		draw('noStop', (x, y) => { ring(x, y); label('E', x, y + 3, 64, K); slash(x, y, Math.PI / 4); slash(x, y, -Math.PI / 4); });
-		for (const v of [40, 50, 60, 80]) draw('v' + v, (x, y) => { ring(x, y); label(String(v), x, y - 2, 52, K); label('km/h', x, y + 30, 14, K); });
+		for (const v of [30, 40, 50, 60, 70, 80]) draw('v' + v, (x, y) => { ring(x, y); label(String(v), x, y - 2, 52, K); label('km/h', x, y + 30, 14, K); });
 		const warn = (x, y, col = YE) => { shapePath('diamond', x, y, 62); ctx.fillStyle = K; ctx.fill(); shapePath('diamond', x, y, 56); ctx.fillStyle = col; ctx.fill(); };
 		draw('lombada', (x, y) => { warn(x, y); ctx.fillStyle = K; ctx.beginPath(); ctx.moveTo(x - 34, y + 14); ctx.quadraticCurveTo(x, y - 30, x + 34, y + 14); ctx.closePath(); ctx.fill(); ctx.fillRect(x - 38, y + 14, 76, 6); });
 		draw('pedestre', (x, y) => {
@@ -272,33 +319,52 @@ const RoadArt = {
 			ctx.beginPath(); ctx.moveTo(x + 16, y + 30); ctx.quadraticCurveTo(x + 30, y + 14, x + 40, y + 30); ctx.closePath(); ctx.fill();
 		});
 		draw('contramao', (x, y) => { ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fillStyle = WH; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 57, 0, 7); ctx.fillStyle = R; ctx.fill(); ctx.fillStyle = WH; ctx.fillRect(x - 40, y - 10, 80, 20); });
+		draw('preferencia', (x, y) => { shapePath('tri', x, y, 62); ctx.fillStyle = R; ctx.fill(); shapePath('tri', x, y - 4, 42); ctx.fillStyle = WH; ctx.fill(); });
+		const turn = (x, y, s) => {
+			ring(x, y); ctx.strokeStyle = K; ctx.fillStyle = K; ctx.lineWidth = 11; ctx.lineCap = 'butt';
+			ctx.beginPath(); ctx.moveTo(x - s * 14, y + 32); ctx.lineTo(x - s * 14, y - 4); ctx.quadraticCurveTo(x - s * 14, y - 14, x - s * 4, y - 14); ctx.lineTo(x + s * 8, y - 14); ctx.stroke();
+			ctx.beginPath(); ctx.moveTo(x + s * 30, y - 14); ctx.lineTo(x + s * 6, y - 31); ctx.lineTo(x + s * 6, y + 3); ctx.closePath(); ctx.fill();
+			slash(x, y, Math.PI / 4);
+		};
+		draw('noLeft', (x, y) => turn(x, y, -1));
+		draw('noRight', (x, y) => turn(x, y, 1));
+		draw('rotatoria', (x, y) => {
+			ring(x, y); ctx.strokeStyle = K; ctx.fillStyle = K; ctx.lineWidth = 9;
+			for (let k = 0; k < 3; k++) {                                        // (three arrows round the island, counter-clockwise)
+				const a = -k * 2.0944 - 0.3, b = a - 1.35, r = 25, q = b - 0.42, p = (t, d) => [x + Math.cos(t) * d, y + Math.sin(t) * d];
+				ctx.beginPath(); ctx.arc(x, y, r, a, b, true); ctx.stroke();
+				ctx.beginPath(); ctx.moveTo(...p(b, r - 13)); ctx.lineTo(...p(b, r + 13)); ctx.lineTo(...p(q, r)); ctx.closePath(); ctx.fill();
+			}
+		});
+		draw('soOnibus', (x, y) => {
+			ring(x, y); ctx.fillStyle = K; ctx.fillRect(x - 30, y - 24, 60, 40); ctx.fillStyle = WH; ctx.fillRect(x - 25, y - 18, 50, 15);
+			ctx.fillStyle = K; for (const k of [-1, 1]) { ctx.beginPath(); ctx.arc(x + k * 17, y + 18, 8, 0, 7); ctx.fill(); }
+		});
+		draw('retorno', (x, y) => {
+			shapePath('rect', x, y, 60); ctx.fillStyle = WH; ctx.fill(); shapePath('rect', x, y, 56); ctx.fillStyle = GR; ctx.fill(); label('RETORNO', x, y + 38, 18, WH, 80);
+			ctx.strokeStyle = WH; ctx.fillStyle = WH; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x + 18, y + 22); ctx.lineTo(x + 18, y - 14); ctx.arc(x, y - 14, 18, 0, Math.PI, true); ctx.lineTo(x - 18, y - 2); ctx.stroke();
+			ctx.beginPath(); ctx.moveTo(x - 18, y + 20); ctx.lineTo(x - 36, y - 3); ctx.lineTo(x, y - 3); ctx.closePath(); ctx.fill();
+		});
 		draw('devagar', (x, y) => { shapePath('rect', x, y, 60); ctx.fillStyle = K; ctx.fill(); shapePath('rect', x, y, 55); ctx.fillStyle = OR; ctx.fill(); label('DEVAGAR', x, y - 12, 20, K, 84); label('OBRAS', x, y + 16, 24, K, 84); });
 		// versos (cinza galvanizado, o mesmo formato)
 		for (const [shape, c] of Object.entries(this.BACK)) {
 			const [x, y] = cell(c);
 			shapePath(shape, x, y, shape === 'circle' ? 62 : shape === 'rect' ? 60 : 62); ctx.fillStyle = '#8c9096'; ctx.fill();
 			ctx.strokeStyle = '#6e7278'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x - 3, y - 50); ctx.lineTo(x - 3, y + 50); ctx.stroke();
-			this._rect(this.SIGN, 'back_' + shape, c[0], c[1]);
+			rect('back_' + shape, c);
 		}
-		// placas de nome de rua: 256 × 64, a partir de PLATE_Y
-		const names = this.NAMES = this.RUAS.map((t) => ({ t, ave: false })).concat(this.AVES.map((t) => ({ t, ave: true })));
-		names.forEach((n, i) => {
-			const x = (i % 4) * 256, y = this.PLATE_Y + Math.floor(i / 4) * 64;
-			ctx.fillStyle = WH; ctx.fillRect(x + 4, y + 6, 248, 52); ctx.fillStyle = n.ave ? GR : BL; ctx.fillRect(x + 8, y + 10, 240, 44);
-			label(n.t, x + 128, y + 33, 30, WH, 224);
-			n.uv = [x / this.N, y / this.N, (x + 256) / this.N, (y + 64) / this.N];
-		});
+		// the names of the streets: white on dark blue, as on the corners of Rio
+		const P = this.PLATE, names = this._streetNames(), cols = Math.floor(WD / P.w), h = Math.min(P.h, Math.floor((H - P.y) / Math.ceil(names.length / cols)));
+		this.NAMES = new Map(names.map((name, i) => {
+			const x = (i % cols) * P.w, y = P.y + Math.floor(i / cols) * h;
+			ctx.fillStyle = WH; ctx.fillRect(x + 2, y + 2, P.w - 4, h - 4); ctx.fillStyle = NAME; ctx.fillRect(x + 4, y + 4, P.w - 8, h - 8);
+			label(name.toLocaleUpperCase('pt-BR'), x + P.w / 2, y + h / 2 + 1, Math.round(h * 0.63), WH, P.w - 20);
+			return [name, [x / WD, y / H, (x + P.w) / WD, (y + h) / H]];
+		}));
 		this.signTex = this._tex(scene, cv, 'roadSigns');
 		this._sMat = this._mat(scene, 'roadSigns', this.signTex);
 		this._sMat.emissiveColor = new BABYLON.Color3(0.32, 0.32, 0.32);      // (película refletiva: a placa não some contra o sol nem à noite)
 		return this._sMat;
-	},
-	// índice do nome para uma rua (estável: o mesmo eixo, o mesmo nome)
-	nameIndex(key, ave) {
-		let h = 2166136261; const s = String(key);
-		for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-		h = (h >>> 0);
-		return ave ? this.RUAS.length + h % this.AVES.length : h % this.RUAS.length;
 	},
 
 	// ================================================================== geometria
@@ -318,29 +384,34 @@ const RoadArt = {
 		this._face(f, x + fx * o, h, z + fz * o, fx, fz, w, sz, this.SIGN[kind]);
 		this._face(f, x + fx * (o - 0.012), h, z + fz * (o - 0.012), -fx, -fz, w, sz, this.SIGN['back_' + S.shape]);
 	},
+	// The post on the corner with the names of the two streets (A, B: { name, dx, dz }): each plate runs along its street.
 	nameSign(b, f, x, z, A, B) {
 		b.cyl(x, z, 0.04, 0, 3.05, this.POLE, 6);
 		const plate = (P, y) => {
-			const n = this.NAMES[P.i]; if (!n) return;
+			const uv = this.NAMES.get(P.name); if (!uv) return;
 			const cx = x + P.dx * 0.62, cz = z + P.dz * 0.62, fx = -P.dz, fz = P.dx;      // a placa corre ao longo da rua: a face olha para o lado
 			b.obox(cx, cz, P.dx, P.dz, 0.62, 0.012, y - 0.15, y + 0.15, [0.75, 0.77, 0.8]);
-			this._face(f, cx + fx * 0.014, y, cz + fz * 0.014, fx, fz, 1.24, 0.31, n.uv);
-			this._face(f, cx - fx * 0.014, y, cz - fz * 0.014, -fx, -fz, 1.24, 0.31, n.uv);
+			this._face(f, cx + fx * 0.014, y, cz + fz * 0.014, fx, fz, 1.24, 0.3, uv);
+			this._face(f, cx - fx * 0.014, y, cz - fz * 0.014, -fx, -fz, 1.24, 0.3, uv);
 		};
 		if (A) plate(A, 2.85);
 		if (B) plate(B, 2.5);
 	},
+	// (what the posters of the bus shelters are printed in: the paper and the figure on it)
+	POSTERS: [[[0.8, 0.77, 0.7], [0.55, 0.24, 0.2]], [[0.24, 0.33, 0.42], [0.83, 0.8, 0.72]], [[0.71, 0.53, 0.33], [0.93, 0.89, 0.8]], [[0.3, 0.42, 0.36], [0.85, 0.8, 0.62]], [[0.84, 0.82, 0.77], [0.27, 0.34, 0.45]]],
+	_hash(x, z) { const v = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233) * 43758.5453; return v - Math.floor(v); },
 	busStop(b, f, x, z, fx, fz) {
 		const rx = fz, rz = -fx, L = 2.1, D = 0.75;                           // meio comprimento (ao longo da rua) e meia profundidade
 		const P = (l, d) => [x + rx * l + fx * d, z + rz * l + fz * d];
-		const steel = [0.32, 0.34, 0.38], glass = [0.62, 0.74, 0.8], roof = [0.24, 0.26, 0.3];
+		const steel = [0.32, 0.34, 0.38], glass = [0.6, 0.67, 0.69], roof = [0.24, 0.26, 0.3];
+		const [paper, print] = this.POSTERS[Math.floor(this._hash(x, z) * this.POSTERS.length)];
 		for (const [l, d] of [[-L + 0.1, -D + 0.1], [L - 0.1, -D + 0.1], [-L + 0.1, D - 0.15], [L - 0.1, D - 0.15]]) { const p = P(l, d); b.cyl(p[0], p[1], 0.05, 0, 2.55, steel, 6); }
 		let p = P(0, 0); b.obox(p[0], p[1], rx, rz, L + 0.2, D + 0.15, 2.55, 2.65, roof);                 // cobertura
 		p = P(0, 0.05); b.obox(p[0], p[1], rx, rz, L + 0.25, D + 0.05, 2.65, 2.68, [0.5, 0.56, 0.62]);
 		p = P(0, -D + 0.1); b.obox(p[0], p[1], rx, rz, L - 0.15, 0.025, 0.3, 2.3, glass);              // vidro do fundo
 		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.04, D - 0.2, 0.25, 2.3, [0.92, 0.92, 0.9]);   // painel de anúncio (moldura)
-		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.05, D - 0.3, 0.4, 2.15, [0.9, 0.45, 0.2]);     // anúncio (cor)
-		p = P(-L + 0.1, 0.15); b.obox(p[0], p[1], rx, rz, 0.06, 0.2, 0.9, 1.7, [0.98, 0.86, 0.3]);
+		p = P(-L + 0.1, 0); b.obox(p[0], p[1], rx, rz, 0.05, D - 0.3, 0.4, 2.15, paper);     // anúncio (cor)
+		p = P(-L + 0.1, 0.15); b.obox(p[0], p[1], rx, rz, 0.06, 0.2, 0.9, 1.7, print);
 		p = P(0.2, -D + 0.35); b.obox(p[0], p[1], rx, rz, L - 0.6, 0.2, 0.42, 0.5, [0.55, 0.38, 0.22]);       // banco
 		for (const l of [-L + 0.8, L - 0.5]) { p = P(l, -D + 0.35); b.obox(p[0], p[1], rx, rz, 0.04, 0.18, 0, 0.42, steel); }
 		// placa do ponto num poste ao lado, olhando para a rua
@@ -348,8 +419,8 @@ const RoadArt = {
 	},
 	bin(b, x, z) {
 		b.cyl(x, z, 0.035, 0, 1.15, this.POLE, 5);
-		b.cyl(x + 0.17, z, 0.17, 0.55, 1.05, [0.95, 0.45, 0.12], 8);
-		b.cyl(x + 0.17, z, 0.18, 1.02, 1.07, [0.85, 0.38, 0.1], 8);
+		b.cyl(x + 0.17, z, 0.17, 0.55, 1.05, [0.82, 0.45, 0.2], 8);
+		b.cyl(x + 0.17, z, 0.18, 1.02, 1.07, [0.72, 0.38, 0.17], 8);
 	},
 	bump(b, x, z, tx, tz, hw) {
 		const lx = -tz, lz = tx, step = 0.9;

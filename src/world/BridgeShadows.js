@@ -32,7 +32,7 @@ class BridgeShadows {
         this.pillars = [];      // { x, z, h }
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'bridge' || e.v) continue;                                     // (as pontes do plano são todas L-O)
-            const x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS, zm = e.a.z, half = e.w / 2 + 3 + 0.4;
+            const x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB, zm = e.a.z, half = e.w / 2 + 3 + 0.4;
             const hAt = (x) => (typeof Relief !== 'undefined' && Relief.on ? Relief.deck(x, zm) + 0.22 : H * Math.max(0, Math.min(1, (x - x0) / R, (x1 - x) / R)));      // (a altura de verdade do tabuleiro)
             const n = Math.max(1, Math.ceil((x1 - x0) / S)), xs = [], hs = [];
             for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n; xs.push(x); hs.push(hAt(x)); }

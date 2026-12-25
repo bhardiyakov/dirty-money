@@ -66,8 +66,8 @@ const Config = {
 		flinch: { on: true, peak: 0.07, life: 0.6, max: 4, amp: { head: 0.55, chest: 0.3, shoulder: 0.45, belly: 0.35, leg: 0.4 },
 			stagger: { minRun: 3.2, w: 9, zeta: 0.4, kick: 2.4, max: 0.38, body: 0.35, torso: 0.75, head: 0.45, arm: 1.4, sink: 0.06, dur: 0.55, dip: 0.35, legDip: 0.6, drift: 0.35 } },
 		npcDirs: 16,           // direções desenhadas dos personagens 2,5D. Perfil leve: 8 (só as páginas pares dos atlas; os visuais do guarda-roupa saem com 8)
-		// CHÃO com as fotos CC0 (art/GroundPhotos.js, etapa 3): o pintado de sempre + o grão das fotos + o relevo delas. `?chao=0` volta
-		// ao chão só pintado; `?chao=foto`, `?chao=misto` e `,relevo` para comparar.
+		// CHÃO (art/GroundPhotos.js): os pisos do Rio (tools/paving: asfalto, calçadas, granito, paralelepípedo) e, na grama, na terra e na
+		// areia, as fotos CC0, todos com o relevo deles. `?chao=0` volta ao chão só pintado; `?chao=foto`, `?chao=misto` e `,relevo` para comparar.
 		groundPhotos: true,
 		groundMixed: false,      // (chão realista: a foto é a base — `?chao=misto` volta ao pintado com o grão da foto)
 		groundBump: true,
@@ -77,9 +77,9 @@ const Config = {
 		roofs3d: true,
 		roofPoly: true,        // TELHADOS EM POLÍGONOS (render/Roofs3D.js): telha, zinco, lona, laje… em relevo e com as peças em cima, menos detalhe longe; `?telhados=2d` = as texturas
 		wallPoly: true,        // FACHADAS EM POLÍGONOS (render/Walls3D.js): parede pintada no shader (64 estilos), janelas, sacadas, toldos e ar em 3D, luz da noite por janela; `?fachadas=2d` = as texturas
-		procSurf: true,        // SUPERFÍCIES NO SHADER (render/ProcSurf.js): o calçadão em ondas de pedra portuguesa e as linhas do campo, sem textura; `?superficies=2d` = as texturas
+		procSurf: true,        // SUPERFÍCIES NO SHADER (render/ProcSurf.js): as linhas do campo e o barraco por fora, sem textura; `?superficies=2d` = as texturas
 		shopPoly: true,        // VITRINES EM POLÍGONOS (render/Shops3D.js): frente de loja saliente, vitrine com a sala atrás do vidro, porta, letreiro de luz com o nome; `?lojas=2d` = o atlas pintado
-		groundVariety: true,   // O CHÃO SEM PLANEJAMENTO (render/GroundVariety.js): asfaltos de idades diferentes, remendos, paralelepípedo, calçadas variadas, terra batida; `?chao=0` desliga
+		groundVariety: true,   // DESGASTE DO CHÃO (render/GroundVariety.js): manchas largas de idade e sujeira por bairro, por cima dos pisos; `?chao=0` desliga
 		animals3d: true,       // bichos em 3D com animação (art/Animals3D.js — a folha de referência); `?bichos=2d` = os sprites de antes
 		trees3d: true,         // árvores e palmeiras em 3D em todos os presets (render/Trees3D.js, etapa 5); `?arvores=0` = as desenhadas de antes
 		npcHalf: false,        // páginas dos atlas 2,5D em MEIA resolução na GPU (um quarto da memória; NpcArt.half). Preset Low: true
@@ -189,7 +189,8 @@ const Config = {
 	// e o mais alto embaixo dela (0,7: encaixada do lado de cima, sobre pilares do lado de baixo). corcovado = altura (m) do platô do Cristo
 	// (WorldMap.buildTerrain: o maciço; o complexo sobe junto — Corcovado.base); pao / urca = altura da Pedra do Farol e do Morro da Urca.
 	// `?relevo=0` volta ao chão plano de antes.
-	relief: { on: !(typeof location !== 'undefined' && /[?&]relevo=0\b/.test(location.search)), scale: 1.0, tess: 4.2, fit: 0.7, corcovado: 300, pao: 110, urca: 38 },
+	// (turn: m by which one diagonal of a cell of the terrain has to be more level than the usual one for the cell to be split along it — WorldMap._turnCells)
+	relief: { on: !(typeof location !== 'undefined' && /[?&]relevo=0\b/.test(location.search)), scale: 1.0, tess: 4.2, fit: 0.7, turn: 0.75, corcovado: 300, pao: 110, urca: 38 },
 
 	// NECESSIDADES (player/Needs.js): fome e cansaço DESLIGADOS — sem barras, sem avisos, sem fôlego/mira piores. Comer ainda cura e
 	// mexe no corpo (Physique: comer demais engorda), mas a saciedade não cai abaixo de 60 sozinha. `?necessidades=1` liga de volta.
@@ -206,7 +207,10 @@ const Config = {
 		// RESPOSTA DAS SUPERFÍCIES (src/gfx/SurfaceLook.ts; `?superficie=0` desliga): brilho do sol e reflexo do céu em tudo que é do mundo.
 		surface: { on: true, sun: 1.5, key: 0.32, sky: 0.9, wetDark: 0.42 },
 		// CURVA DE FILME da passada final (src/gfx/FilmPost.ts): exposição de dia e de noite, onde o alto começa a dobrar e o que vira branco.
-		film: { exposureDay: 1.12, exposureNight: 1.0, shoulder: 0.78, white: 2.6 },
+		film: { exposureDay: 1.08, exposureNight: 1.0, shoulder: 0.82, white: 2.6 },
+		// THE COLOURS OF A PHOTO OF RIO (gfx/FilmPost.ts says what each number does; `?filtro=0` or the graphics menu turn it off). Fitted to 99
+		// street photos with a blue sky (docs/filtro-rio.md): their strong colours are two thirds of what the game had, their greens a bit over half.
+		photo: { balance: [0.985, 1, 1.0], cut: [0, 0.3, 0], fill: [0, 0.3, 0.08], squeeze: 1.0, saturation: 0.97, night: 0.5 },
 		sunDir: [0.6, -1.8, -0.45],
 		// JANELA DA SOMBRA DO SOL (src/gfx/SunShadow.ts), em metros: half = raio na rua por resolução do mapa; no alto ela cresce airGain por
 		// metro de altura do olho, até airMax; some nos últimos `fade` do alcance; maxTop = a torre mais alta; darkness = luz que sobra.
@@ -218,26 +222,26 @@ const Config = {
 		// LUZ FÍSICA (render/Lighting.js; `?luz=ceu` ou `?luz=cor` para comparar, `?luz=0` desliga as duas). Em todos os presets.
 		sky: true,             // luz do céu: sombra fria, sol quente, personagens na sombra com a cor dela
 		grade: true,           // gradação discreta: contraste e saturação (pós-processamento no fim da cadeia)
-		skyParams: { sky: [0.74, 0.86, 1.08], bounce: [0.62, 0.55, 0.48], sun: [1.08, 0.94, 0.78], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
-		// Visual de console HD (PS3): imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), contraste e cor mais cheios, pretos
-		// firmes, o alto em curva suave e a vinheta de lente; o brilho de verdade (Lighting.setBloom) faz o resto. (Antes: contraste 1,03,
-		// saturação 0,86, desfoque 0,22, pretos 0,025, vinheta 0,18 — o visual de filme lavado.) `?suave=0` tira o desfoque e o brilho.
-		gradeParams: { contrast: 1.08, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.012, roll: 0.34, warm: 0.025, vignette: 0.24 },
+		skyParams: { sky: [0.76, 0.88, 0.97], bounce: [0.6, 0.565, 0.505], sun: [1.05, 0.955, 0.84], hemiGain: 0.08, sunGain: 0.12, deeper: 0.06, lowSun: 0.6, fullSun: 0.9 },
+		// Imagem nítida (pouco desfoque: o MSAA já tira o serrilhado), pretos firmes, o alto em curva suave e só um resto de vinheta (uma câmera de
+		// celular quase não tem); o brilho de verdade (Lighting.setBloom) faz o resto. A cor é a da foto (photo, acima). `?suave=0` tira o desfoque
+		// e o brilho.
+		gradeParams: { contrast: 1.06, saturation: 0.98, soften: 0.07, bloom: 0.55, lift: 0.008, roll: 0.22, vignette: 0.1 },
 		// A COR DA HORA (Lighting.hourGrade), por cima da gradação: [hora, { con, sat (× os de cima), hi/lo (tom do claro/do escuro),
-		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde dourado com sombra arroxeada,
+		// dark (cor que sobra no escuro) }]. Manhã limpa e um pouco fria, meio-dia neutro, fim de tarde morno com sombra neutra,
 		// noite: o breu frio e quase sem cor, a luz (poste, vitrine, janela) quente — a cena se lê pelas luzes, não pelo luar.
 		wallGrime: true,       // umidade, escorrido e pichação nas paredes da periferia (world/WallGrime.js)
 		contactShadows: true,  // sombra de contato sob pessoas e carros (world/ContactShadows.js): sempre, mais forte sem sol
 		gradeHours: [
-			[0, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
-			[4.8, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
-			[6.3, { con: 1.03, sat: 0.98, hi: [1.07, 0.98, 0.9], lo: [0.94, 0.94, 1.06], dark: 0.85 }],
-			[8.5, { con: 1.02, sat: 1.0, hi: [1.0, 1.0, 0.99], lo: [0.97, 0.99, 1.04], dark: 1 }],
-			[12.5, { con: 1.03, sat: 1.0, hi: [1.02, 1.0, 0.97], lo: [0.98, 0.99, 1.02], dark: 1 }],
-			[16.5, { con: 1.04, sat: 1.04, hi: [1.05, 1.0, 0.92], lo: [0.98, 0.96, 1.03], dark: 1 }],
-			[18.2, { con: 1.06, sat: 1.08, hi: [1.1, 0.98, 0.82], lo: [0.97, 0.9, 1.06], dark: 0.95 }],
-			[19.6, { con: 1.08, sat: 0.95, hi: [1.08, 0.98, 0.86], lo: [0.86, 0.9, 1.1], dark: 0.7 }],
-			[24, { con: 1.1, sat: 0.9, hi: [1.08, 1.0, 0.86], lo: [0.84, 0.92, 1.1], dark: 0.55 }],
+			[0, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
+			[4.8, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
+			[6.3, { con: 1.0, sat: 0.94, hi: [1.03, 0.99, 0.95], lo: [0.97, 0.98, 1.03], dark: 0.85 }],
+			[8.5, { con: 1.0, sat: 1.0, hi: [1.01, 1.0, 0.98], lo: [0.98, 0.99, 1.02], dark: 1 }],
+			[12.5, { con: 1.0, sat: 1.0, hi: [1.0, 1.0, 1.0], lo: [1.0, 1.0, 1.0], dark: 1 }],
+			[16.5, { con: 1.02, sat: 1.02, hi: [1.03, 1.0, 0.95], lo: [0.99, 0.98, 1.02], dark: 1 }],
+			[18.2, { con: 1.03, sat: 1.0, hi: [1.05, 0.99, 0.9], lo: [0.97, 0.96, 1.03], dark: 0.9 }],
+			[19.6, { con: 1.06, sat: 0.92, hi: [1.04, 0.99, 0.93], lo: [0.9, 0.94, 1.05], dark: 0.7 }],
+			[24, { con: 1.08, sat: 0.9, hi: [1.03, 1.0, 0.94], lo: [0.9, 0.95, 1.05], dark: 0.55 }],
 		],
 		// O CÉU DE VERDADE na perseguição (render/SkyDome.js): degradê, sol, nuvens, lua e estrelas; `?ceu=0` volta à cor lisa.
 		dome: true,
@@ -315,6 +319,7 @@ const Config = {
 		rows: 10,              // nº de quarteirões no eixo Z.
 		pitch: 42,             // distância entre eixos de rua (quarteirão + rua).
 		curbHeight: 0.18,      // altura da calçada (relevo).
+		cornerRadius: 4,       // raio do meio-fio nas esquinas (m): rua de cidade
 		floorH: 3,             // altura de um andar (prédios são múltiplos disto).
 		waterMargin: 260,      // quanto de mar é desenhado além da ilha.
 	},
@@ -337,7 +342,6 @@ const Config = {
 		// tantos. Com 64 u entram só os pedaços que tocam a tela: metade dos vértices, sem mais desenhos por quadro (os vazios não entram).
 		trimChunk: 64,
 		seed: 20261003,
-		legacyPlan: false,     // true = só a cidade antiga (8×10 quarteirões); false = o mundo todo (faixa urbana, ilha, pontes, favela, rodovias).
 
 		heightScale: 1.0,      // exagero do relevo no sombreado.
 		contour: 3,            // intervalo (u de altura) das curvas de nível.
@@ -568,7 +572,8 @@ const Config = {
 		couriers: 6,           // Entregadores de aplicativo (moto, baú vermelho): correm de restaurante em restaurante pela cidade.
 		cruiseMin: 9,          // Velocidade de cruzeiro (m/s), mín–máx por motorista.
 		cruiseMax: 14.5,
-		turnSpeed: 5.5,        // Velocidade nas curvas dos cruzamentos.
+		bendGrip: 3.2,         // Aceleração lateral nas curvas (m/s²): a esquina de 7 m de raio sai a 17 km/h, a rotatória a 27.
+		overspeed: 1.3,        // O motorista mais apressado passa no máximo a 1,3 × a velocidade da placa (entregadores, motos e carros esportivos).
 		accel: 5,              // Aceleração suave da IA (m/s²).
 		brake: 11,             // Frenagem máxima (m/s²).
 		stopGap: 1.6,          // Distância de parada atrás do carro da frente (para-choque a para-choque).
@@ -577,7 +582,7 @@ const Config = {
 		abandonDist: 48,       // Carro abandonado some do meio da pista quando você se afasta tanto.
 		// Mundo grande: o trânsito só existe PERTO do jogador. Quem passa de `recycleDist` reaparece numa rua entre spawnMin e spawnMax.
 		spawnMin: 90, spawnMax: 170, recycleDist: 205, relocPerSec: 3,
-		rio: true,             // regras do Rio (world/RioTraffic.js): binários de mão única, sem esquerda da avenida, viagens com destino, pico
+		rio: true,             // regras do Rio (world/RioTraffic.js): viagens com destino e pico, pela mão e pelas conversões do atlas viário
 		// FECHADA (vehicle/Fechada.js): rápido demais para o mundo acompanhar — o raio da vida (Zones.lifeB) passa em menos de edgeTime s,
 		// e nunca abaixo de minSpeed m/s — por hold s seguidos: um motorista à frente (approach m/s até o jogador chegar a react s dele)
 		// fecha o jogador e freia. Acaba com o jogador abaixo de stopSpeed m/s (parou ou bateu); a próxima, depois de cooldown s.
@@ -672,8 +677,10 @@ const Config = {
 		// estendida — meio-fio e ondulação não decolam); minSpeed (m/s). Controle no ar (rad/s²): pitch (acelerador/ré), roll (volante),
 		// yaw (volante); damp = amortecimento do giro (1/s); comTorque = o nariz pesado caindo (× comZ). Pouso: até safeVy (m/s para baixo) sem dano,
 		// acima conta como uma batida de vy m/s (Vehicle._impact); inclinado além
-		// de tipCos (cosseno do ângulo com a vertical) capota; de cabeça para baixo (< 0) fica capotado.
-		air: { minGap: 0.3, minSpeed: 10, pitch: 2.2, roll: 2.8, yaw: 0.9, damp: 0.6, comTorque: 1.4, safeVy: 5, tipCos: 0.45 },
+		// de tipCos (cosseno do ângulo com a vertical) capota; de cabeça para baixo fica capotado.
+		// Over the edge of a cliff the front wheels lose the ground before the others: the nose goes down at tip / speed rad/s, up to tipMax. A blow
+		// above hardVy m/s (4 m) crushes the car more than a crash as strong: × (1 + (vy − hardVy) / crush).
+		air: { minGap: 0.3, minSpeed: 10, pitch: 2.2, roll: 2.8, yaw: 0.9, damp: 0.6, comTorque: 1.4, safeVy: 5, tipCos: 0.45, tip: 12, tipMax: 1.8, hardVy: 9, crush: 5 },
 		waterDrag: 6,          // Atola o carro fora da terra (não atravessa água).
 		hijackRange: 5,        // Distância do player ao carro para procurá-lo (do centro do carro: acompanha o vehicle.scale).
 		jackReach: 1.6,        // ...mas só rouba ENCOSTADO: a até isto (m) da porta do carro (qualquer lado) ou do lado da moto/bicicleta
@@ -728,6 +735,7 @@ const Config = {
 			crash:      { ko: 0.45, agony: 0.45, dead: 0.1 },     // batida moderada (caiu da moto, arrancado do carro)
 			crash_hard: { dead: 1 },                              // batida fatal (arremessado do veículo a ≥ crashHard m/s)
 			blast:      { dead: 0.75, agony: 0.25 },              // explosão
+			fall:       { dead: 0.6, agony: 0.35, ko: 0.05 },     // caiu de um penhasco, do viaduto, do telhado (combat/Falls.js)
 			env:        { agony: 0.5, dead: 0.5 },                // fogo e o resto
 		},
 		runMod: 7, runHard: 12, crashHard: 15,
@@ -762,6 +770,32 @@ const Config = {
 	impact: { e: 0.1, mass: { head: 6.5, chest: 40, belly: 45, legs: 18 }, body: 72, comH: 0.98, step: 0.45, glassJ: 1500, bailPush: 1.6,
 		carry: 0.88 },                 // (atropelado: a parte da velocidade do carro com que o corpo é projetado — a lataria e o vidro cedem)
 
+	// FALLS (combat/Falls.js; docs/quedas.md): the relief of the map is real ground, the same rules for everybody on foot.
+	falls: {
+		on: true,
+		// FOOTING, by the slope under the feet (metres up per metre, over `ruler` m): up to `walk` (42°) one walks, up to `climb` (50°) one goes on
+		// all fours; steeper, nobody stands: a wall from below, an edge from above. It is an edge only if the ground goes down more than `drop` m
+		// within `reach` m (a lower bank is just gone down). Between `walk` and `climb`, going down faster than `slip` m/s (vertical): the feet slip.
+		ruler: 1, walk: 0.9, climb: 1.2, reach: 2.4, drop: 2.2, slip: 3.4,
+		nudge: 1.1,                    // m/s outwards of who loses the ground (the body tips over the edge instead of sliding down along it)
+		cry: 7,                        // m/s: falling faster than this, an NPC screams
+		pocket: 4000,                  // m²: a ledge or a top smaller than this which one cannot walk to has no pedestrians (Falls.footing)
+		heed: { run: 0.75, walk: 0.98, night: 0.8, every: 4 },      // the chance of an NPC seeing the edge in time, running or walking (× night); asked again after `every` s
+		// THE COST of a blow, by the speed lost in it, v = √(2·g·h), as a fraction of the whole life: nothing up to `from` m/s (2 m), the whole of it at `dead`
+		// (12.7 m), ± `spread`: 3 m ≈ 13%, 5 m ≈ 35%, 8 m ≈ 63%, 12 m ≈ 95% (half of the people who fall 12 m die). Under `from`, down to `graze`,
+		// bruises: up to `grazeK` each (a tumble of 60 m down a hillside is made of many).
+		cost: { from: 6.2, dead: 15.8, pow: 1.1, spread: 0.15, graze: 2.5, grazeK: 0.02 },
+		soft: { sand: 0.7, soil: 0.85 },                              // × the cost on sand and on earth, grass or leaves
+		water: { from: 17, dead: 31, deep: 2.5, swim: 1.3 },          // deep water: harmless from 15 m, deadly from 49 m; shallower than `deep` m, one also hits the bottom;
+		                                                              // deeper than `swim` m, who is alive ends the fall swimming
+		// WHAT IS A BLOW: a loss of speed above `g` m/s² (3 times the weight), over when there is none for `gap` s; it counts as a fall only `below` m under
+		// where the body started (being thrown on level ground has its own damage: Config.crash, Impact). Of what it lost sliding, only `scrape` counts.
+		blow: { g: 30, gap: 0.06, below: 2, scrape: 0.35 },
+		maxTime: 40,                   // s a body may go on falling and rolling down (counted again at each metre it goes down it has Config.ragdoll.phys.maxTime)
+		knock: { min: 0.35, ko: 0.35, agony: 0.4 },                   // an NPC alive after a blow of `min` of its life: may stay on the ground, knocked out or in agony
+		air: { drag: 0.0034 },         // 1/m: the resistance of the air (terminal speed 54 m/s)
+	},
+
 	ragdoll: {
 		minPower: 3.5,
 		// O ARREMESSO COM FÍSICA (combat/PhysRagdoll.js — o Havok): até `max` corpos ao mesmo tempo (`maxLow` no celular/gráfico baixo), a até
@@ -769,8 +803,15 @@ const Config = {
 		// o joelho dobra (±1). `?ragfisica=0` desliga (o arremesso encenado de sempre).
 		// A força vem de Impact (N·s no ponto atingido). `friction` 0,66 = roupa no asfalto. `buckle` = m/s com que o joelho de quem perde a
 		// força começa a dobrar (coxa para a frente, canela para trás: soma zero, não empurra o corpo).
-		phys: { on: true, max: 8, maxLow: 5, radius: 60, settle: 0.35, stillTime: 0.4, maxTime: 7, carDelay: 0.15, friction: 0.66, restitution: 0.05, linDamp: 0.02, angDamp: 0.6, kneeSign: 1,
+		phys: { on: true, max: 8, maxLow: 5, radius: 60, settle: 0.35, stillTime: 0.4, maxTime: 7, carDelay: 0.15, friction: 0.66, soil: 0.95, restitution: 0.05, linDamp: 0.02, angDamp: 0.6, kneeSign: 1,
 			buckle: 0.9,
+			// A BODY IN THE WATER (_float): `drag` 1/m and `slow` 1/s brake it; `lift` × its weight pushes it up until `line` m above Config.water.bodyFloat;
+			// `bed` = the depth (m) of the bottom it can touch. `crawl`: a body slower than `v` m/s for `t` s — creeping down a slope — is at rest.
+			water: { drag: 1.5, slow: 2, lift: 1.12, line: 0.12, bed: 6 }, crawl: { v: 0.8, t: 2 },
+			// AWAKE IN THE AIR: who loses the ground (Ragdoll 'fall') tips over towards where he goes (`tip` rad/s, from – to), and who was knocked over an
+			// edge comes to `from` m below it. The motors of the joints move the limbs, `rate` turns a second, the left side half a turn behind: `flex` and
+			// `side` = [middle, reach] in rad (the signs of tone.rom, `side` > 0 = away from the body; on the hinges, the bend).
+			flail: { rate: 1.4, tip: [0.4, 1.1], from: 2, shoulder: { flex: [-0.8, 0.8], side: [0.9, 0.3] }, elbow: { flex: [0.7, 0.4] }, hip: { flex: [-0.4, 0.45], side: [0.1, 0] }, knee: { flex: [0.9, 0.5] } },
 			// TIRO NA PERNA (Ragdoll 'trip' — NPC._shotReact): o embalo da corrida segue no corpo, a perna atingida (plantada) fica (× `legRun`);
 			// `rest` s no chão antes de levantar.
 			trip: { legRun: 0.15, rest: 0.45 },
@@ -817,6 +858,7 @@ const Config = {
 					dead: { stiff: 0.2, damp: 0.7, maxF: 0.35, fric: 0.5, ang: 0.8, contract: null },
 					fall: { stiff: 0, damp: 0, maxF: 0, fric: 0, ang: 1, contract: null },
 					alive: { stiff: 0.12, damp: 1, maxF: 0.25, fric: 0.6, ang: 1, contract: null },      // (vivo e consciente voando: os músculos seguram um pouco)
+					air: { stiff: 0.8, damp: 0.7, maxF: 1, fric: 0.2, ang: 0.3, contract: null },          // (awake and falling: the muscles move the limbs — `flail`)
 				},
 				// ARRASTANDO: as juntas a até `hops` juntas do osso preso ganham × `boost` no atrito, no amortecimento da mola e no angular — o puxão
 				// não vira chicote no joelho/quadril.
@@ -958,7 +1000,8 @@ const Config = {
 		refraction: { on: true, scale: 0.5, strength: 0.09 },
 		// ÓTICA. absorb: absorção por metro (R, G, B) no mar e na água doce (Beer-Lambert). shallow → deep: a cor que a água devolve, funda aos
 		// `deepAt` m; fresh = lago. sand: o fundo quando não há cena submersa. foam e ripples: força da espuma e das marolas curtas.
-		optics: { absorb: [0.62, 0.2, 0.17], absorbFresh: [0.75, 0.32, 0.42], shallow: [0.2, 0.5, 0.46], deep: [0.03, 0.2, 0.29], fresh: [0.1, 0.27, 0.22],
+		// (o verde-azulado das fotos do Rio, não o turquesa: docs/filtro-rio.md)
+		optics: { absorb: [0.6, 0.28, 0.3], absorbFresh: [0.75, 0.4, 0.46], shallow: [0.26, 0.41, 0.39], deep: [0.08, 0.195, 0.25], fresh: [0.13, 0.25, 0.22],
 			deepAt: 6, sand: [0.56, 0.49, 0.35], foam: 1, ripples: 1 } },
 
 	// Roubo de carro estacionado (trancado): rápido (quebra o vidro, dispara o alarme) ou furtivo (mini-game).

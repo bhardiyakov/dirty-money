@@ -205,7 +205,7 @@ class Collisions {
             if (into > 0.3 && !pl.action && ctx.car.pushable) { ctx.car.shove(-s); pl._pushT = 0.2; }
         }
         else { const s = Math.sign(L.lr) || 1, m = (penR + 0.02) * s; p.x += ctx.rx * m; p.z += ctx.rz * m; }
-        MapGeo.resolveCircle(p, r, false, true);                                              // sem empurrar para dentro de prédio
+        MapGeo.resolveCircle(p, r);                                              // sem empurrar para dentro de prédio
         pl._syncSprite();
     }
 
@@ -264,7 +264,7 @@ class Collisions {
         const penF = ctx.hl + r - Math.abs(L.lf), penR = ctx.hw + r - Math.abs(L.lr), p = e.position;
         if (penF < penR) { const s = Math.sign(L.lf) || 1, m = (penF + 0.02) * s; p.x += ctx.fx * m; p.z += ctx.fz * m; }
         else { const s = Math.sign(L.lr) || 1, m = (penR + 0.02) * s; p.x += ctx.rx * m; p.z += ctx.rz * m; }
-        MapGeo.resolveCircle(p, r, false, true);
+        MapGeo.resolveCircle(p, r);
     }
 
     // Quem foi atropelado tira velocidade do carro (troca de momento, ~75 kg contra a massa do veículo): carro quase não sente; moto

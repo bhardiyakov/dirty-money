@@ -185,12 +185,17 @@ class Navigation {
 		this.map = new NavGrid(w, h, this.minX, this.minZ, g);
 		const M = WorldMap, c = W.cell, nx = M.nx, nz = M.nz;
 
-		// 1) terreno: células de terra sem paredão (4×4 células de 1 u).
+		// 1) terreno: a terra onde o pé segura (Falls.footing: os dois triângulos de cada célula do mapa, em 4×4 células de 1 u); sem as
+		// quedas (`?quedas=0`), a que não é paredão.
+		const foot = Falls.on ? Falls.footing() : null;
 		for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-			const k = j * nx + i;
-			if (!M.land[k] || (M.flags[k] & 1)) continue;
+			const k = j * nx + i, on = foot ? foot[k] : M.land[k] && !(M.flags[k] & 1) ? 3 : 0;
+			if (!on) continue;
 			const x0 = i * c, z0 = j * c;
-			for (let dz = 0; dz < c && z0 + dz < h; dz++) { const row = (z0 + dz) * w + x0; for (let dx = 0; dx < c && x0 + dx < w; dx++) g[row + dx] = 1; }
+			for (let dz = 0; dz < c && z0 + dz < h; dz++) {
+				const row = (z0 + dz) * w + x0;
+				for (let dx = 0; dx < c && x0 + dx < w; dx++) { const up = M.turned[k] ? dz - dx : dx + dz - c + 1, need = up < 0 ? 1 : up > 0 ? 2 : 3; if ((on & need) === need) g[row + dx] = 1; }
+			}
 		}
 		// 2) malha urbana: apaga; só vale o que o CityGrid declara andável.
 		for (const r of CityGrid.urbanRects) this._fill(r[0], r[1], r[2], r[3], 0);

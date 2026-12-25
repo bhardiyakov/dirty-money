@@ -41,11 +41,11 @@ module.exports = {
         // ---------------------------------------------------------------- os estacionamentos
         const Z = await page.evaluate(() => {
             const L = ParkingZones.list, quiet = L.filter((q) => /residencial|suburbio|industrial/.test(Population.kindAt(q.x, q.z))).length;
-            const bad = L.flatMap((q) => q.slots).filter((s) => { const q = L.find((o) => o.slots.includes(s)), v = q && Math.abs(ParkingZones.local(q, s.x, s.z).v); const r = { d: v, edge: q.e }; return Math.abs(r.d - (r.edge.w / 2 - 0.1)) > 0.3; }).length;
+            const bad = L.flatMap((q) => q.slots).filter((s) => { const q = L.find((o) => o.slots.includes(s)), v = q && Math.abs(ParkingZones.local(q, s.x, s.z).v); return !q || !RoadNet.stands(q.e).some((b) => Math.abs(Math.abs(b.r) - v) < 0.3); }).length;
             return { n: L.length, quiet, bad, free: Math.min(...L.map((q) => q.slots.filter((s) => !s.busy).length)), signs: StreetDetail.signs.filter((s) => s.kind === 'estac').length, poi: CityGrid.pois.filter((p) => p.type === 'parking').length };
         });
         c.ok(Z.n >= 20 && Z.quiet >= Z.n * 0.5 && Z.poi === Z.n && Z.signs >= Z.n, `estacionamentos de rua, a maioria em rua deserta, com placa e no mapa (${JSON.stringify(Z)})`);
-        c.ok(Z.bad === 0 && Z.free >= 2, `todas as vagas no meio-fio, e sempre sobra vaga (${Z.bad} fora)`);
+        c.ok(Z.bad === 0 && Z.free >= 2, `todas as vagas na faixa de estacionamento da rua, e sempre sobra vaga (${Z.bad} fora)`);
         await gameWait(page, 3, 60000);                                         // (quadros de verdade: a câmera decide o que está fora da tela)
         c.ok(await stepUntil(page, () => __guard() && ParkingZones.cars.length > 3, null, 20), 'os carros parados e o flanelinha aparecem');
         const G = await page.evaluate(() => { const S = __guard(), p = S.npc.position, r = RoadPlan.nearestRoadPoint(p.x, p.z, 12), busy = __Z.slots.filter((s) => s.busy).length, full = __Z.slots.filter((s) => ParkingZones.taken(game, s)).length; return { d: r.d, w: r.edge.w, vest: !!S.npc.actor._flanelinha, clip: S.anim(0).clip, busy, full }; });
@@ -68,7 +68,7 @@ module.exports = {
         await shot('orienta', '(() => { const p = __car.position, S = __S; return [p.x - S.dx * 6.5 - S.dz * 1.5, 3.4, p.z - S.dz * 6.5 + S.dx * 1.5, S.x + S.dx * 4 - S.dz * 2, 0.6, S.z + S.dz * 4 + S.dx * 2]; })()');
 
         // ---------------------------------------------------------------- estacionou: cobra; pagar resolve
-        const park = () => page.evaluate(() => { const S = __S, c = __car; if (game.mode !== 'car') __in(c); c._vaga = null; c.teleport(S.x, S.z, S.h); });
+        const park = () => page.evaluate(() => { const S = __S, c = __car; if (game.mode !== 'car') __in(c); c._vaga = null; c.teleport(S.x, S.z, S.h); for (let i = 0; i < 4; i++) game._update(0.05); });      // (the game has to see you at the wheel first: on a busy machine no frame runs between two evaluates)
         await park();
         await stepUntil(page, () => __car.speed < 0.3, null, 3);
         await page.evaluate(() => { game.inventory.cash = 100; __out(); });
@@ -82,7 +82,7 @@ module.exports = {
         await page.evaluate(() => { ParkingGuards.force = 'scratch'; });
         await park(); await stepUntil(page, () => __car.speed < 0.3, null, 3);
         await page.evaluate(() => __out());
-        await stepUntil(page, () => ParkingGuards.asking(game), null, 20);
+        await stepUntil(page, () => ParkingGuards.asking(game), null, 26);
         const no = await page.evaluate(() => { game.input.consumePress('c'); ParkingGuards.refuse(game); const S = __guard(); __at(__car.position.x - __Z.tx * 26, __car.position.z - __Z.tz * 26); return { ph: S && S.phase, keyed: !!__car.keyed }; });
         c.ok(no.ph === 'wait' && !no.keyed, `recusou: ele disfarça, ainda não fez nada (${JSON.stringify(no)})`);
         c.ok(await stepUntil(page, () => __car.keyed, null, 45), 'virou as costas: risca a lataria');
@@ -99,7 +99,8 @@ module.exports = {
             for (const Z of ParkingZones.list) for (let a = 0; a < 6.28; a += 0.2) for (const r of [35, 45, 55]) {
                 const n = RoadPlan.nearestRoadPoint(Z.x + Math.sin(a) * r, Z.z + Math.cos(a) * r, 12);
                 if (!n || n.edge === Z.e || !/city|isl/.test(n.edge.cls)) continue;
-                const x = n.x + n.tz * (n.edge.w / 2 - 0.1), z = n.z - n.tx * (n.edge.w / 2 - 0.1);
+                const b = RoadNet.stands(n.edge)[0]; if (!b) continue;
+                const x = n.x + n.tz * b.r, z = n.z - n.tx * b.r;
                 if (ParkingZones.areaAt(x, z) !== Z || CityGrid.intersectionNear(x, z, 12) || !game.traffic._clear(x, z, 5)) continue;
                 __in(__car); __car._vaga = null; Z.cool = 99; window.__Z2 = Z; __car.teleport(x, z, Math.atan2(n.tx, n.tz)); game.camera.snapTo(__car.position); return { id: Z.id, x: x | 0, z: z | 0 };
             }

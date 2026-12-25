@@ -250,7 +250,7 @@ class PoliceManager {
                 if (this.cars.some((o) => o !== c && hypot(o.position.x - l.point.x, o.position.z - l.point.z) < 12)) continue;
                 c.teleport(l.point.x, l.point.z, Math.atan2(l.d.dx, l.d.dz));
                 c.route = null; c._reverseT = 0; c._stuckT = 0; c.ramming = false; c._bestDist = Infinity; c._progressT = 0; c._relocCd = 10;
-                c.startRoute(l.point.x, l.point.z, l.d);
+                c.startRoute(l.point.x, l.point.z, l.d, l);
                 c.fsm.setState(new PolicePatrolState(c));
                 break;
             }
@@ -274,7 +274,7 @@ class PoliceManager {
         if (Standing.policeBanned(x, z)) return 0;                  // dentro da favela não tem polícia (só na entrada)
         const n = RoadPlan.nearestRoadPoint(x, z, 80);
         if (!n) return 0.12;
-        switch (n.edge.cls) { case 'city': case 'ave': return 1; case 'isl': return 0.7; case 'bridge': return 0.6; case 'fav': return 0.25; case 'hwy': return 0.3; default: return 0.12; }
+        switch (n.edge.cls) { case 'city': case 'ave': return 1; case 'exp': case 'via': return 0.8; case 'isl': return 0.7; case 'bridge': case 'ramp': return 0.6; case 'fav': return 0.25; case 'hwy': return 0.3; default: return 0.12; }
     }
 
     _patrolRecycle(dt) {
@@ -292,7 +292,7 @@ class PoliceManager {
                 if (!l || !this.traffic._clear(l.point.x, l.point.z, 12) || Math.random() > this._policeDensity(l.point.x, l.point.z)) continue;
                 c.teleport(l.point.x, l.point.z, Math.atan2(l.d.dx, l.d.dz));
                 c.route = null; c._reverseT = 0; c._stuckT = 0; c.ramming = false; c._bestDist = Infinity; c._progressT = 0; c._relocCd = 10;
-                c.startRoute(l.point.x, l.point.z, l.d);
+                c.startRoute(l.point.x, l.point.z, l.d, l);
                 return;
             }
         }
@@ -363,7 +363,7 @@ class PoliceManager {
             car.team = opts.kind ? { kind: opts.kind, crew: opts.crew } : null;     // quem desce do veículo
             car.crewLeft = opts.crew || 0;
             car.resupplyT = 0;
-            car.startRoute(l.point.x, l.point.z, l.d);
+            car.startRoute(l.point.x, l.point.z, l.d, l);
             if (this.shadowGenerator) this.shadowGenerator.addShadowCaster(car.body);
             this.cars.push(car);
             const m = this._mind(car);
@@ -425,7 +425,7 @@ class PoliceManager {
         if (!lane) return null;
         const car = new PoliceCar(this.scene, this.physics, lane.point, id, this.carSheet, this.traffic, Math.atan2(lane.d.dx, lane.d.dz));
         car.manager = this;
-        car.startRoute(lane.point.x, lane.point.z, lane.d);
+        car.startRoute(lane.point.x, lane.point.z, lane.d, lane);
         if (this.shadowGenerator) this.shadowGenerator.addShadowCaster(car.body);
         this.cars.push(car);
         return car;

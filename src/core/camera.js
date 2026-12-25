@@ -310,7 +310,7 @@ class CompassCamera {
 		const t = Q.radius ? Math.min(ray(0, 0), ray(rx, rz), ray(-rx, -rz)) : ray(0, 0);
 		// distância livre (m), com a folga antes da parede — nunca colada na cabeça dele
 		const want = t < 1 ? Math.max(0.9, Math.min(len, t * len - Q.pad)) : len, dt = Math.min(0.1, this._dtCam || 0.016);
-		let d = this._collD == null ? want : this._collD;
+		let d = Number.isFinite(this._collD) ? this._collD : want;
 		// (bateu: na hora — nunca se vê através da parede; a diferença pequena, até 0,8 m — a folga `pad` cobre —, desliza rápido em vez de pular)
 		if (want < d - 0.02) { d = d - want < 0.8 ? Math.max(want, d + (want - d) * (1 - Math.exp(-30 * dt))) : want; if (d - want > 0.35) d = want + 0.35; this._collHold = Q.hold || 0; }
 		else if ((this._collHold = (this._collHold || 0) - dt) <= 0) {
@@ -504,9 +504,9 @@ class CompassCamera {
 		// altura junto (a janela da sombra do sol segue: GameEngine.update)
 		if (typeof Relief !== 'undefined' && Relief.on && !this.flat) {
 			// (+ a altura de quem ele segue acima do chão: escada, passarela e mirante do Cristo, viaduto, telhado, bondinho — footLift, posto
-			// pelo Game a cada quadro: a câmera sobe junto e o mantém no mesmo lugar da tela)
+			// pelo Game a cada quadro: a câmera sobe junto e o mantém no mesmo lugar da tela; liftRate = com que pressa, 1/s: caindo, mais)
 			const goal = (this.under ? Relief.ground(targetPos.x, targetPos.z) : Relief.at(targetPos.x, targetPos.z)) + (this.footLift || 0);      // (under: embaixo da ponte)
-			this.lift = this.lift == null || Math.abs(goal - this.lift) > 25 ? goal : this.lift + (goal - this.lift) * (1 - Math.exp(-5 * dt));      // (salto grande — teleporte: vai direto)
+			this.lift = this.lift == null || Math.abs(goal - this.lift) > 25 ? goal : this.lift + (goal - this.lift) * (1 - Math.exp(-(this.liftRate || 5) * dt));      // (salto grande — teleporte: vai direto)
 		} else this.lift = this.flat ? 0 : this.footLift || 0;
 		this.target.y = this.lift;
 		// Tremor (batidas e explosões): desloca só a câmera, não o foco, e some rápido.

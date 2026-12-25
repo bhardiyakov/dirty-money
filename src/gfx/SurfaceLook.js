@@ -1,4 +1,4 @@
-// GERADO de src/gfx/SurfaceLook.ts (sha1 edd24582804035f3b64ff570fe541b458a30b80f) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/gfx/SurfaceLook.ts (sha1 443ed8868fbdb17f938b06909742fafdd67132d5) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // SurfaceLook: a resposta das superfícies ao sol e ao céu, em todo StandardMaterial do mundo (padrão dos consoles de 2008–2013).
 //
@@ -15,9 +15,9 @@ const SurfaceLook = {
     // A primeira que casa vale. As faixas de divisa (blend_*) ficam na família do piso delas: a emenda não pode brilhar diferente.
     FAMILIES: [
         { match: /glass|vidro/i, spec: 1.0, gloss: 160, f0: 0.08, wet: 0 },
-        { match: /^(blend_)?(road|asphalt)/, spec: 0.20, gloss: 20, f0: 0.04, wet: 1 },
-        { match: /^zebra|roadDecals/, spec: 0.28, gloss: 30, f0: 0.04, wet: 1 },
-        { match: /^(blend_)?(b?sidewalk|curb|plaza|concrete|calcadao)/, spec: 0.14, gloss: 16, f0: 0.035, wet: 0.8 },
+        { match: /^(blend_)?(road|asphalt|sett)/, spec: 0.20, gloss: 20, f0: 0.04, wet: 1 },
+        { match: /^roadDecals/, spec: 0.28, gloss: 30, f0: 0.04, wet: 1 },
+        { match: /^(blend_)?([bx]?sidewalk|[bx]?curb|gutter|plaza|concrete)/, spec: 0.14, gloss: 16, f0: 0.035, wet: 0.8 },
         { match: /^(blend_)?(terrain|earth|dirt|grass|sand|forest)|Hill$|paoDeAcucar/i, spec: 0.04, gloss: 8, f0: 0.01, wet: 0.35 },
         { match: /^trees/, spec: 0.12, gloss: 12, f0: 0.015, wet: 0.15 },
         { match: /zinc|Steel|semaforo|poste|bomba|cctv/i, spec: 0.5, gloss: 44, f0: 0.10, wet: 0.2 },

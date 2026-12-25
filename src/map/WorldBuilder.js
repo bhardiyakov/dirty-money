@@ -42,6 +42,7 @@ class WorldBuilder {
         this.bridgeShadows = new BridgeShadows(this.scene, this.shadow);       // sombra "do alto" das pontes sobre a água
         this.bridgeShadows.build();
         this._medians();
+        this._barriers();
         this._tunnels();
         this._viaducts();
         this._blocks();
@@ -108,12 +109,16 @@ class WorldBuilder {
         // O deslocamento é de poucos degraus de profundidade: o chão de verdade abaixo da água (fundo da Lagoa, praia) segue escondido.
         // (de trás para a frente: este plano, o mar 3D — src/water, 2/12 —, o chão do terreno — TerrainBuilder, 1/4 — e a pista.)
         M.water.zOffset = 3; M.water.zOffsetUnits = 24;
-        M.road = this._mat('road', T.road);
         M.asphalt = this._mat('asphalt', T.asphalt);
-        M.zebra = this._mat('zebra', T.zebra);
+        M.sett = this._mat('sett', T.pave.paralelepipedo || T.asphalt);
         // (pintura no chão a 1–2 cm do asfalto: DESLOCAMENTO DE PROFUNDIDADE (WorldBuilder.LAYER), não altura — com
         //  a câmera inclinada e a profundidade de 16 bits de muitos celulares, 1 cm não separa as superfícies e a faixa piscava)
+        // SIDEWALKS: one material per pavement (CityGrid.pavingOf gives each block its own); `sidewalk`, the plain cement, where there is no
+        // block (medians, heads of the bridges), and the red asphalt of the cycleways.
+        const tinted = (m, c) => { m.diffuseColor = BABYLON.Color3.FromHexString(c); return m; };
         M.sidewalk = this._mat('sidewalk', T.sidewalk);
+        for (const k of GroundPhotos.SIDEWALKS) M['sidewalk_' + k] = this._mat('sidewalk_' + k, T.pave[k] || T.sidewalk);
+        M.sidewalk_cycle = this._mat('sidewalk_cycle', T.pave.ciclovia || T.asphalt);
         M.grass = this._mat('grass', T.grass);
         M.sand = Water.land(this._mat('sand', T.sand));
         Water.land(M.grass);
@@ -122,14 +127,16 @@ class WorldBuilder {
         M.rock = this._mat('rock', T.rock);
         if (typeof Shops3D !== 'undefined' && Shops3D.on) {               // vitrines em polígonos (render/Shops3D.js): sem o atlas pintado
             const SM = Shops3D.materials(this.scene);
-            M.shop3 = SM.solid; M.shopglass = SM.glass; M.shoptext = SM.text;
+            M.shop3 = SM.solid; M.shopglass = SM.glass; M.shoptext = SM.text; M.shoproom = SM.room;
         } else {
             M.shop = this._mat('shop', T.shops.diffuse);
             WindowLights.apply(M.shop, T.shops.emissive, [0, 0], 'shop');  // letreiro e vitrine acendem à noite (render/WindowLights.js)
         }
         M.earth = this._mat('earth', T.earth);
         M.plaza = this._mat('plaza', T.plaza);
-        M.curb = this._mat('curb', null, { color: '#a4a9b0' });
+        const kerb = (name) => this._mat(name, T.pave.granito, { color: T.pave.granito ? '#ffffff' : '#a4a9b0' });
+        M.curb = kerb('curb');
+        M.gutter = tinted(this._mat('gutter', T.sidewalk), '#80878d');
         M.decal = RoadArt.decals(this.scene);          // marcas no asfalto: rachaduras, buracos, tinta gasta (StreetDetail)
         M.signs = RoadArt.signs(this.scene);           // faces das placas de trânsito e de nome de rua
         // SOMBRA DE CONTATO assada (Config.light.contactAO): a faixa escura e macia no chão em volta do pé de cada prédio (_contactAO) —
@@ -146,45 +153,45 @@ class WorldBuilder {
 
         // Estruturas que podem ficar ACIMA do jogador/veículo (viaduto, túnel, cobertura de posto): mesmos materiais, mas com o corte
         // do teto (render/RoofCut.js: o trecho em cima dele some inteiro). Chaves de batch 'x…'.
-        M.xroad = RoofCut.apply(this._mat('xroad', T.road));
+        M.xroad = RoofCut.apply(this._mat('xroad', T.asphalt));
         M.xsidewalk = RoofCut.apply(this._mat('xsidewalk', T.sidewalk));
-        M.xcurb = RoofCut.apply(this._mat('xcurb', null, { color: '#a4a9b0' }));
+        M.xcurb = RoofCut.apply(kerb('xcurb'));
         M.xrock = RoofCut.apply(this._mat('xrock', T.rock));
         M.xsolid = RoofCut.apply(this._mat('xsolid', null));
         M.xsolid.diffuseColor = BABYLON.Color3.White();
         for (const k of ['xroad', 'xsidewalk', 'xcurb', 'xrock', 'xsolid']) { M[k].alpha = 0.999; M[k].forceDepthWrite = true; }      // (na fila dos transparentes, para a ordem da camada 1: ver _flush)
         // PONTES (cidade ↔ ilha): mesmas texturas das ruas, no chão (camada 0, por baixo de quem anda nelas), mas com o corte: quem
         // NADA ou NAVEGA por baixo do tabuleiro vê aquele vão sumir. Quem anda em cima está acima do tabuleiro e não corta nada.
-        M.broad = RoofCut.apply(this._mat('broad', T.road));
+        M.broad = RoofCut.apply(this._mat('broad', T.asphalt));
         M.bsidewalk = RoofCut.apply(this._mat('bsidewalk', T.sidewalk));
-        M.bcurb = RoofCut.apply(this._mat('bcurb', null, { color: '#a4a9b0' }));
+        M.bcurb = RoofCut.apply(kerb('bcurb'));
         M.bsolid = RoofCut.apply(this._mat('bsolid', null));
         M.bsolid.diffuseColor = BABYLON.Color3.White();
-        // O CHÃO SEM PLANEJAMENTO (render/GroundVariety.js): asfalto novo, gasto e remendado, paralelepípedo, a calçada de cada quadra
-        // (placa, ladrilho hidráulico, pedra portuguesa, cimento quebrado), terra batida com brita, areia, cimento e grama variados.
+        // O CHÃO USADO (render/GroundVariety.js): as manchas largas do asfalto e das calçadas, a terra batida com brita, a areia e a grama.
         if (typeof GroundVariety !== 'undefined' && GroundVariety.on) {
-            const GV = GroundVariety;
-            for (const k of ['road', 'asphalt', 'xroad', 'broad']) GV.apply(M[k], 'asphalt');
-            for (const k of ['sidewalk', 'xsidewalk', 'bsidewalk']) GV.apply(M[k], 'sidewalk');
-            GV.apply(M.plaza, 'plaza'); GV.apply(M.earth, 'earth'); GV.apply(M.dirt, 'earth'); GV.apply(M.concrete, 'concrete');
-            GV.apply(M.asphalt_over, 'asphalt'); GV.apply(M.concrete_over, 'concrete'); GV.apply(M.dirt_over, 'earth'); GV.apply(M.earth_over, 'earth');
-            GV.apply(M.sand, 'sand'); GV.apply(M.grass, 'grass');
+            const kinds = { asphalt: ['asphalt', 'asphalt_over', 'sett', 'xroad', 'broad'], earth: ['earth', 'dirt', 'dirt_over', 'earth_over'], sand: ['sand'], grass: ['grass'] };
+            kinds.paving = ['plaza', 'concrete', 'concrete_over', 'gutter', ...Object.keys(M).filter((k) => /^[bx]?(sidewalk|curb)/.test(k))];
+            for (const [kind, keys] of Object.entries(kinds)) for (const k of keys) GroundVariety.apply(M[k], kind);
         }
 
         // Divisas em degradê (render/GroundBlend.js): o piso de um lado espalhando por cima do outro, com a borda recortada por ruído.
         // (soft = a largura do DEGRADÊ: na terra, na areia e na terra vermelha ele é largo — o chão de um tipo vai rareando sobre o
         // outro, em manchas — e não uma linha recortada)
-        M.blend_grass = GroundBlend.apply(this._mat('blend_grass', T.grass), { freq: 0.9, amp: 1.0, soft: 0.2, soil: [0.78, 0.66, 0.5, 0.6] });
         M.blend_sand = GroundBlend.apply(this._mat('blend_sand', T.sand), { freq: 0.55, amp: 0.9, soft: 0.32, soil: [0.9, 0.85, 0.76, 0.4] });
         M.blend_dirt = GroundBlend.apply(this._mat('blend_dirt', T.dirt), { freq: 0.7, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
         M.blend_earth = GroundBlend.apply(this._mat('blend_earth', T.earth), { freq: 0.8, amp: 1.0, soft: 0.34, soil: [0.86, 0.78, 0.68, 0.3] });
+        // (With the stains of the ground they come out of: without them a trail and its verge met in a straight line.)
+        if (typeof GroundVariety !== 'undefined' && GroundVariety.on) for (const [k, kind] of [['sand', 'sand'], ['dirt', 'earth'], ['earth', 'earth']]) GroundVariety.apply(M['blend_' + k], kind);
         // AS CAMADAS DO CHÃO: a superfície de baixo de tudo, a que cobre cada uma e a pintura ficam a 0–2 cm (muitas na MESMA altura: a
         // calçada que avança na praça, o cruzamento sobre o trecho) e piscavam. Quem ganha é a ordem daqui, por deslocamento de
         // profundidade, nunca os milímetros. (test 137: nenhum par de superfícies rentes sem ordem)
-        for (const [k, [f, u]] of Object.entries(WorldBuilder.LAYER)) { M[k].zOffset = f; M[k].zOffsetUnits = u; }
+        const layer = (k, [f, u]) => { M[k].zOffset = f; M[k].zOffsetUnits = u; };
+        for (const [k, L] of Object.entries(WorldBuilder.LAYER)) layer(k, L);
+        for (const k of Object.keys(M)) if (k.startsWith('sidewalk_')) layer(k, WorldBuilder.LAYER.sidewalk);
 
         M.roofs = {};
         for (const k of Object.keys(T.roofs)) M.roofs[k] = this._mat('roof_' + k, T.roofs[k]);
+        M.roofs.clay = this._mat('roof_clay', GroundPhotos.clay(this.scene));                 // the houses (_hip): the tone is the vertex colour
         if (T.machine) { M.machtop = this._mat('machtop', T.machine.top); M.machside = this._mat('machside', T.machine.side); }      // casas de máquinas (HD)
 
         M.facades = {};
@@ -235,13 +242,17 @@ class WorldBuilder {
     _shore() {}
 
     // ------------------------------------------------------------------ ruas
-    // Cada TRECHO do grafo vira faixas de asfalto (ou terra/chão batido) entre os cruzamentos; cada NÓ vira um quadrado liso.
+    // Every ASPHALT street is one plain surface with the texture laid in the world: the stretches run from node to node and the junctions
+    // only fill the corners, so where two of them share the ground there is nothing to see. The paint is apart (world/RoadMarks.js): baked
+    // in the texture of each stretch, its lines ran into the crosswalks and over one another at every junction.
+    // Terra e chão batido: faixas entre os cruzamentos; cada NÓ, um quadrado liso.
     // Peças longas são partidas em ≤ 96 u (cada uma vai para o seu pedaço de 256 u: o frustum descarta o que está longe).
     _roads() {
         const y = 0.02, MAXP = 96;
-        const KEY = { asphalt: 'road', dirt: 'road_dirt', earth: 'road_earth', concrete: 'road_concrete' };
+        const KEY = { asphalt: 'asphalt', dirt: 'road_dirt', earth: 'road_earth', concrete: 'road_concrete' };
         const cs = (x, z) => { const s = WorldMap.shadeAt(x, z); return [s, s, s]; };
         const SH = { road_earth: 1, road_concrete: 0.86 };                             // chão tingido pelo relevo (terra, cimento do morro — um pouco mais escuro que os becos)
+        const uvW = (s, l, x, z) => [x / 4, -z / 4];
         const piece = (x0, z0, x1, z1, key, uvFn, shade = false) => {
             const alongX = (x1 - x0) >= (z1 - z0), len = alongX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.ceil(len / MAXP));
             for (let k = 0; k < n; k++) {
@@ -254,19 +265,21 @@ class WorldBuilder {
         for (const e of RoadPlan.edges) {
             const S = RoadPlan.CLASS[e.cls].surface, key = KEY[S], hw = e.w / 2;
             if (e.cls === 'bridge' && !e.free && !e.v) continue;                        // (o tabuleiro é das pontes: _bridges — embaixo dele, a água)
-            if (e.free) {                                                               // via livre: faixa ao longo da polilinha (u ao longo, v na largura)
+            if (e.layer) continue;                                                      // (the viaduct is up there: _viaducts; a copy of its road used to cross the blocks below)
+            if (S === 'asphalt') { this._street(e, y, uvW, MAXP); continue; }
+            if (e.free) {                                                               // via livre: faixa ao longo da polilinha
                 if (SH[key]) this._shadedRibbon(e, e.cutA, e.len - e.cutB, hw, y, key, SH[key]);
-                else this._ribbon(e, e.cutA, e.len - e.cutB, -hw, hw, y, key, S === 'asphalt' ? (s, l, x, z) => [s / 8, (hw - l) / e.w] : (s, l, x, z) => [x / 4, z / 4]);
+                else this._ribbon(e, e.cutA, e.len - e.cutB, [[hw], [-hw]], y, key, (s, l, x, z) => [x / 4, z / 4]);
                 continue;
             }
             if (e.v) {
                 const xk = e.a.x, za = e.a.z + e.cutA, zb = e.b.z - e.cutB;
                 if (zb <= za + 0.01) continue;
-                piece(xk - hw, za, xk + hw, zb, key, S === 'asphalt' ? (x, z) => [z / 8, (x - (xk - hw)) / e.w] : (x, z) => [x / 4, z / 4], e.cls === 'fav');
+                piece(xk - hw, za, xk + hw, zb, key, (x, z) => [x / 4, z / 4], e.cls === 'fav');
             } else {
                 const zm = e.a.z, xa = e.a.x + e.cutA, xb = e.b.x - e.cutB;
                 if (xb <= xa + 0.01) continue;
-                piece(xa, zm - hw, xb, zm + hw, key, S === 'asphalt' ? (x, z) => [x / 8, ((zm + hw) - z) / e.w] : (x, z) => [x / 4, z / 4], e.cls === 'fav');
+                piece(xa, zm - hw, xb, zm + hw, key, (x, z) => [x / 4, z / 4], e.cls === 'fav');
             }
         }
 
@@ -275,78 +288,44 @@ class WorldBuilder {
             let best = null;
             for (const a of n.arms) if (!best || a.e.w > best.w) best = a.e;
             const S = RoadPlan.CLASS[best.cls].surface;
-            const key = S === 'asphalt' ? 'asphalt' : (KEY[S] || 'road_earth');
+            const key = KEY[S] || 'road_earth';
             if (n.round) { this._roundabout(n, y); continue; }
             if (n.uturn) continue;                                                     // retorno: o asfalto dos trechos segue direto
-            if (n.poly) {                                                              // nó com perna livre: o polígono do cruzamento, em leque
-                const k2 = SH[key] ? key + '$' : key, bt = this._batch(k2, n.x, n.z), P = n.poly, uv = (p) => [p[0] / 4, -p[1] / 4], C = [n.x, n.z];
-                const col = SH[key] ? cs(n.x, n.z).map((v) => v * SH[key]) : undefined;
+            if (n.arms.length === 2 && n.arms.some((a) => a.e.layer)) {                 // the foot of a viaduct: the deck starts right here, over what the bend leaves at its sides
+                if (n.poly) this._fill('asphalt_low', n.poly, 0.012, (x, z) => [x / 4, -z / 4], WorldBuilder.WORN.plain);
+                continue;
+            }
+            if (RoadPlan.headOf(n)) { this._disc(key, n.x, n.z, n.head, y, 32); continue; }      // praça de retorno da rua sem saída
+            if (n.poly) {                                                              // nó com perna livre: o polígono do cruzamento
+                const P = n.poly, uv = (p) => [p[0] / 4, -p[1] / 4];
+                if (!SH[key]) { this._fill(key, P, y, (x, z) => [x / 4, -z / 4], key === 'asphalt' ? WorldBuilder.WORN.plain : 1); continue; }
+                const bt = this._batch(key + '$', n.x, n.z), C = [n.x, n.z], col = cs(n.x, n.z).map((v) => v * SH[key]);
                 for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; bt.tri([C[0], y, C[1]], [a[0], y, a[1]], [b[0], y, b[1]], [0, 1, 0], [uv(C), uv(a), uv(b)], col); }
                 continue;
             }
-            if (n.turnR) { this._turn(n, S === 'asphalt' ? 'asphalt' : key, y); continue; }
+            if (n.turnR) { this._turn(n, key, y); continue; }
             const shd = !!SH[key];                                                     // favela: o chão segue o morro (tingido pelo relevo)
             this._batch(shd ? key + '$' : key, n.x, n.z).top(n.x - n.hwNS, n.z - n.hwEW, n.x + n.hwNS, n.z + n.hwEW, y, (x, z) => [x / 4, -z / 4], shd ? [cs(n.x - n.hwNS, n.z + n.hwEW), cs(n.x + n.hwNS, n.z + n.hwEW), cs(n.x - n.hwNS, n.z - n.hwEW), cs(n.x + n.hwNS, n.z - n.hwEW)] : undefined);
         }
-
-        this._roundAprons();
-
-        // Faixas de pedestres (zebra).
-        const zy = 0.0335;                                                 // (acima das divisas em degradê, 0,032)
-        for (const cw of CityGrid.crosswalks) {
-            const zebra = this._batch('zebra', cw.x0, cw.z0);
-            if (cw.axis === 'o') {                                                      // faixa girada (perna diagonal): u atravessa a rua
-                const P = (a, b) => [cw.cx + cw.ux * a + cw.dx * b, zy, cw.cz + cw.uz * a + cw.dz * b];
-                zebra.tri(P(-cw.hl, -cw.hd), P(cw.hl, -cw.hd), P(cw.hl, cw.hd), [0, 1, 0], [[0, 0], [1, 0], [1, 1]]);
-                zebra.tri(P(-cw.hl, -cw.hd), P(cw.hl, cw.hd), P(-cw.hl, cw.hd), [0, 1, 0], [[0, 0], [1, 1], [0, 1]]);
-            } else if (cw.axis === 'x') zebra.top(cw.x0, cw.z0, cw.x1, cw.z1, zy, (x, z) => [(x - cw.x0) / (cw.x1 - cw.x0), (cw.z1 - z) / (cw.z1 - cw.z0)]);     // atravessa em X; listras no eixo Z
-            else zebra.top(cw.x0, cw.z0, cw.x1, cw.z1, zy, (x, z) => [(z - cw.z0) / (cw.z1 - cw.z0), (x - cw.x0) / (cw.x1 - cw.x0)]);                  // atravessa em Z; listras no eixo X
-        }
     }
+
+    // A round piece of ground (drawn a little larger, so that its chords leave no opening at the kerb).
+    _disc(key, x, z, R, y, N) { this._fill(key, WorldBuilder.ring(x, z, R / Math.cos(Math.PI / N), N), y, (u, v) => [u / 4, -v / 4], key === 'asphalt' ? WorldBuilder.WORN.plain : 1); }
+    static ring(x, z, r, N) { return Array.from({ length: N }, (_, k) => [x + r * Math.cos(k / N * Math.PI * 2), z + r * Math.sin(k / N * Math.PI * 2)]); }
 
     // ROTATÓRIA (RoadPlan: n.round): braços de asfalto liso do centro até onde os trechos começam, o disco de asfalto (raio R, centro
     // cx/cz) e a ilha de grama com meio-fio. Braços e disco usam o mesmo material com UV de mundo: onde se sobrepõem, não há o que ver.
     _roundabout(n, y) {
-        const R = n.round, h = Config.city.curbHeight, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4], uvF = (x, z) => [x / 4, -z / 4], z3 = [[0, 0], [0, 0], [0, 0]];
+        const R = n.round, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4], t = WorldBuilder.WORN.plain, tone = [t, t, t];
         const asph = this._batch('asphalt', n.x, n.z);
         for (const a of n.arms) {                                                       // braço: do centro até o corte, com a largura da via
             const lx = -a.dz * a.hw, lz = a.dx * a.hw, fx = a.dx * a.cut, fz = a.dz * a.cut;
             const p0 = [n.x + lx, n.z + lz], p1 = [n.x - lx, n.z - lz], p2 = [n.x - lx + fx, n.z - lz + fz], p3 = [n.x + lx + fx, n.z + lz + fz];
-            asph.tri([p0[0], y, p0[1]], [p1[0], y, p1[1]], [p2[0], y, p2[1]], up, [uv(p0), uv(p1), uv(p2)]);
-            asph.tri([p0[0], y, p0[1]], [p2[0], y, p2[1]], [p3[0], y, p3[1]], up, [uv(p0), uv(p2), uv(p3)]);
+            asph.tri([p0[0], y, p0[1]], [p1[0], y, p1[1]], [p2[0], y, p2[1]], up, [uv(p0), uv(p1), uv(p2)], tone);
+            asph.tri([p0[0], y, p0[1]], [p2[0], y, p2[1]], [p3[0], y, p3[1]], up, [uv(p0), uv(p2), uv(p3)], tone);
         }
-        const ring = (r, N) => { const p = []; for (let k = 0; k < N; k++) { const t = k / N * Math.PI * 2; p.push([R.cx + r * Math.cos(t), R.cz + r * Math.sin(t)]); } return p; };
-        const C = [R.cx, R.cz], disk = ring(R.R / Math.cos(Math.PI / 48), 48);          // (circunscrito: as cordas não deixam fresta na borda)
-        for (let k = 0; k < disk.length; k++) { const a = disk[k], b = disk[(k + 1) % disk.length]; asph.tri([C[0], y, C[1]], [a[0], y, a[1]], [b[0], y, b[1]], up, [uv(C), uv(a), uv(b)]); }
-        // "Dê a preferência": tracejado branco na borda do disco, na metade de cada braço por onde se ENTRA (à direita de quem chega).
-        // Cada traço é um pedaço de listra branca da textura da zebra.
-        const zb = this._batch('zebra', n.x, n.z), ry = R.R - 0.45;
-        for (const arm of n.arms) {
-            const e = arm.e, m = (RoadPlan.CLASS[e.cls].median || 0) / 2, lx = -arm.dz, lz = arm.dx;
-            // ângulo, no disco, de onde a reta do braço a `s` u à esquerda (lado de quem chega) cruza o círculo ry
-            const ang = (s) => {
-                const qx = n.x + lx * s - R.cx, qz = n.z + lz * s - R.cz, b = qx * arm.dx + qz * arm.dz, c = qx * qx + qz * qz - ry * ry, disc = b * b - c;
-                if (disc < 0) return null;
-                const t = -b + Math.sqrt(disc);
-                return Math.atan2(qz + arm.dz * t, qx + arm.dx * t);
-            };
-            const t0 = ang(m + 0.05), t1 = ang(e.w / 2 - 0.05);
-            if (t0 === null || t1 === null) continue;
-            let dt = t1 - t0; while (dt > Math.PI) dt -= Math.PI * 2; while (dt < -Math.PI) dt += Math.PI * 2;
-            const N = Math.max(1, Math.floor(Math.abs(dt) * ry));
-            for (let k = 0; k < N; k++) {
-                const t = t0 + dt * (k + 0.5) / N, cs = Math.cos(t), sn = Math.sin(t), px = R.cx + ry * cs, pz = R.cz + ry * sn;
-                const p = (s, r) => [px - sn * s + cs * r, 0.0335, pz + cs * s + sn * r];          // s: ao longo da borda; r: para fora
-                zb.quad(p(0.25, -0.17), p(0.25, 0.17), p(-0.25, -0.17), p(-0.25, 0.17), up, [[0.106, 0.2], [0.144, 0.2], [0.106, 0.8], [0.144, 0.8]]);
-            }
-        }
-        const isl = ring(R.r, 32), gr = this._batch('open_grass', R.cx, R.cz), cb = this._batch('curb', R.cx, R.cz);
-        for (let k = 0; k < isl.length; k++) {
-            const a = isl[k], b = isl[(k + 1) % isl.length], dx = b[0] - a[0], dz = b[1] - a[1], l = hypot(dx, dz), nn = [dz / l, 0, -dx / l];
-            gr.tri([C[0], h, C[1]], [a[0], h, a[1]], [b[0], h, b[1]], up, [uv(C), uv(a), uv(b)]);
-            cb.tri([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], nn, z3);                  // meio-fio da ilha (para fora)
-            cb.tri([a[0], 0, a[1]], [b[0], h, b[1]], [a[0], h, a[1]], nn, z3);
-        }
+        this._disc('asphalt', R.cx, R.cz, R.R, y, 64);
+        for (const T of this._kerb(WorldBuilder.ring(R.cx, R.cz, R.r, 48))) this._fill('open_grass', T, Config.city.curbHeight, (x, z) => [x / 4, -z / 4]);
     }
 
     // Faixa (ribbon) ao longo do trecho e, de s0 a s1 (u desde o nó a), entre os deslocamentos laterais l0 e l1 (+ = à esquerda de
@@ -354,39 +333,104 @@ class WorldBuilder {
     // Faixa de chão tingida pelo relevo (batch key + '$'): um tom por triângulo, multiplicado por k. UV no mundo (ladrilho de 4 u).
     _shadedRibbon(e, s0, s1, hw, y, key, k = 1) {
         if (s1 <= s0 + 0.01) return;
-        const S = [s0];
-        for (let i = 1; i + 1 < e.pts.length; i++) if (e.cum[i] > s0 + 0.01 && e.cum[i] < s1 - 0.01) S.push(e.cum[i]);
-        S.push(s1);
-        const up = [0, 1, 0], uv = (p) => [p[0] / 4, p[2] / 4], P = {}, Q = {};
+        const up = [0, 1, 0], uv = (p) => [p[0] / 4, p[2] / 4], S = this._stations(e, s0, s1), side = (P, l) => [P.x + P.lx * l, y, P.z + P.lz * l];
         for (let i = 0; i + 1 < S.length; i++) {
-            RoadPlan.at(e, S[i], P); const ax = P.x, az = P.z, atx = P.tx, atz = P.tz;
-            RoadPlan.at(e, S[i + 1], Q);
-            const btx = i + 2 < S.length ? Q.tx : atx, btz = i + 2 < S.length ? Q.tz : atz;
-            const a0 = [ax - atz * hw, y, az + atx * hw], a1 = [ax + atz * hw, y, az - atx * hw], b0 = [Q.x - btz * hw, y, Q.z + btx * hw], b1 = [Q.x + btz * hw, y, Q.z - btx * hw];
-            const c = (p) => { const s = WorldMap.shadeAt(p[0], p[2]) * k; return [s, s, s]; }, bt = this._batch(key + '$', ax, az);
+            const a0 = side(S[i], hw), a1 = side(S[i], -hw), b0 = side(S[i + 1], hw), b1 = side(S[i + 1], -hw);
+            const c = (p) => { const s = WorldMap.shadeAt(p[0], p[2]) * k; return [s, s, s]; }, bt = this._batch(key + '$', S[i].x, S[i].z);
             const ca0 = c(a0), ca1 = c(a1), cb0 = c(b0), cb1 = c(b1);
             bt.tri(a0, a1, b1, up, [uv(a0), uv(a1), uv(b1)], [ca0, ca1, cb1]);
             bt.tri(a0, b1, b0, up, [uv(a0), uv(b1), uv(b0)], [ca0, cb1, cb0]);
         }
     }
 
-    _ribbon(e, s0, s1, l0, l1, y, key, uvFn) {
-        if (s1 <= s0 + 0.01) return;
-        const S = [s0];
-        for (let i = 1; i + 1 < e.pts.length; i++) if (e.cum[i] > s0 + 0.01 && e.cum[i] < s1 - 0.01) S.push(e.cum[i]);
-        S.push(s1);
-        const smp = S.map((s) => {
+    // Where a stretch is cut, from s0 to s1 (u from node a), in pieces of at most `max`: [{ s, x, z, lx, lz }], (lx, lz) pointing to its left.
+    // stops: places where it must be cut as well.
+    _stations(e, s0, s1, max = Infinity, stops = []) {
+        const S = [s0], to = (s) => { const a = S[S.length - 1], n = Math.max(1, Math.ceil((s - a) / max)); for (let k = 1; k <= n; k++) S.push(a + (s - a) * k / n); };
+        for (const s of e.cum.slice(1, -1).concat(stops).sort((a, b) => a - b)) if (s > S[S.length - 1] + 0.01 && s < s1 - 0.01) to(s);
+        to(s1);
+        return S.map((s) => {
             const p = RoadPlan.at(e, s), q = RoadPlan.at(e, Math.max(0, s - 0.05)), r = RoadPlan.at(e, Math.min(e.len, s + 0.05));
             let tx = r.x - q.x, tz = r.z - q.z; const l = hypot(tx, tz) || 1; tx /= l; tz /= l;                   // tangente média no vértice
             return { s, x: p.x, z: p.z, lx: -tz, lz: tx };
         });
-        const up = [0, 1, 0];
-        for (let k = 0; k + 1 < smp.length; k++) {
-            const A = smp[k], B = smp[k + 1], bt = this._batch(key, A.x, A.z);
-            const P = (Q, l) => [Q.x + Q.lx * l, y, Q.z + Q.lz * l], U = (Q, l) => { const p = P(Q, l); return uvFn(Q.s, l, p[0], p[2]); };
-            const a0 = P(A, l0), a1 = P(A, l1), b0 = P(B, l0), b1 = P(B, l1);
-            bt.tri(a0, a1, b1, up, [U(A, l0), U(A, l1), U(B, l1)]);
-            bt.tri(a0, b1, b0, up, [U(A, l0), U(B, l1), U(B, l0)]);
+    }
+    // L: the lateral lines, from left to right, each with its tone [l, tone] (1 when left out): the strip between two of them goes from one tone
+    // to the other. fade(s) (0–1): how much of the tones there is at s; 0 = the plain tone. stops: places where the strips must be cut as well.
+    _ribbon(e, s0, s1, L, y, key, uvFn, max = Infinity, fade = null, stops = []) {
+        if (s1 <= s0 + 0.01) return;
+        const plain = WorldBuilder.WORN.plain, row = (Q) => {
+            const k = fade ? fade(Q.s) : 1;
+            return L.map(([l, tone = 1]) => { const x = Q.x + Q.lx * l, z = Q.z + Q.lz * l; return { p: [x, y, z], uv: uvFn(Q.s, l, x, z), tone: plain + (tone - plain) * k }; });
+        };
+        this._rows(key, this._stations(e, s0, s1, max, stops).map(row));
+    }
+    // Rows of points (MeshBatch.sheet), each piece in the batch of the chunk where it starts; pieces that stay in the same one share their rows.
+    _rows(key, rows) {
+        let bt = null, run = null;
+        for (let k = 0; k + 1 < rows.length; k++) {
+            const [x, , z] = rows[k][0].p, to = this._batch(key, x, z);
+            if (to !== bt) { if (bt) bt.sheet(run); bt = to; run = [rows[k]]; }
+            run.push(rows[k + 1]);
+        }
+        if (bt) bt.sheet(run);
+    }
+
+    // A STREET OF ASPHALT, with the wear of its lanes (vertex colours, on the plain texture): the oil that drips down the middle of each one,
+    // between the wheels that keep the sides clean, and the dirt along the kerb; and the age of the street, from the black of the new asphalt to the grey of the
+    // old one. At the junctions, where other streets lie over it, all of them have the same plain tone. The alleys and the steep streets of the
+    // old quarters (RoadAtlas: e.setts) are paved with granite setts between one junction and the next, in rows across the street.
+    static WORN = {
+        plain: 0.88, fade: 8, kerb: 0.86,
+        tones: { lane: [1, 0.84], bus_lane: [1, 0.78], parking: [0.93], bay: [0.93] },      // [where the wheels run, the middle]
+        ages: [0.8, 1],
+    };
+    _street(e, y, uv, max) {
+        const W = WorldBuilder.WORN, hw = e.w / 2, [a, b, reach] = this._worn(e), age = W.ages[0] + (W.ages[1] - W.ages[0]) * CityGrid.textRand(e.street || '');
+        const mouth = Config.city.cornerRadius;                                         // (the setts start where the rounded corners end)
+        if (e.setts && b - a > 3 * mouth) {
+            for (const [s0, s1] of [[0, a + mouth], [b - mouth, e.len]]) this._ribbon(e, s0, s1, [[hw, W.plain], [-hw, W.plain]], y, 'asphalt', uv, max);
+            this._ribbon(e, a + mouth, b - mouth, [[hw, W.kerb], [hw - 0.6, 1], [0.6 - hw, 1], [-hw, W.kerb]], y, 'sett', (s, l) => [l / 4, s / 4], max);
+            return;
+        }
+        const V = WorldBuilder.VERGE, edge = this._verged(e) ? V.dust : 0, L = [[hw, W.kerb * age]];
+        if (edge) L.push([hw - edge, W.kerb * age]);
+        for (const s of e.sec.strips) {
+            const T = W.tones[s.kind];
+            if (!T) continue;
+            for (const [r, tone] of [[s.r0, T[0]], ...(T.length > 1 ? [[(s.r0 + s.r1) / 2, T[1]]] : []), [s.r1, T[0]]]) if (-r < L[L.length - 1][0] - 0.12 && r < hw - edge - 0.12) L.push([-r, tone * age]);
+        }
+        if (edge) L.push([edge - hw, W.kerb * age]);
+        L.push([-hw, W.kerb * age]);
+        const fade = (s) => Math.max(0, Math.min(1, (s - a) / reach, (b - s) / reach));
+        this._ribbon(e, 0, e.len, L, y, 'asphalt', uv, edge ? V.step : max, fade, edge || reach > 0.5 ? [a, a + reach, b - reach, b] : []);
+    }
+    // Where the wear of a street starts and ends (past its junctions), and the metres it takes to come in.
+    _worn(e) {
+        const whole = this._verged(e), a = whole ? e.cutA : Math.min(e.cutA, e.len / 2), b = whole ? e.len - e.cutB : Math.max(e.len - e.cutB, e.len / 2);
+        return [a, b, Math.min(WorldBuilder.WORN.fade, (b - a) / 3)];
+    }
+
+    // THE EARTH ALONG AN ASPHALT ROAD OF THE COUNTRY: full at the edge of the road, it thins out to both sides, over the grass (`reach` m) and over the
+    // side of the road (`dust` m), where the wheels do not sweep it. The road has a row of points every `step` m and a column at `dust` from its sides,
+    // and the earth has the same ones: laid on the slope, both are cut at the same places and one never comes out through the other.
+    static VERGE = { reach: 1.1, dust: 0.4, step: 4 };
+    _verged(e) { const C = RoadPlan.CLASS[e.cls]; return C.kind === 'rural' && C.surface === 'asphalt' && !e.layer && e.len - e.cutB > e.cutA + 1; }
+
+    // Along both sides of `e`; a piece whose outer side falls on what `skip` says is left out.
+    _verge(e, uv, skip) {
+        const V = WorldBuilder.VERGE, hw = e.w / 2, [s0, s1, fade] = this._worn(e), P = this._stations(e, s0, s1, V.step, [s0 + fade, s1 - fade]);
+        for (const k of [1, -1]) {
+            const L = [[hw + V.reach, 0], [hw, 1], [hw - V.dust, 0]].map(([l, alpha]) => [l * k, alpha]).sort((a, b) => b[0] - a[0]), out = (hw + V.reach) * k;
+            const row = (Q) => L.map(([l, alpha]) => { const x = Q.x + Q.lx * l, z = Q.z + Q.lz * l; return { p: [x, 0.03, z], uv: uv(x, z), tone: 1, alpha }; });
+            let run = [];
+            for (let i = 0; i + 1 < P.length; i++) {
+                const [a, b] = [P[i], P[i + 1]];
+                if (skip((a.x + a.lx * out + b.x + b.lx * out) / 2, (a.z + a.lz * out + b.z + b.lz * out) / 2)) { this._rows('blend_earth', run); run = []; continue; }
+                if (!run.length) run.push(row(a));
+                run.push(row(b));
+            }
+            this._rows('blend_earth', run);
         }
     }
 
@@ -401,8 +445,8 @@ class WorldBuilder {
         // Faixa ao longo da linha P ([x, z]; closed = polígono): da linha (alfa 1) até w para o lado `side` (+1 = à esquerda de quem anda
         // de P[i] para P[i+1]), na altura y. Normais dos vértices em esquadria: as faixas de dois lados se encontram nas quinas.
         // skip(x, z): pula o trecho cuja ponta cai ali (água, outra via). shade(x, z): tom do relevo (o mesmo do piso de baixo).
-        // g0: o degradê na própria linha (< 1: nem ali é cheio — só manchas, onde o ruído ajuda).
-        const strip = (key, P, closed, side, w, y, uv, skip = null, shade = null, g0 = 1) => {
+        // g0: o degradê na própria linha (< 1: nem ali é cheio — só manchas, onde o ruído ajuda); g1: na ponta.
+        const strip = (key, P, closed, side, w, y, uv, skip = null, shade = null, g0 = 1, g1 = 0) => {
             const n = P.length, E = closed ? n : n - 1;
             if (E < 1) return;
             const en = [];
@@ -421,87 +465,68 @@ class WorldBuilder {
                 const A = [a[0], y, a[1]], B = [b[0], y, b[1]], A2 = [a[0] + na[0] * w, y, a[1] + na[1] * w], B2 = [b[0] + nb[0] * w, y, b[1] + nb[1] * w];
                 if (skip && skip((A2[0] + B2[0]) / 2, (A2[2] + B2[2]) / 2)) continue;
                 const bt = this._batch(key, a[0], a[1]);
-                bt.tri(A, B, B2, up, [U(A), U(B), U(B2)], [col(A, g0), col(B, g0), col(B2, 0)]);
-                bt.tri(A, B2, A2, up, [U(A), U(B2), U(A2)], [col(A, g0), col(B2, 0), col(A2, 0)]);
+                bt.tri(A, B, B2, up, [U(A), U(B), U(B2)], [col(A, g0), col(B, g0), col(B2, g1)]);
+                bt.tri(A, B2, A2, up, [U(A), U(B2), U(A2)], [col(A, g0), col(B2, g1), col(A2, g1)]);
             }
         };
         const area = (P) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
         const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
         const wet = (x, z) => MapGeo.waterDepth(x, z) > 0;
 
-        // QUARTEIRÕES: o piso aberto (parque, mata, praia) espalha sobre a rua, no pé do meio-fio; o quintal e a praça da pegada, sobre a
-        // calçada. Grama: por dentro, a beirada gasta de terra.
-        const SP = { grass: ['blend_grass', 0.6], sand: ['blend_sand', 1.4], earth: ['blend_earth', 0.6] };
+        // City blocks: only beach sand spills over the sidewalk around it (grass is held by its kerb).
         for (const blk of CityGrid.blocks) {
-            const g = SP[blk.ground];
-            if (!g || blk.organic) continue;
-            let P, y0, yOut;
-            if (blk.open) {
-                const [x0, z0, x1, z1] = blk.slab;
-                if (blk.poly) P = blk.poly.map((p) => [p[0], p[1]]);
-                else if ((blk.r || 0) > 0.5) { P = []; for (const c of this._roundCorners(x0, z0, x1, z1, blk.r)) for (const p of c.pts) P.push([p[0], p[1]]); }
-                else P = rect(x0, z0, x1, z1);
-                y0 = h; yOut = 0.032;
-            } else if (blk.poly && blk.footPoly) { P = blk.footPoly.map((p) => [p[0], p[1]]); y0 = h; yOut = h + 0.012; }
-            else if (blk.foot) { P = rect(...blk.foot); y0 = 0.1; yOut = h + 0.012; }
-            else continue;
-            if (P.length < 3) continue;
-            const out = area(P) > 0 ? -1 : 1;                                               // (lado de fora do polígono)
-            strip(g[0], P, true, out, g[1], yOut, uvC, wet);
-            if (blk.ground === 'grass') strip('blend_earth', P, true, -out, 1.2, y0 + 0.012, uvC, null, null, 0.62);      // (a borda pisada do gramado: terra marrom — a vermelha é só das estradas da roça)
+            if (blk.ground !== 'sand' || blk.organic) continue;
+            for (const R of CityGrid.groundOf(blk).rooms) strip('blend_sand', R, true, -1, 1.4, h + 0.012, uvC, wet);
         }
 
         // ESTRADAS DO INTERIOR E RUAS DE TERRA DA FAVELA: o acostamento (terra batida; na trilha, a terra dela) entra no mato dos dois
-        // lados num degradê largo (a terra rareando sobre a grama). (O asfalto fica com a faixa estreita de sempre.)
-        const SH = { dirt: ['blend_dirt', 2.6, false], earth: ['blend_earth', 2.2, true], asphalt: ['blend_earth', 1.0, false] };      // (acostamento do asfalto: terra marrom)
+        // lados num degradê largo (a terra rareando sobre a grama). (A do asfalto, mais estreita: _verge.)
+        // (The verge is cut wherever the road is and comes in over its side by `lap`: on a slope or in a bend, two edges cut at different places left slits between them.)
+        const SH = { dirt: ['blend_dirt', 2.6, false, 0.3], earth: ['blend_earth', 2.2, true, 0.3] };
         const shade = (x, z) => WorldMap.shadeAt(x, z);
-        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY || !!CityGrid._blockAtPoint(x, z);
-        // (rua da favela: os quarteirões 'organic' cobrem o morro todo — ali a terra espalha mesmo; só a cidade de verdade corta)
-        const cityF = (x, z) => { if (wet(x, z) || RoadPlan.onPavement(x, z) || WorldMap.biomeAt(x, z) === WorldMap.B.CITY) return true; const b = CityGrid._blockAtPoint(x, z); return !!b && !b.organic; };
-        const tmp = {};
+        const bare = new Uint8Array(WorldMap.nx * WorldMap.nz), onBare = (x, z) => bare[WorldMap.index(x, z)] === 1;                      // (the ground of the favelas: Favelas.groundBoxes)
+        for (const F of typeof Favelas === 'undefined' ? [] : Favelas.built) for (const b of F.groundBoxes) for (let x = b[0] + 2; x < b[2]; x += Config.world.cell) bare[WorldMap.index(x, (b[1] + b[3]) / 2)] = 1;
+        // (The blocks of a favela, 'organic', cover the whole hill, woods and all: earth does spread there. Only the real city holds it.)
+        const yard = (x, z) => (RuralPlan.forecourts || []).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);      // (a filling station, with the lawn in front of it)
+        const paved = (x, z) => { const b = CityGrid._blockAtPoint(x, z); return WorldMap.biomeAt(x, z) === WorldMap.B.CITY || (!!b && !b.organic) || yard(x, z); };
+        const city = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || (!onBare(x, z) && paved(x, z)), cityF = (x, z) => wet(x, z) || RoadPlan.onPavement(x, z) || paved(x, z);
         for (const e of RoadPlan.edges) {
             const C = RoadPlan.CLASS[e.cls];
             if (!C || (C.kind !== 'rural' && C.kind !== 'favela') || e.layer) continue;
+            if (this._verged(e)) this._verge(e, uvR, city);
             const S = SH[C.surface];
             if (!S) continue;
-            const hw = e.w / 2, s0 = e.cutA, s1 = e.len - e.cutB;
+            const [key, reach, tinted, lap] = S, l = e.w / 2 - lap, s0 = e.cutA, s1 = e.len - e.cutB;
             if (s1 <= s0 + 1) continue;
-            const n = Math.max(1, Math.ceil((s1 - s0) / 3)), Lf = [], Rt = [];
-            for (let k = 0; k <= n; k++) {
-                const s = s0 + (s1 - s0) * k / n;
-                let x, z, tx, tz;
-                if (e.pts) { RoadPlan.at(e, s, tmp); x = tmp.x; z = tmp.z; tx = tmp.tx; tz = tmp.tz; }
-                else if (e.v) { x = e.a.x; z = e.a.z + s; tx = 0; tz = 1; }
-                else { x = e.a.x + s; z = e.a.z; tx = 1; tz = 0; }
-                Lf.push([x - tz * hw, z + tx * hw]); Rt.push([x + tz * hw, z - tx * hw]);
-            }
+            const P = this._stations(e, s0, s1, 3), side = (k) => P.map((p) => [p.x + p.lx * l * k, p.z + p.lz * l * k]);
             const sk = C.kind === 'favela' ? cityF : city;
-            strip(S[0], Lf, false, 1, S[1], 0.03, uvR, sk, S[2] ? shade : null);
-            strip(S[0], Rt, false, -1, S[1], 0.03, uvR, sk, S[2] ? shade : null);
+            for (const k of [1, -1]) strip(key, side(k), false, k, reach + lap, 0.03, uvR, sk, tinted ? shade : null);
         }
+        // The bare ground of the favelas ends in the grass as trodden earth does, not along the sides of its cells: a strip all round it, by the
+        // middle of each side (that cuts the corners of the steps), full on the inside and thinning out over the grass.
+        for (const P of this._outline(bare)) { strip('blend_earth', P, true, 1, 1.5, 0.026, uvC, null, shade, 1, 1); strip('blend_earth', P, true, -1, 3.4, 0.026, uvC, cityF, shade); }
     }
 
-    // Anel de calçada em volta das rotatórias, nos cantos da orla (CityGrid.roundAprons): topo entre os dois arcos e meio-fio em volta.
-    _roundAprons() {
-        const h = Config.city.curbHeight, up = [0, 1, 0], uv = (p) => [p[0] / 4, -p[1] / 4], z3 = [[0, 0], [0, 0], [0, 0]];
-        for (const ap of CityGrid.roundAprons || []) {
-            const I = ap.inner, O = ap.outer, sw = this._batch('sidewalk', I[0][0], I[0][1]), cb = this._batch('curb', I[0][0], I[0][1]);
-            for (let k = 0; k + 1 < I.length; k++) {
-                sw.tri([I[k][0], h, I[k][1]], [O[k][0], h, O[k][1]], [O[k + 1][0], h, O[k + 1][1]], up, [uv(I[k]), uv(O[k]), uv(O[k + 1])]);
-                sw.tri([I[k][0], h, I[k][1]], [O[k + 1][0], h, O[k + 1][1]], [I[k + 1][0], h, I[k + 1][1]], up, [uv(I[k]), uv(O[k + 1]), uv(I[k + 1])]);
-            }
-            const loop = I.concat(O.slice().reverse());
-            let area = 0;
-            for (let k = 0; k < loop.length; k++) { const p = loop[k], q = loop[(k + 1) % loop.length]; area += p[0] * q[1] - q[0] * p[1]; }
-            if (area < 0) loop.reverse();                                                     // anti-horário: a normal (dz, -dx) aponta para fora
-            for (let k = 0; k < loop.length; k++) {
-                const p = loop[k], q = loop[(k + 1) % loop.length], dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz);
-                if (l < 1e-3) continue;
-                const nn = [dz / l, 0, -dx / l];
-                cb.tri([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], nn, z3);
-                cb.tri([p[0], 0, p[1]], [q[0], h, q[1]], [p[0], h, p[1]], nn, z3);
-            }
+    // The outlines of the cells marked in `mask` (a cell of the map each), as closed lines [x, z] through the middle of every side, the marked
+    // ground on the left.
+    _outline(mask) {
+        const { nx, nz } = WorldMap, W = Config.world, c = W.cell, w = nx + 1, next = new Map(), out = [], at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : mask[j * nx + i]);
+        const side = (a, b) => { if (next.has(a)) next.get(a).push(b); else next.set(a, [b]); };
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+            if (!at(i, j)) continue;
+            const k = j * w + i;
+            if (!at(i, j - 1)) side(k, k + 1);
+            if (!at(i + 1, j)) side(k + 1, k + 1 + w);
+            if (!at(i, j + 1)) side(k + 1 + w, k + w);
+            if (!at(i - 1, j)) side(k + w, k);
         }
+        const X = (k) => W.minX + (k % w) * c, Z = (k) => W.minZ + Math.floor(k / w) * c;
+        for (const [first, L] of next) while (L.length) {
+            const P = [];
+            for (let a = first; next.get(a).length;) { const b = next.get(a).pop(); P.push([(X(a) + X(b)) / 2, (Z(a) + Z(b)) / 2]); a = b; }
+            out.push(P);
+        }
+        return out;
     }
 
     // Curva larga de uma estrada (nó de 2 pernas com raio): faixa de asfalto em arco (quarto de coroa) entre a entrada e a saída.
@@ -521,48 +546,35 @@ class WorldBuilder {
         }
     }
 
-    // Canteiro central das avenidas (classe 'ave'): divisória de concreto com meio-fio, entre os cruzamentos.
-    // (Sem grama nem palmeiras: o canteiro faz parte da pista e vegetação é proibida em via.)
-    // Num RETORNO o canteiro abre um vão (n.uturn.gap); perto de uma ROTATÓRIA começa depois da faixa de pedestres.
+    // The strips in the middle of the avenues: granite kerb and grass (paved when short).
     _medians() {
-        const h = Config.city.curbHeight;
-        const end = (n, cut) => n.uturn ? n.uturn.gap / 2 : (n.round ? cut + 9.5 : cut + 3);
+        for (const M of CityGrid.medians) for (const T of this._kerb(M.poly, M.foot)) {
+            const paved = PolyKit.length(M.axis) < 14;
+            this._fill(paved ? 'sidewalk' : 'open_grass', T, Config.city.curbHeight, paved ? this._uvAlong(M.poly) : (x, z) => [x / 4, -z / 4]);
+        }
+    }
+
+    // CONCRETE BARRIER between the two ways of an expressway (RoadAtlas: the `barrier` strip of its section), in modules of 4 u, from one
+    // end of the street to the other. The viaducts and the bridges, up in the air, have theirs in _viaducts and _bridges.
+    static BARRIER = { h: 0.82, half: 0.3, module: 4 };
+    _barriers() {
+        const B = WorldBuilder.BARRIER, P = {}, Q = {};
         for (const e of RoadPlan.edges) {
-            if (e.cls !== 'ave') continue;
-            const mw = RoadPlan.CLASS.ave.median / 2;
-            if (e.free) {                                                               // via livre: canteiro ao longo da polilinha
-                const s0 = end(e.a, e.cutA), s1 = e.len - end(e.b, e.cutB);
-                if (s1 <= s0 + 1) continue;
-                this._ribbon(e, s0, s1, -mw, mw, h, 'open_concrete', (s, l, x, z) => [x / 4, -z / 4]);
-                const cb = this._batch('curb', e.a.x, e.a.z), z3 = [[0, 0], [0, 0], [0, 0]];
-                const side = (l, sgn) => {                                              // meio-fio (paredes) dos dois lados e nas pontas
-                    for (let s = s0; s < s1 - 0.01; s += 6) {
-                        const s2 = Math.min(s1, s + 6), A = RoadPlan.at(e, s), B = RoadPlan.at(e, s2);
-                        const p = [A.x - A.tz * l, A.z + A.tx * l], q = [B.x - B.tz * l, B.z + B.tx * l], nn = [-A.tz * sgn, 0, A.tx * sgn];
-                        cb.tri([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], nn, z3); cb.tri([p[0], 0, p[1]], [q[0], h, q[1]], [p[0], h, p[1]], nn, z3);
-                    }
-                };
-                side(mw, 1); side(-mw, -1);
-                for (const [s, sgn] of [[s0, -1], [s1, 1]]) {
-                    const A = RoadPlan.at(e, s), p = [A.x - A.tz * mw, A.z + A.tx * mw], q = [A.x + A.tz * mw, A.z - A.tx * mw], nn = [A.tx * sgn, 0, A.tz * sgn];
-                    cb.tri([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], nn, z3); cb.tri([p[0], 0, p[1]], [q[0], h, q[1]], [p[0], h, p[1]], nn, z3);
-                }
-                continue;
+            if (!e.express || e.layer || !e.sec.mid || e.sec.mid.kind !== 'barrier') continue;
+            const end = (n) => (n.round ? n.round.R + 2 : 0), s0 = end(e.a), s1 = e.len - end(e.b), n = Math.max(1, Math.round((s1 - s0) / B.module)), L = (s1 - s0) / n;
+            for (let k = 0; k < n; k++) {
+                RoadPlan.at(e, s0 + k * L, P); RoadPlan.at(e, s0 + (k + 1) * L, Q);
+                const x = (P.x + Q.x) / 2, z = (P.z + Q.z) / 2, len = hypot(Q.x - P.x, Q.z - P.z), tx = (Q.x - P.x) / len, tz = (Q.z - P.z) / len;
+                RoadArt.jersey(this._batch('trim', x, z), x, z, tx, tz, len - 0.04);
+                this._colliderRot(`barreira_${Math.round(x)}_${Math.round(z)}`, x, z, B.half * 2, len, B.h, Math.atan2(tx, tz));
+                const ex = Math.abs(tx) * len / 2 + Math.abs(tz) * B.half, ez = Math.abs(tz) * len / 2 + Math.abs(tx) * B.half;
+                CityGrid.addObstacles([{ x0: x - ex, z0: z - ez, x1: x + ex, z1: z + ez, h: B.h, vault: true }]);
             }
-            let x0, x1, z0, z1;
-            if (e.v) { x0 = e.a.x - mw; x1 = e.a.x + mw; z0 = e.a.z + end(e.a, e.cutA); z1 = e.b.z - end(e.b, e.cutB); }
-            else { z0 = e.a.z - mw; z1 = e.a.z + mw; x0 = e.a.x + end(e.a, e.cutA); x1 = e.b.x - end(e.b, e.cutB); }
-            if (x1 <= x0 + 1 || z1 <= z0 + 1) continue;
-            this._batch('open_concrete', x0, z0).top(x0, z0, x1, z1, h, (x, z) => [x / 4, -z / 4]);
-            this._batch('curb', x0, z0).walls(x0, z0, x1, z1, 0, h, () => [0, 0]);
         }
     }
 
     // Túneis (CityGrid._planTunnels): maciço de pedra sobre a pista, com portais de concreto nas duas bocas.
     _tunnels() {
-        // (RELEVO de verdade: a serra tem altura na tela e a estrada sobe e desce por ela — o maciço do túnel, feito para o mapa plano,
-        // ficava flutuando 7 m acima da pista como uma laje de pedra por cima do morro e cobria o asfalto: sem túnel)
-        if (typeof Relief !== 'undefined' && Relief.on) return;
         const rock = [0.42, 0.4, 0.37], rockD = [0.3, 0.28, 0.26], conc = [0.62, 0.61, 0.58], dark = [0.05, 0.05, 0.07], H = 7;
         for (const t of RoadPlan.tunnels || []) {
             if (t.free) { this._tunnelFree(t, H, rock, rockD, conc, dark); continue; }
@@ -637,49 +649,77 @@ class WorldBuilder {
         this.colliders.push({ name, x: cx, z: cz, rotY, sx, sy: h, sz, mask });
     }
 
-    // VIADUTOS: tabuleiro elevado (rampas nas pontas), pista com faixas, guarda-corpos e pilares. O tabuleiro cobre as ruas que
-    // passam por baixo; os carros daqui de cima sobem junto (Vehicle.syncVisual) e ficam em outra camada de colisão.
+    // THE VIADUCTS: deck, parapets, the barrier in the middle, pillars. The deck starts where the street ends and climbs (RoadPlan.elevAt);
+    // while there is no room to walk under it (RoadPlan.deckFoot), the ramp is solid, with walls on the sides. The physics is flat: from
+    // 2.2 u of height on, the cars up there are on layer 1 (Vehicle) and only see the parapets of that layer.
     _viaducts() {
-        const conc = [0.6, 0.6, 0.58], rail = [0.72, 0.72, 0.7], dark = [0.25, 0.26, 0.29], stripe = [0.8, 0.65, 0.2];
+        const conc = [0.6, 0.6, 0.58], rail = [0.68, 0.68, 0.66], dark = [0.25, 0.26, 0.29], STEP = 4, { slab: SLAB, clear: CLEAR } = RoadPlan.DECK;
         for (const e of RoadPlan.viaducts || []) {
             if (!e.v) continue;
-            const hw = e.w / 2, SW = 1.2, xk = e.a.x, H = e.elev, R = e.ramp, L = e.len;
-            const yAt = (z) => { const s = z - e.a.z; return Math.max(0, Math.min(H, s / R * H, (L - s) / R * H)); };
-            const z0 = e.a.z + e.a.hwEW, z1 = e.b.z - e.b.hwEW, step = 4;
+            const { foot, side: out } = RoadPlan.deckFoot(e), hw = e.w / 2, xk = e.a.x, z0 = e.a.z, z1 = e.b.z, fa = z0 + foot, fb = z1 - foot;
+            const elev = (z) => RoadPlan.rampH(e, z - z0), yAt = (z) => elev(z) + 0.02;
             // Quem passa por baixo vê sumir o trecho do tabuleiro em cima dele (trechos de 12 u, ativados a até 9 u): pista, viga,
             // muretas e cabeçote do pilar; o pilar fica. Nas rampas, baixas demais para passar por baixo, nada some.
-            const xw = Math.max(hw + SW, 5) + 0.2;
             for (let zs = z0; zs < z1 - 0.01; zs += 12) {
-                const ze = Math.min(z1, zs + 12), yc = Math.min(yAt(zs), yAt(ze)) + 0.2 - 1.6;
-                if (yc > 2.2) RoofCut.add([xk - xw, zs, xk + xw, ze], [xk - xw - 1, zs - 9, xk + xw + 1, ze + 9], yc, yc);
+                const ze = Math.min(z1, zs + 12), yc = Math.min(yAt(zs), yAt(ze)) - 1.6;
+                if (yc > CLEAR) RoofCut.add([xk - out - 0.2, zs, xk + out + 0.2, ze], [xk - out - 1.2, zs - 9, xk + out + 1.2, ze + 9], yc, yc);
             }
-            for (let z = z0; z < z1 - 0.01; z += step) {
-                const zb = Math.min(z1, z + step), ya = yAt(z) + 0.2, yb = yAt(zb) + 0.2;
-                const bt = this._batch('xroad', xk, z);
-                // pista (quad inclinado nas rampas) com o UV da rua; calçadinha lateral e muretas em caixas escalonadas
-                bt.quad([xk - hw, yb, zb], [xk + hw, yb, zb], [xk - hw, ya, z], [xk + hw, ya, z], [0, 1, 0], [[z / 8 * 0 + zb / 8, 0], [zb / 8, 1], [z / 8, 0], [z / 8, 1]]);
-                const tr = this._batch('xtrim', xk, z), ym = Math.max(ya, yb), yn = Math.min(ya, yb);
-                // viga sob a pista: topo abaixo do ponto MAIS BAIXO do degrau (com o mais alto, nas rampas a viga furava o asfalto
-                // na metade de baixo de cada degrau de 4 u — faixas cinza atravessando a pista)
-                tr.solid(xk - hw - SW, z, xk + hw + SW, zb, yn - 1.0, yn - 0.12, conc);
-                for (const s of [-1, 1]) {
-                    const rx = xk + s * (hw + SW * 0.5);
-                    tr.solid(rx - SW * 0.5, z, rx + SW * 0.5, zb, ym - 0.12, ym + 1.0, rail);                                 // mureta
-                    tr.solid(rx - SW * 0.5 - 0.02, z, rx + SW * 0.5 + 0.02, zb, ym + 0.92, ym + 1.0, stripe);
-                }
+            for (let z = z0; z < z1 - 0.01;) {
+                let zb = Math.min(z1, z + STEP, ...[fa, fb].filter((f) => f > z + 0.01));
+                while (zb < z1 - 0.01 && elev(z) === e.elev && elev(Math.min(z1, zb + STEP)) === e.elev && zb - z < 48) zb = Math.min(z1, zb + STEP);      // (the level part: longer pieces)
+                const ya = yAt(z), yb = yAt(zb), tr = this._batch('xtrim', xk, z), solid = zb < fa + 0.01 || z > fb - 0.01;
+                this._batch('xroad', xk, z).quad([xk - hw, yb, zb], [xk + hw, yb, zb], [xk - hw, ya, z], [xk + hw, ya, z], [0, 1, 0], [[(xk - hw) / 4, -zb / 4], [(xk + hw) / 4, -zb / 4], [(xk - hw) / 4, -z / 4], [(xk + hw) / 4, -z / 4]]);
+                this._beam(tr, true, z, zb, xk - out, xk + out, solid ? 0 : ya - SLAB, ya - 0.05, solid ? 0 : yb - SLAB, yb - 0.05, conc);
+                for (const s of [-1, 1]) this._beam(tr, true, z, zb, xk + (s < 0 ? -out : hw), xk + (s < 0 ? -hw : out), ya - 0.06, ya + 0.9, yb - 0.06, yb + 0.9, rail);
+                this._deckBarrier(tr, [xk, ya, z], [xk, yb, zb], rail);
+                z = zb;
             }
             // Pilares a cada 28 u onde o tabuleiro já está alto.
             for (let zp = z0 + 14; zp < z1 - 8; zp += 28) {
-                const z = [0, 4, -4, 8, -8, 12].map((d) => zp + d).find((q) => !RoadPlan.onAsphalt(xk + 7, q, 1.2) && !RoadPlan.onAsphalt(xk - 7, q, 1.2)) || zp, y = yAt(z);      // (fora da rua que passa por baixo)
-                if (y < 1.4) continue;
+                const z = [0, 4, -4, 8, -8, 12].map((d) => zp + d).find((q) => !RoadPlan.onAsphalt(xk + 7, q, 1.2) && !RoadPlan.onAsphalt(xk - 7, q, 1.2)) || zp, y = yAt(z) - SLAB;      // (fora da rua que passa por baixo)
+                if (y < CLEAR + 0.4) continue;
                 const tr = this._batch('xtrim', xk, z);
-                tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.8, dark);
-                tr.solid(xk - 5, z - 0.9, xk + 5, z + 0.9, y - 1.4, y - 0.8, conc);                                          // cabeçote do pilar
+                tr.solid(xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, 0, y - 0.6, dark);
+                tr.solid(xk - hw + 0.6, z - 0.9, xk + hw - 0.6, z + 0.9, y - 0.6, y, conc);                                   // cabeçote do pilar
                 CityGrid.addObstacles([{ x0: xk - 0.9, z0: z - 0.9, x1: xk + 0.9, z1: z + 0.9, h: y }]);
                 this._collider('via_pil', xk - 0.9, z - 0.9, xk + 0.9, z + 0.9, y);
             }
-            // Guarda-corpos físicos (só a camada do viaduto colide com eles).
-            for (const s of [-1, 1]) { const rx = xk + s * (hw + SW * 0.5); this._collider('via_rail', rx - SW * 0.5, z0 + 40, rx + SW * 0.5, z1 - 40, 1.0, 2); }
+            // The walls of the solid foot stand on the ground: one on each side, the barrier, and one across, under the deck. From where
+            // the cars change layer on, the parapets and the barrier are only for who is up there.
+            const high = 2.2 / e.elev * e.ramp - 2.5;
+            for (const [za, zb, across] of [[z0, fa, fa - 0.3], [fb, z1, fb]]) {
+                const W = [[xk - out, za, xk - hw, zb], [xk + hw, za, xk + out, zb], [xk - 0.3, za, xk + 0.3, zb], [xk - out, across, xk + out, across + 0.3]];
+                for (const [x0, a, x1, b] of W) { CityGrid.addObstacles([{ x0, z0: a, x1, z1: b, h: 1.2 }]); this._collider('via_foot', x0, a, x1, b, 1.2); }
+            }
+            for (const [x0, x1] of [[xk - out, xk - hw], [xk - 0.3, xk + 0.3], [xk + hw, xk + out]]) this._collider('via_rail', x0, z0 + high, x1, z1 - high, 1.0, 2);
+        }
+    }
+
+    // A box along the x axis (alongZ: the z axis) from a to b, between `lo` and `hi` across it, with the bottom and the top inclined: heights
+    // A0 to A1 at a, B0 to B1 at b.
+    _beam(bt, alongZ, a, b, lo, hi, A0, A1, B0, B1, col) {
+        const uv = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        const face = (A, B, C, D, n) => {
+            if (!alongZ) { bt.quad(A, B, C, D, n, uv, col); return; }
+            const T = ([l, y, c]) => [c, y, l];                                              // (the mirror image: left and right change places)
+            bt.quad(T(B), T(A), T(D), T(C), T(n), uv, col);
+        };
+        face([a, A1, hi], [b, B1, hi], [a, A1, lo], [b, B1, lo], [0, 1, 0]);
+        face([a, A0, lo], [b, B0, lo], [a, A0, hi], [b, B0, hi], [0, -1, 0]);
+        face([b, B1, hi], [a, A1, hi], [b, B0, hi], [a, A0, hi], [0, 0, 1]);
+        face([a, A1, lo], [b, B1, lo], [a, A0, lo], [b, B0, lo], [0, 0, -1]);
+        face([b, B1, lo], [b, B1, hi], [b, B0, lo], [b, B0, hi], [1, 0, 0]);
+        face([a, A1, hi], [a, A1, lo], [a, A0, hi], [a, A0, lo], [-1, 0, 0]);
+    }
+
+    // One module of the concrete barrier on a deck, from p to q ([x, y, z], along x or z): the foot and the narrow top follow the ramp.
+    _deckBarrier(bt, p, q, col) {
+        const alongX = Math.abs(q[0] - p[0]) > Math.abs(q[2] - p[2]), at = (o, l, h) => (alongX ? [o[0], o[1] + h, o[2] + l] : [o[0] + l, o[1] + h, o[2]]), z3 = [[0, 0], [0, 0], [0, 0]];
+        const shape = [[-0.3, 0], [-0.3, 0.09], [-0.13, 0.34], [-0.09, 0.82], [0.09, 0.82], [0.13, 0.34], [0.3, 0.09], [0.3, 0]];
+        for (let k = 0; k + 1 < shape.length; k++) {
+            const [l0, h0] = shape[k], [l1, h1] = shape[k + 1], d = hypot(l1 - l0, h1 - h0), side = -(h1 - h0) / d, up = (l1 - l0) / d, N = alongX ? [0, up, side] : [side, up, 0];
+            const a = at(p, l0, h0), b = at(q, l0, h0), c = at(q, l1, h1), e = at(p, l1, h1);
+            bt.tri(a, b, c, N, z3, col); bt.tri(a, c, e, N, z3, col);
         }
     }
 
@@ -691,7 +731,7 @@ class WorldBuilder {
     // Quem nada ou navega por baixo vê sumir o vão em cima dele (RoofCut nos 'b…').
     // Mureta: obstáculo pulável (cai na água) que quem está na água atravessa por baixo; na física, camada 8 (barco não bate).
     _bridges() {
-        const h = 0.22, SLAB = 1.1;
+        const h = 0.22, SLAB = 1.1, END = 3;                                               // END: the barrier in the middle stops short of the junctions
         const conc = [0.62, 0.62, 0.6], under = [0.42, 0.42, 0.41], dark = [0.2, 0.22, 0.26], paint = [0.78, 0.62, 0.18];
         const uv0 = [[0, 0], [0, 0], [0, 0], [0, 0]];
         // caixa com o fundo e o topo inclinados ao longo de x (A0/A1 em x = a; B0/B1 em x = b)
@@ -705,9 +745,10 @@ class WorldBuilder {
         };
         for (const e of RoadPlan.edges) {
             if (e.cls !== 'bridge') continue;
-            const hw = e.w / 2, SW = 3;
-            const x0 = e.a.x + (e.v ? 0 : e.a.hwNS), x1 = e.b.x - (e.v ? 0 : e.b.hwNS);
+            const hw = e.w / 2, SW = CityGrid.BRIDGE_WALK;
             if (e.v) continue;                                                            // (as pontes do plano são todas L-O)
+            const x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB;
+            const from = (s) => e.a.x + e.walk[0][s > 0 ? 0 : 1], to = (s) => e.b.x - e.walk[1][s > 0 ? 0 : 1];      // (the sidewalks and their parapets, on the side s: north 1, south -1)
             const zm = e.a.z, yAt = (x) => (typeof Relief !== 'undefined' ? Relief.deck(x, zm) : 0) + h;
             const zw = hw + SW + 0.6;
             for (let xs = x0; xs < x1 - 0.01; xs += 12) {
@@ -720,19 +761,22 @@ class WorldBuilder {
                 let b = Math.min(x1, a + 4);
                 while (b < x1 - 0.01 && flat(a, Math.min(x1, b + 4)) && b - a < 48) b = Math.min(x1, b + 4);      // (trecho plano: peças maiores)
                 const ya = yAt(a), yb = yAt(b);
-                const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 8, ((zm + hw) - z) / e.w];
+                const road = this._batch('broad', a, zm), uvR = (x, z) => [x / 4, -z / 4];
                 road.quad([a, ya, zm + hw], [b, yb, zm + hw], [a, ya, zm - hw], [b, yb, zm - hw], [0, 1, 0], [uvR(a, zm + hw), uvR(b, zm + hw), uvR(a, zm - hw), uvR(b, zm - hw)]);
                 for (const s of [-1, 1]) {
-                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4];
-                    this._batch('bsidewalk', a, zm).quad([a, ya + 0.02, zb], [b, yb + 0.02, zb], [a, ya + 0.02, za], [b, yb + 0.02, za], [0, 1, 0], [uvS(a, zb), uvS(b, zb), uvS(a, za), uvS(b, za)]);
+                    const za = s < 0 ? zm - hw - SW : zm + hw, zb = s < 0 ? zm - hw : zm + hw + SW, uvS = (x, z) => [x / 4, z / 4], p = Math.max(a, from(s)), q = Math.min(b, to(s)), yp = yAt(p) + 0.02, yq = yAt(q) + 0.02;
+                    if (q > p + 0.01) this._batch('bsidewalk', a, zm).quad([p, yp, zb], [q, yq, zb], [p, yp, za], [q, yq, za], [0, 1, 0], [uvS(p, zb), uvS(q, zb), uvS(p, za), uvS(q, za)]);
                 }
                 const tr = this._batch('btrim', a, zm);
                 sbox(tr, a, b, zm - hw - SW, zm + hw + SW, ya - SLAB, ya - 0.04, yb - SLAB, yb - 0.04, under);                  // laje
                 for (const s of [-1, 1]) {
-                    const zc = zm + s * (hw + SW + 0.2);
-                    sbox(tr, a, b, zc - 0.2, zc + 0.2, ya - SLAB - 0.05, ya + 1.0, yb - SLAB - 0.05, yb + 1.0, conc);          // mureta (e a borda da laje)
-                    sbox(tr, a, b, zc - 0.21, zc + 0.21, ya + 0.95, ya + 1.02, yb + 0.95, yb + 1.02, paint);
+                    const zc = zm + s * (hw + SW + 0.2), p = Math.max(a, from(s)), q = Math.min(b, to(s)), yp = yAt(p), yq = yAt(q);
+                    if (q < p + 0.01) continue;
+                    sbox(tr, p, q, zc - 0.2, zc + 0.2, yp - SLAB - 0.05, yp + 1.0, yq - SLAB - 0.05, yq + 1.0, conc);          // mureta (e a borda da laje)
+                    sbox(tr, p, q, zc - 0.21, zc + 0.21, yp + 0.95, yp + 1.02, yq + 0.95, yq + 1.02, paint);
                 }
+                const p = Math.max(a, x0 + END), q = Math.min(b, x1 - END);
+                if (q > p + 0.01) this._deckBarrier(tr, [p, yAt(p), zm], [q, yAt(q), zm], conc);
                 a = b;
             }
             // Pilares (escuros) saindo da água, a cada 40 u, até o fundo da laje (com o cabeçote atravessado sob ela).
@@ -744,22 +788,22 @@ class WorldBuilder {
                 if (y > 1.2) tr.solid(x - 1.0, zm - hw - SW + 0.3, x + 1.0, zm + hw + SW - 0.3, y - 0.8, y, dark);              // cabeçote
             }
             // Colisão: muretas viram sólidos (a pé e de carro).
-            for (const s of [-1, 1]) {
-                const zc = zm + s * (hw + SW + 0.2);
+            for (const s of [-1, 0, 1]) {                                                 // (0: a barreira do meio)
+                const zc = zm + s * (hw + SW + 0.2), xa = s ? from(s) : x0 + END, xb = s ? to(s) : x1 - END;
                 // vault: dá para pular na água (Game._tryVault). bridgeRail: quem está NA ÁGUA passa por baixo (MapGeo.resolveCircle).
-                const r = { x0, z0: zc - 0.25, x1, z1: zc + 0.25, h: 1.0, vault: true, kind: 'bridgeRail', bridgeRail: true };
+                const r = { x0: xa, z0: zc - 0.25, x1: xb, z1: zc + 0.25, h: 1.0, vault: true, kind: 'bridgeRail', bridgeRail: true };
                 CityGrid.addObstacles([r]);
                 this._collider(`bridge_${zm}_${s}`, r.x0, r.z0, r.x1, r.z1, 1.2, 8);      // (camada 8: carro bate, barco passa por baixo — Boat._setLayer)
             }
         }
     }
 
-    // Postes de semáforo nos 4 cantos de cada cruzamento (as luzes são brilhos do TrafficSignals).
+    // Postes de semáforo nas esquinas de cada cruzamento com sinal (as luzes são brilhos do TrafficSignals).
     _signalPoles() {
         // (o semáforo em GLB: SignalProps monta quando o modelo chegar — game._preload; sem ele, o desenho de antes nas mesmas malhas)
         if (typeof PropGLB !== 'undefined' && PropGLB.on && typeof SignalProps !== 'undefined') {
             this.signalProps = new SignalProps(this);
-            for (const inter of CityGrid.intersections) for (const p of inter.poles) this.signalProps.add(p, inter.gen);
+            for (const inter of CityGrid.intersections) for (const p of inter.poles) this.signalProps.add(p);
             if (PropGLB.has('semaforo')) this.signalProps.build();
             return;
         }
@@ -769,118 +813,135 @@ class WorldBuilder {
                 // relevo: o poste inteiro RÍGIDO na altura do pé (o braço de ~5 m entortava acompanhando a ladeira e a caixa da lente saía
                 // torta e solta das luzes — TrafficSignals corrige a altura dos brilhos pela mesma conta)
                 MeshBatch.anchor = typeof Relief !== 'undefined' && Relief.on ? { h: Relief.at(p.x, p.z) } : null;
-                StreetFurniture.signal(trim, p, inter.gen);
+                StreetFurniture.signal(trim, p);
             }
             MeshBatch.anchor = null;
         }
     }
 
     // ------------------------------------------------------------- quarteirões
-    // Arcos de canto de um retângulo arredondado (CCW: SE, NE, NO, SO): { corners: [{ c: centro, pts: [..], K: canto reto, I: canto interno }], ... }
-    _roundCorners(x0, z0, x1, z1, r, M = 5) {
-        const spec = [[x1 - r, z0 + r, -90, x1, z0], [x1 - r, z1 - r, 0, x1, z1], [x0 + r, z1 - r, 90, x0, z1], [x0 + r, z0 + r, 180, x0, z0]];
-        return spec.map(([cx, cz, a, kx, kz]) => {
-            const pts = [];
-            for (let k = 0; k <= M; k++) { const t = (a + 90 * k / M) * Math.PI / 180; pts.push([cx + r * Math.cos(t), cz + r * Math.sin(t)]); }
-            return { c: [cx, cz], pts, K: [kx, kz] };
-        });
-    }
-
+    // THE GROUND OF THE CITY, one material per place: every block is a kerb (granite, with a concrete gutter at its foot), the sidewalk
+    // and what is inside it (CityGrid.groundOf); streets that border no block get a strip of sidewalk (CityGrid._edgeWalks). Nothing lies
+    // over anything else, except the asphalt of `_kerbFoot`, under the streets, where a rounded corner leaves an opening.
+    static KERB = { top: 0.17, gutter: 0.34, reach: 3.4 };
     _blocks() {
-        const h = Config.city.curbHeight, up = [0, 1, 0];
-        const uvTile = (tile) => (x, z) => [x / tile, -z / tile];
-        const cs = (x, z) => { const s = WorldMap.shadeAt(x, z); return [s, s, s]; };
-        const colAt = (shade, x, z) => (shade ? cs(x, z) : [1, 1, 1]);
-        const uvT = (p) => [p[0] / 4, -p[1] / 4];
-
-        // Laje com topo texturizado (batch `key`) e meio-fio em volta. shade: tinge pelo relevo (favela, que segue o morro).
-        const slab = (key, x0, z0, x1, z1, shade = false) => {
-            if (x1 <= x0 + 0.001 || z1 <= z0 + 0.001) return;
-            this._batch(shade ? key + '$' : key, x0, z0).top(x0, z0, x1, z1, h, uvTile(4), shade ? [cs(x0, z1), cs(x1, z1), cs(x0, z0), cs(x1, z0)] : undefined);
-            this._batch('curb', x0, z0).walls(x0, z0, x1, z1, 0, h, () => [0, 0]);
-        };
-
-        // Meio-fio ao longo de uma polilinha fechada (CCW): uma parede por segmento, voltada para fora.
-        const curbLoop = (pts, bx, bz) => {
-            const cb = this._batch('curb', bx, bz);
-            for (let i = 0; i < pts.length; i++) {
-                const p = pts[i], q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz) || 1, n = [dz / l, 0, -dx / l];
-                if (l < 1e-3) continue;
-                cb.tri([p[0], 0, p[1]], [q[0], 0, q[1]], [q[0], h, q[1]], n, [[0, 0], [0, 0], [0, 0]]);
-                cb.tri([p[0], 0, p[1]], [q[0], h, q[1]], [p[0], h, p[1]], n, [[0, 0], [0, 0], [0, 0]]);
-            }
-        };
-
-        // Quarteirão com cantos ARREDONDADOS. inner = null: laje inteira (parque, praia...). inner = [fx0,fz0,fx1,fz1]: só o anel
-        // de calçada em volta da pegada (a pegada/pátio é desenhada à parte). Preenche com asfalto o que sobra nos cantos.
-        const roundBlock = (key, s, inner, r, shade) => {
-            const [x0, z0, x1, z1] = s, k = shade ? key + '$' : key, bt = this._batch(k, x0, z0), asph = this._batch('asphalt', x0, z0);
-            const C = this._roundCorners(x0, z0, x1, z1, r), loop = [];
-            for (const c of C) for (const p of c.pts) loop.push(p);
-            const T = (batch, a, b, c, n, y, colFn, yA) => batch.tri([a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], n, [uvT(a), uvT(b), uvT(c)], colFn ? colFn(a) : [1, 1, 1]);
-            if (!inner) {
-                const ctr = [(x0 + x1) / 2, (z0 + z1) / 2];
-                for (let i = 0; i < loop.length; i++) T(bt, ctr, loop[i], loop[(i + 1) % loop.length], up, h, shade ? (p) => cs(p[0], p[1]) : null);
-            } else {
-                const I = [[inner[2], inner[1]], [inner[2], inner[3]], [inner[0], inner[3]], [inner[0], inner[1]]];       // SE, NE, NO, SO
-                for (let ci = 0; ci < 4; ci++) {
-                    const pts = C[ci].pts, nx = C[(ci + 1) % 4].pts;
-                    for (let k2 = 0; k2 + 1 < pts.length; k2++) T(bt, I[ci], pts[k2], pts[k2 + 1], up, h, shade ? (p) => cs(p[0], p[1]) : null);      // leque do canto
-                    const os = pts[pts.length - 1], oe = nx[0];                                                                              // faixa lateral
-                    T(bt, os, oe, I[(ci + 1) % 4], up, h, shade ? (p) => cs(p[0], p[1]) : null);
-                    T(bt, os, I[(ci + 1) % 4], I[ci], up, h, shade ? (p) => cs(p[0], p[1]) : null);
-                }
-            }
-            curbLoop(loop, x0, z0);
-            // Asfalto nos cantos (entre o arco e o canto reto): a "curva de meio-fio" do cruzamento.
-            for (const c of C) for (let k2 = 0; k2 + 1 < c.pts.length; k2++) T(asph, c.K, c.pts[k2], c.pts[k2 + 1], up, 0.02, null);
-        };
-
-        // Calçadas de BORDA: lados de ruas urbanas sem quarteirão (orla do canal, fim da cidade...); nas vias curvas, tiras ao longo delas.
-        for (const p of CityGrid.perimeter) slab('sidewalk', p.x0, p.z0, p.x1, p.z1);
-        for (const st of CityGrid.perimeterStrips || []) {
-            const I = st.inner, O = st.outer, c = I[I.length >> 1], bt = this._batch('sidewalk', c[0], c[1]), cw = st.side < 0;      // (lado direito: a borda de fora fica à direita do sentido da via)
-            const T = (a, b, d) => bt.tri([a[0], h, a[1]], [b[0], h, b[1]], [d[0], h, d[1]], up, [uvT(a), uvT(b), uvT(d)]);
-            for (let i = 0; i + 1 < I.length; i++) { if (cw) { T(I[i], O[i + 1], I[i + 1]); T(I[i], O[i], O[i + 1]); } else { T(I[i], I[i + 1], O[i + 1]); T(I[i], O[i + 1], O[i]); } }
-            curbLoop(st.poly.slice(), c[0], c[1]);
-        }
-
-        // Quarteirão em POLÍGONO (cortado por diagonal, curva, borda orgânica): laje inteira (parque/praça) ou anel de calçada + praça na
-        // pegada (andável, na altura da calçada: os prédios ocupam só parte dela); meio-fio em volta. Polígonos quaisquer (côncavos
-        // também): triangulados por orelhas (CityGrid.triangulate); o anel liga cada vértice da laje ao da pegada (o recuo mantém os vértices).
-        const polyBlock = (blk) => {
-            const P = blk.poly, F = blk.footPoly, c = CityGrid._areaCentroid(P), bt = this._batch((blk.open ? 'open_' + blk.ground : 'sidewalk'), c[0], c[1]);
-            const T = (batch, a, b, d) => batch.tri([a[0], h, a[1]], [b[0], h, b[1]], [d[0], h, d[1]], up, [uvT(a), uvT(b), uvT(d)]);
-            const fill = (batch, Q) => { for (const [i, j, k] of CityGrid.triangulate(Q)) T(batch, Q[i], Q[j], Q[k]); };
-            if (blk.open || !F) fill(bt, P);
-            else {
-                if (blk.solta) fill(bt, CityGrid.ringPoly(P, F));                         // (pegada sem os mesmos vértices da laje)
-                else for (let i = 0; i < P.length; i++) {
-                    const j = (i + 1) % P.length;
-                    T(bt, P[i], P[j], F[j]); T(bt, P[i], F[j], F[i]);                     // anel de calçada
-                }
-                fill(this._batch('open_' + blk.ground, c[0], c[1]), F);                    // praça
-            }
-            curbLoop(P.slice(), c[0], c[1]);
-        };
-
+        const h = Config.city.curbHeight, plain = WorldBuilder.WORN.plain, uvW = (x, z) => [x / 4, -z / 4];
+        for (const st of CityGrid.perimeterStrips) this._edgeWalk(st, h);
+        for (const P of CityGrid.slivers) for (const T of this._kerb(P)) this._fill('sidewalk', T, h, this._uvAlong(P));
+        for (const C of CityGrid.bridgeCorners) { this._kerbFoot(C.kerb, false); this._kerbFace(C.poly, true); this._fill('sidewalk', C.poly, h, uvW); }
+        for (const P of CityGrid.gaps) this._fill('asphalt', P, 0.012, uvW, plain);
+        for (const P of CityGrid.cornerCuts) this._fill('asphalt_low', P, 0.012, uvW, plain);
         for (const blk of CityGrid.blocks) {
             if (blk.organic) continue;                                                 // favela: chão e becos à parte (_favela)
-            if (blk.poly) { polyBlock(blk); continue; }
-            const [x0, z0, x1, z1] = blk.slab;
-            const [fx0, fz0, fx1, fz1] = blk.foot;
-            const sh = blk.district === 'favela', r = blk.r || 0;
-
-            if (blk.open) {
-                // Parque / mata / praia: tudo andável.
-                if (r > 0.5) roundBlock('open_' + blk.ground, blk.slab, null, r, sh); else slab('open_' + blk.ground, x0, z0, x1, z1, sh);
-            } else {
-                // Calçada = anel em volta da pegada (andável).
-                if (r > 0.5) roundBlock('sidewalk', blk.slab, blk.foot, r, sh);
-                else { slab('sidewalk', x0, z0, x1, fz0, sh); slab('sidewalk', x0, fz1, x1, z1, sh); slab('sidewalk', x0, fz0, fx0, fz1, sh); slab('sidewalk', fx1, fz0, x1, fz1, sh); }
-                // Pátio interno (não andável): um pouco abaixo da calçada.
-                this._batch(sh ? 'yard_' + blk.ground + '$' : 'yard_' + blk.ground, fx0, fz0).top(fx0, fz0, fx1, fz1, 0.1, uvTile(4), sh ? [cs(fx0, fz1), cs(fx1, fz1), cs(fx0, fz0), cs(fx1, fz0)] : undefined);
+            const G = CityGrid.groundOf(blk), uv = this._uvAlong(G.kerb);
+            if (!blk.sw) { this._kerbFace(G.kerb, true); this._fill(G.inside, G.kerb, h, uv); continue; }
+            for (const T of this._kerb(G.kerb)) {
+                const rooms = G.rooms.filter((R) => PolyKit.contains(T, R[0][0], R[0][1]));
+                this._fill(G.walk, PolyKit.ring(T, rooms), h, uv);
+                for (const R of rooms) this._fill(G.inside, R, h, uv);
             }
+        }
+    }
+
+    // The sidewalk of a street that borders no block, in bands along the kerb: the granite, on the sea front the service strip and the
+    // cycleway (red asphalt between two thin kerbs, with its broken line), and the pavement.
+    static CYCLE = { rim: 0.12, line: 0.05, dash: [1, 2] };
+    _edgeWalk(st, h) {
+        const top = WorldBuilder.KERB.top, B = WorldBuilder.CYCLE, Q = PolyKit.sample(st.inner, Infinity, false), n = Q.length, S = [0];
+        for (let i = 1; i < n; i++) S.push(S[i - 1] + hypot(Q[i].x - Q[i - 1].x, Q[i].z - Q[i - 1].z));
+        const wide = st.outer.map((p, i) => hypot(p[0] - st.inner[i][0], p[1] - st.inner[i][1])), at = (i, d) => [st.inner[i][0] + (st.outer[i][0] - st.inner[i][0]) * d / wide[i], st.inner[i][1] + (st.outer[i][1] - st.inner[i][1]) * d / wide[i]];
+        // one band from d0 to d1 u from the kerb (each one a width, or one per end of the stretch)
+        const band = (key, i, d0, d1) => {
+            const [a0, b0] = [].concat(d0, d0), [a1, b1] = [].concat(d1, d1).slice(-2);
+            this._quad(key, at(i, a0), at(i + 1, b0), at(i + 1, b1), at(i, a1), h, [[S[i] / 4, a0 / 4], [S[i + 1] / 4, b0 / 4], [S[i + 1] / 4, b1 / 4], [S[i] / 4, a1 / 4]]);
+        };
+        this._kerbFoot(st.inner, false); this._kerbFace(st.inner);
+        for (let i = 0; i + 1 < n; i++) {
+            const bike = st.bike[i] && st.bike[i + 1], far = [wide[i], wide[i + 1]];
+            band('curb', i, 0, top);
+            if (!bike) { band(st.paving[i], i, top, far); continue; }
+            band('sidewalk_portuguesa', i, top, bike[0] - B.rim);
+            band('curb', i, bike[0] - B.rim, bike[0]);
+            band('sidewalk_cycle', i, ...bike);
+            band('curb', i, bike[1], bike[1] + B.rim);
+            band(st.paving[i], i, bike[1] + B.rim, far);
+        }
+        this._cycleLine(st, S, at, h);
+        for (const L of [st.outer.slice().reverse(), [st.outer[0], st.inner[0]], [st.inner[n - 1], st.outer[n - 1]]]) this._kerbFace(L);      // (the other three sides, down to the open ground)
+    }
+    // The broken yellow line down the middle of a cycleway.
+    _cycleLine(st, S, at, h) {
+        const { line, dash: [mark, gap] } = WorldBuilder.CYCLE, yellow = [0.72, 0.58, 0.26], y = h + 0.012, uv = [[0, 0], [0, 0], [0, 0], [0, 0]];
+        for (let i = 0; i + 1 < S.length; i++) {
+            const bike = st.bike[i] && st.bike[i + 1], len = S[i + 1] - S[i];
+            if (!bike || len < 1e-3) continue;
+            const m = (bike[0] + bike[1]) / 2, p = [at(i, m - line), at(i, m + line)], q = [at(i + 1, m - line), at(i + 1, m + line)], on = (k, t) => [p[k][0] + (q[k][0] - p[k][0]) * t, p[k][1] + (q[k][1] - p[k][1]) * t];
+            for (let s = Math.floor(S[i] / (mark + gap)) * (mark + gap); s < S[i + 1]; s += mark + gap) {
+                const a = Math.max(0, (s - S[i]) / len), b = Math.min(1, (s + mark - S[i]) / len);
+                if (b > a) this._quad('trimpaint', on(0, a), on(0, b), on(1, b), on(1, a), y, uv, yellow);
+            }
+        }
+    }
+
+    // A polygon of ground at height y, in the batch of its centre; `tone`: how much of the colour of the material (the asphalt: WORN).
+    _fill(key, P, y, uv, tone = 1) {
+        const [cx, cz] = CityGrid._areaCentroid(P);
+        this._batch(key, cx, cz).ground(P, PolyKit.triangulate(P), y, uv, tone);
+    }
+    _quad(key, a, b, c, d, y, uv, col) {
+        const [A, B, C, D] = [a, b, c, d].map((p) => [p[0], y, p[1]]), up = [0, 1, 0];
+        // (seen from above: the first two corners from left to right, then the two below them)
+        if (PolyKit.area([a, b, c, d]) < 0) this._batch(key, a[0], a[1]).quad(A, B, D, C, up, [uv[0], uv[1], uv[3], uv[2]], col);
+        else this._batch(key, a[0], a[1]).quad(B, A, C, D, up, [uv[1], uv[0], uv[2], uv[3]], col);
+    }
+    // Ground texture (4 u tile) laid square to the longest side of the outline: the joints of the paving follow the street.
+    _uvAlong(P) {
+        let best = 0, c = 1, s = 0;
+        P.forEach((a, i) => { const b = P[(i + 1) % P.length], l = hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; c = (b[0] - a[0]) / l; s = (b[1] - a[1]) / l; } });
+        return (x, z) => [(x * c + z * s) / 4, (z * c - x * s) / 4];
+    }
+
+    // Kerb around a block: foot, face and granite top. Returns what is left inside it (one outline; more in a block with a narrow waist).
+    // `foot`: the only side with a road at its foot (the rest of the block is up against another one).
+    _kerb(P, foot = null) {
+        this._kerbFoot(foot || P, !foot);
+        this._kerbFace(P, true);
+        const top = WorldBuilder.KERB.top, uv = (s, d) => [s / 4, d / 4], h = Config.city.curbHeight;
+        // (a finger under the sidewalk: LAYER draws the sidewalk over it, and no gap shows where the two are cut in different places)
+        this._rows('curb', this._along(P, true).map(({ q, s }) => [{ p: [q.x + q.nx * (top + 0.02), h, q.z + q.nz * (top + 0.02)], uv: uv(s, top), tone: 1 }, { p: [q.x, h, q.z], uv: uv(s, 0), tone: 1 }]));
+        return PolyKit.inset(P, top);
+    }
+    // The points of a line, each with its distance from the start; closed: back to the first one.
+    _along(L, closed) {
+        const Q = PolyKit.sample(L, Infinity, closed), out = [{ q: Q[0], s: 0 }];
+        for (let i = 1; i < Q.length + (closed ? 1 : 0); i++) { const q = Q[i % Q.length], a = out[out.length - 1], l = hypot(q.x - a.q.x, q.z - a.q.z); if (l > 1e-4) out.push({ q, s: a.s + l }); }
+        return out;
+    }
+    // At the foot of a kerb (a line with the block on its left): the concrete gutter and, where the streets do not reach it (rounded corners,
+    // the outside of a bend), asphalt out to `reach`, under them.
+    _kerbFoot(L, closed) {
+        const K = WorldBuilder.KERB, plain = WorldBuilder.WORN.plain, Q = this._along(L, closed), at = (q, d) => [q.x - q.nx * d, q.z - q.nz * d];
+        const open = (q) => [0.35, 1.3, 2.3, 3.1].some((d) => { const [x, z] = at(q, d); return !RoadPlan.onAsphalt(x, z, 0.02); });
+        const gutter = ({ q, s }) => [0, K.gutter].map((d) => { const [x, z] = at(q, d); return { p: [x, 0.026, z], uv: [s / 4, 0.02 + (K.gutter - d) / 4], tone: 1 }; });
+        const street = ({ q }) => [0, K.reach].map((d) => { const [x, z] = at(q, d); return { p: [x, 0.012, z], uv: [x / 4, -z / 4], tone: plain }; });
+        this._rows('gutter', Q.map(gutter));
+        const bare = Q.map(({ q }) => open(q)), half = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, nx: (a.nx + b.nx) / 2, nz: (a.nz + b.nz) / 2 });
+        let run = [];
+        for (let i = 0; i + 1 < Q.length; i++) {
+            if (bare[i] || bare[i + 1] || open(half(Q[i].q, Q[i + 1].q))) { if (!run.length) run.push(street(Q[i])); run.push(street(Q[i + 1])); }
+            else { this._rows('asphalt_low', run); run = []; }
+        }
+        this._rows('asphalt_low', run);
+    }
+    // The upright face of a kerb: one wall per segment of the line, looking away from the block (on its left).
+    _kerbFace(L, closed = false) {
+        const h = Config.city.curbHeight, n = L.length;
+        let s = 0;
+        for (let i = 0; i < (closed ? n : n - 1); i++) {
+            const p = L[i], q = L[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz);
+            if (l < 1e-3) continue;
+            this._batch('curb', p[0], p[1]).quad([p[0], h, p[1]], [q[0], h, q[1]], [p[0], 0, p[1]], [q[0], 0, q[1]], [dz / l, 0, -dx / l], [[s / 4, h / 4], [(s + l) / 4, h / 4], [s / 4, 0], [(s + l) / 4, 0]]);
+            s += l;
         }
     }
 
@@ -911,7 +972,7 @@ class WorldBuilder {
                 if (Config.light.contactAO !== false) this._contactAO(lot, blk);
 
                 // Telhado: em polígonos (render/Roofs3D.js — o relevo, as peças e o nível de detalhe) ou o ladrilho de 8 u da textura.
-                if (lot.casa) this._hip(lot, H, this._batch('trim', x0, z0));                 // CASA do bairro: telhado de 4 águas de telha
+                if (lot.casa) this._hip(lot, H, trim, this._batch('roof_clay', x0, z0));      // CASA do bairro: telhado de 4 águas de telha
                 else if (typeof Roofs3D !== 'undefined' && Roofs3D.on) Roofs3D.add(lot, H + (MeshBatch.anchor ? MeshBatch.anchor.h : 0), blk.district === 'favela');
                 else this._batch('roof_' + lot.roof, x0, z0).top(x0, z0, x1, z1, H,
                     (x, z) => [x / 8 + ro, -z / 8 + ro]);
@@ -985,31 +1046,36 @@ class WorldBuilder {
         if (typeof NightLights !== 'undefined' && NightLights.beacon) NightLights.beacon(mx, top + 3.4 + mh, mz);
     }
 
-    // TELHADO DE 4 ÁGUAS (a casa brasileira: telha cerâmica, beiral de 0,55 u). A cumeeira corre no lado comprido; as águas compridas
-    // são trapézios e as das pontas, triângulos — 6 triângulos e o forro do beiral, no lote 'trim' (cor por vértice, sem textura).
-    _hip(lot, H, trim) {
-        const o = 0.55, X0 = lot.x0 - o, X1 = lot.x1 + o, Z0 = lot.z0 - o, Z1 = lot.z1 + o, h = Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 77);
-        const tone = [[0.66, 0.32, 0.2], [0.58, 0.27, 0.17], [0.72, 0.4, 0.26], [0.5, 0.28, 0.2], [0.62, 0.36, 0.25]][Math.floor(h * 5)];
-        const k = (f) => tone.map((c) => c * f), alongX = X1 - X0 >= Z1 - Z0, half = (alongX ? Z1 - Z0 : X1 - X0) / 2, top = H + half * 0.4, y = H;
-        const s = half * 0.4, nl = 1 / Math.hypot(s, half), ny = half * nl, nh = s * nl;          // normal das águas: (±nh, ny) pela inclinação
-        if (alongX) {
-            const zc = (Z0 + Z1) / 2, r0 = X0 + half, r1 = X1 - half;
-            trim.tri([X0, y, Z0], [X1, y, Z0], [r1, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92)); trim.tri([X0, y, Z0], [r1, top, zc], [r0, top, zc], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
-            trim.tri([X1, y, Z1], [X0, y, Z1], [r0, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05)); trim.tri([X1, y, Z1], [r0, top, zc], [r1, top, zc], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
-            trim.tri([X0, y, Z1], [X0, y, Z0], [r0, top, zc], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
-            trim.tri([X1, y, Z0], [X1, y, Z1], [r1, top, zc], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
-            trim.solid(r0 - 0.08, zc - 0.1, r1 + 0.08, zc + 0.1, top - 0.06, top + 0.09, k(0.8));          // cumeeira
-        } else {
-            const xc = (X0 + X1) / 2, r0 = Z0 + half, r1 = Z1 - half;
-            trim.tri([X0, y, Z1], [X0, y, Z0], [xc, top, r0], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85)); trim.tri([X0, y, Z1], [xc, top, r0], [xc, top, r1], [-nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(0.85));
-            trim.tri([X1, y, Z0], [X1, y, Z1], [xc, top, r1], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0)); trim.tri([X1, y, Z0], [xc, top, r1], [xc, top, r0], [nh, ny, 0], [[0, 0], [0, 0], [0, 0]], k(1.0));
-            trim.tri([X0, y, Z0], [X1, y, Z0], [xc, top, r0], [0, ny, -nh], [[0, 0], [0, 0], [0, 0]], k(0.92));
-            trim.tri([X1, y, Z1], [X0, y, Z1], [xc, top, r1], [0, ny, nh], [[0, 0], [0, 0], [0, 0]], k(1.05));
-            trim.solid(xc - 0.1, r0 - 0.08, xc + 0.1, r1 + 0.08, top - 0.06, top + 0.09, k(0.8));
+    // THE ROOF OF A HOUSE (lot.casa): four slopes of clay tiles, from the eaves (`out` m past the walls) to a ridge along the longer side.
+    // → { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces: [{ p, n }] }: p = the corners seen from outside, the eave from left to
+    // right and then the top from right to left (one point in the triangles), as [x, height over the walls, z]. The one near by (_hip) and
+    // the one of the distance (lod/FarProxy.js) are the same roof.
+    static hip(lot, out = 0.55) {
+        const x0 = lot.x0 - out, z0 = lot.z0 - out, x1 = lot.x1 + out, z1 = lot.z1 + out, long = x1 - x0 >= z1 - z0;
+        const half = Math.min(x1 - x0, z1 - z0) / 2, rise = half * 0.4, s = Math.hypot(rise, half), up = half / s, lean = rise / s, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        const a = long ? [x0 + half, rise, cz] : [cx, rise, z0 + half], b = long ? [x1 - half, rise, cz] : [cx, rise, z1 - half];
+        const [sw, se, ne, nw] = [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]];
+        const south = [0, up, -lean], east = [lean, up, 0], north = [0, up, lean], west = [-lean, up, 0];
+        const faces = long ? [{ p: [sw, se, b, a], n: south }, { p: [se, ne, b], n: east }, { p: [ne, nw, a, b], n: north }, { p: [nw, sw, a], n: west }]
+            : [{ p: [sw, se, a], n: south }, { p: [se, ne, b, a], n: east }, { p: [ne, nw, b], n: north }, { p: [nw, sw, a, b], n: west }];
+        const T = WorldBuilder.CLAY, tone = T[Math.floor(Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 77) * T.length)];
+        return { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces };
+    }
+
+    _hip(lot, H, trim, clay) {
+        const { eaves: [x0, z0, x1, z1], ridge: [a, b], rise, tone, faces } = WorldBuilder.hip(lot), y = H, up = (p) => [p[0], p[1] + H, p[2]];
+        const textured = !!this.mats.roofs.clay.diffuseTexture, m = GroundPhotos.ROOF.m, k = tone.map((c) => (textured ? c / GroundPhotos.ROOF.mean : c));
+        const du = Pixel.hash(Math.round(lot.x0 * 5), Math.round(lot.z0 * 5), 78);
+        for (const { p, n } of faces) {
+            const [l, r] = p, len = Math.hypot(r[0] - l[0], r[2] - l[2]), ex = (r[0] - l[0]) / len, ez = (r[2] - l[2]) / len;
+            // (metres along the eave and up the slope: the rows of tiles run level and end at the eave)
+            const uv = (q) => { const dx = q[0] - l[0], dz = q[2] - l[2], along = dx * ex + dz * ez; return [along / m + du, -Math.hypot(dx - along * ex, dz - along * ez, q[1]) / m]; };
+            for (let i = 1; i + 1 < p.length; i++) clay.tri(up(p[0]), up(p[i]), up(p[i + 1]), n, [uv(p[0]), uv(p[i]), uv(p[i + 1])], k);
         }
-        // forro do beiral (visto de baixo) e a testeira
-        trim.quad([X0, y - 0.02, Z0], [X0, y - 0.02, Z1], [X1, y - 0.02, Z1], [X1, y - 0.02, Z0], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], [0.86, 0.84, 0.8]);
-        trim.walls(X0, Z0, X1, Z1, y - 0.18, y, () => [0, 0], [0.9, 0.88, 0.84]);
+        trim.solid(a[0] - 0.09, a[2] - 0.09, b[0] + 0.09, b[2] + 0.09, H + rise - 0.06, H + rise + 0.09, tone.map((c) => c * 0.86));      // (the cap of the ridge)
+        // the lining under the eaves and their edge
+        trim.quad([x0, y - 0.02, z0], [x0, y - 0.02, z1], [x1, y - 0.02, z1], [x1, y - 0.02, z0], [0, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], [0.86, 0.84, 0.8]);
+        trim.walls(x0, z0, x1, z1, y - 0.18, y, () => [0, 0], [0.9, 0.88, 0.84]);
     }
 
     // SOMBRA DE CONTATO (Config.light.contactAO): o céu não chega no pé da parede — uma faixa de 1,1 u no chão em volta do prédio, do
@@ -1051,8 +1117,10 @@ class WorldBuilder {
             return;
         }
         if (pitched) return;
-        const cor = [0.66, 0.64, 0.6], o = 0.32;
-        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, H - 0.62, H - 0.3, cor);                     // cornija
+        // (the cornice: above the windows of the last floor, with their frame and lintel — the tall ones of the old houses go almost to the roof)
+        const cor = [0.66, 0.64, 0.6], o = 0.32, st = typeof Walls3D !== 'undefined' && Walls3D.style(lot.facade);
+        const cy = st ? Math.max(H - 0.62, H - Walls3D.FH * (1 - st.w[3]) + (st.lintel ? 0.23 : 0.09)) : H - 0.62;
+        trim.solid(x0 - o, z0 - o, x1 + o, z1 + o, cy, cy + 0.32, cor);                     // cornija
         if (w < 6 || d < 6) return;
         // caixa-d'água num suporte de concreto
         const tx = pick(x0 + 2, x1 - 2), tz = pick(z0 + 2, z1 - 2);
@@ -1073,29 +1141,38 @@ class WorldBuilder {
     // Vitrines e toldos das lojas (CityGrid._addShops): um quad vertical por loja, com o UV do atlas, e o toldo listrado.
     _shops() {
         const SH = TileFactory.SHOPS, T = this.T.shops, eps = 0.03, y0 = 0.2, y1 = 3.0, AW = CityGrid.AWNING;
-        const awn = [[1, 1, 1], [0.92, 0.9, 0.84]], poly = typeof Shops3D !== 'undefined' && Shops3D.on;
+        const poly = typeof Shops3D !== 'undefined' && Shops3D.on;
         if (poly) Shops3D.stats = { shops: 0 };
         for (const blk of CityGrid.blocks) for (const l of blk.lots) {
             MeshBatch.anchor = l.shops && l.shops.length ? WorldBuilder.lotAnchor(l) : null;
             for (const s of l.shops || []) {
-                const S = SH[s.kind], trim = this._batch('trim', l.x0, l.z0);
-                const c = Pixel.hex(S.sign), col = [c[0] / 255, c[1] / 255, c[2] / 255];
+                const trim = this._batch('trim', l.x0, l.z0);
                 const uv = poly ? null : (() => { const u0 = (s.kind % T.cols) / T.cols, v0 = Math.floor(s.kind / T.cols) / T.rows, u1 = u0 + 1 / T.cols, v1 = v0 + 1 / T.rows; return [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]; })();
                 const a = s.a, b = s.a + 6, batch = poly ? null : this._batch('shop', l.x0, l.z0);
-                if (poly) Shops3D.add(l, s, this._batch('shop3', l.x0, l.z0), this._batch('shopglass', l.x0, l.z0), this._batch('shoptext', l.x0, l.z0));
+                if (poly) Shops3D.add(l, s, this._batch('shop3', l.x0, l.z0), this._batch('shopglass', l.x0, l.z0), this._batch('shoptext', l.x0, l.z0), this._batch('shoproom', l.x0, l.z0));
                 else if (s.side === 'S') { const z = l.z0 - eps; batch.quad([a, y1, z], [b, y1, z], [a, y0, z], [b, y0, z], [0, 0, -1], uv); }
                 else if (s.side === 'N') { const z = l.z1 + eps; batch.quad([b, y1, z], [a, y1, z], [b, y0, z], [a, y0, z], [0, 0, 1], uv); }
                 else if (s.side === 'W') { const x = l.x0 - eps; batch.quad([x, y1, b], [x, y1, a], [x, y0, b], [x, y0, a], [-1, 0, 0], uv); }
                 else { const x = l.x1 + eps; batch.quad([x, y1, a], [x, y1, b], [x, y0, a], [x, y0, b], [1, 0, 0], uv); }
-                // toldo listrado (3 faixas de 2 u ao longo da parede), na altura de CityGrid.AWNING
-                const [rx0, rz0, rx1, rz1] = CityGrid.awningRect(l, s), alongX = s.side === 'S' || s.side === 'N';
-                for (let k = 0; k < 3; k++) {
-                    const fx0 = alongX ? rx0 + k * 2 : rx0, fz0 = alongX ? rz0 : rz0 + k * 2;
-                    trim.solid(fx0, fz0, alongX ? fx0 + 2 : rx1, alongX ? rz1 : fz0 + 2, AW.y0, AW.y1, k % 2 ? awn[0] : col);
-                }
+                this._shopCover(trim, l, s, CityGrid.awningRect(l, s), AW);
             }
         }
         MeshBatch.anchor = null;
+    }
+
+    // What keeps the rain off the front of a shop (CityGrid.awningRect): the concrete MARQUEE of most commercial buildings of Rio, one slab
+    // over all the shops of the building, or a canvas awning of one worn colour stretched from the wall. One kind per building.
+    _shopCover(b, l, s, [x0, z0, x1, z1], AW) {
+        const h = Walls3D._hf(l.x0, l.z1, 21);
+        if (h < 0.62 || Walls3D.style(l.facade).balc > 0) { b.solid(x0, z0, x1, z1, AW.y0, AW.y1, WorldBuilder.MARQUEE[Math.floor(h * 50) % 3]); return; }      // (a canvas would go through the balconies)
+        const C = Walls3D.AWN, col = C[Math.floor(Walls3D._hf(l.x1, l.z0, 23) * C.length)], under = col.map((v) => v * 0.55), top = 3.25, low = 2.65, hem = 0.22;
+        const X = s.side === 'W' ? [x1, x0] : s.side === 'E' ? [x0, x1] : null, Z = s.side === 'S' ? [z1, z0] : [z0, z1];      // (from the wall to the edge over the pavement)
+        const at = (t, out, y) => (X ? [X[out], y, z0 + (z1 - z0) * t] : [x0 + (x1 - x0) * t, y, Z[out]]);
+        const n = { S: [0, 0, -1], N: [0, 0, 1], W: [-1, 0, 0], E: [1, 0, 0] }[s.side], k = 0.4, up = [n[0] * k, 0.92, n[2] * k];
+        b._side(at(0, 0, top), at(1, 0, top), at(1, 1, low), at(0, 1, low), up, col);
+        b._side(at(0, 0, top), at(1, 0, top), at(1, 1, low), at(0, 1, low), up.map((v) => -v), under);
+        b._side(at(0, 1, low), at(1, 1, low), at(1, 1, low - hem), at(0, 1, low - hem), n, col);
+        b._side(at(0, 1, low), at(1, 1, low), at(1, 1, low - hem), at(0, 1, low - hem), n.map((v) => -v), under);
     }
 
     // RELEVO (Relief): a altura em que uma construção fica NIVELADA no morro — rígida, com as proporções de sempre. Fica a `fit` (Config.relief)
@@ -1142,7 +1219,7 @@ class WorldBuilder {
                 t.solid(c.x0, c.z0, c.x1, c.z1, c.h, c.h + 0.5, c.color);
                 t.solid(c.x0, c.z0, c.x1, c.z0 + 0.7, c.h + 0.5, c.h + 0.56, white); t.solid(c.x0, c.z1 - 0.7, c.x1, c.z1, c.h + 0.5, c.h + 0.56, white);        // frisos brancos (a cor do posto aparece no resto)
             }
-            for (const s of blk.stationPlans || []) this._stationGround(s);
+            for (const s of blk.stationPlans || []) this._stationGround(s, blk);
             for (const d of blk.docks || []) {
                 const t = this._batch('trim', d.x0, d.z0);
                 t.solid(d.x0, d.z0, d.x1, d.z1, 0.18, 0.3, wood);
@@ -1152,8 +1229,9 @@ class WorldBuilder {
             for (const w of blk.towers || []) {
                 const t = this._batch('trim', w.x, w.z), x = w.x, z = w.z;
                 if (w.station) {                                                                     // totem do posto: dois pés, a cor da marca no alto e o quadro de preços (as letras: GasStation)
-                    for (const s of [-0.85, 0.85]) t.solid(x + s - 0.12, z - 0.12, x + s + 0.12, z + 0.12, 0, 6.9, steel);
-                    t.solid(x - 1.1, z - 0.2, x + 1.1, z + 0.2, 2.6, 5.4, dark); t.solid(x - 1.25, z - 0.26, x + 1.25, z + 0.26, 5.4, 6.9, w.color); t.solid(x - 1.25, z - 0.27, x + 1.25, z + 0.27, 5.34, 5.46, white);
+                    const slab = (at, half, deep, y0, y1, c) => (w.across ? t.solid(x - deep, z + at - half, x + deep, z + at + half, y0, y1, c) : t.solid(x + at - half, z - deep, x + at + half, z + deep, y0, y1, c));
+                    for (const s of [-0.85, 0.85]) slab(s, 0.12, 0.12, 0, 6.9, steel);
+                    slab(0, 1.1, 0.2, 2.6, 5.4, dark); slab(0, 1.25, 0.26, 5.4, 6.9, w.color); slab(0, 1.25, 0.27, 5.34, 5.46, white);
                 } else if (w.kind === 'sign') { t.solid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 0, 8, steel); t.solid(x - 1.8, z - 0.3, x + 1.8, z + 0.3, 6.4, 8.2, red); t.solid(x - 1.5, z - 0.35, x + 1.5, z + 0.35, 7.0, 7.6, white); }
                 else if (w.kind === 'water') {                                                       // caixa-d'água elevada: 4 pernas, tanque e tampa
                     for (const [a, b] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) t.solid(x + a - 0.35, z + b - 0.35, x + a + 0.35, z + b + 0.35, 0, 13, steel);
@@ -1188,9 +1266,13 @@ class WorldBuilder {
         for (const b of c.bol) for (let n = 0; n < 4; n++) t.solid(b.x - 0.07, b.z - 0.07, b.x + 0.07, b.z + 0.07, y + 0.12 + n * 0.19, y + 0.31 + n * 0.19, n % 2 ? blk : yel);
     }
     // O chão do posto: o pátio de asfalto sob a cobertura, as setas das pistas (o sentido da rua da frente) e as faixas das vagas.
-    _stationGround(s) {
+    // (On a highway the whole block is asphalt, and goes down to the road by a ramp at each mouth: RuralPlan._forecourt.)
+    _stationGround(s, blk) {
         const y = Config.city.curbHeight, w = [0.86, 0.86, 0.82], yel = [0.88, 0.7, 0.12], L = CityGrid.PUMP_LANE, [ax0, az0, ax1, az1] = s.apron;
-        this._batch('open_asphalt_over', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
+        if (blk.mouths) {
+            const uv = this._uvAlong(CityGrid.kerbOf(blk)), up = (r) => (s.front < 0 ? r : r.slice().reverse());      // (the station on the left)
+            for (const m of blk.mouths) this._rows('open_asphalt', up(m.rows).map(([x, top, road]) => [[top, y], [road, 0.014]].map(([z, h]) => ({ p: [x, h, z], uv: uv(x, z), tone: 1 }))));
+        } else this._batch('open_asphalt_over', s.x, s.z).top(ax0, az0, ax1, az1, y + 0.015, (x, z) => [x / 4, -z / 4]);
         const t = this._batch('trim', s.x, s.z), line = (x0, z0, x1, z1, c) => t.solid(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y, y + 0.03, c);
         const dir = s.front;                                                             // (mão direita: a pista encostada no posto corre para −X com a rua ao sul, +X ao norte)
         for (const p of s.pumps) for (const sd of [-1, 1]) {
@@ -1380,13 +1462,14 @@ class WorldBuilder {
         // Onde o poste NÃO pode ficar: no asfalto (uma diagonal ou rotatória que cruza a calçada da rua), colado num semáforo ou
         // noutro poste. O poste anda pela calçada (até 5 u para cada lado) até achar lugar; sem lugar, a rua fica sem esse poste.
         const G = new Map(), gk = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
-        const put = (x, z) => { const k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push([x, z]); };
-        const crowded = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const L = G.get(gk(x + i * 8, z + j * 8)); if (L) for (const q of L) if (Math.abs(q[0] - x) < r && Math.abs(q[1] - z) < r) return true; } return false; };
+        const put = (x, z, r = 3) => { const k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push([x, z, r]); };
+        const crowded = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const L = G.get(gk(x + i * 8, z + j * 8)); if (L) for (const q of L) if (Math.abs(q[0] - x) < q[2] && Math.abs(q[1] - z) < q[2]) return true; } return false; };
         for (const n of CityGrid.intersections) for (const p of n.poles || []) put(p.x, p.z);
+        for (const b of CityGrid.blocks) for (const p of b.props) if (p.kind === 'umbrella') put(p.x, p.z, 1.7);      // (the tables of a snack bar: a lamp stands beside the parasol, not through it)
         const add = (px, pz, tx, tz) => {                       // (px,pz) = pé do poste; (tx,tz) = direção p/ a rua
             for (const d of [0, 2.5, -2.5, 5, -5]) {
                 const x = px - tz * d, z = pz + tx * d;             // (ao longo da calçada: perpendicular à direção da rua)
-                if (RoadPlan.onAsphalt(x, z, 0.4) || crowded(x, z, 3)) continue;
+                if (RoadPlan.onAsphalt(x, z, 0.4) || crowded(x, z)) continue;
                 put(x, z);
                 lamps.push({ x, z, hx: x + tx * 1.8, hz: z + tz * 1.8, alive: true });      // a geometria (poste, braço e cabeçote) é montada por StreetProps: postes quebram
                 return;
@@ -1396,10 +1479,10 @@ class WorldBuilder {
         // Em cada trecho urbano: 2 lâmpadas por lado, alternadas (14 e 26 u de um lado; 20 e 32 u do outro) a partir do cruzamento
         // de origem, repetindo a cada 12 u nos trechos longos. Vias rurais e vielas não têm poste de rua.
         for (const e of RoadPlan.edges) {
-            if (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'bridge' && e.cls !== 'ave') continue;
-            const hw = e.w / 2 + 0.9, L = e.len;
+            if (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'bridge' && e.cls !== 'ave' && e.cls !== 'exp') continue;
+            const hw = e.w / 2 + 0.9, L = e.len, step = e.cls === 'exp' ? 24 : 12;           // (via expressa: atrás da defensa, postes mais afastados)
             if (e.free) {                                                               // via livre: dos dois lados, voltados para a pista
-                for (const [s0, sg] of [[14, -1], [20, 1]]) for (let s = Math.max(s0, e.cutA + 6); s <= L - Math.max(8, e.cutB + 4); s += 12) {
+                for (const [s0, sg] of [[14, -1], [14 + step / 2, 1]]) for (let s = Math.max(s0, e.cutA + 6); s <= L - Math.max(8, e.cutB + 4); s += step) {
                     const p = RoadPlan.at(e, s), lx = -p.tz * sg, lz = p.tx * sg;
                     add(p.x + lx * hw, p.z + lz * hw, -lx, -lz);
                 }
@@ -1425,14 +1508,14 @@ class WorldBuilder {
         const LY = (l) => (l.glb ? PropGLB.LAMP.lightY : StreetFurniture.LAMP_Y - 0.12);         // (a altura da luz: a luminária de cada modelo)
         this.perches = lamps.map((l) => ({ x: l.hx, z: l.hz, y: l.glb ? PropGLB.LAMP.top : 5.78 }));          // poleiros das aves (Birds): o topo da luminária
         this.streetLamps = lamps;                                                     // (as fontes do campo de luz da noite: NightLights)
-        // A COR DA LÂMPADA pelo bairro (como no Rio de verdade): vapor de sódio laranja na favela, na zona industrial, no porto e no
-        // campo; LED branco (frio ou quente) no centro, no comércio, na orla e na Lagoa; nos bairros, uma mistura das duas (a troca
-        // pela metade). A cor vale para o brilho da luminária e para a luz no chão (NightLights).
+        // The COLOUR OF THE LAMP by district, as in Rio today: the city changed its lamps to white LED (about 525 thousand by July 2026, whole
+        // favela complexes included); what is left of the orange sodium vapour is in the industrial area, the port, the hills and the country.
+        // It is the colour of the lamp's glow and of its light on the ground (NightLights).
         const SOD = [1.0, 0.6, 0.27], LED = [0.88, 0.94, 1.0], WARM = [1.0, 0.85, 0.64];
         for (const l of lamps) {
             const bk = CityGrid._blockAtPoint(l.x, l.z) || CityGrid._blockAtPoint(l.hx, l.hz), d = bk ? bk.district : '';
             const h = Pixel.hash(Math.round(l.x * 3), Math.round(l.z * 3), 517), h2 = Pixel.hash(Math.round(l.z * 3), Math.round(l.x * 3), 519);
-            const pLed = /^(downtown|commercial|resort|plaza|beach|lagoa|zonasul)$/.test(d) ? 0.88 : /^(favela|industrial|port|forest|roca|serra|rural)$/.test(d) ? 0.06 : 0.45;
+            const pLed = /^(downtown|commercial|resort|plaza|beach|lagoa|zonasul)$/.test(d) ? 0.98 : /^(industrial|port|forest|roca|serra|rural)$/.test(d) ? 0.6 : 0.9;
             l.tint = h < pLed ? (h2 < 0.35 ? WARM : LED) : SOD;
         }
 
@@ -1811,9 +1894,10 @@ class WorldBuilder {
             return !inFoot || paved ? 'paved' : 'soil';
         };
         this._canteiro = (x, z, r) => {
-            const t = trimAt(x, z), w = 0.12, curb = [0.66, 0.66, 0.64], soil = [0.27, 0.19, 0.12];
-            // (acima do piso da calçada, que é elevada: Config.city.curbHeight)
-            const y1 = Config.city.curbHeight + 0.14, ys = Config.city.curbHeight + 0.05;
+            const t = trimAt(x, z), w = 0.1, curb = [0.6, 0.59, 0.57], soil = [0.24, 0.19, 0.14];
+            // (acima do piso da calçada, que é elevada: Config.city.curbHeight; the "gola" of the sidewalks of Rio: a square of earth nearly flush
+            // with the pavement inside a thin border, not a box)
+            const y1 = Config.city.curbHeight + 0.05, ys = Config.city.curbHeight + 0.03;
             t.solid(x - r, z - r, x + r, z - r + w, 0, y1, curb); t.solid(x - r, z + r - w, x + r, z + r, 0, y1, curb);
             t.solid(x - r, z - r + w, x - r + w, z + r - w, 0, y1, curb); t.solid(x + r - w, z - r + w, x + r, z + r - w, 0, y1, curb);
             t.solid(x - r + w, z - r + w, x + r - w, z + r - w, 0, ys, soil);
@@ -1946,7 +2030,6 @@ class WorldBuilder {
         const matFor = (key) => {
             if (key === 'veg_hi') return this.props.hiMaterial;
             if (key === 'veg_lo') return this.props.loMaterial;
-            if (key === 'road') return M.road;
             if (key === 'broad') return M.broad;
             if (key === 'bsidewalk') return M.bsidewalk;
             if (key === 'bcurb') return M.bcurb;
@@ -1959,18 +2042,20 @@ class WorldBuilder {
             if (key === 'shop3') return M.shop3;
             if (key === 'shopglass') return M.shopglass;
             if (key === 'shoptext') return M.shoptext;
+            if (key === 'shoproom') return M.shoproom;
             if (key === 'road_dirt') return M.dirt_over;                            // (a via de terra a 8 mm do chão de terra da favela)
             if (key === 'road_earth') return M.earth_over;
             if (key === 'road_concrete') return M.concrete_over;
-            if (key === 'asphalt') return M.asphalt_over;                         // (o cruzamento liso, na mesma altura dos trechos, por cima das faixas deles)
-            if (key === 'zebra') return M.zebra;
-            if (key === 'sidewalk') return M.sidewalk;
+            if (key === 'asphalt_low') return M.asphalt;                           // (under the streets, at the corners: _kerb)
+            if (key === 'gutter') return M.gutter;
+            if (key === 'asphalt') return M.asphalt_over;
+            if (key === 'sett' || key.startsWith('sidewalk')) return M[key];
             if (key === 'curb') return M.curb;
             if (key === 'trim') return M.solid;
             if (key === 'trimpaint') return M.trimpaint;
             if (key === 'hide_top') return M.hide;
             if (key === 'ao') return M.ao;
-            if (key === 'decal') return M.decal;
+            if (key === 'decal' || key === 'xdecal') return M.decal;                // ('xdecal': on the deck of the viaducts)
             if (key === 'signs') return M.signs;
             if (key === 'machtop' || key === 'machside') return M[key];
             if (key.startsWith('open_') || key.startsWith('yard_')) return M[key.slice(key.indexOf('_') + 1)];
@@ -1990,11 +2075,12 @@ class WorldBuilder {
             if (batch.empty) continue;
             const at = full.indexOf('@'), key0 = at < 0 ? full : full.slice(0, at);       // 'walls_brick0@1,-2' -> 'walls_brick0'
             const shaded = key0.endsWith('$'), key = shaded ? key0.slice(0, -1) : key0;      // 'sidewalk$' = chão tingido pelo relevo (vertex colors)
-            const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim';
+            const isTrim = key === 'trim' || key === 'trimpaint' || key === 'xtrim' || key === 'btrim', isClay = key === 'roof_clay';
             const isVeg = key.startsWith('veg_'), isBlend = key.startsWith('blend_') || key === 'ao', isWall3 = key.startsWith('walls_') && typeof Walls3D !== 'undefined' && Walls3D.on;
-            const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext';
-            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isVeg || shaded || isBlend || isWall3 || isShop3, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, clamp: isBlend && typeof TerrainBuilder !== 'undefined' ? TerrainBuilder.blendCut : null, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });      // (degradê: rente ao terreno cortado junto da pista)
+            const isShop3 = key === 'shop3' || key === 'shopglass' || key === 'shoptext' || key === 'shoproom', isStreet = key === 'asphalt' || key === 'asphalt_low' || key === 'sett';
+            const mesh = batch.build('world_' + full, this.scene, matFor(key), { vertexColors: isTrim || isClay || isVeg || shaded || isBlend || isWall3 || isShop3 || isStreet, receiveShadows: !isVeg && key !== 'ao', alwaysActive: at < 0, relief: true, uvs: !isTrim && key !== 'shop3', fine: isBlend || /^(road|asphalt|broad|zebra|decal)/.test(key) });
             this.meshes.push(mesh);
+            if (key === 'decal') mesh.alphaIndex = -120;                                     // (blended marks of the asphalt: under tyre tracks, −110, blood…)
             if (isBlend || key === 'shopglass') mesh.hasVertexAlpha = true;                  // (o alfa por vértice é o degradê da faixa: GroundBlend; e o vidro das vitrines)
             if (key === 'veg_hi') {                                                          // copas: desenham DEPOIS de pedestres, carros e sprites do chao (que nao escrevem profundidade), sempre por cima
                 mesh.renderingGroupId = 1; mesh.alphaIndex = -1;
@@ -2003,7 +2089,7 @@ class WorldBuilder {
             // Desenham ANTES dos carros (lote de carros: alphaIndex -3) e gravam profundidade: carro EM CIMA do viaduto passa no teste e
             // aparece; carro EMBAIXO fica escondido pelo tabuleiro (antes o tabuleiro vinha depois e cobria até quem estava em cima). O
             // trecho em cima do jogador some inteiro (RoofCut: sem profundidade), então quem está embaixo, perto dele, continua à vista.
-            if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = -5; }
+            if (key0.startsWith('x') || key0.startsWith('open_x')) { mesh.renderingGroupId = 1; mesh.alphaIndex = key === 'xdecal' ? -4 : -5; }      // (the paint over the deck, under the cars)
 
             if (isTrim) { if (this.shadow && key !== 'trimpaint' && Config.perf.trimShadow !== false) this.shadow.addShadowCaster(mesh); continue; }       // acabamentos (pedaços pequenos) projetam a própria sombra
             const caster = key.startsWith('walls_') || key.startsWith('roof_') || key === 'hide_top' || key === 'machside' || key === 'machtop';
@@ -2078,10 +2164,14 @@ memoStatics(WorldBuilder, 'GLYPHS');
 WorldBuilder.FACE_U = { n: 0, s: 127, e: 263, w: 389 };          // deslocamento inteiro da UV de cada lado do prédio (ver _buildings)
 // [inclinação, degraus] do deslocamento de profundidade, de trás para a frente (o que não está aqui: 0; a água e o terreno, mais atrás).
 WorldBuilder.LAYER = {
-    sidewalk: [-0.25, -1], concrete: [-0.25, -1], road: [-0.25, -1],
-    dirt_over: [-0.4, -2], earth_over: [-0.4, -2], concrete_over: [-0.4, -2], asphalt_over: [-0.5, -2], broad: [-0.5, -2],
-    blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3], blend_grass: [-1, -4],
-    solid: [-1.25, -4], zebra: [-1.5, -5], trimpaint: [-2, -8],
+    sidewalk: [-0.25, -1], concrete: [-0.25, -1],
+    dirt_over: [-0.4, -2], earth_over: [-0.4, -2], concrete_over: [-0.4, -2], asphalt_over: [-0.5, -2], sett: [-0.5, -2], broad: [-0.5, -2],
+    blend_earth: [-1, -1], blend_dirt: [-1, -2], blend_sand: [-1, -3],
+    gutter: [-0.75, -3], solid: [-1.25, -4], trimpaint: [-2, -8],
 };
-WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext']);
-WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)
+// The clay of the roofs (hip), around the mean of the photo of old tiles (0.53, 0.45, 0.38 — GroundPhotos.ROOF): fresh from the kiln it is orange,
+// after some years of sun, rain and lichen it is not.
+WorldBuilder.CLAY = [[0.49, 0.395, 0.325], [0.55, 0.4, 0.315], [0.42, 0.345, 0.29], [0.57, 0.44, 0.355], [0.51, 0.385, 0.31]];
+WorldBuilder.MARQUEE = [[0.74, 0.72, 0.68], [0.66, 0.65, 0.62], [0.8, 0.77, 0.71]];      // (concrete under old paint)
+WorldBuilder.DENSE = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'curb', 'xcurb', 'bcurb', 'shop3', 'shopglass', 'shoptext', 'shoproom']);
+WorldBuilder.TRIM = new Set(['trim', 'trimpaint', 'xtrim', 'btrim', 'shop3', 'shopglass', 'shoptext', 'shoproom']);         // (os acabamentos: pedaços ainda menores — Config.world.trimChunk)

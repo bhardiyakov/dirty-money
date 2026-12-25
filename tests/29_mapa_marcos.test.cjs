@@ -1,6 +1,6 @@
 // O mapa reestruturado (como a referência) com os nomes do jogo: a LAGOA a oeste do Centro, o CRISTO no Corcovado, o PÃO DE
-// AÇÚCAR com o bondinho na ponta da praia do sul (calçadão, quiosques), píeres com barcos no canal, pontes estaiadas, a Rodovia da
-// Lagoa e a Via Expressa (laranja no mapa). E o mapa/GPS pintados em HD (MapPaint): mar com degradê, relevo, ladrilhos por zoom.
+// AÇÚCAR com o bondinho na ponta da praia do sul (calçadão, quiosques), píeres com barcos no canal, pontes estaiadas e a Via
+// Expressa da Lagoa (laranja no mapa). E o mapa/GPS pintados em HD (MapPaint): mar com degradê, relevo, ladrilhos por zoom.
 const { boot } = require('./lib.cjs');
 
 module.exports = {
@@ -19,13 +19,22 @@ module.exports = {
                 pao: WorldMap.isLand(P.x, P.z) && WorldMap.biomeAt(P.x, P.z) === B.ROCK && WorldMap.heightAt(P.x, P.z) > 25,
                 corcovado: (() => { let h = 0; for (let x = -1080; x <= -870; x += 10) for (let z = 630; z <= 840; z += 10) h = Math.max(h, WorldMap.heightAt(x, z)); return h > 40; })(),
                 beach: WorldMap.biomeAt(100, -960) === B.SAND,
-                paoSolid: CityGrid.obstaclesAround(P.x, P.z, 10).some((o) => o.x0 < P.x && o.x1 > P.x && o.z0 < P.z && o.z1 > P.z),
+                // on foot nobody gets up there (combat/Falls.js): the height reached going straight at it from 24 sides
+                paoOnFoot: Math.max(...Array.from({ length: 24 }, (_, k) => {
+                    let x = P.x + Math.sin(k * Math.PI / 12) * 110, z = P.z + Math.cos(k * Math.PI / 12) * 110, top = 0;
+                    for (let i = 0; i < 1600; i++) {
+                        const d = Math.hypot(P.x - x, P.z - z) || 1, vx = (P.x - x) / d * 3, vz = (P.z - z) / d * 3, p = { x: x + vx * 0.05, z: z + vz * 0.05 };
+                        Falls.step(x, z, p, vx, vz, true); x = p.x; z = p.z; top = Math.max(top, Relief.ground(x, z));
+                    }
+                    return top;
+                })),
+                paoTop: Relief.ground(P.x, P.z),
                 onPier: !!pier && MapGeo.onDock((pier.x0 + pier.x1) / 2, (pier.z0 + pier.z1) / 2),
-                hwyLagoa: roads(/Rodovia da Lagoa/).length, express: RoadPlan.edges.filter((e) => e.express).length,
+                hwyLagoa: roads(/Via Expressa da Lagoa/).length, express: RoadPlan.edges.filter((e) => e.express).length,
                 trilha: roads(/Estrada do Morro do Vigia/).length,
                 speedway: !!Speedway.site,
                 labels: WorldMap.regions.map((r) => r.name).filter((n) => /VILA COLOSSO|LAGOA|PEDRA DO FAROL|MORRO DO VIGIA|CENTRO|FAVELA DO MORRO|ILHA DO ALMIRANTE/.test(n)).length,
-                meshes: ['paoDeAcucar', 'calcadao', 'bondinho0'].filter((n) => game.scene.getMeshByName(n)).length,
+                meshes: ['paoDeAcucar', 'bondinho0'].filter((n) => game.scene.getMeshByName(n)).length + game.scene.meshes.some((m) => m.name.startsWith('world_sidewalk_ondas@')),
             };
         });
         c.ok(s.cristo, 'Cristo Protetor no lugar');
@@ -34,10 +43,10 @@ module.exports = {
         c.eq(s.pois, 2, 'pontos no mapa: Cristo, bondinho');
         c.eq(s.missing.join(','), '', 'todo tipo de ponto do mapa tem ícone');
         c.eq(s.lagoa, 'água', 'a Lagoa a oeste do Centro');
-        c.ok(s.pao && s.paoSolid, 'Pedra do Farol: penedo de pedra, alto e sólido');
+        c.ok(s.pao && s.paoTop > 100 && s.paoOnFoot < 30, `Pedra do Farol: penedo de pedra, alto (${s.paoTop.toFixed(0)} m), e a pé ninguém passa dos ${s.paoOnFoot.toFixed(0)} m`);
         c.ok(s.corcovado && s.beach, 'Corcovado alto e a areia da praia do sul');
         c.ok(s.onPier, 'anda-se no píer como em terra');
-        c.ok(s.hwyLagoa > 2 && s.express > 5, `Rodovia da Lagoa (${s.hwyLagoa} trechos) e Via Expressa (${s.express})`);
+        c.ok(s.hwyLagoa > 2 && s.express > 5, `Via Expressa da Lagoa (${s.hwyLagoa} trechos com as agulhas; ${s.express} de pista expressa)`);
         c.ok(s.trilha >= 1, 'Estrada do Morro do Vigia (em laço: sem beco)');
         c.ok(s.speedway, 'o autódromo achou lugar');
         c.eq(s.labels, 7, 'nomes dos lugares no mapa (antigos e novos)');
@@ -61,22 +70,25 @@ module.exports = {
             g.inventory.cash = 100; pl.hp = Math.max(1, pl.maxHp - 30); const hp0 = pl.hp;
             Stands.interact(g); out.bought = Stands.buy(g, 'coco'); out.paid = 100 - g.inventory.cash; out.healed = pl.hp > hp0;
             if (Stands._p && Stands._p.open && Stands._p.close) Stands._p.close();
-            { const zn = RegionMap.classify(k.x, k.z); out.crowd = zn && zn.regionId; }
-            // o bondinho: E na estação da praia, paga, sobe até o alto e volta à estação
+            out.regions = kiosks.map((q) => RegionMap.classify(q.x, q.z)?.regionId);
+            // the cable car: E at the station of the beach, pays, goes up, gets out on the rock (the ground up there is real) and comes back for free
             const B = L.BONDE; pl.teleport(new BABYLON.Vector3(B.a[0] - 4, 0, B.a[1] + 5));
             out.bondePrompt = /Bondinho/.test(L.prompt(g));
             g.inventory.cash = 100; L.interact(g); out.bondePaid = 100 - g.inventory.cash; out.riding = !!L.ride && pl.frozen;
-            let top = 0, n = 0; while (L.ride && n < 400) { L.update(0.25); top = Math.max(top, pl.deckH || 0); n++; }
-            out.bondeTop = top; out.bondeBack = !L.ride && !pl.frozen && !pl.walk && !pl.onDeck && Math.hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 9;
+            const ride = () => { let n = 0; while (L.ride && n < 400) { L.update(0.25); n++; } }, free = () => !L.ride && !pl.frozen && !pl.walk && !pl.onDeck;
+            ride(); out.bondeTop = Relief.at(pl.position.x, pl.position.z); out.bondeOut = free() && pl.alive;
+            out.bondeDown = /descer/.test(L.prompt(g)); L.interact(g); ride(); out.bondeFree = g.inventory.cash === 70;
+            out.bondeBack = free() && Math.hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 9;
             out.talk = Array.from({ length: 60 }, () => News.smallTalk()).some((t) => /Corcovado|bondinho|Pedra do Farol|calçadão|Vigia/.test(t));
             return out;
         });
         c.ok(live.pierBoats === s.boats && live.boatAtPier, `barcos de verdade atracados nos píeres (${live.pierBoats}): roubáveis, navegáveis`);
         c.ok(live.lagoaBoats >= 2 && live.lagoaWater >= 2, `barcos na Lagoa (${live.lagoaBoats})`);
         c.ok(live.kioskStands && live.kioskPrompt && live.bought && live.paid === 7 && live.healed, `os quiosques do calçadão vendem (água de coco: R$ ${live.paid}, cura)`);
-        c.eq(live.crowd, 16, 'o quiosque fica na região do calçadão da orla (pedestres: RegionMap)');
+        c.ok(live.regions.every((r) => r === 16 || r === 22) && live.regions.filter((r) => r === 16).length > live.regions.length / 2, `os quiosques ficam no calçadão da orla ou na marina (pedestres: RegionMap; ${live.regions})`);
         c.ok(live.bondePrompt && live.bondePaid === 30 && live.riding, `passeio de bondinho: E na estação, R$ ${live.bondePaid}`);
-        c.ok(live.bondeTop > 25 && live.bondeBack, `a cabine sobe até o alto (${live.bondeTop.toFixed(1)} u) e volta à estação da praia`);
+        c.ok(live.bondeTop > 100 && live.bondeOut, `a cabine sobe e deixa o jogador no alto da pedra, a ${live.bondeTop.toFixed(0)} m, em chão de verdade`);
+        c.ok(live.bondeDown && live.bondeFree && live.bondeBack, 'lá em cima, E desce quando ele quiser, sem pagar de novo, até a estação da praia');
         c.ok(live.talk, 'os marcos entram na conversa da rua (News)');
 
         // mapa pintado: cores do mar (fundo e raso), da mata, a rodovia laranja; ladrilhos HD; o mapa da pausa no mundo inteiro

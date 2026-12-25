@@ -1,8 +1,8 @@
 // Globais do jogo (scripts JS do index.html) que a camada gráfica lê. Só o que é usado aqui, com o mínimo de tipo.
 
 declare const Config: {
-    perf: { surfaceLook?: boolean; phone?: boolean };
-    light: { surface: SurfaceLookConfig; film: FilmConfig; shadow: SunShadowConfig; air: AtmosphereConfig };
+    perf: { surfaceLook?: boolean; phone?: boolean; photo?: boolean };
+    light: { surface: SurfaceLookConfig; film: FilmConfig; photo: PhotoConfig; shadow: SunShadowConfig; air: AtmosphereConfig };
 };
 
 interface SurfaceLookConfig {

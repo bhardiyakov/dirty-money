@@ -124,7 +124,7 @@ const RegionMap = {
 		if (block.district === 'rural') return null;
 		if (block.district === 'favela') return this.zone(block.faction === 'cpc' ? RegionId.MorroDoMirante : RegionId.FavelaDoMorro, 'alley');		// (the skirts, outside the territory line)
 		const suburb = Suburbios.zoneAt(x, z), suburbId = suburb ? this.SUBURBS[suburb.id] : undefined;
-		if (Suburbios._bosque(x, z)) return this.zone(suburbId ?? RegionId.SquaresAndParks, 'wild', 'restricted');		// (the woods inside a suburb ring)
+		if (Suburbios.isWoods(x, z)) return this.zone(suburbId ?? RegionId.SquaresAndParks, 'wild', 'restricted');		// (the woods inside a suburb ring)
 		if (block.district === 'lagoa' || suburbId === RegionId.LagoaDaPrata) return this.zone(RegionId.LagoaDaPrata, 'lakeside');
 		if (block.biome === 'plaza' || block.biome === 'park') return this.zone(RegionId.SquaresAndParks, block.biome === 'plaza' ? 'square' : 'park');
 		if (suburbId !== undefined) return this.zone(suburbId, block.biome === 'industrial' ? 'industrial' : block.biome === 'commercial' ? 'retail' : 'suburb');

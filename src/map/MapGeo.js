@@ -69,7 +69,7 @@ const MapGeo = {
         for (let u = 0.9; u <= this._sunReach; u += 0.9) {
             const qx = x + s.dx * u, qz = z + s.dz * u, ray = s.slope * u;
             for (const o of CityGrid.obstaclesNear(qx, qz)) {
-                if (o.h >= ray && qx > o.x0 && qx < o.x1 && qz > o.z0 && qz < o.z1) return true;
+                if (o.h >= ray && !o.cliff && qx > o.x0 && qx < o.x1 && qz > o.z0 && qz < o.z1) return true;
             }
         }
         return false;
@@ -101,23 +101,25 @@ const MapGeo = {
         const e = 2.0;
         return (WorldMap.heightAt(x + dx * e, z + dz * e) - WorldMap.heightAt(x - dx * e, z - dz * e)) / (2 * e) * (Config.world.heightScale || 1);
     },
-    // Velocidade a pé pela inclinação: subindo cai bem (30% numa encosta de 45°, ~35% num paredão); descendo leve é um pouco mais
-    // rápido, descida forte freia (cuidado para não rolar).
+    // Velocidade a pé pela inclinação: subindo cai bem (~35% numa encosta de 45°); descendo leve é um pouco mais rápido, e a partir de 27° freia
+    // cada vez mais (60% numa de 45°), até 1/3 na mais íngreme em que ainda se anda (Config.falls.climb): descer correndo é escorregar (Falls).
     slopeSpeed(g) {
         if (g > 0) return Math.max(0.3, 1 / (1 + 1.9 * g));
-        return Math.max(0.6, 1 + Math.min(0.1, -g * 0.25) - Math.max(0, -g - 0.6) * 0.6);
+        return Math.max(0.35, 1 + Math.min(0.1, -g * 0.25) - Math.max(0, -g - 0.5) * 1.07);
     },
 
-    // Linha de visada entre dois pontos do chão: bloqueada por prédios/contêineres
-    // (sólidos com mais de 2u de altura). Amostra a cada 1,2u.
-    hasLineOfSight(ax, az, bx, bz) {
+    // Linha de visada entre dois pontos do chão, dos olhos de um aos do outro: bloqueada pelo relevo e por prédios/contêineres (sólidos com mais
+    // de 2u de altura, se a reta não passa por cima deles). Amostra a cada 1,2u.
+    // drive = true: a reta que um CARRO vai seguir — paredão no caminho também não serve, nem visto de cima.
+    hasLineOfSight(ax, az, bx, bz, drive = false) {
         const dx = bx - ax, dz = bz - az;
-        const dist = hypot(dx, dz);
+        const dist = hypot(dx, dz), ya = Relief.at(ax, az) + 1.6, dy = Relief.at(bx, bz) + 1.6 - ya;
         const n = Math.ceil(dist / 1.2);
         for (let k = 1; k < n; k++) {
-            const t = k / n, x = ax + dx * t, z = az + dz * t;
+            const t = k / n, x = ax + dx * t, z = az + dz * t, gr = Relief.ground(x, z), y = ya + dy * t;
+            if (gr > y) return false;
             for (const o of CityGrid.obstaclesNear(x, z)) {
-                if (o.h > 2 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return false;
+                if (o.h > 2 && (o.cliff ? drive : gr + o.h > y) && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return false;
             }
         }
         return true;
@@ -126,13 +128,11 @@ const MapGeo = {
     // Empurra um círculo (pos.x/pos.z, raio r) para fora de todos os sólidos.
     // Modifica `pos` e devolve true se houve contato.
     // inWater: quem está NA ÁGUA (nadando, ou sob a ponte) passa por baixo da mureta das pontes (que fica lá em cima, no tabuleiro).
-    // vehicle = true: os paredões do relevo também seguram (carro não sobe parede). A pé (padrão) eles NÃO seguram: qualquer encosta
-    // se sobe, só que devagar (slopeSpeed) e escalando (SpriteActor.setSlope).
-    resolveCircle(pos, r, inWater = false, vehicle = false) {
+    // Os paredões do relevo não contam: quem diz onde o pé segura é a inclinação do próprio chão (combat/Falls.js).
+    resolveCircle(pos, r, inWater = false) {
         let hit = false;
         for (const o of (Interiors.active ? Interiors.obstacles : CityGrid.obstaclesAround(pos.x, pos.z, r))) {
-            if (inWater && o.bridgeRail) continue;
-            if (o.cliff && !vehicle) continue;
+            if (o.cliff || (inWater && o.bridgeRail)) continue;
             const cx = Math.max(o.x0, Math.min(pos.x, o.x1));
             const cz = Math.max(o.z0, Math.min(pos.z, o.z1));
             const dx = pos.x - cx, dz = pos.z - cz;

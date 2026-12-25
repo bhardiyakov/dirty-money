@@ -4,7 +4,7 @@
 // labirinto de BECOS estreitos (só moto e pedestre: carro não cabe) entre barracos colados, lojas e comércios, em quarteirões
 // tortos (células de Voronoi com becos tremidos; alguns becos somem e viram miolos de casas, outros acabam sem saída).
 //
-//   roads(P)      no CityGrid._makePlan: as ruas principais (RoadPlan.addPath).
+//   main()        as ruas de carro (as do atlas viário: STREETS), cada uma da cidade morro acima.
 //   build(grid)   no CityGrid._buildBlocks (o RoadPlan já existe): grade de ocupação de 1 u, becos, barracos (lotes com a porta
 //                 virada para um beco/rua), lojas, quadra do baile e campinho, a safe house no lugar de sempre, FRADES (postes de
 //                 concreto) onde um carro ainda caberia entrar, lixo/postes com gato/bananeiras/esconderijos. Entrega tudo em
@@ -39,22 +39,17 @@ const FavelaPlan = {
     built: false,
     alleys: [], squares: [], bollards: [], lots: [], props: [], graph: null, groundBoxes: [], walkRects: [],
 
-    // As 3 ruas principais (pontos de controle; viram curvas suaves). Ligam a avenida oeste da cidade (x = -294) às estradas de terra
-    // do interior (x = -660 e a de x = -600 que sobe do sul) e se cruzam no morro. A Estrada do Morro passa na frente da safe house;
-    // a Rua da Caixa d'Água dá a volta por cima e desce até ela (a ponta que passa do cruzamento é podada).
-    MAIN: [
-        { name: 'Rua do Valão', pts: [[-294, 342], [-336, 340], [-380, 356], [-428, 337], [-478, 352], [-528, 332], [-574, 350], [-600, 342], [-630, 338], [-660, 342]] },
-        { name: 'Estrada do Morro', pts: [[-294, 522], [-324, 518], [-348, 502], [-360, 474], [-362, 446], [-368, 422], [-388, 410], [-412, 411], [-436, 424], [-458, 452], [-480, 488], [-506, 518], [-542, 537], [-584, 549], [-624, 560], [-660, 558]] },
-        { name: 'Rua da Caixa d\'Água', pts: [[-294, 702], [-340, 698], [-392, 690], [-440, 700], [-490, 690], [-540, 668], [-580, 640], [-605, 605], [-618, 572], [-624, 546]] },
-    ],
-
-    // (a ponta na cidade, x = -294, vai até a Av. do Contorno: a borda da cidade é curva e às vezes recua)
-    roads(P) {
-        for (const r of this.MAIN) {
-            const pts = r.pts.slice();
-            if (CityGrid.cityPath) { const [c, o] = CityGrid.cityLink(pts[0][1]); if (o[0] > pts[0][0] + 4) pts.unshift(c, o); else pts[0] = c; }
-            P.addPath(this._smooth(pts, 4), 'fav', { name: r.name, anchor: true });
-        }
+    // As ruas de carro do morro (map/RoadAtlas.js). A Estrada do Morro passa na frente da safe house; a Rua da Caixa d'Água dá a volta
+    // por cima e desce até ela.
+    STREETS: ['h_3', 'h_1', 'h_2'],
+    // [{ name, pts }]: da ponta mais perto da cidade para dentro do morro.
+    main() {
+        if (this._mainRoads) return this._mainRoads;
+        const city = CityGrid.cityPath, away = (p) => Math.min(...city.map((q) => hypot(p[0] - q[0], p[1] - q[1])));
+        return (this._mainRoads = this.STREETS.map((id) => {
+            const pts = RoadAtlas.line(id);
+            return { name: RoadAtlasData.streets[id], pts: away(pts[0]) <= away(pts[pts.length - 1]) ? pts : pts.reverse() };
+        }));
     },
 
     // ================================================================= contorno
@@ -67,7 +62,7 @@ const FavelaPlan = {
         if (this._sh) return this._sh;
         const rng = Pixel.rng(this.SEED.shape), S = this.SHAPE, harm = [];
         for (let k = 2; k <= 7; k++) harm.push({ k, a: (0.3 / (k - 0.8)) * (0.6 + rng() * 0.6), ph: rng() * Math.PI * 2 });
-        const roads = this.MAIN.map((r) => this._smooth(r.pts, 6)), roadD = (x, z) => {
+        const roads = this.main().map((r) => RuralRoads._resample(r.pts, 6)), roadD = (x, z) => {
             let bd = Infinity;
             for (const P of roads) for (let i = 0; i + 1 < P.length; i++) {
                 const a = P[i], b = P[i + 1], sx = b[0] - a[0], sz = b[1] - a[1], L2 = sx * sx + sz * sz || 1;
@@ -154,21 +149,6 @@ const FavelaPlan = {
         const i = Math.floor((x - d.x0) / d.C), j = Math.floor((z - d.z0) / d.C);
         if (i >= 0 && j >= 0 && i < d.nx && j < d.nz) return Math.min(d.D[j * d.nx + i], d.M);
         const b = this.bounds; return Math.max(d.M, hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)));
-    },
-
-    // Catmull-Rom pelos pontos de controle, amostrada a cada ~step u (passa pelos pontos: as pontas casam com os nós das outras vias).
-    _smooth(C, step) {
-        const out = [C[0].slice()];
-        for (let i = 0; i + 1 < C.length; i++) {
-            const p0 = C[Math.max(0, i - 1)], p1 = C[i], p2 = C[i + 1], p3 = C[Math.min(C.length - 1, i + 2)];
-            const n = Math.max(1, Math.round(hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
-            for (let k = 1; k <= n; k++) {
-                const t = k / n, t2 = t * t, t3 = t2 * t;
-                const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-                out.push(k === n ? p2.slice() : [f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
-            }
-        }
-        return out;
     },
 
     // ================================================================= construção
@@ -733,11 +713,12 @@ const FavelaPlan = {
     entrances() {
         if (this._ent) return this._ent;
         this._ent = [];
-        for (const m of this.MAIN) {                                               // primeiro ponto da rua (vindo da cidade) dentro da mancha
-            const P = this._smooth(m.pts, 2);
+        for (const m of this.main()) {                                             // primeiro ponto da rua (vindo da cidade) dentro da mancha
+            const P = RuralRoads._resample(m.pts, 6);
+            if (this.inTerritory(P[0][0], P[0][1])) continue;                      // (rua que já nasce dentro do morro: não é entrada)
             let q = null;
             for (const p of P) if (this.inTerritory(p[0], p[1])) { q = RoadPlan.nearestRoadPoint(p[0], p[1], 20); break; }
-            q = q || RoadPlan.nearestRoadPoint(this.R.x1 - 4, m.pts[0][1], 40);
+            q = q || RoadPlan.nearestRoadPoint(P[0][0], P[0][1], 40);
             if (q) this._ent.push({ x: q.x, z: q.z, name: m.name });
         }
         return this._ent;
@@ -777,7 +758,7 @@ const FavelaPlan = {
 FavelaPlan.spawn = function (cfg) {
     return Object.assign(Object.create(FavelaPlan), {
         built: false, alleys: [], squares: [], bollards: [], lots: [], props: [], graph: null, groundBoxes: [], walkRects: [],
-        _sh: null, _occG: null, _ent: null, terr: null, dist: null, bounds: null, outline: null, cells: null, yard: null, SAFE: null,
+        _sh: null, _occG: null, _ent: null, _mainRoads: null, terr: null, dist: null, bounds: null, outline: null, cells: null, yard: null, SAFE: null,
     }, cfg);
 };
 
@@ -795,40 +776,15 @@ const FavelaSul = FavelaPlan.spawn({
     SEED: { shape: 9157, build: 27183 },
     TILE_I: 860,
     SQUARES: [['quadra', -292, -1024, 28, 18, true], ['campinho', -214, -1046, 26, 16, false]],
-    LOOK: { facades: ['vid0', 'vid1', 'vid2', 'vid3', 'vid4', 'vid5', 'vid0', 'vid1', 'vid2', 'vid3', 'brick2', 'brick0', 'concrete1', 'house0'],
+    // (one house in three painted in a strong colour, the others bare brick, grey or cream plaster: with five in seven the hill looked like candy)
+    LOOK: { facades: ['vid0', 'fav0', 'fav7', 'vid1', 'fav5', 'vid2', 'fav6', 'fav7', 'vid3', 'fav5', 'fav0', 'vid5', 'concrete1', 'house0'],
         roofs: ['lajeV0', 'lajeV1', 'lajeV2', 'lajeV3', 'slab0', 'slab1', 'lajeV0', 'slab0', 'zinc0', 'tile0'], floors: [0.12, 0.38, 0.72], maxFloors: 6 },
-    // Pontos de controle (a ponta na cidade e a da rodovia são ajustadas em roads(): ver _join)
-    MAIN: [
-        { name: 'Av. da Orla do Mirante', pts: [[-124, -969], [-138, -996], [-160, -1036], [-196, -1074], [-240, -1096], [-290, -1102], [-328, -1086], [-346, -1052], [-350, -1010], [-344, -972], [-336, -930]] },
-        { name: 'Estrada do Mirante', pts: [[-206, -921], [-210, -946], [-230, -970], [-258, -988], [-284, -1006], [-300, -1036], [-318, -1068], [-331, -1086]] },
-        { name: 'Rua da Laje', pts: [[-240, -1096], [-236, -1068], [-246, -1040], [-262, -1016], [-276, -1000]] },
-    ],
+    STREETS: ['h_5', 'h_4', 'h_6'],
     // Fora da mancha: o asfalto da cidade e a encosta íngreme (paredão da serra a oeste).
     blocked(x, z) {
         if (typeof CityGrid !== 'undefined' && CityGrid.cityO && CityGrid.inCity(x, z)) return true;
         const e = 3, gx = WorldMap._rawHeight(x + e, z) - WorldMap._rawHeight(x - e, z), gz = WorldMap._rawHeight(x, z + e) - WorldMap._rawHeight(x, z - e);
         return hypot(gx, gz) / (2 * e) > 0.85;
-    },
-    // Chamado depois das estradas do interior (a ponta oeste encosta na Rodovia do Sul). As pontas na cidade encostam na Av. do Contorno;
-    // as que caem em outra rua do morro, na via já traçada (entroncamento em T).
-    roads(P) {
-        const done = [];
-        const onLine = (L, x, z) => { let best = null, bd = Infinity; for (let i = 0; i + 1 < L.length; i++) { const a = L[i], b = L[i + 1], sx = b[0] - a[0], sz = b[1] - a[1], l2 = sx * sx + sz * sz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * sx + (z - a[1]) * sz) / l2)), q = [a[0] + sx * t, a[1] + sz * t], d = hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = q; } } return { q: best, d: bd }; };
-        const join = (p) => {
-            let best = null;
-            for (const L of done) { const o = onLine(L, p[0], p[1]); if (o.d < 12 && (!best || o.d < best.d)) best = o; }
-            if (!best && CityGrid.cityPath) { const o = onLine(CityGrid.cityPath, p[0], p[1]); if (o.d < 30) best = o; }
-            if (!best && RuralRoads.routes.R3) { const o = onLine(RuralRoads.routes.R3, p[0], p[1]); if (o.d < 30) best = o; }
-            return best ? best.q : p;
-        };
-        for (const r of this.MAIN) {
-            const pts = r.pts.map((p) => p.slice()), a = join(pts[0]), b = join(pts[pts.length - 1]);
-            pts[0] = a; pts[pts.length - 1] = b;
-            const S = this._smooth(pts, 4);
-            S[0] = a.slice(); S[S.length - 1] = b.slice();
-            P.addPath(S, 'fav', { name: r.name, anchor: true });
-            done.push(S);
-        }
     },
 });
 

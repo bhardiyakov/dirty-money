@@ -1,4 +1,4 @@
-// GERADO de src/water/waterShader.ts (sha1 2d2b870dec312ce2c9cb7526946b03f3eb3d051b) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterShader.ts (sha1 9d7f81c74091052f74f8cc2ea2c482be2c5c6c04) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterShader: o GLSL da água perto da câmera (a malha do WaterSystem). Mar, orla e água doce no mesmo material.
 //
@@ -80,7 +80,8 @@ const WaterShader = {
             #include<fogFragmentDeclaration>
             ${SeaShading.mask(M)}${SeaShading.waves('uniform')}
             ${WaterMath.profileGlsl()}
-            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M) { return 0.0; }'}
+            ${WaterMath.beyondGlsl()}
+            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) { return 0.0; } float surfBlur(float foot) { return 0.0; } float foamTone(vec2 q, float foot) { return 1.0; }'}
             // marolas curtas: inclinação (x, z) de cinco ondinhas, com o passo entortado por ruído para não virar grade
             vec2 ripples(vec2 p, float fp) {
                 vec2 r = vec2(0.0);
@@ -99,12 +100,13 @@ const WaterShader = {
             }
             #endif
             void main(void) {
-                vec2 b = texture2D(bedTex, (vPos.xz - bedRect.xy) * bedRect.zw).rg;
-                float s = b.x, fresh = b.y;
+                vec2 bedUv = (vPos.xz - bedRect.xy) * bedRect.zw, b = texture2D(bedTex, bedUv).rg;
+                float s = beyondMap(b.x, bedUv, 1.0 / bedRect.zw), fresh = b.y;
                 if (s <= 0.0) discard;                                            // (terra: nem água nem espuma)
                 float bed = bedProfile(s), column = max(0.0, vPos.y + bed);
                 float fp = seaFootprint(vGrid), m = seaMask(vGrid);
-                vec4 nh = seaNormalH(vGrid, m, fp);
+                vec3 afar = seaAfar(vGrid, length(cameraPosition - vPos));
+                vec4 nh = seaNormalH(afar.xy, m * afar.z, fp);
                 vec2 rp = ripples(vPos.xz, fp) * optics.w * mix(1.0, 0.55, fresh) * smoothstep(0.0, 0.5, column);
                 vec3 N = normalize(vec3(nh.x - rp.x, nh.y, nh.z - rp.y)), toCam = cameraPosition - vPos, V = normalize(toCam);
 
@@ -146,12 +148,12 @@ const WaterShader = {
                 vec3 glint = sunColor * (pow(max(dot(N, H), 0.0), specPower) * seaLight.a * smoothstep(0.02, 0.3, column));
 
                 // espuma
-                float foam = surfFoam(vPos.xz, s, surf.x, surf.y, surf.z) * (1.0 - fresh);
+                float foam = surfFoam(vPos.xz, s, surf.x, surf.y, surf.z, fp) * (1.0 - fresh);
                 float crest = smoothstep(0.5, 0.95, nh.w / sumA) * smoothstep(1.1, 2.0, surf.z) * m;
                 float froth = max(contact * 0.8, crest * 0.8);
-                if (froth > 0.01) foam = max(foam, froth * smoothstep(1.0 - froth, 1.3 - froth, 0.6 * wLace(vPos.xz * 2.1, surf.x) + 0.6 * wNoise(vPos.xz * 7.0)));
+                if (froth > 0.01) foam = max(foam, froth * smoothstep(1.0 - froth, 1.3 - froth, mix(0.6 * wLace(vPos.xz * 2.1, surf.x) + 0.6 * wNoise(vPos.xz * 7.0), 0.56, surfBlur(fp))));
                 foam = clamp(foam * optics.z, 0.0, 1.0);
-                vec3 foamC = vec3(0.96, 0.98, 0.98) * seaLight.rgb;
+                vec3 foamC = vec3(0.96, 0.98, 0.98) * seaLight.rgb * (foam > 0.0 ? foamTone(vPos.xz, fp) : 1.0);
 
                 vec3 night = vec3(0.0);
                 if (nightP.w > 0.0) {                                             // postes, janelas e faróis num rastro para a câmera

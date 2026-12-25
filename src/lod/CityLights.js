@@ -4,7 +4,7 @@
 //     de longe do FarProxy — ffWin/ffCell —, senão uma grade de 3,4 × 3,1 m;
 //     a fração acesa pela hora — WindowLights: casas e escritórios). Longe, quando a janela fica menor que um pixel, a parede ganha o
 //     brilho médio delas (sem cintilar);
-//   • POSTES e CASAS: um ponto de luz para cada poste do mapa (na cor da lâmpada do bairro — WorldBuilder: sódio laranja, LED branco)
+//   • POSTES e CASAS: um ponto de luz para cada poste do mapa (na cor da lâmpada do bairro — WorldBuilder: LED branco, o que resta de sódio laranja)
 //     e para as casas da favela (as vielas não têm poste) — milhares de pontos numa chamada só, somados à imagem. Perto do olho (até a
 //     faixa do miúdo do LOD, onde o brilho de verdade dos postes ainda está) eles somem aos poucos; longe, encolhem até 1 px e
 //     esmaecem na névoa, sem sumir.

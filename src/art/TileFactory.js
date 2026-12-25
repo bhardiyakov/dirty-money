@@ -72,11 +72,11 @@ const TileFactory = {
         tar1:    { kind: 'tar', base: ['#4a4640', '#524d46', '#5a554d', '#625c53'] },
         conc0:   { kind: 'concrete', base: ['#8f9296', '#989b9f', '#a1a4a8', '#aaadb1'] },
         conc1:   { kind: 'concrete', base: ['#a39f94', '#aca89d', '#b5b1a6', '#bebaaf'] },
-        tile0:   { kind: 'tile', colors: ['#b5533c', '#c4624a', '#a24632', '#cf6e52'] },
+        tile0:   { kind: 'tile', colors: ['#a2644c', '#aa7258', '#945843', '#ad7f63'] },      // (clay that has seen years of sun and rain, not fresh from the kiln)
         tile1:   { kind: 'tile', colors: ['#8a5f48', '#99694f', '#7a5240', '#a67358'] },
         metal0:  { kind: 'metal', a: '#6f8497', b: '#62778a', hi: '#8fa5b8' },
         metal1:  { kind: 'metal', a: '#8c8f93', b: '#7d8084', hi: '#a9acb0' },
-        garden0: { kind: 'garden', base: ['#5d9544', '#66a04b', '#538a3d', '#6faa52'] },
+        garden0: { kind: 'garden', base: ['#5a6b3c', '#627344', '#526237', '#6a7a4c'] },
         // Favela: zinco (cinza e enferrujado), lonas coloridas e laje de concreto cru.
         redmetal: { kind: 'metal', a: '#a8402f', b: '#963828', hi: '#c25a46' },
         shingle:  { kind: 'tile', colors: ['#5a4a3c', '#665443', '#4e4034', '#6e5a48'] },
@@ -110,14 +110,14 @@ const TileFactory = {
         if (hd) hd.lastMs = 0;
         const floor = (name, seed, o) => hd ? hd.make(scene, name, seed) : tex(this[name](seed), o);
 
-        T.asphalt = floor('asphalt', 11);
-        T.road = floor('road', 21, { aniso: 4 });
-        T.zebra = floor('zebra', 31, { aniso: 4 });
-        T.sidewalk = floor('sidewalk', 41);
+        // Paving painted after Rio's (GroundPhotos.PAVING, tools/paving); what did not load falls back to the tiles painted here.
+        const pave = T.pave = hd && typeof GroundPhotos !== 'undefined' && GroundPhotos.on ? GroundPhotos.paving(scene) : {};
+        T.asphalt = pave.asfalto || floor('asphalt', 11);
+        T.sidewalk = pave.cimento || floor('sidewalk', 41);
         T.grass = floor('grass', 51);
         T.sand = floor('sand', 61);
-        T.concrete = floor('concrete', 71);
-        T.plaza = floor('plaza', 81);
+        T.concrete = pave.patio || floor('concrete', 71);
+        T.plaza = pave.losango || floor('plaza', 81);
         // Terreno do mundo grande.
         T.dirt = floor('dirt', 101);
         T.rock = floor('rock', 111);
@@ -176,49 +176,6 @@ const TileFactory = {
     asphalt(seed) {
         const p = new PixelCanvas(80, 80);
         this._asphaltFill(p, seed);
-        return p;
-    },
-
-    // Rua: 160 px ao longo (8u) × 200 px de largura (10u). Pista de cada sentido tem 5u.
-    road(seed) {
-        const W = 160, H = 200;
-        const p = new PixelCanvas(W, H);
-        this._asphaltFill(p, seed);
-
-        // Trilhas de pneu: faixa lisa e levemente mais escura no centro de cada pista.
-        for (const cy of [50, 150]) {
-            for (let y = cy - 9; y <= cy + 9; y++) for (let x = 0; x < W; x++) {
-                if (Pixel.hash(x, y, seed + 3) < 0.5) p.set(x, y, Pixel.mix(p.get(x, y), [18, 19, 23], 0.32));
-            }
-        }
-        // Linhas de borda brancas desbotadas, a 0,5u do meio-fio.
-        const white = Pixel.hex('#cfd2d6');
-        for (const y of [10, 11, 188, 189]) for (let x = 0; x < W; x++) {
-            if (Pixel.hash(x, y, seed + 5) < 0.86) p.set(x, y, white);
-        }
-        // Centro: amarelo tracejado (4u de traço, 4u de vão) com sombrinha embaixo.
-        const yellow = Pixel.hex('#eab62c'), yellowDark = Pixel.hex('#a37f1c');
-        for (let x = 0; x < 80; x++) {
-            for (let y = 98; y <= 101; y++) if (Pixel.hash(x, y, seed + 9) < 0.94) p.set(x, y, y === 101 ? yellowDark : yellow);
-        }
-        return p;
-    },
-
-    // Faixa de pedestres (zebra): 200 px (10u, atravessando a rua) × 60 px (3u de espessura).
-    zebra(seed) {
-        const W = 200, H = 60;
-        const p = new PixelCanvas(W, H);
-        this._asphaltFill(p, seed);
-        const white = Pixel.hex('#d9dce0'), worn = Pixel.hex('#aeb2b8');
-        for (let x = 0; x < W; x++) {
-            if (x % 20 < 10 && x >= 10 && x < W - 10) {
-                for (let y = 3; y < H - 3; y++) {
-                    const h = Pixel.hash(x, y, seed + 4);
-                    if (h < 0.1) continue;             // desgaste
-                    p.set(x, y, h < 0.3 ? worn : white);
-                }
-            }
-        }
         return p;
     },
 

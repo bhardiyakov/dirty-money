@@ -28,7 +28,7 @@ class Bus extends TrafficCar {
 		this.honker = false;
 	}
 	startRoute(x, z, d, lp = null) {
-		this.route = new Route(x, z, d, lp);
+		this.route = new Route(x, z, d, lp, true);
 		this.route.trips = true;
 		this.route.tripFn = (e, fwd) => Buses.tripFrom(this.line, e, fwd);
 		this.route.ensure(2);
@@ -74,7 +74,7 @@ const Buses = {
 		['541', 'Morro do Mirante ↔ Orla', 'mirante', 'comercio', 'orla', 35, 45],
 		['650', 'Periferia ↔ Comércio', 'periferia', 'industrial', 'comercio', 24, 45],
 	],
-	BUS_CLS: new Set(['city', 'ave', 'isl', 'bridge', 'hwy', 'via']),
+	BUS_CLS: new Set(['city', 'ave', 'isl', 'bridge', 'hwy', 'via', 'exp', 'ramp']),
 	LINES: [], stops: [], buses: [], ride: null, built: false, _id: 0,
 
 	get C() { return Config.bus; },
@@ -142,13 +142,13 @@ const Buses = {
 	_edge(s) { return RoadPlan.edges[s >> 1]; },
 	_len(states) { let t = 0; for (const s of states) t += this._edge(s).len; return t; },
 
-	// Geometria do laço: o eixo da faixa da direita, ponto a ponto (cum = distância acumulada) — posição das viagens e dos pontos.
+	// Geometria do laço: o eixo da faixa junto ao meio-fio (a de ônibus, onde há), ponto a ponto (cum = distância acumulada) — posição das viagens e dos pontos.
 	_geom(L) {
 		const P = [], o = {};
 		let s = 0;
 		L.cumS = [];                                  // início de cada estado no laço
 		for (const st of L.states) {
-			const e = this._edge(st), fwd = (st & 1) === 0, lane = RoadNet.lane(e), n = Math.max(2, Math.ceil(e.len / 8));
+			const e = this._edge(st), fwd = (st & 1) === 0, lane = RoadNet.lane(e, fwd, true), n = Math.max(2, Math.ceil(e.len / 8));
 			L.cumS.push(s);
 			for (let k = 0; k <= n; k++) {
 				const t = (k / n) * e.len;
@@ -209,7 +209,7 @@ const Buses = {
 			// já existe um ponto neste trecho e sentido (outra linha)? serve as duas
 			let S = this.stops.find((q) => q.st === st);
 			if (!S) {
-				const p = this.at(L, mid), w = e.w / 2, lane = RoadNet.lane(e);
+				const p = this.at(L, mid), w = e.w / 2, lane = RoadNet.lane(e, (st & 1) === 0, true);
 				const rx = p.dz, rz = -p.dx;                             // (a direita de quem anda)
 				const cx = p.x - rx * lane, cz = p.z - rz * lane;        // (o eixo da rua)
 				S = { id: this.stops.length, st, lx: p.x, lz: p.z, dx: p.dx, dz: p.dz, x: cx + rx * (w + 1.9), z: cz + rz * (w + 1.9), cx: cx + rx * (w + 0.4), cz: cz + rz * (w + 0.4),

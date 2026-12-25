@@ -24,6 +24,7 @@ const Injury = {
 		if (kind === 'stab') return 'stab';
 		if (kind) return 'melee';
 		if (impact && impact.blast) return 'blast';
+		if (impact && impact.kind === 'fall') return 'fall';
 		if (impact && impact.power > 0) {
 			if (impact.kind === 'eject' || impact.kind === 'bail' || impact.kind === 'crash') return impact.power >= I.crashHard ? 'crash_hard' : 'crash';
 			return impact.power >= I.runHard ? 'run_hard' : impact.power >= I.runMod ? 'run_mod' : 'run_light';

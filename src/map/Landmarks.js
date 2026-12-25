@@ -3,7 +3,7 @@
 //   • CRISTO no alto do MORRO DO VIGIA (a serra no lugar do antigo lago do norte): o complexo inteiro — morro, escadarias, elevador, trem —
 //     fica em Corcovado.js;
 //   • PEDRA DO FAROL: o penedo na ponta leste da praia do sul, com o BONDINHO subindo da areia;
-//   • a PRAIA DO SUL: o CALÇADÃO de ondas pretas e brancas ao longo da Av. do Contorno, quiosques, postos de salva-vidas, coqueiros e
+//   • a PRAIA DO SUL: o CALÇADÃO de ondas pretas e brancas ao longo da Av. Marítima, quiosques, postos de salva-vidas, coqueiros e
 //     guarda-sóis na areia;
 //   • as PONTES ESTAIADAS: pilones e estais nas pontes norte e do meio;
 //   • PÍERES com barcos atracados no canal (anda-se neles como em terra: MapGeo.onDock) — barcos de verdade, roubáveis (BoatManager).
@@ -11,12 +11,13 @@
 //   covers(x, z, m) o ponto é terreno de um marco? (nada de mato ou casinha em cima)
 //   onPier(x, z)    em cima de um píer
 //   meshes(wb)      (WorldBuilder) a geometria
-//   update(dt)      o bondinho indo e vindo (e o passeio: E na estação da praia, paga a passagem, sobe e volta na cabine)
+//   update(dt)      o bondinho indo e vindo (e o passeio: E na estação da praia, paga ida e volta, desce no alto da pedra e volta quando quiser)
 //   prompt(g) / interact(g) / zoomFor(pl)   o passeio de bondinho (Game)
 // ============================================================================
 
 const Landmarks = {
-    BONDE: { a: [214, -1012, 5], b: [338, -1066, 46] },                       // (a estação do alto é uma torre sobre o cume: o cabo passa por cima da pedra)
+    BONDE: { a: [214, -1012, 5], b: [323, -1059.5, 46] },                    // (a estação do alto fica na beira do cume, do lado do cabo: ele passa por cima do ombro da pedra)
+    BONDE_EXIT: { a: [210, -1007], b: [331.5, -1062] },                         // where one gets out: on the beach, on the bare rock
     BONDE_FARE: 30,                                                              // a passagem do bondinho (ida e volta)
     BONDE_T: [22, 6, 22],                                                        // o passeio: subida, lá em cima, descida (s)
     PIERS_CITY: [392, -214, -812],
@@ -43,16 +44,16 @@ const Landmarks = {
         this.cristo = Corcovado.C;
         const B = this.BONDE, P = WorldMap.PAO;
         CityGrid.addPoi({ type: 'bondinho', name: 'Bondinho da Pedra do Farol', x: B.a[0] - 6, z: B.a[1] + 4 });
-        // o penedo: sólido no pé (a pedra sobe acima da pista: ninguém atravessa)
-        CityGrid.addObstacles([{ x0: P.x - 50, z0: P.z - 33, x1: P.x + 50, z1: P.z + 33, h: 30 }, { x0: P.x - 33, z0: P.z - 42, x1: P.x + 33, z1: P.z + 42, h: 30 }]);
+        // the rock is ground (WorldMap.rock): one walks on its top and falls off its walls. In the flat world (`?relevo=0`) it is a solid block
+        if (typeof Relief !== 'undefined' && Relief.on) CityGrid.addObstacles([{ x0: B.b[0] - 4, z0: B.b[1] - 3, x1: B.b[0] + 4, z1: B.b[1] + 3, h: 12 }]);
+        else CityGrid.addObstacles([{ x0: P.x - 50, z0: P.z - 33, x1: P.x + 50, z1: P.z + 33, h: 30 }, { x0: P.x - 33, z0: P.z - 42, x1: P.x + 33, z1: P.z + 42, h: 30 }]);
     },
 
-    // O calçadão: do lado de fora da Av. do Contorno, no trecho da praia do sul, depois da calçada de borda — 9 u de largura.
+    // O calçadão: do lado da areia da Av. Marítima, depois da calçada de borda — 9 u de largura.
     _beach() {
         const BE = WorldMap.BEACH, W = 9, strips = [], Q = {}, rng = Pixel.rng(4242);
         for (const e of RoadPlan.edges) {
-            const copa = e.name === 'Av. Marítima';                                // (a orla em diagonal: Enseada → Costa Azul)
-            if (!e.free || !(typeof ZonaSul !== 'undefined' ? ZonaSul.BEACH_AVES.has(e.name) : e.name === 'Av. do Contorno')) continue;
+            if (e.street !== 'am') continue;                                      // (a Av. Marítima: a orla em diagonal, da Enseada à Costa Azul, e a praia do sul)
             const hw = e.w / 2, SW = 4, s0 = 0, s1 = e.len;                       // (do lado da areia não entra rua: o calçadão segue pelos cruzamentos)
             let run = null;
             const flush = () => { if (run && run.inner.length >= 3) strips.push(run); run = null; };
@@ -62,8 +63,7 @@ const Landmarks = {
                 let nx = -Q.tz, nz = Q.tx;
                 if (CityGrid.inCity(Q.x + nx * (hw + 3), Q.z + nz * (hw + 3))) { nx = -nx; nz = -nz; }
                 const ix = Q.x + nx * (hw + SW), iz = Q.z + nz * (hw + SW), ox = ix + nx * W, oz = iz + nz * W;
-                const inBeach = copa ? ZonaSul.coastSand(ox, oz) && WorldMap.isLand(ox, oz)
-                    : ix > BE.x0 && ix < BE.x1 && iz < BE.z1 + 30 && nz < -0.35 && WorldMap.isLand(ox, oz);
+                const inBeach = WorldMap.isLand(ox, oz) && (ZonaSul.coastSand(ox, oz) || (ix > BE.x0 && ix < BE.x1 && iz < BE.z1 + 30 && nz < -0.35));
                 if (inBeach) {
                     if (!run) run = { inner: [], outer: [], n: [], s: [] };
                     run.inner.push([ix, iz]); run.outer.push([ox, oz]); run.n.push([nx, nz]); run.s.push(s);
@@ -150,7 +150,7 @@ const Landmarks = {
             if (e.cls !== 'bridge' || e.v) continue;
             const zm = e.a.z;
             if (Math.abs(zm - 714) > 4 && Math.abs(zm) > 4) continue;
-            const hw = e.w / 2, SW = 3, x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS;
+            const hw = e.w / 2, SW = 3, x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB;
             for (const t of [0.34, 0.66]) {
                 const x = x0 + (x1 - x0) * t, off = hw + SW + 2.4;
                 this.pylons.push({ x, zm, off, hw, SW, span: (x1 - x0) * 0.16 });
@@ -288,42 +288,36 @@ const Landmarks = {
         }
     },
 
-    // O PEDRA DO FAROL: um penedo arredondado (malha própria, normais suaves), pedra cinza com veios e a mata no pé; o BONDINHO sobe da
-    // estação da praia até o topo (dois cabos, duas cabines indo e vindo).
-    _meshPao(wb) {
-        // (relevo de verdade: o penedo com Config.relief.pao m; a estação do alto do bondinho sobe junto)
-        const RL = typeof Relief !== 'undefined' && Relief.on;
-        if (RL) this.BONDE.b[2] = Config.relief.pao + 10;
-        const P = WorldMap.PAO, scene = wb.scene, R = 18, A = 48, rx = 58, rz = 46, H = RL ? Config.relief.pao : 36, pos = [], col = [], idx = [], uvs = [];
+    // The shape of the Pedra do Farol: a monolith of granite, rings of vertices round the summit. The picture (_meshPao) and the ground one
+    // stands on (WorldMap.rock) are this same surface. { pos, idx }
+    rock() {
+        if (this._rock) return this._rock;
+        const P = WorldMap.PAO, R = 30, A = 96, rx = 58, rz = 46, H = typeof Relief !== 'undefined' && Relief.on ? Config.relief.pao : 36, pos = [], idx = [];
         for (let i = 0; i <= R; i++) {
-            const r = (i / R) * 1.12;
+            const r = (i / R) * 1.12, rough = WorldMap._ss(0.12, 0.6, r);                       // (the summit is even: one walks on it)
             for (let j = 0; j < A; j++) {
-                const a = (j / A) * Math.PI * 2, n = WorldMap._fbm(Math.cos(a) * 3 + 11, Math.sin(a) * 3 + r * 2, 3, 81);
-                const rr = r * (0.92 + 0.16 * n), x = P.x + Math.cos(a) * rx * rr, z = P.z + Math.sin(a) * rz * rr;
-                const h = r < 1 ? H * Math.pow(Math.max(0, 1 - Math.pow(r, 2.6)), 0.55) * (0.94 + 0.12 * n) : 0;
-                pos.push(x, h - 0.6, z);
-                // a cor do vértice tinge a textura da pedra: veios verticais (a chuva escorrendo) e a mata no pé, em manchas
-                const streak = 0.82 + 0.3 * WorldMap._fbm(x / 3, h / 9, 2, 82), base = Math.max(0, Math.min(1, (10 - h + 6 * (WorldMap._fbm(x / 7, z / 7, 2, 83) - 0.5)) / 6));
-                const rock = [1.02 * streak, 0.98 * streak, 0.92 * streak], green = [0.42, 0.66, 0.34];
-                col.push(rock[0] + (green[0] - rock[0]) * base, rock[1] + (green[1] - rock[1]) * base, rock[2] + (green[2] - rock[2]) * base, 1);
-                uvs.push(x / 9, (h - z) / 9);
+                const a = (j / A) * Math.PI * 2, n = WorldMap._fbm(Math.cos(a) * 3 + 11, Math.sin(a) * 3 + r * 2, 3, 81), rr = r * (0.92 + 0.16 * n);
+                pos.push(P.x + Math.cos(a) * rx * rr, (r < 1 ? H * Math.pow(Math.max(0, 1 - Math.pow(r, 2.6)), 0.55) * (1 + 0.12 * (n - 0.5) * rough) : 0) - 0.6, P.z + Math.sin(a) * rz * rr);
             }
         }
         for (let i = 0; i < R; i++) for (let j = 0; j < A; j++) {
             const a = i * A + j, b = i * A + (j + 1) % A, c = (i + 1) * A + j, d = (i + 1) * A + (j + 1) % A;
             idx.push(a, d, b, a, c, d);
         }
+        return (this._rock = { pos, idx });
+    },
+    // The rock itself (painted by the ground's material, TerrainSplat: granite, its water stains, the forest at the foot) and the cable car
+    // from the station on the beach to the top (dois cabos, duas cabines indo e vindo).
+    _meshPao(wb) {
+        const RL = typeof Relief !== 'undefined' && Relief.on, scene = wb.scene, { pos, idx } = this.rock();
+        if (RL) this.BONDE.b[2] = Config.relief.pao + 7;                                    // (a estação do alto sobe junto)
         const mesh = new BABYLON.Mesh('paoDeAcucar', scene), vd = new BABYLON.VertexData(), nor = [];
         BABYLON.VertexData.ComputeNormals(pos, idx, nor);
-        vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.colors = col; vd.uvs = uvs;
+        vd.positions = pos; vd.indices = idx; vd.normals = nor;
         vd.applyToMesh(mesh);
-        const m = new BABYLON.StandardMaterial('paoDeAcucar', scene);
-        m.diffuseTexture = wb.mats.rock.diffuseTexture;                                     // (a mesma pedra HD do terreno)
-        m.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06);
-        mesh.material = m; mesh.useVertexColors = true; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
+        mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();      // (o material: TerrainBuilder)
         if (wb.shadow) wb.shadow.addShadowCaster(mesh);
-        wb.meshes.push(mesh); wb.mats.paoDeAcucar = m;
-        wb._collider('pao_a', P.x - 50, P.z - 33, P.x + 50, P.z + 33, 30);
+        wb.meshes.push(mesh); this.rockMesh = mesh;
         // bondinho: estações, cabos e as cabines (que andam: update)
         const B = this.BONDE, bt = wb._batch('trim', B.a[0], B.a[1]), c = this._c.bind(this);
         bt.solid(B.a[0] - 5, B.a[1] - 3.5, B.a[0] + 5, B.a[1] + 3.5, 0.2, 5.2, c('#e9e4d6'));
@@ -353,42 +347,53 @@ const Landmarks = {
         this._cabins = cabins;
         this.update(0);
     },
-    // ---------------------------------------------------------------- o passeio de bondinho
+    // ---------------------------------------------------------------- the ride
+    // The fare is for both ways: at the top one gets out on the bare rock and takes the car down when one wants (in the flat world there is no
+    // top to walk on: the car waits a little and comes back).
+    // The station the player is at: 'a' (beach), 'b' (top) or null.
     _bondeSpot(g) {
-        if (!this._cabins || this.ride || g.mode !== 'player') return false;
-        const pl = g.player, B = this.BONDE;
-        return !pl.onDeck && !pl.underBridge && !pl.busy && !pl.frozen && hypot(pl.position.x - B.a[0], pl.position.z - B.a[1]) < 7.5;
+        if (!this._cabins || this.ride || g.mode !== 'player') return null;
+        const pl = g.player, p = pl.position;
+        if (pl.onDeck || pl.underBridge || pl.busy || pl.frozen) return null;
+        const near = (k, r) => hypot(p.x - this.BONDE[k][0], p.z - this.BONDE[k][1]) < r;
+        return near('a', 7.5) ? 'a' : near('b', 10) && Relief.at(p.x, p.z) > Config.relief.pao * 0.8 ? 'b' : null;
     },
-    prompt(g) { return this._bondeSpot(g) ? `<b>E</b> Bondinho da Pedra do Farol — ${brl(this.BONDE_FARE)}<small>passeio até o alto do penedo e volta</small>` : ''; },
+    prompt(g) {
+        const at = this._bondeSpot(g);
+        return !at ? '' : at === 'a' ? `<b>E</b> Bondinho da Pedra do Farol — ${brl(this.BONDE_FARE)}<small>ida e volta, até o alto do penedo</small>` : '<b>E</b> Bondinho da Pedra do Farol<small>descer até a praia (já está pago)</small>';
+    },
     interact(g) {
-        if (!this._bondeSpot(g)) return false;
+        const at = this._bondeSpot(g);
+        if (!at) return false;
         const pl = g.player, inv = g.inventory;
-        if (inv.cash < this.BONDE_FARE) { g._flash(`Bondinho: ${brl(this.BONDE_FARE)} — dinheiro insuficiente`); return true; }
-        inv.cash -= this.BONDE_FARE;
+        if (at === 'a') {
+            if (inv.cash < this.BONDE_FARE) { g._flash(`Bondinho: ${brl(this.BONDE_FARE)} — dinheiro insuficiente`); return true; }
+            inv.cash -= this.BONDE_FARE;
+        }
         pl.cancelSequence(); pl.action = null; pl.velocity.setAll(0);
         pl.setVisible(false); pl.frozen = true; pl.invulnerable = true;
         this._net = this._net || { name: 'Bondinho', parts: [] };                  // (lá em cima a câmera mira a cabine: Game, pl.walk/deckH)
         pl.walk = this._net; pl.onDeck = true; pl.roof = null;
-        this.ride = { g, t: 0, back: { x: pl.position.x, z: pl.position.z }, top: false };
-        g._flash(`🚡 Bondinho da Pedra do Farol (−${brl(this.BONDE_FARE)}): subindo…`);
+        this.ride = { g, t: 0, up: at === 'a' };
+        g._flash(at === 'a' ? `🚡 Bondinho da Pedra do Farol (−${brl(this.BONDE_FARE)}): subindo…` : '🚡 Bondinho da Pedra do Farol: descendo…');
         return true;
     },
     // Multiplicador do zoom automático no passeio: abre com a altura da cabine.
     zoomFor(pl) { return this.ride && pl.walk === this._net ? 1 + 1.25 * Math.min(1, (pl.deckH || 0) / 30) : 1; },
     _rideStep(dt) {
-        const R = this.ride, g = R.g, pl = g.player, [tu, tw, td] = this.BONDE_T, C = this._cabins;
+        const R = this.ride, g = R.g, pl = g.player, [tu, tw, td] = this.BONDE_T, C = this._cabins, T = R.up ? tu : td, real = Relief.on;
         R.t += dt;
-        const e = (k) => k * k * (3 - 2 * k), t = R.t;
-        const k = t < tu ? e(t / tu) : t < tu + tw ? 1 : 1 - e(Math.min(1, (t - tu - tw) / td));
+        const e = Math.min(1, R.t / T), k = R.up ? e * e * (3 - 2 * e) : 1 - e * e * (3 - 2 * e);
         C[0].t = k; C[0].dir = 0; C[1].t = 1 - k; C[1].dir = 0;                      // (as duas cabines se cruzam no meio, como o de verdade)
-        if (!R.top && t >= tu) { R.top = true; g._flash('🚡 Alto da Pedra do Farol — a baía inteira lá embaixo'); }
-        if (!pl.alive || t >= tu + tw + td) {
+        if (pl.alive && R.up && !real && R.t >= T + tw) { this.ride = { g, t: 0, up: false }; return; }
+        if (!pl.alive || (R.t >= T && (real || !R.up))) {
+            const [x, z] = this.BONDE_EXIT[R.up && pl.alive ? 'b' : 'a'];
             pl.frozen = false; pl.invulnerable = false; pl.setVisible(true);
-            pl.position.x = R.back.x; pl.position.z = R.back.z;
+            pl.position.x = x; pl.position.z = z;
             pl.walk = null; pl.onDeck = false; pl.deckH = 0; pl.actor.mesh.position.y = pl.baseY;
-            C[0].dir = 1; C[1].dir = -1;
+            C[0].dir = R.up ? -1 : 1; C[1].dir = -C[0].dir;
             this.ride = null;
-            g._flash('De volta à estação da praia');
+            g._flash(R.up ? '🚡 Alto da Pedra do Farol — a baía inteira lá embaixo. Cuidado com a beirada' : 'De volta à estação da praia');
             return;
         }
         const q = C[0].mesh.position;
@@ -409,66 +414,63 @@ const Landmarks = {
     },
 
     _meshBeach(wb) {
-        const scene = wb.scene, B = this.beach, pos = [], uv = [], idx = [], nor = [];
+        const B = this.beach, h = Config.city.curbHeight, from = CityGrid.WALK_W;
+        // the promenade: waves of black and white stone, going on from the walk of the avenue (CityGrid._edgeWalks)
         for (const st of B.strips) {
-            let along = 0;
-            for (let i = 0; i < st.inner.length; i++) {
-                if (i) along += hypot(st.inner[i][0] - st.inner[i - 1][0], st.inner[i][1] - st.inner[i - 1][1]);
-                const a = st.inner[i], b = st.outer[i], base = pos.length / 3;
-                pos.push(a[0], 0.19, a[1], b[0], 0.19, b[1]); nor.push(0, 1, 0, 0, 1, 0); uv.push(along / 6, 0, along / 6, B.W / 6);
-                if (i) idx.push(base - 2, base, base - 1, base - 1, base, base + 1);
-            }
+            const rows = [];
+            let s = 0;
+            st.inner.forEach((a, i) => {
+                if (i) s += hypot(a[0] - st.inner[i - 1][0], a[1] - st.inner[i - 1][1]);
+                const p = st.inner[Math.max(0, i - 1)], q = st.inner[Math.min(st.inner.length - 1, i + 1)], sea = st.n[i][1] * (q[0] - p[0]) - st.n[i][0] * (q[1] - p[1]) > 0;      // (is the sea on the left?)
+                const row = [{ p: [a[0], h, a[1]], uv: [s / 4, from / 4], tone: 1 }, { p: [st.outer[i][0], h, st.outer[i][1]], uv: [s / 4, (from + B.W) / 4], tone: 1 }];
+                rows.push(sea ? row.reverse() : row);
+            });
+            wb._rows('sidewalk_ondas', rows);
         }
-        const mesh = new BABYLON.Mesh('calcadao', scene), vd = new BABYLON.VertexData();
-        vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.uvs = uv;
-        vd.applyToMesh(mesh);
-        // (a orientação de cada trecho depende do sentido da via: os dois lados)
-        const m = new BABYLON.StandardMaterial('calcadao', scene);
-        if (typeof ProcSurf !== 'undefined' && ProcSurf.on) ProcSurf.apply(m, 'calcadao');      // (as ondas desenhadas no shader: render/ProcSurf.js)
-        else m.diffuseTexture = this._calcadaoTex(scene);
-        m.specularColor = BABYLON.Color3.Black(); m.backFaceCulling = false;
-        mesh.material = m; mesh.isPickable = false; mesh.receiveShadows = true; mesh.freezeWorldMatrix();
-        wb.meshes.push(mesh); wb.mats.calcadao = m;
         // meio-fio do lado da areia; quiosques e postos de salva-vidas
         const c = this._c.bind(this);
         for (const st of B.strips) for (let i = 1; i < st.outer.length; i++) {
             const p = st.outer[i - 1], q = st.outer[i], bt = wb._batch('trim', p[0], p[1]);
             this._beam(bt, [p[0], 0.1, p[1]], [q[0], 0.1, q[1]], 0.26, c('#d6d3cb'));
         }
-        for (const k of this.kiosks) {
-            const bt = wb._batch('trim', k.x, k.z);
-            bt.solid(k.x - 1.5, k.z - 1.5, k.x + 1.5, k.z + 1.5, 0, 2.4, c(k.c));
-            bt.solid(k.x - 1.6, k.z - 1.6, k.x + 1.6, k.z + 1.6, 0.95, 1.1, c('#f4efe2'));
-            bt.solid(k.x - 2.4, k.z - 2.4, k.x + 2.4, k.z + 2.4, 2.4, 2.75, c('#c99a52'));
-            bt.solid(k.x - 1.9, k.z - 1.9, k.x + 1.9, k.z + 1.9, 2.75, 3.05, c('#a8783a'));
-        }
-        for (const t of this.towers) {
-            const bt = wb._batch('trim', t.x, t.z);
-            for (const [ax, az] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) this._beam(bt, [t.x + ax, 0, t.z + az], [t.x + ax * 0.7, 2.6, t.z + az * 0.7], 0.22, c('#f2f2f2'));
-            bt.solid(t.x - 1.2, t.z - 1.2, t.x + 1.2, t.z + 1.2, 2.6, 4.2, c('#e1342b'));
-            bt.solid(t.x - 1.4, t.z - 1.4, t.x + 1.4, t.z + 1.4, 4.2, 4.5, c('#f7f7f7'));
-        }
+        for (const k of this.kiosks) this._kiosk(wb._batch('trim', k.x, k.z), k.x, k.z, SunFade.hex(k.c, SunFade.SIGN));
+        for (const t of this.towers) this._lifeguardPost(wb._batch('trim', t.x, t.z), t.x, t.z);
     },
-    // O calçadão de Costa Azul: ondas largas de pedra portuguesa preta sobre a branca (ladrilho de 6 × 9 u, repete ao longo).
-    _calcadaoTex(scene) {
-        const W = 512, H = 768, t = new BABYLON.DynamicTexture('calcadaoTex', { width: W, height: H }, scene, true);
-        const g = t.getContext();
-        g.fillStyle = '#ece8df'; g.fillRect(0, 0, W, H);
-        g.fillStyle = '#26272b';
-        const wave = (y0, amp) => {
-            g.beginPath(); g.moveTo(0, y0);
-            for (let x = 0; x <= W; x += 4) g.lineTo(x, y0 + Math.sin((x / W) * Math.PI * 2) * amp);
-            for (let x = W; x >= 0; x -= 4) g.lineTo(x, y0 + 58 + Math.sin((x / W) * Math.PI * 2) * amp);
-            g.closePath(); g.fill();
-        };
-        for (let y = 40; y < H; y += 150) wave(y, 52);
-        // as pedrinhas: rejunte miúdo
-        const rnd = Pixel.rng(99);
-        for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)'; g.fillRect(rnd() * W, rnd() * H, 3 + rnd() * 3, 3 + rnd() * 3); }
-        t.update(true);
-        t.anisotropicFilteringLevel = 4;
-        t.wrapU = t.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-        return t;
+
+    // A KIOSK of the sea front: open on its four sides, a counter of wooden slats around the kitchen, slim posts and a flat white roof much
+    // wider than the counter, with the band of the brand on its edge.
+    _kiosk(b, x, z, brand) {
+        const c = this._c.bind(this), box = (r, y0, y1, colour) => b.solid(x - r, z - r, x + r, z + r, y0, y1, colour), wood = c('#8d7356'), slat = c('#7a6249'), steel = c('#a9adaf');
+        box(2.1, 0, 0.12, c('#a39f96'));
+        for (const [w, d, ox, oz] of [[1.5, 0.22, 0, -1.28], [1.5, 0.22, 0, 1.28], [0.22, 1.06, -1.28, 0], [0.22, 1.06, 1.28, 0]]) {      // (the counter: a ring, one walks around it)
+            b.solid(x + ox - w, z + oz - d, x + ox + w, z + oz + d, 0.12, 1.04, wood);
+            for (const y of [0.32, 0.56, 0.8]) b.solid(x + ox - w - 0.02, z + oz - d - 0.02, x + ox + w + 0.02, z + oz + d + 0.02, y, y + 0.05, slat);
+            b.solid(x + ox - w - 0.1, z + oz - d - 0.1, x + ox + w + 0.1, z + oz + d + 0.1, 1.04, 1.1, c('#d8d3c7'));
+        }
+        b.solid(x - 0.62, z - 0.5, x + 0.62, z + 0.5, 0.12, 2.5, c('#cfcbc0'));                    // (the kitchen, the fridges and the shelf of bottles)
+        for (const s of [-1, 1]) {
+            b.solid(x - 0.5, z + s * 0.52 - 0.02, x + 0.5, z + s * 0.52 + 0.02, 0.2, 1.9, c('#2f3436'));
+            b.solid(x - 0.56, z + s * 0.58 - 0.06, x + 0.56, z + s * 0.58 + 0.06, 1.98, 2.3, brand);
+        }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl(x + sx * 1.62, z + sz * 1.62, 0.05, 0.12, 2.5, steel, 6);
+        box(2.3, 2.5, 2.54, c('#8b8a84'));
+        box(2.42, 2.54, 2.8, brand);
+        box(2.46, 2.8, 2.88, c('#e6e3da'));
+    },
+
+    // A LIFEGUARD POST: the concrete ones of Copacabana, a closed base with the showers and the glazed look-out leaning over the sand.
+    _lifeguardPost(b, x, z) {
+        const c = this._c.bind(this), box = (rx, rz, y0, y1, colour) => b.solid(x - rx, z - rz, x + rx, z + rz, y0, y1, colour), wall = c('#dcd7ca');
+        box(1.2, 1.2, 0, 2.5, wall);
+        b.solid(x - 0.42, z - 1.23, x + 0.42, z + 1.23, 0.05, 2.05, c('#6f7477'));                   // (a door on two sides)
+        box(1.22, 1.22, 0, 0.35, c('#8f8b82'));
+        box(1.5, 1.5, 2.5, 2.72, c('#c9c4b7'));
+        box(1.3, 1.3, 2.72, 3.4, wall);
+        box(1.24, 1.24, 3.4, 4.2, c('#3b464c'));                                             // (the glass of the look-out)
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.solid(x + sx * 1.22 - 0.09, z + sz * 1.22 - 0.09, x + sx * 1.22 + 0.09, z + sz * 1.22 + 0.09, 3.4, 4.2, wall);
+        box(1.55, 1.55, 4.2, 4.42, wall);
+        box(1.33, 1.33, 2.9, 3.12, SunFade.hex('#d9482b', SunFade.SIGN));                    // (the red band of the fire brigade)
+        b.cyl(x + 0.9, z + 0.9, 0.03, 4.42, 6.4, c('#9a9da0'), 5);
     },
 
     _meshPiers(wb) {

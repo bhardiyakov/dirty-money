@@ -87,7 +87,7 @@ const Dealers = {
                 const c = pool.splice(Math.floor(rng() * pool.length), 1)[0];
                 // espalhadas pela cidade (220 u das do mesmo ramo; 60 u de qualquer outra)
                 if (this.list.some((o) => hypot(o.x - c.door.x, o.z - c.door.z) < (o.kind === kind ? 220 : 60))) continue;
-                const slots = Garage.curbSlots(c.door.x, c.door.z, 3).slice(1);      // (as vagas dos lados: na frente da porta, o "F roubar" taparia o "E entrar")
+                const slots = Garage.curbSlots(c.door.x, c.door.z, 3, 22).slice(1);      // (as vagas dos lados: na frente da porta, o "F roubar" taparia o "E entrar"; só na rua da loja)
                 if (slots.length < 2) continue;
                 const id = 'dealer' + this.list.length, models = t.models.slice().sort((a, z) => this.REF[a] - this.REF[z]);
                 const d = { id, kind, name: t.names[made % t.names.length], tier: t, x: c.door.x, z: c.door.z, region: c.loc.region, models,

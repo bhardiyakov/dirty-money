@@ -880,7 +880,9 @@ class Game {
 			const drv = this.mode === 'car' && this.activeCar ? this.activeCar : null;
 			this._camVeh = true;                                                               // (descendo: a câmera a pé é zerada — CompassCamera.resetFoot)
 			this.camera.setFlat(false);
-			this.camera.footLift = drv && drv._onDeck ? drv.elev || 0 : 0;                    // (no viaduto, a câmera sobe junto com o carro)
+			const fly = drv && CarDynamics.airborne(drv) ? drv.air : null;                     // (no viaduto, a câmera sobe junto com o carro; e cai junto com ele)
+			this.camera.footLift = drv && drv._onDeck ? drv.elev || 0 : fly ? Math.max(0, fly.y - Relief.at(drv.position.x, drv.position.z)) : 0;
+			this.camera.liftRate = 5 + (fly ? Math.abs(fly.vy) : 0);
 			this.camera.follow((drv || this.player).position, dt, drv);       // dirigindo: câmera bússola (gira com o carro)
 		} else if (this.mode === 'heli' && this.chopper) {
 			// Helicóptero: o controle é lido em _updateChoppers (que também prende o jogador invisível à posição dele e segue a câmera).
@@ -907,7 +909,10 @@ class Game {
 			const pl = this.player;
 			if (this._camVeh) { this._camVeh = false; this.camera.resetFoot(); }        // ficou a pé (carro, moto, barco, helicóptero): a câmera do começo do jogo
 			this.camera.under = !!(pl.underBridge || (this.mode === 'car' && this.activeCar && this.activeCar.isBoat && RoadPlan.onBridge(this.activeCar.position.x, this.activeCar.position.z)));
-			this.camera.footLift = typeof Parachute !== 'undefined' && Parachute.active ? Parachute.lift() : pl.onDeck && !pl.underBridge ? pl.deckH || 0 : -pl.sunk;      // (na água, desce com o corpo; saltando: a câmera desce junto)
+			// (na água, desce com o corpo; saltando ou caindo — combat/Falls.js —, a câmera cai junto, e tão depressa quanto ele)
+			const rag = pl.rag, air = this.heliFall ? this.heliFall.h : rag ? Math.max(rag.h, rag.base) : 0;
+			this.camera.footLift = typeof Parachute !== 'undefined' && Parachute.active ? Parachute.lift() : air > 0 ? air : pl.onDeck && !pl.underBridge && !rag ? pl.deckH || 0 : -pl.sunk;
+			this.camera.liftRate = 5 + (this.heliFall ? -this.heliFall.vy : rag ? rag.speed : 0);
 			// (a câmera vai para as costas de quem anda — não mirando: aí o corpo segue a mira, não o caminho)
 			this.camera.follow(pl.position, dt, null, this.aim && this.aim.active ? null : pl, true);
 		}
@@ -916,6 +921,7 @@ class Game {
 		this._hdDrive();
 		Perf.lap('jogador');
 		this._updateHeliFall(dt);
+		Falls.update(this);
 		if (typeof Parachute !== 'undefined') Parachute.update(dt, this);         // o salto de paraquedas (queda livre, velame, pouso)
 		this._updateChoppers(dt);
 
@@ -1756,7 +1762,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		}
 	}
 
-	// F no helicóptero: parado no chão/telhado = desce pelo lado; no ar = SE JOGA (cai; água salva, chão mata).
+	// F no helicóptero: parado no chão/telhado = desce pelo lado; no ar = SE JOGA (cai: Falls).
 	_leaveChopper() {
 		const ch = this.chopper, pl = this.player;
 		if (!ch) return;
@@ -1784,7 +1790,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			Parachute.jump(this, p.x, p.z, (typeof Relief !== 'undefined' ? Relief.at(p.x, p.z) : 0) + h0, ch.vx * 0.6, ch.vz * 0.6);
 			return;
 		}
-		this.heliFall = { x: p.x, z: p.z, h: h0, h0, vy: ch.vy, vx: ch.vx * 0.7, vz: ch.vz * 0.7, t: 0, heading: ch.heading };
+		this._fallFrom(p.x, p.z, h0, ch, 0.7);
 		ch.release();
 		if (ch.state !== 'failing') ch.fail();                              // sem piloto no ar, ele também cai (sem aviso)
 		this._chopperRelease(true);
@@ -1811,7 +1817,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		this._chopperRelease(true);
 		this.camera.footLift = 0;
 		if (typeof Parachute !== 'undefined' && Parachute.has(this) && h0 > 25) { Parachute.jump(this, out.x, out.z, ch.y, ch.vx * 0.6, ch.vz * 0.6); return; }
-		this.heliFall = { x: out.x, z: out.z, h: h0, h0, vy: ch.vy, vx: ch.vx * 0.5, vz: ch.vz * 0.5, t: 0, heading: ch.heading };
+		this._fallFrom(out.x, out.z, h0, ch, 0.5);
 		pl.setVisible(true);
 		pl.actor.mesh.renderingGroupId = 2;
 		pl.actor.play('flail', 'none', { restart: true });
@@ -1828,58 +1834,39 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (!keepFrozen) { pl.frozen = false; pl.setVisible(true); }
 	}
 
-	// Queda do jogador (de ~8 m para cima mata em terra firme; na água não machuca; pouco mais baixo = dano e rolamento).
+	// He leaves the aircraft `ch` in the air, at (x, z) and h0 m above the ground, with the fraction k of its speed.
+	_fallFrom(x, z, h0, ch, k) {
+		const y = Relief.at(x, z) + h0;
+		this.heliFall = { x, z, y, y0: y, h: h0, h0, vy: ch.vy, vx: ch.vx * k, vz: ch.vz * k, t: 0, heading: ch.heading };
+	}
+
+	// The player in the air, out of a helicopter or a plane (F = { x, z, y: m, h: above the ground, vx, vy, vz }): he falls for real (Falls.fly), arms
+	// flailing, and just above whatever is there — the ground, a roof, the water — the Ragdoll takes over with the speed he has. What that costs is
+	// for Falls to say.
 	_updateHeliFall(dt) {
 		const F = this.heliFall;
 		if (!F) return;
-		const pl = this.player, a = pl.actor;
+		const pl = this.player, a = pl.actor, k = Math.exp(-0.15 * dt);
 		F.t += dt;
-		F.vy -= 24 * dt;
-		F.h += F.vy * dt;
-		const k = Math.exp(-0.5 * dt);
+		F.y += F.vy * dt;
+		F.vy = Falls.fly(F.vy, dt);
 		F.vx *= k; F.vz *= k;
 		F.x += F.vx * dt; F.z += F.vz * dt;
-		F.heading += 7 * dt;
+		F.heading += 1.2 * dt;
+		F.h = Math.max(0, F.y - Relief.at(F.x, F.z));
 		pl.root.position.x = F.x; pl.root.position.z = F.z;
 		pl.velocity.setAll(0);
-		const floor = Chopper.floorAt(F.x, F.z);
 		a.setPosition(F.x, F.z);
 		a.setHeading(F.heading);
 		const fc = a.clip;                                                   // (o flail no ritmo do próprio clipe, pela fase: qualquer nº de quadros)
 		if (fc && fc.fps > 0) a.setPhase(F.t * fc.fps / fc.frames);
-		a.mesh.position.y = 0.5 + Math.max(0, F.h);
-		if (F.h > floor) return;
-
-		// Tocou o chão (ou o telhado).
+		a.mesh.position.y = 0.5 + F.h;
+		if (F.h - Falls.deck(F.x, F.z, F.h) > Math.max(2, -F.vy * 0.12)) return;
 		this.heliFall = null;
 		a.mesh.renderingGroupId = a.mesh._ysort ? 1 : 0;                   // (2,5D: grupo 1, ver NpcArt.init)
-		const pos = new BABYLON.Vector3(F.x, 0, F.z), dx = F.vx || 0.01, dz = F.vz || 0.01;
-		const water = floor === 0 && MapGeo.waterDepth(F.x, F.z) > 0;
 		pl.frozen = false;
-		if (water) {
-			for (let i = 0; i < 4; i++) this.waterFx.ripple(F.x + (Math.random() - 0.5) * 2, F.z + (Math.random() - 0.5) * 2, 0.8, 5, 1.4, 0.8);
-			for (let i = 0; i < 8; i++) this.carLights.puffs.emit(F.x, 0.5, F.z, (Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.4, 1.5, 0.9, 0.6, [0.93, 0.97, 1]);
-			AudioFX.thud(F.x, F.z);
-			pl.teleport(pos);
-			pl.setVisible(true);
-			this._flash('Você caiu na água e sobreviveu!');
-		} else if (F.h0 - floor > 5) {
-			pl.teleport(pos);
-			pl.setVisible(true);
-			pl.hp = 0; pl.armor = 0;
-			pl.ragdoll({ dx, dz, power: 9, kind: 'hit', lethal: true, vel: { x: F.vx || 0, y: 0, z: F.vz || 0 } });
-			AudioFX.thud(F.x, F.z);
-			this.camera.shake(0.7);
-			this._flash('Você caiu de uma altura mortal…');
-		} else {
-			const dmg = Math.min(pl.hp - 5, (F.h0 - floor) * 9);
-			pl.teleport(pos);
-			pl.setVisible(true);
-			pl.takeDamage(Math.max(0, dmg), true);
-			pl.ragdoll({ dx, dz, power: 7, kind: 'bail', vel: { x: F.vx || 0, y: 0, z: F.vz || 0 } });
-			AudioFX.thud(F.x, F.z);
-			this._flash(`Pulou do helicóptero baixo! −${Math.round(Math.max(0, dmg))} de vida`);
-		}
+		pl.setVisible(true);
+		pl.ragdoll({ kind: 'fall', dx: F.vx, dz: F.vz, power: Math.hypot(F.vx, F.vz), vel: { x: F.vx, y: F.vy, z: F.vz }, y0: F.y0 });
 	}
 
 	// O helicóptero explodiu com o jogador dentro.
@@ -2604,6 +2591,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			this.player.setVisible(true);
 			this.mode = 'player';
 			this.activeCar = null;
+			if (kind === 'fall') { pl.ragdoll({ dx, dz, power, kind, ...ride }); return; }      // (de um penhasco: quem machuca é a queda — Falls)
 			const dmg = Math.min(60, power * 1.8);
 			const lethal = pl.hp - dmg <= 0;
 			pl.takeDamage(dmg, true);
@@ -2614,7 +2602,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		const p = bike.position;
 		// Queda numa BATIDA (kind 'crash': bateu num carro, numa pessoa): piloto do trânsito/entregador cai, levanta e volta para a moto
 		// (Casualty.remount) — não sai correndo apavorado. Tiro, fogo e roubo continuam como antes (foge).
-		const lethal = kind !== 'eject' && power > 15, back = kind === 'crash' && !lethal && bike.mode !== undefined;
+		const lethal = kind !== 'eject' && kind !== 'fall' && power > 15, back = kind === 'crash' && !lethal && bike.mode !== undefined;
 		const ra = bike.visual && bike.visual.rider;                       // (2,5D: quem cai é o mesmo tipo/visual que pilotava)
 		const look = ra && ra.sheet && ra.sheet.isNpc ? { sheet: ra.sheet, row: ra.npcRow } : null;
 		// Briga de trânsito: quem voou levanta brigando (um pedestre do pool com o desenho do piloto) em vez da Casualty de sempre.
@@ -2622,7 +2610,7 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 		if (bike.courier && variant >= CharacterRig.VARIANT_COURIER && !back) Couriers.onThrown(this, bike);       // o pedido cai no chão
 		this.casualties.push(new Casualty(this, p, {
 			variant, sheet: variant % 2 ? 'civB' : 'civA', look, threat: kind === 'eject' ? this.player.position : p,
-			dx, dz, power, kind: kind === 'eject' ? 'eject' : 'hit', lethal, ...ride,
+			dx, dz, power, kind: kind === 'eject' || kind === 'fall' ? kind : 'hit', lethal, ...ride,
 			remount: back ? { bike, variant, onMount: (b) => { if (b.courier) Couriers.onRemount(b); } } : null,
 		}));
 
@@ -3278,8 +3266,12 @@ if (NightLife.on && NightLife.c) blips.push({ pos: NightLife.c, color: Math.floo
 			if (dv > 11 && this.timeScale >= 1 && !car.tumble) this.slowMo(0.3, 0.09);
 		} else if (hypot(p.x - f.x, p.z - f.z) < 45) this.camera.shake(Math.min(0.7, dv * 0.045));
 
-		const dvF = this._frontalDv(car, dv, dvx, dvz);                    // (a parte DE FRENTE da pancada: 0 se veio de lado/de trás)
-		if (car === ac && this.mode === 'car') {
+		// CAIU DO ALTO (CarDynamics._land): a pancada pega o carro inteiro, e o motorista leva o que levaria de uma batida de frente igual
+		const fell = !dvx && !dvz && !car.isBike, dvF = fell ? 0 : this._frontalDv(car, dv, dvx, dvz);      // (dvF: a parte DE FRENTE da pancada: 0 se veio de lado/de trás)
+		if (fell) {
+			if (dv > 8 && car === ac && this.mode === 'car') this.player.takeDamage(this._frontalDmg(dv));
+			else if (dv > 8) this._npcFrontal(car, dv);
+		} else if (car === ac && this.mode === 'car') {
 			// Batida FRONTAL forte: o motorista vai contra o para-brisa (ver _frontalCrash) — e, se sobrevive a uma muito forte, voa por ele
 			if (dvF >= Config.crash.frontal.dv) this._frontalCrash(car, dvF, -dvx, -dvz);
 			// O motorista também sente a batida forte (de lado, de trás, raspada).

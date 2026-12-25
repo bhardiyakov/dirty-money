@@ -22,7 +22,7 @@
 class Weather {
 	static get STATES() {
 		return {
-			clear:   { k: 0,    cover: 0.12, label: 'Céu limpo',     msg: 'O céu abriu' },
+			clear:   { k: 0,    cover: 0.2,  label: 'Céu limpo',     msg: 'O céu abriu' },
 			cloudy:  { k: 0,    cover: 0.72, label: 'Nublado',       msg: 'O céu fechou' },
 			drizzle: { k: 0.34, cover: 0.8,  label: 'Chuva fraca',   msg: 'Começou a garoar' },
 			rain:    { k: 0.7,  cover: 0.9,  label: 'Chuva forte',   msg: 'Chuva forte! A pista está escorregadia' },

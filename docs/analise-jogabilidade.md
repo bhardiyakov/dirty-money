@@ -500,8 +500,8 @@ sem recorte (a forma é uma curva em volta do centro, `Lagoa.R(a)`, e o WorldMap
   contornam o bairro) e as ligações: Av. Borges de Medeiros (Rodovia da Lagoa), Rua Jardim Botânico (Rodovia dos Lagos), Rua Fonte da
   Saudade e Rua Mário Ribeiro (a cidade);
 - os PRÉDIOS DE LUXO: ~30 quarteirões de verdade do CityGrid (calçada, jardim com palmeiras, a torre de 8 a 13 andares encostada na
-  calçada de frente para a Lagoa), em duas fileiras onde cabe — fachada residencial nova (`lux0`–`lux3`, tipo `resid`: janelas altas
-  entre pilares brancos, varanda com guarda-corpo de vidro e corrimão de inox, laje branca avançando, floreiras) e PISCINA NA
+  calçada de frente para a Lagoa), em duas fileiras onde cabe — fachada residencial nova (`lux0`–`lux3`, tipo `resid`: parede clara de
+  reboco, pastilha ou pedra, varanda com mureta ou guarda-corpo de vidro, laje branca avançando) e PISCINA NA
   COBERTURA na maioria; um quarteirão é o parque das QUADRAS (futsal, basquete, parquinho) e outro o CLUBE (sede e piscina);
 - o metro quadrado MAIS CARO da cidade (`RealEstate.locate`: região "Lagoa", índice 1 — no topo, acima da orla e da ilha): 6 imóveis
   à venda (coberturas de frente para a Lagoa e apartamentos de luxo; listagem própria, os códigos dos imóveis de antes não mudam).

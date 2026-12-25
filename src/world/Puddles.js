@@ -21,13 +21,13 @@ class Puddles {
     _buildSites() {
         const rng = Pixel.rng(9090), sites = [], grid = new Map(), CELL = 64;
         for (const e of RoadPlan.edges) {
-            if (e.cls !== 'city' && e.cls !== 'isl' && e.cls !== 'ave' && e.cls !== 'hwy' && e.cls !== 'serra') continue;     // asfalto de chão (sem ponte/viaduto/terra)
-            const hw = e.w / 2, L = e.len;
+            if (RoadPlan.CLASS[e.cls].surface !== 'asphalt' || e.layer || e.cls === 'bridge' || e.cls === 'fav') continue;     // asfalto de chão (sem ponte/viaduto/terra/morro)
+            const hw = e.w / 2, L = e.len, mid = e.sec.mid;
             for (let s = 10 + rng() * 8; s < L - 10; s += 9 + rng() * 12) {
                 const gutter = rng() < 0.7, side = rng() < 0.5 ? 1 : -1;
                 let off = gutter ? side * (hw - 1.5 - rng() * 1.7) : side * rng() * (hw - 2.5);
-                if (e.cls === 'ave' && Math.abs(off) < 3.6) off = side * (3.8 + rng());                // fora do canteiro
                 const len = 3.4 + rng() * 3.8, wid = 1.8 + rng() * 1.8;
+                if (mid && off > mid.r0 - wid / 2 && off < mid.r1 + wid / 2) off = side > 0 ? mid.r1 + wid / 2 + rng() : mid.r0 - wid / 2 - rng();      // fora do canteiro ou da barreira
                 let x, z, sx, sz;
                 if (e.free) { const q = RoadPlan.at(e, s); x = q.x + q.tz * off; z = q.z - q.tx * off; sx = sz = wid; }            // via livre: poça redonda
                 else { x = e.v ? e.a.x + off : e.a.x + s; z = e.v ? e.a.z + s : e.a.z + off; sx = e.v ? wid : len; sz = e.v ? len : wid; }

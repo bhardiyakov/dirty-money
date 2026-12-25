@@ -13,7 +13,8 @@ const cloth=(f)=>{ const s=at(f[0],f[1]); return `#extension GL_OES_standard_der
 precision highp float; uniform float dist;
 ${fnSrc(s,'float fh(vec2 p)')}\n${fnSrc(s,'float fn(vec2 p)')}\n${fnSrc(s,'float aa(float per')}\n${fnSrc(s,'float fabric(float kind')}
 void main(){ vec2 u=gl_FragCoord.xy/vec2(1280.0,720.0); vec3 rp=vec3(u.x*0.6-0.3, 0.1, u.y*1.6)*dist; float w=length(fwidth(rp)); float k=3.0+floor(u.x*4.0); gl_FragColor=vec4(vec3(fabric(k,rp,w)),1.0); }`; };
-const grade=(f)=>{ const s=at(f[0],f[1]); return tmpl(s,'GRADE_FS'); };
+// (the pieces of the final pass that live in gfx/FilmPost.ts, from the same version)
+const grade=(f)=>tmpl(at(f[0],f[1]),'GRADE_FS').replace(/\$\{FilmPost\.(\w+)\}/g,(m,k)=>tmpl(at('src/gfx/FilmPost.ts',f[1]),k));
 (async()=>{
   const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1280,height:720}});
   await p.setContent('<canvas id=c width=1280 height=720></canvas>');
@@ -27,10 +28,12 @@ const grade=(f)=>{ const s=at(f[0],f[1]); return tmpl(s,'GRADE_FS'); };
     const draw=()=>{gl.drawArrays(gl.TRIANGLE_STRIP,0,4); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));};
     for(let i=0;i<3;i++) draw(); const T=[]; for(let i=0;i<12;i++){ const t=performance.now(); draw(); T.push(performance.now()-t);} T.sort((a,b)=>a-b); return T[6];
   },[fs_,uni,label]);
-  const G={contrast:1.05,saturation:1.1,soften:0.25,bloom:0.3,lift:0.02,roll:0.5,warm:0.03,vig:0.3,hiT:[1,1,1],loT:[1,1,1],darkSat:1,texel:[1/1280,1/720],crt:[-1,0,0,0],crtAb:0,screen:[1280,720],bloomK:0};
+  const G={contrast:1.05,saturation:1.1,soften:0.25,bloom:0.3,lift:0.02,roll:0.5,warm:0.03,vig:0.3,hiT:[1,1,1],loT:[1,1,1],darkSat:1,texel:[1/1280,1/720],crt:[-1,0,0,0],crtAb:0,screen:[1280,720],bloomK:0,film:[1.08,0.82,2.6,0],balance:[0.985,1,1.015],cut:[0,0.3,0],fill:[0,0.3,0.08],squeeze:1};
   const out=[];
   for (const [name,o,n,u] of [['gradação',grade(['src/render/Lighting.js',1]),grade(['src/render/Lighting.js',0]),G],['espuma da praia',water(['src/render/WaterPlugin.js',1]),water(['src/render/WaterPlugin.js',0]),{wSmooth:1}],['pano (perto)',cloth(['src/art/Char3D.js',1]),cloth(['src/art/Char3D.js',0]),{dist:0.3}],['pano (meia distância)',cloth(['src/art/Char3D.js',1]),cloth(['src/art/Char3D.js',0]),{dist:30}]]) {
-    const a=[],c=[]; for(let r=0;r<3;r++){ a.push(await run(o,u,name+' old')); c.push(await run(n,u,name+' new')); }
+    const a=[],c=[];
+    try { for(let r=0;r<3;r++){ a.push(await run(o,u,name+' old')); c.push(await run(n,u,name+' new')); } }
+    catch(e){ out.push(`${name}: não compila fora do jogo (${String(e.message).split('\n')[0].slice(0,120)})`); continue; }
     a.sort((x,y)=>x-y); c.sort((x,y)=>x-y); out.push(`${name}: antes ${a[1].toFixed(1)} ms, depois ${c[1].toFixed(1)} ms (${((1-c[1]/a[1])*100).toFixed(0)}% menos) por tela cheia 1280×720`);
   }
   console.log(out.join('\n')); await b.close();

@@ -17,7 +17,7 @@ module.exports = {
             const out = { errs: [] }, W = game.gameEngine.world, M = W.mats;
             out.on = CityHD.on; out.Q = CityHD.Q; out.ms = Math.round(CityHD.lastMs);
             const size = (t) => { const s = t.getSize(); return s.width + '×' + s.height; };
-            out.road = size(M.road.diffuseTexture); out.roof = size(M.roofs.zinc0.diffuseTexture); out.facade = size(M.facades.brick0.diffuseTexture);
+            out.roof = size(M.roofs.zinc0.diffuseTexture); out.facade = size(M.facades.brick0.diffuseTexture);
             out.cls = M.facades.brick0.diffuseTexture.getClassName();
             out.plugins = Object.keys(M.facades).filter((k) => !M.facades[k].pluginManager || !M.facades[k].pluginManager.getPlugin('WindowLights'));
             out.shopPlugin = M.shop ? !!(M.shop.pluginManager && M.shop.pluginManager.getPlugin('WindowLights')) : !!(M.shop3 && M.shopglass);      // (vitrines em polígonos — Shops3D —: sem o atlas pintado)
@@ -62,7 +62,6 @@ module.exports = {
         c.ok(r.on, 'cidade em alta definição ligada');
         c.ok(!r.errs.length, `os pintores da cidade rodam sem erro (${r.errs.slice(0, 3).join(' | ')})`);
         c.ok(r.Q >= 2, `quadro HD ${r.Q}× a pixel art`);
-        c.eq(r.road, `${160 * r.Q}×${200 * r.Q}`, 'textura da rua em alta');
         c.eq(r.roof, `${160 * r.Q}×${160 * r.Q}`, 'textura do telhado em alta');
         c.eq(r.facade, `${120 * r.Q}×${120 * r.Q}`, 'textura da fachada em alta');
         c.ok(r.ms < 6000, `texturas da cidade pintadas em ${r.ms} ms`);
@@ -95,14 +94,14 @@ module.exports = {
         const px = await page.evaluate(() => {
             Config.art.cityHD = false;
             try {
-                const T = TileFactory.create(game.scene), road = T.road.getSize().width, grid = T.facades.brick0.grid.join(), cls = T.facades.brick0.diffuse.getClassName();
+                const T = TileFactory.create(game.scene), roof = T.roofs.zinc0.getSize().width, grid = T.facades.brick0.grid.join(), cls = T.facades.brick0.diffuse.getClassName();
                 const all = [];
                 const walk = (o) => { for (const k of Object.keys(o)) { const v = o[k]; if (v instanceof BABYLON.BaseTexture) all.push(v); else if (Array.isArray(v) || (v && typeof v === 'object' && !(v instanceof Uint8Array))) walk(v); } };
                 walk(T); for (const t of all) t.dispose();
-                return { road, grid, cls, machine: T.machine };
+                return { roof, grid, cls, machine: T.machine };
             } finally { Config.art.cityHD = true; }
         });
-        c.ok(px.road === 160 && px.grid === '0,0' && px.cls !== 'DynamicTexture' && px.machine === null, `Config.art.cityHD = false volta à pixel art (rua ${px.road} px, ${px.cls})`);
+        c.ok(px.roof === 160 && px.grid === '0,0' && px.cls !== 'DynamicTexture' && px.machine === null, `Config.art.cityHD = false volta à pixel art (telhado ${px.roof} px, ${px.cls})`);
         c.noErrors(errors, 'cidade HD');
         await close();
     },

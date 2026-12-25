@@ -3,15 +3,15 @@
 // do RoadArt; determinístico (seed fixa):
 //   • ASFALTO GASTO: rachaduras, buracos (dão tranco), remendos, manchas de óleo e tampas de bueiro — mais na periferia (residencial,
 //     industrial, porto, rodovia) que no centro; bocas de lobo na beira da calçada;
-//   • PINTURA DO CHÃO (gasta): linha de retenção e setas de faixa antes dos cruzamentos com semáforo; "PARE" nas pernas secundárias dos
-//     entroncamentos do interior (com a placa); "ÔNIBUS" na faixa em frente ao ponto;
-//   • PLACAS (quebram: StreetProps, tipo 's'): velocidade (rodovia 80, serra e avenida 60, rua 40), curva perigosa antes das curvas
-//     fechadas da estrada, proibido estacionar nas avenidas, lombada antes do quebra-molas, PARE; placas de NOME DE RUA nas esquinas;
+//   • PINTURA DO CHÃO (gasta): faixas, travessias, retenção, "PARE" e setas (world/RoadMarks.js); "ÔNIBUS" na faixa em frente ao ponto;
+//   • PLACAS (quebram: StreetProps, tipo 's'): em cada cruzamento, o que o atlas viário manda (PARE, dê a preferência, sentido proibido,
+//     proibido virar); a velocidade de cada rua; curva perigosa antes das curvas fechadas da estrada, proibido estacionar nas avenidas,
+//     lombada antes do quebra-molas, retorno; placas com o NOME DAS RUAS nas esquinas;
 //   • QUEBRA-MOLAS (lombadas amarelas e pretas) nas ruas residenciais e nas ruas da favela: dão tranco (carroceria, câmera), freiam e,
 //     rápido demais, estragam o carro; a IA reduz antes (bumpAhead). Buracos dão um tranco menor;
 //   • PONTOS DE ÔNIBUS (abrigo, banco, anúncio, placa) nas avenidas e ruas: `busStops` = [{ x, z, fx, fz, edge, s, dir }] — para o sistema
 //     de ônibus que virá;
-//   • DEFENSAS METÁLICAS nas curvas fechadas e beiras de barranco das rodovias e da serra;
+//   • DEFENSAS METÁLICAS nas curvas fechadas e beiras de barranco das rodovias e da serra, e dos dois lados da via expressa;
 //   • POSTES DE CONCRETO COM FIAÇÃO (cruzeta, transformador e o "gato" embolado) nas ruas da periferia e nas estradas de terra; lixeiras.
 // Quadro: update(dt, carros, game) — tranco do quebra-molas e dos buracos.
 // ============================================================================
@@ -33,7 +33,7 @@ const StreetDetail = {
 	build(W) {
 		const t0 = performance.now();
 		this.W = W; this.bumps = []; this.potholes = []; this.busStops = []; this.signs = []; this.poles = []; this._grid = new Map();
-		const st = this.stats = { decals: 0, signs: 0, names: 0, bumps: 0, stops: 0, rails: 0, poles: 0, bins: 0 };
+		const st = this.stats = { decals: 0, signs: 0, noEntry: 0, noTurn: 0, names: 0, bumps: 0, stops: 0, rails: 0, poles: 0, bins: 0 };
 		RoadArt.decals(W.scene); RoadArt.signs(W.scene);
 		const rng = this.rng = Pixel.rng(90901);
 		// ocupação na calçada (postes de rua, semáforos, eletropostos e o que for sendo posto aqui)
@@ -52,8 +52,8 @@ const StreetDetail = {
 		this._biomeCache = new Map();
 
 		this._wear(W, rng, st);
-		this._junctions(W, rng, st);
-		this._oneway(W, st);
+		RoadMarks.build(this);                                                   // (the paint, over the wear: laid after it)
+		this._junctionSigns(st);
 		this._names(W, st);
 		this._speedSigns(W, rng, st);
 		this._bumpsBuild(W, rng, st);
@@ -84,132 +84,65 @@ const StreetDetail = {
 		const uv = RoadArt.DECAL[name]; if (!uv) return;
 		const [u0, v0, u1, v1] = uv, lx = tz, lz = -tx;                     // (lx, lz): a direita da imagem para quem a lê andando em (tx, tz)
 		const P = (a, b) => [x + lx * a + tx * b, y, z + lz * a + tz * b];
-		const bt = this.W._batch('decal', x, z), up = [0, 1, 0];
-		bt.tri(P(-hw, hl), P(hw, hl), P(hw, -hl), up, [[u0, v0], [u1, v0], [u1, v1]]);
-		bt.tri(P(-hw, hl), P(hw, -hl), P(-hw, -hl), up, [[u0, v0], [u1, v1], [u0, v1]]);
+		this.W._batch('decal', x, z).quad(P(-hw, hl), P(hw, hl), P(-hw, -hl), P(hw, -hl), [0, 1, 0], [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]);
 		this.stats.decals++;
 	},
 	_asphalt(e) { return RoadPlan.CLASS[e.cls].surface === 'asphalt' && e.cls !== 'bridge' && e.cls !== 'via' && !e.layer; },
 	_urban(e) { return e.cls === 'city' || e.cls === 'isl' || e.cls === 'ave'; },
 
-	// ------------------------------------------------------------------ asfalto gasto
+	// ------------------------------------------------------------------ the wear of the streets: grates in the gutter, and on the lanes the
+	// manholes, the potholes (a car feels them), cracks and spots of oil. The wide wear is in the asphalt itself (WorldBuilder.WORN,
+	// GroundVariety); there are no patches: a rectangle of another black reads as something that lies on the street.
 	WEAR: { city: 0.55, isl: 0.4, ave: 0.45, hwy: 0.55, serra: 0.25 },
 	BIOME_WEAR: { downtown: 0.55, commercial: 0.7, residential: 1.15, industrial: 1.5, port: 1.4, park: 0.8, resort: 0.4 },
+	DRAIN: { every: 27, across: 0.15, along: 0.45 },
 	_wear(W, rng, st) {
-		const P = {};
+		const P = {}, D = this.DRAIN, step = 4.5;
 		for (const e of RoadPlan.edges) {
 			if (!this._asphalt(e) || this.WEAR[e.cls] == null) continue;
-			const hw = e.w / 2, med = (RoadPlan.CLASS[e.cls].median || 0) / 2, urb = this._urban(e);
-			for (let s = e.cutA + 3; s < e.len - e.cutB - 3; s += 4.5) {
+			const hw = e.w / 2, urb = this._urban(e), lanes = e.sec.strips.filter((s) => s.kind === 'lane' || s.kind === 'bus_lane').map((s) => (s.r0 + s.r1) / 2);
+			for (let s = e.cutA + 3; s < e.len - e.cutB - 3; s += step) {
 				if (RoadPlan.inTunnel(e, s, 4)) continue;
 				RoadPlan.at(e, s, P);
-				const lx = P.tz, lz = -P.tx;                                      // direita de quem anda de a para b
-				// boca de lobo nas duas beiras, a cada ~27 u (rua da cidade)
-				if (urb && Math.round(s / 4.5) % 6 === 0) for (const sd of [-1, 1]) this.decal('drain', P.x + lx * sd * (hw - 0.34), P.z + lz * sd * (hw - 0.34), lx * sd, lz * sd, 0.6, 0.32);
+				const lx = P.tz, lz = -P.tx;                                      // (to the right of who goes from a to b)
+				if (urb && Math.round(s / step) % Math.round(D.every / step) === 0) for (const sd of [-1, 1]) { const r = sd * (hw - WorldBuilder.KERB.gutter / 2); this.decal('drain', P.x + lx * r, P.z + lz * r, lx * sd, lz * sd, D.along, D.across); }
 				const wear = this.WEAR[e.cls] * (urb ? (this.BIOME_WEAR[this._biome(P.x + lx * (hw + 6), P.z + lz * (hw + 6))] || 1) : 1);
 				if (rng() > wear * 0.42) continue;
-				const r = rng(), side = rng() < 0.5 ? -1 : 1, lane = med + (hw - med) / 2;
-				let lat = side * (med + 0.7 + rng() * (hw - med - 1.4)), name, sw, sl, ang = 0;
-				const nearX = s < e.cutA + 14 || s > e.len - e.cutB - 14;                // (perto do cruzamento: faixa, retenção e setas — sem desgaste em cima)
-				if (nearX && r < 0.74) continue;
-				if (r < 0.3) { name = 'crack' + Math.floor(rng() * 6); sw = sl = 1.2 + rng() * 0.8; ang = rng() * 6.28; }
-				else if (r < 0.55) { name = 'pot' + Math.floor(rng() * 3); sw = sl = 0.55 + rng() * 0.35; ang = rng() * 6.28; lat = side * (lane + (rng() - 0.5) * 1.6); }
-				else if (r < 0.74) { name = 'patch' + Math.floor(rng() * 3); sw = 0.9 + rng() * 0.6; sl = 1.2 + rng() * 1.2; }
-				else if (r < 0.9) { name = 'oil' + Math.floor(rng() * 2); sw = 0.6 + rng() * 0.3; sl = 0.8 + rng() * 0.5; lat = side * (lane + (rng() - 0.5) * 0.5); }
-				else { name = rng() < 0.6 ? 'mhRound' : 'mhSquare'; sw = sl = 0.42; lat = side * (lane + (rng() - 0.5) * 0.8); ang = rng() * 6.28; }
-				const c = Math.cos(ang), sn = Math.sin(ang), tx = P.tx * c - lx * sn, tz = P.tz * c - lz * sn;
-				const x = P.x + lx * lat, z = P.z + lz * lat;
-				this.decal(name, x, z, tx, tz, sw, sl);
-				if (name.startsWith('pot')) { const o = { x, z, r: sw * 0.8, kind: 'pot' }; this.potholes.push(o); this._ins(o); }
+				const r = rng(), lane = lanes[Math.floor(rng() * lanes.length)], near = s < e.cutA + 14 || s > e.len - e.cutB - 14;
+				let lat = lane, size, long, ang = rng() * 2 * Math.PI, name;
+				if (r < 0.1) { name = rng() < 0.6 ? 'mhRound' : 'mhSquare'; size = long = 0.4; ang = 0; lat += (rng() - 0.5) * 0.8; }
+				else if (near || e.setts) continue;                               // (the junction has its paint, and stones do not crack)
+				else if (r < 0.35) { name = 'pot' + Math.floor(rng() * 3); size = long = 0.55 + rng() * 0.35; lat += (rng() - 0.5) * 1.6; }
+				else if (r < 0.5) { name = 'crack' + Math.floor(rng() * 6); size = long = 1.2 + rng() * 0.8; lat += (rng() - 0.5) * 1.6; }
+				else if (r < 0.6) { name = 'oil' + Math.floor(rng() * 2); size = 0.5 + rng() * 0.2; long = 0.8 + rng() * 0.5; ang = 0; }
+				else continue;
+				const c = Math.cos(ang), n = Math.sin(ang), x = P.x + lx * lat, z = P.z + lz * lat;
+				this.decal(name, x, z, P.tx * c - lx * n, P.tz * c - lz * n, size, long);
+				if (name.startsWith('pot')) { const o = { x, z, r: size * 0.8, kind: 'pot' }; this.potholes.push(o); this._ins(o); }
 			}
 		}
 	},
 
-	// ------------------------------------------------------------------ cruzamentos: retenção e setas; PARE no interior
-	_junctions(W, rng, st) {
-		const RANK = { hwy: 4, ave: 3, serra: 3, city: 2, isl: 2, bridge: 3, via: 3, dirt: 1, trail: 0, fav: 1 };
-		for (const n of CityGrid.intersections) {
-			if (n.round || !n.arms || n.arms.length < 2) continue;
-			if (n.visible) {                                                    // cidade: semáforo — linha de retenção e setas
-				const RT = typeof RioTraffic !== 'undefined' ? RioTraffic : null;
-				for (const a of n.arms) {
-					const e = a.e; if (!this._asphalt(e) || !this._urban(e) || e.len < a.cut + 22) continue;
-					if (RT && e.oneway && !RT.canLeave(e, a.to)) continue;          // mão única SAINDO daqui: ninguém chega por esta perna
-					const tx = -a.dx, tz = -a.dz, rx = tz, rz = -tx;               // quem chega anda em t; a direita dele é r
-					const hw = e.w / 2, med = (RoadPlan.CLASS[e.cls].median || 0) / 2, s0 = a.cut + 3.7, one = !!e.oneway;
-					// mão única: a retenção atravessa a rua inteira e há seta nas DUAS faixas; mão dupla: só a metade de quem chega
-					const lanes = one ? [-hw / 2, hw / 2] : [(med + hw) / 2], half = one ? hw - 0.4 : (hw - med - 0.4) / 2, mid0 = one ? 0 : (med + hw) / 2;
-					this.decal('paint', n.x + a.dx * s0 + rx * mid0, n.z + a.dz * s0 + rz * mid0, tx, tz, half, 0.2);
-					// seta: para onde dá para ir desta perna (só as manobras permitidas: contramão e esquerda da avenida ficam de fora)
-					let S = false, Rt = false, Lt = false;
-					for (const b of n.arms) {
-						if (b === a) continue;
-						const cr = tx * b.dz - tz * b.dx, dt = tx * b.dx + tz * b.dz, turn = dt > 0.7 ? 'straight' : cr < -0.3 ? 'right' : cr > 0.3 ? 'left' : null;
-						if (!turn || (RT && !RT.allowed(n, a, b, turn))) continue;
-						if (turn === 'straight') S = true; else if (turn === 'right') Rt = true; else Lt = true;
-					}
-					lanes.forEach((mid, li) => {
-						// mão única: a faixa da direita leva reto/direita, a da esquerda reto/esquerda
-						const k = one ? (li === 1 ? (S && Rt ? 'SR' : S ? 'S' : Rt ? 'R' : Lt ? 'L' : null) : (S && Lt ? 'SL' : S ? 'S' : Lt ? 'L' : Rt ? 'R' : null))
-							: S && Rt && rng() < 0.6 ? 'SR' : S && Lt && rng() < 0.4 ? 'SL' : S ? 'S' : Rt ? 'R' : Lt ? 'L' : null;
-						if (k && e.len > a.cut + 30) { const s1 = s0 + 8; this.decal('arrow' + k, n.x + a.dx * s1 + rx * mid, n.z + a.dz * s1 + rz * mid, tx, tz, 0.7, 2.6); }
-					});
-				}
-				continue;
+	// ------------------------------------------------------------------ the signs of each junction, as the road atlas rules it (Junctions):
+	// PARE or "give way" for who has to wait, no entry at the end of a one-way street, no turn where it is forbidden; on the roundabouts, the
+	// way round; at the openings of the medians, the way back.
+	_junctionSigns(st) {
+		for (const n of CityGrid.intersections) for (const a of n.arms) {
+			const e = a.e, wide = e.oneway && e.w > 8.5;
+			if (e.cls === 'trail' || e.cls === 'fav' || e.len < a.cut + 8) continue;
+			// beside the arm, s u from the node, to the right (1) or to the left (-1) of who arrives; facing them, or (back) who is at the node
+			const put = (kind, s, side, back = false) => { const p = Junctions.at(n, a, s), d = (a.hw + 0.9) * side, k = back ? -1 : 1; return this.addSign(p.x - p.dz * d, p.z + p.dx * d, p.dx * k, p.dz * k, kind); };
+			if (a.give === 'stop' || a.give === 'yield') {
+				const kind = a.give === 'stop' ? 'pare' : 'preferencia', s = (a.stop === null ? a.cut + 1.2 : a.stop) + 0.6;
+				put(kind, s, 1);
+				if (wide) put(kind, s, -1);
 			}
-			if (!n.signal) continue;
-			// interior: as pernas da via menor param (PARE no chão e a placa)
-			let top = 0; for (const a of n.arms) top = Math.max(top, RANK[a.e.cls] || 0);
-			for (const a of n.arms) {
-				const e = a.e;
-				if ((RANK[e.cls] || 0) >= top || e.cls === 'trail' || e.cls === 'fav' || e.len < a.cut + 14) continue;
-				const tx = -a.dx, tz = -a.dz, rx = tz, rz = -tx, hw = e.w / 2;
-				if (RoadPlan.CLASS[e.cls].surface === 'asphalt') {
-					const s0 = a.cut + 1.6;
-					this.decal('paint', n.x + a.dx * s0 + rx * hw / 2, n.z + a.dz * s0 + rz * hw / 2, tx, tz, hw / 2 - 0.2, 0.2);
-					const s1 = a.cut + 4.5; this.decal('pare', n.x + a.dx * s1 + rx * hw / 2, n.z + a.dz * s1 + rz * hw / 2, tx, tz, hw / 2 - 0.4, 1.3);
-				}
-				this.addSign(n.x + a.dx * (a.cut + 2.5) + rx * (hw + 0.9), n.z + a.dz * (a.cut + 2.5) + rz * (hw + 0.9), a.dx, a.dz, 'pare');
-			}
-		}
-	},
-
-	// ------------------------------------------------------------------ mão única (RioTraffic)
-	// O tracejado do meio vira BRANCO (faixas do mesmo sentido), uma seta em cada faixa logo no começo da quadra, e a placa de SENTIDO
-	// PROIBIDO na boca da rua por onde não se entra (de frente para quem está no cruzamento).
-	_oneway(W, st) {
-		if (typeof RioTraffic === 'undefined') return;
-		const P = {}, D = 4;                                                   // (o tracejado do asfalto: 4 u de traço a cada 8 u)
-		for (const e of RoadPlan.edges) {
-			if (!e.oneway || !this._asphalt(e)) continue;
-			const s0 = e.cutA || 0, s1 = e.len - (e.cutB || 0), base = e.free ? 0 : (e.v ? e.a.z : e.a.x);      // u da textura = (base + s)/8
-			if (s1 - s0 < 2) continue;
-			for (let k = Math.floor((base + s0) / 8); k * 8 < base + s1; k++) {
-				const a = Math.max(s0, k * 8 - base + 0.03), b = Math.min(s1, k * 8 - base + D - 0.03);
-				if (b - a < 0.25) continue;
-				RoadPlan.at(e, (a + b) / 2, P);
-				const lx = -P.tz, lz = P.tx, off = 0.025;                       // (o traço fica 0,025 u à esquerda do eixo)
-				this.decal('laneW', P.x + lx * off, P.z + lz * off, P.tx, P.tz, 0.11, (b - a) / 2 + 0.03, 0.034);
-			}
-			// setas: uma em cada faixa, ~10 u depois de entrar na quadra (no sentido da mão)
-			const fwd = e.oneway > 0, len = s1 - s0;
-			if (len > 34) {
-				const s = fwd ? s0 + 10 : s1 - 10;
-				RoadPlan.at(e, s, P);
-				const tx = fwd ? P.tx : -P.tx, tz = fwd ? P.tz : -P.tz, rx = tz, rz = -tx, hw = e.w / 2;
-				for (const l of [-hw / 2, hw / 2]) this.decal('arrowS', P.x + rx * l, P.z + rz * l, tx, tz, 0.7, 2.6);
-			}
-		}
-		// placa de sentido proibido: em cada cruzamento urbano, nas pernas de mão única que só CHEGAM
-		for (const n of CityGrid.intersections) {
-			if (!n.visible || !n.arms) continue;
-			for (const a of n.arms) {
-				const e = a.e;
-				if (!e.oneway || RioTraffic.canLeave(e, n) || e.len < a.cut + 8) continue;
-				const hw = e.w / 2, rx = a.dz, rz = -a.dx;                     // direita de quem entraria (andando em a)
-				this.addSign(n.x + a.dx * (a.cut + 1.5) + rx * (hw + 0.9), n.z + a.dz * (a.cut + 1.5) + rz * (hw + 0.9), -a.dx, -a.dz, 'contramao');
-				st.noEntry = (st.noEntry || 0) + 1;
-			}
+			if (n.arms.length > 2 && !Junctions.leaves(n, a)) { put('contramao', a.cut + 1.5, -1, true); if (wide) put('contramao', a.cut + 1.5, 1, true); st.noEntry++; }
+			if (!Junctions.arrives(n, a)) continue;
+			const banned = new Set(n.arms.filter((b) => b !== a && Junctions.leaves(n, b) && RoadAtlas.banned(n, a, b)).map((b) => Junctions.turn(n, a, b)));
+			['left', 'right'].forEach((t, k) => { if (banned.has(t)) { put(t === 'left' ? 'noLeft' : 'noRight', (a.stop || a.cut) + 3.5 + k * 2, 1); st.noTurn++; } });
+			if (n.round) { const R = n.round, dx = n.x + a.dx * a.cut - R.cx, dz = n.z + a.dz * a.cut - R.cz, l = Math.hypot(dx, dz) || 1; this.addSign(R.cx + dx / l * (R.r - 0.9), R.cz + dz / l * (R.r - 0.9), dx / l, dz / l, 'rotatoria', true); }
+			if (n.uturn) { const p = Junctions.at(n, a, n.uturn.gap / 2 + 9); this.addSign(p.x, p.z, p.dx, p.dz, 'retorno', true); }
 		}
 	},
 
@@ -226,40 +159,50 @@ const StreetDetail = {
 		return s;
 	},
 
-	// ------------------------------------------------------------------ nomes de rua nas esquinas
+	// ------------------------------------------------------------------ the names of the streets on the corners: a post with the two plates (two
+	// posts, on opposite corners, where there are signals)
 	_names(W, st) {
-		const b0 = (x, z) => W._batch('trim', x, z), f0 = (x, z) => W._batch('signs', x, z);
 		for (const n of CityGrid.intersections) {
-			if (!n.visible || n.gen || n.round || !n.arms) continue;
-			const ns = n.arms.find((a) => a.q === 0 || a.q === 1), ew = n.arms.find((a) => a.q === 2 || a.q === 3);
-			if (!ns && !ew) continue;
-			const pole = (n.poles || [])[0]; if (!pole) continue;
-			// ao lado do poste do semáforo, 1,6 u pela calçada (ao longo da rua leste-oeste)
-			let x = pole.x + pole.sx * 1.6, z = pole.z;
-			if (!this.free(x, z, 0.4)) { x = pole.x; z = pole.z + pole.sz * 1.6; if (!this.free(x, z, 0.4)) continue; }
-			this._put(x, z, 0.5);
-			const ave = (a) => a && a.e.cls === 'ave';
-			const A = ns ? { i: RoadArt.nameIndex('v' + Math.round(n.x / 6), ave(ns)), dx: 0, dz: 1 } : null;
-			const B = ew ? { i: RoadArt.nameIndex('h' + Math.round(n.z / 6), ave(ew)), dx: 1, dz: 0 } : null;
-			this._anchor(x, z); RoadArt.nameSign(b0(x, z), f0(x, z), x, z, A, B); MeshBatch.anchor = null;
-			W.colliders && W._collider(`nome_${Math.round(x)}_${Math.round(z)}`, x - 0.06, z - 0.06, x + 0.06, z + 0.06, 3);
-			st.names++;
+			if (n.arms.length < 3 || n.round || n.mid) continue;
+			let left = n.signal ? 2 : 1, last = null;
+			for (let i = 0; i < n.arms.length && left > 0; i++) {
+				const a = n.arms[i], b = n.arms[(i + 1) % n.arms.length];           // (the corner between the two: on the left of who leaves by a)
+				if (!this._urban(a.e) || !this._urban(b.e) || !a.e.name || !b.e.name || a.e.name === b.e.name || a.dx * b.dz - a.dz * b.dx < 0.4 || (last !== null && i - last < 2)) continue;
+				const at = this._corner(n, a);
+				if (!at) continue;
+				const [x, z] = at;
+				this._put(x, z, 0.5);
+				this._anchor(x, z); RoadArt.nameSign(W._batch('trim', x, z), W._batch('signs', x, z), x, z, { name: a.e.name, dx: a.dx, dz: a.dz }, { name: b.e.name, dx: b.dx, dz: b.dz }); MeshBatch.anchor = null;
+				W._collider(`nome_${Math.round(x)}_${Math.round(z)}`, x - 0.06, z - 0.06, x + 0.06, z + 0.06, 3);
+				st.names++; left--; last = i;
+			}
 		}
+	},
+	// A free place on the sidewalk at the corner on the left of who leaves n by the arm.
+	_corner(n, a) {
+		for (const s of [3, 4, 2, 5.5]) for (const off of [0.8, 1.3]) {
+			const p = Junctions.at(n, a, a.cut + s), x = p.x - p.dz * (a.hw + off), z = p.z + p.dx * (a.hw + off);
+			if (CityGrid._kerbInset(x, z) > 0.4 && this.free(x, z, 0.4)) return [x, z];
+		}
+		return null;
 	},
 
 	// ------------------------------------------------------------------ placas ao longo das vias
 	_speedSigns(W, rng, st) {
-		const LIM = { hwy: 'v80', serra: 'v60', ave: 'v60', city: 'v40', isl: 'v40' }, P = {}, Q = {};
+		const P = {}, Q = {};
 		for (const e of RoadPlan.edges) {
-			if (!this._asphalt(e) || !LIM[e.cls] || e.len < 90) continue;
-			const urb = this._urban(e);
-			if (urb && e.cls !== 'ave' && rng() > 0.3) continue;
+			const limit = 'v' + e.kmh, needle = e.cls === 'ramp';
+			if (!this._asphalt(e) || !RoadArt.SIGNS[limit] || e.len < (needle ? 40 : 90)) continue;
+			if (this._urban(e) && e.cls !== 'ave' && rng() > 0.3) continue;
 			const hw = e.w / 2 + 0.9;
 			for (const dir of [1, -1]) {
+				if (e.oneway && dir !== e.oneway) continue;                       // (only for who drives there)
 				const s = dir > 0 ? e.cutA + 14 : e.len - e.cutB - 14;
 				RoadPlan.at(e, s, P);
 				const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx;
-				this.addSign(P.x + rx * hw, P.z + rz * hw, -tx, -tz, LIM[e.cls]);
+				this.addSign(P.x + rx * hw, P.z + rz * hw, -tx, -tz, limit);
+				const lanes = dir > 0 ? e.sec.fwd : e.sec.back;                   // (the lane of the buses, by the kerb)
+				if (lanes[lanes.length - 1].bus && s + 12 * dir > e.cutA && s + 12 * dir < e.len - e.cutB) { RoadPlan.at(e, s + 12 * dir, Q); this.addSign(Q.x + Q.tz * dir * hw, Q.z - Q.tx * dir * hw, -Q.tx * dir, -Q.tz * dir, 'soOnibus'); }
 				if (e.cls === 'ave' && e.len > 140 && rng() < 0.6) {
 					const s2 = dir > 0 ? e.len * 0.6 : e.len * 0.4; RoadPlan.at(e, s2, P);
 					this.addSign(P.x + rx * hw, P.z + rz * hw, -tx, -tz, rng() < 0.6 ? 'noPark' : 'noStop');
@@ -305,7 +248,7 @@ const StreetDetail = {
 				const hw = e.w / 2 - 0.05, o = { x: P.x, z: P.z, tx: P.tx, tz: P.tz, hw, kind: 'bump' };
 				this.bumps.push(o); this._ins(o); st.bumps++;
 				this._anchor(P.x, P.z); RoadArt.bump(W._batch('trim', P.x, P.z), P.x, P.z, P.tx, P.tz, hw); MeshBatch.anchor = null;
-				if (!fav) for (const dir of [1, -1]) {                          // placa 26 u antes, nos dois sentidos
+				if (!fav) for (const dir of e.oneway ? [e.oneway] : [1, -1]) {   // placa 26 u antes, para cada sentido
 					const s2 = s - dir * 26; if (s2 < e.cutA + 4 || s2 > e.len - e.cutB - 4) continue;
 					const Q = RoadPlan.at(e, s2), tx = Q.tx * dir, tz = Q.tz * dir, rx = tz, rz = -tx, h2 = e.w / 2 + 0.9;
 					this.addSign(Q.x + rx * h2, Q.z + rz * h2, -tx, -tz, 'lombada');
@@ -321,11 +264,11 @@ const StreetDetail = {
 			if (!this._urban(e) || e.layer || e.len < 70) continue;
 			if (rng() > (e.cls === 'ave' ? 0.8 : 0.3)) continue;
 			for (const dir of [1, -1]) {
-				if (e.cls !== 'ave' && dir < 0 && rng() < 0.5) continue;
+				if (e.oneway ? dir !== e.oneway : e.cls !== 'ave' && dir < 0 && rng() < 0.5) continue;
 				const s = dir > 0 ? e.len * 0.42 : e.len * 0.58;
 				if (s < e.cutA + 18 || s > e.len - e.cutB - 18) continue;
 				RoadPlan.at(e, s, P);
-				const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx, hw = e.w / 2, lat = hw + 1.55;
+				const tx = P.tx * dir, tz = P.tz * dir, rx = tz, rz = -tx, lat = e.w / 2 + CityGrid.besideKerb(e, dir < 0, 1.55, 0.75);
 				const x = P.x + rx * lat, z = P.z + rz * lat;
 				if (this.bumps.some((o) => Math.hypot(o.x - P.x, o.z - P.z) < 26)) continue;      // (o "ÔNIBUS" do chão em cima de uma lombada)
 				// o abrigo inteiro na calçada livre (4,2 × 1,5 u)
@@ -341,21 +284,22 @@ const StreetDetail = {
 				box(bx, bz, Math.abs(tx) * 2.0 + 0.06, Math.abs(tz) * 2.0 + 0.06, 2.3, `onibus_${st.stops}a`);
 				box(ax, az, Math.abs(rx) * 0.55 + 0.07, Math.abs(rz) * 0.55 + 0.07, 2.2, `onibus_${st.stops}b`);
 				// "ÔNIBUS" na faixa, logo antes do ponto
-				const lane = (RoadPlan.CLASS[e.cls].median || 0) / 2 + (hw - (RoadPlan.CLASS[e.cls].median || 0) / 2) / 2, s2 = s - dir * 5;
-				const Q = RoadPlan.at(e, s2); this.decal('onibus', Q.x + rx * lane, Q.z + rz * lane, tx, tz, Math.min(1.5, (hw - lane) * 0.95), 1.1);
+				const lanes = dir > 0 ? e.sec.fwd : e.sec.back, lane = lanes[lanes.length - 1].o, s2 = s - dir * 5;
+				const Q = RoadPlan.at(e, s2); this.decal('onibus', Q.x + rx * lane, Q.z + rz * lane, tx, tz, 1.25, 1.1);
 				this.busStops.push({ x, z, fx: -rx, fz: -rz, edge: e, s, dir });
 				st.stops++;
 			}
 		}
 	},
 
-	// ------------------------------------------------------------------ defensas metálicas (rodovia e serra)
+	// ------------------------------------------------------------------ defensas metálicas (rodovia e serra; na via expressa, a pista toda)
 	_rails(W, st) {
 		const P = {}, Q = {}, R = typeof Relief !== 'undefined' && Relief.on;
 		const hAt = (x, z) => R ? Relief.at(x, z) : WorldMap.heightAt(x, z);
 		for (const e of RoadPlan.edges) {
-			if (!e.free || (e.cls !== 'hwy' && e.cls !== 'serra') || e.layer) continue;
-			const hw = e.w / 2 + 0.85;
+			const express = e.cls === 'exp';
+			if (e.layer || !(express || (e.free && (e.cls === 'hwy' || e.cls === 'serra')))) continue;
+			const hw = e.w / 2 + (express ? 0.4 : 0.85), end = (n, cut) => (express ? (n.round ? cut + 3 : 0) : cut + 6);
 			for (const side of [-1, 1]) {
 				let run = [];
 				const flush = () => {
@@ -369,14 +313,14 @@ const StreetDetail = {
 					}
 					run = [];
 				};
-				for (let s = e.cutA + 6; s < e.len - e.cutB - 6; s += 4) {
+				for (let s = end(e.a, e.cutA); s <= e.len - end(e.b, e.cutB); s += 4) {
 					RoadPlan.at(e, s - 12, P); RoadPlan.at(e, s + 12, Q);
 					const turn = Math.atan2(P.tx * Q.tz - P.tz * Q.tx, P.tx * Q.tx + P.tz * Q.tz);
 					const C = RoadPlan.at(e, s), lx = C.tz * side, lz = -C.tx * side, x = C.x + lx * hw, z = C.z + lz * hw;
 					// curva fechada (do lado de fora dela) ou barranco: o chão a 7 u da beira cai mais de 3 m
 					const outer = Math.abs(turn) > 0.45 && Math.sign(turn) === -side;
 					const drop = hAt(C.x, C.z) - hAt(C.x + lx * (hw + 7), C.z + lz * (hw + 7)) > 3;
-					const good = (outer || drop) && MapGeo.isLand(x, z) && !RoadPlan.onAsphalt(x, z, 0.2) && !RoadPlan.inTunnel(e, s, 6) && !(RoadPlan.nodeNear && RoadPlan.nodeNear(x, z, 16));
+					const good = MapGeo.isLand(x, z) && !RoadPlan.onAsphalt(x, z, 0.2) && (express || ((outer || drop) && !RoadPlan.inTunnel(e, s, 6) && !(RoadPlan.nodeNear && RoadPlan.nodeNear(x, z, 16))));
 					if (good) run.push([x, z]); else flush();
 				}
 				flush();
@@ -454,13 +398,13 @@ const StreetDetail = {
 			for (const side of [1, -1]) for (let s = e.cutA + 9 + rng() * 6; s < e.len - e.cutB - 7; s += 13 + rng() * 6) {
 				if (rng() < 0.4) continue;
 				RoadPlan.at(e, s, P);
-				const lx = P.tz * side, lz = -P.tx * side, d = e.w / 2 + 1.5, x = P.x + lx * d, z = P.z + lz * d;
+				const lx = P.tz * side, lz = -P.tx * side, d = e.w / 2 + CityGrid.besideKerb(e, side < 0, 1.5, 0.75), x = P.x + lx * d, z = P.z + lz * d;
 				if (!this.free(x, z, 1.4) || CityGrid.inCrosswalk(x, z, 3)) continue;
 				this._put(x, z, 1.6);
 				const blk = CityGrid._blockAtPoint(x, z);
 				if (!(blk && blk.open && blk.ground === 'grass')) W._canteiro(x, z, 0.75);      // (no gramado do parque, a árvore nasce na grama: sem canteiro)
 				(this.treeSpots || (this.treeSpots = [])).push([x, z]);
-				Trees3D.add(W._batch('veg_hi', x, z), rng() < 0.8 ? 'oak' : 'ipe', x, 0, z, 0.58 + rng() * 0.16);      // (árvore de calçada: menor que a de parque)
+				Trees3D.add(W._batch('veg_hi', x, z), rng() < 0.8 ? 'oak' : 'ipe', x, 0, z, 0.98 + rng() * 0.22);      // (a grown street tree, 7 to 9 m: one walks under the crown)
 				st.trees++;
 			}
 		}

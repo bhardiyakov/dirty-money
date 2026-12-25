@@ -710,23 +710,29 @@ longe têm limite (240 u × o preset; antes as torres de luxo do outro lado do m
 - **Sombra de contato assada** (`WorldBuilder._contactAO`, `Config.light.contactAO`): uma faixa escura e macia de 1,1 u no chão em
   volta do pé de cada prédio (alfa no vértice, cantos em leque), na altura do chão em volta (calçada, pátio ou rente ao morro). O céu
   não chega no pé da parede: o prédio "senta" no chão. Zero custo de luz por quadro (sem luz, sem névoa, sem receber sombra).
-- **A cor da lâmpada pelo bairro**: vapor de sódio laranja na favela, na zona industrial, no porto e no campo; LED branco (frio ou
-  quente) no centro, no comércio, na orla e na Lagoa; nos bairros, a mistura das duas. A cor vale para o difusor da luminária e para a
-  luz no chão (`NightLights`).
+- **A cor da lâmpada pelo bairro**: LED branco (frio ou quente) em quase toda a cidade, como no Rio de hoje (`docs/filtro-rio.md`); o que
+  resta de vapor de sódio laranja fica na zona industrial, no porto, nos morros e no campo. A cor vale para o difusor da luminária e
+  para a luz no chão (`NightLights`).
 - **A luz do térreo no chão**: a lâmpada da porta (a mesma que o shader da fachada acende) e a portaria acesa entram no campo de luz
   da noite — a calçada em frente fica iluminada.
 - **O vidro reflete o céu** independente do sol (ver as fachadas) e a luz das janelas vaza na parede em volta.
 
-## O chão sem planejamento (novembro/2026)
+## O chão do Rio (dezembro/2026)
 
-`render/GroundVariety.js` (`Config.art.groundVariety`; `?chao=0` desliga). Um MAPA DE ZONAS de 256 × 256 sobre o mundo inteiro
-(~10 u por texel, montado na carga pelo bairro de cada quadra, com ruído): a idade do asfalto, as zonas de paralelepípedo, o tipo de
-calçada de cada quadra e a sujeira. O shader do chão (por tipo, `GVKIND`) pinta por cima da textura de hoje: asfalto novo e preto ao
-lado do velho cinza e rachado (o couro de jacaré), REMENDOS retangulares (asfalto novo e cimento, com a junta), a brita aparente; ruas
-de PARALELEPÍPEDO em fiadas; a calçada de placas de cimento, de LADRILHO HIDRÁULICO sextavado, de PEDRA PORTUGUESA em ondas (a da
-orla) ou de cimento quebrado com terra e mato nas frestas; terra batida com manchas úmidas, brita solta e pedrinhas; areia com as
-ondinhas do vento; cimento com juntas e rachaduras; grama com manchas secas. As faixas pintadas da rua ficam. Custo medido na mesma
-sessão (com × sem o código, pelo pré-processador): favela ~0 (ruído), centro ~70 ms (~5%), mata ~0.
+Cada pedaço de chão tem UMA superfície e UM material; nada é pintado por cima para parecer outra coisa.
+
+- **Pisos** (`tools/paving` → `assets/textures/ground/pav_*`, `GroundPhotos.PAVING`): ladrilhos de 4 m calculados por programa (pedra
+  portuguesa, ondas, calçadão, losango, cimento novo e velho, pátio, granito, asfalto, ciclovia, paralelepípedo). Uma quadra tem um piso só
+  (`CityGrid.pavingOf`, sorteado entre os comuns da região). O meio-fio é granito e a sarjeta é cimento.
+- **Desgaste da pista** (`WorldBuilder.WORN`): o tom vai no vértice, no lugar das trilhas de pneu desenhadas. As faixas gastas seguem as
+  faixas de verdade de cada seção do atlas viário e somem ao chegar no cruzamento.
+- **Paralelepípedo** só em ruas locais escolhidas (`RoadAtlas.SETTS`: becos, travessas, ladeiras e vilas, e três ruas do Centro antigo).
+- **Orla**: meio-fio, faixa de serviço de 1,2 m (postes, placas e lixeiras), ciclovia vermelha de 2,6 m e calçadão.
+- **Manchas largas** (`render/GroundVariety.js`, `Config.art.groundVariety`; `?chao=0` desliga): um mapa de 256 × 256 sobre o mundo inteiro
+  (~10 u por texel) com a idade e a sujeira, montado na carga pelo bairro. O shader só clareia e escurece devagar. O desenho antigo (remendos
+  quadrados, hexágonos, ondas, rachaduras) saiu: era ele que se sobrepunha ao piso.
+
+O chão ficou com 18% menos vértices do que antes (401 mil → 328 mil), porque as faixas vizinhas dividem os vértices (`MeshBatch.sheet`).
 
 ## A mata de longe e a água (novembro/2026)
 
@@ -757,8 +763,7 @@ os esconderijos, as casas de máquinas, o barraco do protagonista por fora, a to
   embaixo). À NOITE a sala, a mercadoria e a caixa do letreiro acendem pelo alfa do vértice (`ShopGlow`) e o nome pelo
   `WindowLights`. As baias do térreo atrás da loja ficam sem peça da fachada (`Walls3D`). As lojas entram nos pedaços de 64 u dos
   acabamentos (só os que tocam a tela são desenhados); as caixinhas de dentro têm só a frente e o topo.
-- **Superfícies no shader** (`render/ProcSurf.js`, `Config.art.procSurf`; `?superficies=2d` = as texturas): o CALÇADÃO (as ondas de
-  pedra portuguesa preta sobre a branca, as pedrinhas e o rejunte; era 512 × 768), o GRAMADO DO ESTÁDIO (as faixas do corte e as
+- **Superfícies no shader** (`render/ProcSurf.js`, `Config.art.procSurf`; `?superficies=2d` = as texturas): o GRAMADO DO ESTÁDIO (as faixas do corte e as
   linhas do campo em distância, nítidas de perto; era 640 × 480) e o BARRACO por fora (o bloco com o reboco caído aos pedaços, a chapa
   de zinco ondulada com as emendas e a ferrugem escorrida, as tábuas pintadas e descascadas, o telhado de zinco, o vidro e a porta; os
   pneus, as pedras, as ripas, a caixa-d'água e o "gato" da luz do telhado viraram peças 3D).
@@ -782,8 +787,7 @@ abaixo do campo) é um triângulo grande de chão que o MeshBatch subdivide para
 **O que continua textura, e por quê**: o que é ESCRITA ou foto do chão. Os nomes das lojas, das placas de trânsito e de rua
 (`roadSigns`), "PARE" e "ÔNIBUS" no asfalto e as marcas de tinta gasta (`roadDecals`), os anúncios e o logo do autódromo, as placas dos
 pontos turísticos e o pôster do mototáxi — texto em polígonos seria milhares de triângulos por letra; o mapa do terreno (`TerrainSplat`:
-o tipo de chão e a altura de cada célula, é dado, não desenho), as fotos do chão (asfalto, calçada, areia: o `GroundVariety` desenha por
-cima), as partículas (spray da água) e os interiores (montados só ao entrar).
+o tipo de chão e a altura de cada célula, é dado, não desenho), os pisos e as fotos do chão (asfalto, calçada, areia), as partículas (spray da água) e os interiores (montados só ao entrar).
 
 ## O voo: LOD de três camadas, nuvens e clima (novembro/2026)
 

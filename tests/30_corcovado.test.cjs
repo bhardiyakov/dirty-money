@@ -133,17 +133,17 @@ module.exports = {
             pl.teleport(new BABYLON.Vector3(A[0] + 5, 0, A[1]));
             out.cablePrompt = /Bondinho/.test(C.prompt(g));
             g.inventory.cash = 100; C.interact(g); out.cableFare = 100 - g.inventory.cash; out.cableRiding = !!C.ride && pl.frozen;
-            for (let i = 0; i < 40; i++) C.update(0.25); out.cableMid = Math.round(pl.deckH || 0);
+            for (let i = 0; i < 40; i++) C.update(0.25); out.cableMid = Math.round(Relief.at(pl.position.x, pl.position.z) + (pl.deckH || 0));
             go(); out.cableTop = { d: +Math.hypot(pl.position.x - B[0], pl.position.z - B[1]).toFixed(1), h: Math.round(Relief.at(pl.position.x, pl.position.z)), walk: !!pl.walk, frozen: !!pl.frozen };
             out.cableDownPrompt = /descer/.test(C.prompt(g)); C.interact(g); go();
             out.cableBottom = { d: +Math.hypot(pl.position.x - A[0], pl.position.z - A[1]).toFixed(1), h: Math.round(Relief.at(pl.position.x, pl.position.z)) };
             return out;
         });
-        c.ok(up.serra.n >= 1 && up.serra.cliffs === 0 && up.serra.maxS < 0.75, `Estrada da Serra sem paredão (rampa máx. ${up.serra.maxS}; ${up.serra.cliffs} trechos de paredão)`);
+        c.ok(up.serra.n >= 1 && up.serra.cliffs === 0 && up.serra.maxS < 0.3, `Estrada da Serra com rampa de rua de verdade (máx. ${Math.round(up.serra.maxS * 100)}%; ${up.serra.cliffs} trechos de paredão)`);
         c.ok(up.foot < 20 && up.top > 280, `a serra vai do pé (${up.foot} m) ao platô (${up.top} m)`);
         c.ok(up.reach, 'da cidade ao platô do Cristo por estradas transitáveis (sem paredão, rampa ≤ 1,05)');
         c.ok(up.cablePrompt && up.cableFare === 20 && up.cableRiding, `bondinho no pé do morro: E sobe (R$ ${up.cableFare})`);
-        c.ok(up.cableMid > 30 && up.cableTop.d < 10 && up.cableTop.h > 280 && !up.cableTop.walk && !up.cableTop.frozen, `bondinho chega ao platô (${up.cableMid} m no meio; ${JSON.stringify(up.cableTop)})`);
+        c.ok(up.cableMid > 30 && up.cableTop.d < 10 && up.cableTop.h > 280 && !up.cableTop.walk && !up.cableTop.frozen, `bondinho chega ao platô (a cabine a ${up.cableMid} m de altitude no meio; ${JSON.stringify(up.cableTop)})`);
         c.ok(up.cableDownPrompt && up.cableBottom.d < 10 && up.cableBottom.h < 20, `e desce de volta ao pé (${JSON.stringify(up.cableBottom)})`);
 
         // no quadro: o mirante com o Cristo; no mapa: o complexo

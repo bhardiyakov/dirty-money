@@ -28,17 +28,28 @@ const Garage = {
     CAP: { 'Barraco': 1, 'Casa popular': 1, 'Kitnet / apto simples': 1, 'Apartamento': 2, 'Apartamento alto padrão': 2, 'Cobertura frente-mar': 3, 'Mansão / cobertura de luxo': 4 },
 
     // ---------------------------------------------------------------- vagas no meio-fio
-    // Até n vagas na rua mais próxima de (x, z), do lado da calçada da porta, uma atrás da outra (6,5 u), longe de cruzamentos.
-    curbSlots(x, z, n) {
-        const r = RoadNet.nearestRoadPoint(x, z);
-        if (!r || !r.edge || r.d > 22) return [];
-        const e = r.edge, fav = e.cls === 'fav', off = fav ? e.w / 2 + 0.8 : e.w / 2 - 0.1, out = [];      // (rua do morro é estreita: estaciona fora da pista)
-        const fwd = (x - r.x) * r.tz - (z - r.z) * r.tx >= 0;                     // do lado da porta: andando nesse sentido, a calçada fica à direita
-        const t0 = r.s;
+    // Até n vagas perto de (x, z), uma atrás da outra (6,5 u), longe de cruzamentos: na faixa de estacionamento da rua da porta, do lado dela de
+    // preferência; na via onde não se estaciona (RoadNet.stands), as da rua mais próxima que tenha, até `reach` u da porta.
+    REACH: 75,
+    curbSlots(x, z, n, reach = this.REACH) {
+        const near = RoadPlan.nearbyRoadPoints(x, z, reach).filter((r) => r.edge.cls !== 'trail' && !r.edge.layer).sort((a, b) => a.d - b.d);
+        if (!near.length || near[0].d > 22) return [];
+        let best = [];
+        for (const r of near) {
+            const L = this._slotsOn(r, x, z, n);
+            if (L.length > best.length) best = L;
+            if (best.length >= n) break;
+        }
+        return best;
+    },
+    _slotsOn(r, x, z, n) {
+        const e = r.edge, fav = e.cls === 'fav', out = [], right = (x - r.x) * r.tz - (z - r.z) * r.tx >= 0;      // (a porta fica à direita do eixo?)
+        const L = RoadNet.stands(e), b = L.find((q) => q.r > 0 === right) || L[0], t0 = r.s;
+        if (!b) return out;
         for (let k = 0; out.length < n && k < n * 3; k++) {
             const t = t0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 6.5;
-            if (t < 9 || t > e.len - 9) continue;
-            const p = RoadPlan.at(e, t), d = { dx: fwd ? p.tx : -p.tx, dz: fwd ? p.tz : -p.tz }, sx = p.x + d.dz * off, sz = p.z - d.dx * off;
+            if (t < e.cutA + 6 || t > e.len - e.cutB - 6) continue;
+            const p = RoadPlan.at(e, t), d = { dx: p.tx * b.way, dz: p.tz * b.way }, sx = p.x + p.tz * b.r, sz = p.z - p.tx * b.r;
             if (CityGrid.intersectionNear(sx, sz, 12) || RoadPlan.inTunnel(e, t)) continue;
             if (fav && !Favelas.roomForCar(sx, sz, d.dx, d.dz)) continue;
             out.push({ x: sx, z: sz, h: Math.atan2(d.dx, d.dz) });

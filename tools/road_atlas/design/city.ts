@@ -1,0 +1,68 @@
+// Centro and the north side: one-way pairs crossed by one-way pairs, short local streets that end in T.
+import { street, type StreetSpec } from './spec.ts';
+
+export const CENTRE: readonly StreetSpec[] = [
+	street('axis', 'Av. Presidente Vidal', 'axis', '<>', [[168, 0], [-282, 0]]),
+	street('c_n', 'R. Sete de Março', 'binary3', '>', [[108, -210], [108, 212]]),
+	street('c_s', 'Av. Barão do Rio Negro', 'binary3', '>', [[0, 212], [0, -210]]),
+	street('c_n2', 'R. do Lavrador', 'binary2', '>', [[-120, -210], [-120, 212]]),
+	street('c_s2', 'R. Frei Caetano', 'binary2', '>', [[-198, 150], [-198, -210]]),
+	street('c_w', 'Av. Marechal Florêncio', 'binary3', '>', [[168, 150], [-252, 150]]),
+	street('c_e', 'R. do Riachão', 'binary3', '>', [[-252, -132], [168, -132]]),
+	street('c_nn', 'R. Barão de Itapera', 'collector', '<>', [[168, 212], [-120, 212]]),
+	street('c_ss', 'Av. Mem de Sales', 'collector', '<>', [[168, -210], [-198, -210], [-252, -205]]),
+	street('c_1', 'R. da Alfândega Velha', 'local1', '>', [[-198, 84], [-120, 84]]),
+	street('c_2', 'R. do Rosário Antigo', 'local1', '>', [[0, 84], [108, 84]]),
+	street('c_3', 'Travessa do Comércio', 'local1', '>', [[54, 0], [54, 84]]),
+	street('c_4', 'R. da Quitandinha', 'local1', '>', [[-60, 0], [-60, -132]]),
+	street('c_5', 'R. do Hospital', 'local1', '>', [[-60, -60], [0, -60]]),
+	street('c_6', 'R. dos Andradinos', 'local1', '>', [[0, 48], [-120, 48]]),
+	street('c_7', 'R. da Constituinte', 'local1', '>', [[-198, -66], [-120, -66]]),
+	street('c_8', 'Beco dos Barbeiros', 'local2', '<>', [[108, -66], [50, -66]], { dead: 'end' }),
+];
+
+export const NORTH: readonly StreetSpec[] = [
+	street('n_s', 'R. Monte Sereno', 'binary3', '>', [[20, 992], [17, 900], [10, 790], [4, 632], [-4, 460], [0, 304], [0, 212]], { radiusM: 160 }),
+	street('n_n', 'R. Evaristo Soares', 'binary3', '>', [[108, 212], [112, 304], [116, 400], [114, 520], [108, 632], [102, 714], [98, 790], [90, 880], [82, 998]], { radiusM: 160 }),
+	street('n_n2', 'R. do Lavrador', 'binary2', '>', [[-120, 212], [-118, 304], [-112, 390], [-108, 460]], { radiusM: 120 }),
+	street('n_n3', 'R. Almirante Teixeira Lopes', 'binary2', '>', [[-68, 460], [-71, 560], [-78, 634], [-84, 720], [-88, 790]], { radiusM: 120 }),
+	street('n_304', 'Av. Presidente Andrade', 'binary3', '>', [[168, 304], [0, 304], [-120, 302], [-200, 298], [-234, 294]]),
+	street('n_460', 'Av. Mem de Castro', 'binary3', '>', [[-232, 463], [-150, 462], [0, 459], [168, 462]]),
+	street('n_632', 'Av. Rio Claro', 'binary3', '>', [[168, 634], [84, 630], [-60, 636], [-180, 632]]),
+	street('n_790', 'Av. Rodrigues Pinto', 'binary3', '>', [[-165, 790], [-60, 789], [40, 791], [100, 794], [168, 790]]),
+	street('n_1', 'Vila Santa Cristina', 'local2', '<>', [[-185, 299], [-186, 238]], { dead: 'end' }),
+	street('n_2', 'R. Francisco Morais', 'local1', '>', [[-66, 212], [-66, 303]]),
+	street('n_3', 'R. Cândido Ramos', 'local1', '>', [[54, 304], [54, 212]]),
+	street('n_4', 'R. do Colégio', 'local1', '>', [[-245, 388], [-180, 384], [-112, 386]]),
+	street('n_5', 'R. Pascoal de Almeida', 'local1', '>', [[-30, 460], [-33, 380], [-30, 304]]),
+	street('n_6', 'R. Gonçalves Neto', 'local1', '>', [[-2, 352], [114, 350]]),
+	street('n_7', 'R. Bento Lima', 'local1', '>', [[116, 398], [168, 398]]),
+	street('n_8', 'R. dos Artífices', 'local1', '>', [[-150, 633], [-153, 550], [-150, 462]]),
+	street('n_9', 'R. Hermínio de Barros', 'local1', '>', [[-153, 552], [-71, 552]]),
+	street('n_10', 'R. Pedro Arruda', 'local1', '>', [[0, 518], [-70, 516]]),
+	street('n_11', 'R. Leopoldo Freire', 'local1', '>', [[1, 545], [113, 545]]),
+	street('n_12', 'R. Sílvio Ramalho', 'local1', '>', [[56, 631], [57, 545]]),
+	street('n_13', 'R. Murtinho Lobo', 'local1', '>', [[168, 578], [111, 578]]),
+	street('n_14', 'R. Felício Antunes', 'local1', '>', [[-163, 738], [-85, 738]]),
+	street('n_15', 'R. Benjamin Prado', 'local1', '>', [[7, 698], [-83, 700]]),
+	street('n_16', 'R. do Oriente', 'local1', '>', [[8, 742], [100, 744]]),
+	street('n_17', 'Ladeira do Mirante', 'local2', '<>', [[168, 670], [128, 668]], { dead: 'end' }),
+	street('n_18', 'Ladeira de Santa Helena', 'local2', '<>', [[-40, 789], [-42, 850], [-52, 905]], { dead: 'end' }),
+	street('n_19', 'Ladeira do Cascalho', 'local2', '<>', [[-108, 790], [-104, 842]], { dead: 'end' }),
+	street('n_20', 'R. Hermenegildo Gil', 'local1', '>', [[14, 858], [92, 860]]),
+	street('n_21', 'R. Cassiano Rocha', 'local1', '>', [[168, 902], [89, 902]]),
+	street('n_22', 'R. Dias Ferreira', 'local1', '>', [[19, 934], [87, 936]]),
+];
+
+// Streets of the hillside community, as they were surveyed in the game: they climb from the Contorno to the interior.
+export const HILLSIDE: readonly StreetSpec[] = [
+	street('h_1', 'Estrada do Morro', 'hill', '<>', [[-222, 522], [-307, 521], [-321, 519], [-335, 513], [-348, 502], [-357, 485], [-361, 470], [-364, 433], [-368, 422], [-381, 413], [-400, 409], [-419, 413], [-436, 424], [-451, 442], [-478, 485], [-497, 510], [-516, 525], [-542, 537], [-624, 560], [-687, 558], [-723, 548], [-735, 550], [-747, 556], [-759, 560], [-783, 558]]),
+	street('h_2', 'Rua da Caixa d\'Água', 'hill', '<>', [[-160, 700], [-311, 702], [-392, 690], [-432, 699], [-444, 700], [-463, 697], [-482, 692], [-508, 683], [-537, 670], [-562, 655], [-580, 640], [-593, 624], [-607, 601], [-621, 560]]),
+	street('h_3', 'Rua do Valão', 'hill', '<>', [[-239, 342], [-332, 340], [-343, 342], [-369, 354], [-380, 356], [-391, 353], [-417, 340], [-428, 337], [-439, 339], [-466, 350], [-478, 352], [-490, 349], [-517, 335], [-528, 332], [-540, 334], [-574, 350], [-583, 349], [-600, 342], [-622, 338], [-638, 339], [-660, 342]], { dead: 'end' }),
+	street('h_4', 'Estrada do Mirante', 'hill', '<>', [[-206, -920], [-209, -942], [-216, -955], [-233, -973], [-275, -998], [-284, -1006], [-314, -1062], [-330, -1084]]),
+	street('h_5', 'Av. da Orla do Mirante', 'hill', '<>', [[-240, -1096], [-271, -1102], [-299, -1100], [-322, -1091], [-331, -1083], [-337, -1074], [-348, -1045], [-350, -1014], [-349, -999], [-336, -918]]),
+	street('h_6', 'Rua da Laje', 'hill', '<>', [[-240, -1096], [-236, -1072], [-239, -1056], [-253, -1029], [-275, -999]]),
+	street('s_1', 'Estrada do Alto da Serra', 'hill', '<>', [[-1187, 849], [-1211, 851], [-1234, 864], [-1239, 865], [-1256, 864], [-1264, 860], [-1273, 832], [-1284, 823], [-1299, 821], [-1327, 829], [-1341, 828], [-1348, 825], [-1353, 821], [-1361, 811], [-1367, 776], [-1371, 764], [-1379, 758], [-1385, 745], [-1394, 734], [-1408, 723], [-1412, 715], [-1412, 706], [-1409, 697], [-1403, 690], [-1395, 686], [-1361, 680], [-1353, 672], [-1346, 657], [-1321, 645], [-1310, 644], [-1304, 646], [-1268, 668], [-1256, 672], [-1244, 671], [-1215, 655], [-1186, 652]]),
+	street('s_2', 'Alameda das Hortênsias', 'hill', '<>', [[-1310, 824], [-1308, 806], [-1315, 779], [-1311, 764], [-1286, 737], [-1280, 725], [-1279, 719], [-1281, 706], [-1293, 681], [-1294, 669], [-1287, 656]]),
+	street('s_3', 'Estrada do Mirante da Serra', 'hill', '<>', [[-1160, 881], [-1152, 896], [-1141, 902], [-1119, 909], [-1098, 932], [-1086, 941], [-1062, 943], [-1037, 934], [-1003, 936], [-975, 953], [-960, 956], [-951, 953], [-936, 938], [-931, 932], [-924, 912], [-919, 893]]),
+];

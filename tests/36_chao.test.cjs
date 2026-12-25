@@ -6,7 +6,7 @@ module.exports = {
     name: 'chao',
     async run(ctx, c) {
         const look = () => {
-            const M = game.gameEngine.world.mats, kinds = ['road', 'sidewalk', 'grass', 'sand', 'concrete', 'dirt', 'rock'];
+            const M = game.gameEngine.world.mats, kinds = ['asphalt', 'sett', 'curb', 'sidewalk', 'grass', 'sand', 'concrete', 'dirt', 'rock'];
             const bump = kinds.filter((k) => M[k] && M[k].bumpTexture), ready = kinds.filter((k) => M[k] && M[k].bumpTexture && M[k].bumpTexture.isReady());
             return { on: GroundPhotos.on, mixed: GroundPhotos.mixed, relief: GroundPhotos.relief, photos: Object.keys(GroundPhotos.imgs).length, nors: Object.keys(GroundPhotos.nors).length, bump, ready, total: kinds.length };
         };

@@ -59,13 +59,14 @@ class Player {
     // Dano de bala. Cambaleia (sem travar o jogador por muito tempo). quiet: sem a animação de cambalear
     // (atropelamento/queda têm a própria animação).
     // `quiet` pode ser a POSIÇÃO de quem atirou ({ x, z } — Combat): aí ele cambaleia para o lado certo (Flinch.stagger).
-    takeDamage(amount, quiet = false) {
+    // bare: a fall (combat/Falls.js) — no vest, jacket or cold blood takes a part of it.
+    takeDamage(amount, quiet = false, bare = false) {
         if (this.hp <= 0 || this.invulnerable) return;       // (rendido: ninguém atira)
         if (quiet && typeof quiet === 'object') { this._hitFrom = quiet; quiet = false; }
         this._killImp = (this._shot && this._shot.imp) || this._blow || null;      // (o momento do que o matou: Impact.collapse)
         this._killFrom = this._hitFrom || null;                // (de onde veio o último golpe: se matar, o corpo desaba para o outro lado — Game._startDeath)
-        amount *= 1 - (SkillTree.m.dmgTaken || 0) - Outfit.m.dmgTaken;      // habilidade Sangue frio | roupa (jaqueta de couro, coturno)
-        if (this.armor > 0) {                                 // colete: absorve 75% do dano até acabar (Colete ajustado: mais)
+        if (!bare) amount *= 1 - (SkillTree.m.dmgTaken || 0) - Outfit.m.dmgTaken;      // habilidade Sangue frio | roupa (jaqueta de couro, coturno)
+        if (this.armor > 0 && !bare) {                        // colete: absorve 75% do dano até acabar (Colete ajustado: mais)
             const a = Math.min(this.armor, amount * (0.75 + (SkillTree.m.vest || 0)));
             this.armor -= a; amount -= a;
             if (this.armor < 0.5) { this.armor = 0; this.armorMax = 0; }
@@ -153,21 +154,38 @@ class Player {
         this.action = null; this.aimTimer = 0;
         this.velocity.setAll(0);
         this.rag = new Ragdoll(
-            { actor: this.actor, pos: this.root.position, onEnd: (dead) => this._ragEnd(dead) },
+            { actor: this.actor, pos: this.root.position, onEnd: (dead, rag) => this._ragEnd(dead, rag), onFall: (B) => Falls.onPlayer(this, B) },
             Object.assign({}, o, { onLand: () => AudioFX.thud(this.position.x, this.position.z) }));
         this.root.rotation.y = this.rag.heading;
         this.state = 'ragdoll';
     }
 
-    _ragEnd(dead) {
-        this.root.rotation.y = this.rag.heading;
+    _ragEnd(dead, rag) {
+        this.root.rotation.y = rag.heading;
         this.rag = null;
+        this._settle(rag.base);
         this._ifr = Config.posture.iframes;                                     // (levantou: um instante sem levar golpe)
         if (this._legFallCd === Infinity) this._legFallCd = (Config.gunplay && Config.gunplay.playerLeg && Config.gunplay.playerLeg.cooldown) || 5;
         this.actor.mesh.position.y = this.baseY;
         this.actor.play(dead ? 'dead' : 'idle', 'none', { restart: true });
         if (dead) this.actor.setPhase(1);                                       // (já deitado: só a pose final, sem refazer a queda)
+        if (rag.water) this._sink(rag.y0 - rag.y);
+        Falls.tell(this, dead);
         this._syncSprite();
+    }
+    // Where a fall left him, `base` m above the ground: still on the viaduct, the stairs or the roof he was on; on another one; or on the ground.
+    // Off a roof with no way down, the street beside it.
+    _settle(base) {
+        if (this.onDeck && base > this.deckH - 1.5) return;
+        const p = this.root.position, pad = base > 1 && Rooftops.padUnder(p.x, p.z), via = base > 1 && RoadPlan.elevAt(p.x, p.z);
+        this.onDeck = !!(pad || via); this.deckH = pad ? pad.H : via || 0; this.walk = null; this.roof = pad || null;
+        if (pad) this._roofLast = { x: p.x, z: p.z };
+        else if (base > 1 && !via) p.copyFrom(Char3D._game.nav.closestPoint(p));
+    }
+    // Fell into deep water from `drop` m: he goes under and comes back up by himself. Too far out at sea, he comes up where he can still swim back from.
+    _sink(drop) {
+        if (!MapGeo.canWade(this.root.position.x, this.root.position.z)) this.teleport(this.root.position.clone());
+        if (drop > 2) this.plunge(Math.min(1.8, 0.5 + drop * 0.05));
     }
 
     // Regenera devagar depois de alguns segundos sem levar tiro.
@@ -303,6 +321,7 @@ class Player {
         if (this.onDeck) this._clampToDeck(p); else MapGeo.resolveCircle(p, Config.player.radius, this.underBridge);
         this._updateLevel();
         this.velocity.set(R.dx * v, 0, R.dz * v); this.speed = v;
+        if (Falls.player(this, dt)) return;                                       // (rolou para fora do chão)
         this.root.rotation.y = R.heading;
         this.state = 'roll';
         const c = this.actor.clip;
@@ -711,8 +730,8 @@ class Player {
         const crawlV = Math.max(walkV * W.crawlMin, Bags.runSpeed(this) * W.crawl);
         const swimV = !this.swimming ? 0 : this.diving ? walkV * (W.dive + (W.diveFast - W.dive) * drive)
             : walkV * W.breast + Math.max(0, crawlV - walkV * W.breast) * drive;
-        // Relevo: subir qualquer encosta pode, mas devagar (MapGeo.slopeSpeed) — e o desenho troca para subindo/escalando
-        // (SpriteActor.setSlope). Inclinação medida na direção do movimento e suavizada (sem tranco de célula em célula).
+        // Relevo: subindo, devagar (MapGeo.slopeSpeed) — e o desenho troca para subindo/escalando (SpriteActor.setSlope); até onde o
+        // chão deixa, quem diz é Falls. Inclinação medida na direção do movimento e suavizada (sem tranco de célula em célula).
         const onGround = depth <= 0 && !this.onDeck && !this.underBridge && !(typeof HouseView !== 'undefined' && HouseView.inside);
         const g = onGround && moveDir.lengthSquared() > 1e-4 ? MapGeo.slopeAlong(this.root.position.x, this.root.position.z, moveDir.x, moveDir.z) : 0;
         this.slope = (this.slope || 0) + (g - (this.slope || 0)) * Math.min(1, dt * 6);
@@ -761,6 +780,7 @@ class Player {
         else if (!this._glide) MapGeo.resolveCircle(prev, Config.player.radius, this.underBridge || depth > 0);   // não atravessa prédios (no pulo, passa por cima); na água, passa sob a mureta da ponte
         if (this.coverLock && this.crouched && !this.coverSnap) this._coverStick(dt);       // (encostado: mantém a distância da superfície)
         this._updateLevel();
+        if (Falls.player(this, dt)) return;                                 // (não há onde pisar ali: cai — ou, agachado e no pé do paredão, para)
         this.speed = this.velocity.length();
 
         // Gira o corpo em direção ao movimento (menor caminho angular) — só fora de ações. Mirando: sempre para a mira (até atirando).
@@ -1052,9 +1072,10 @@ class Player {
             if (!e.v) continue;
             const z0 = Math.min(e.a.z, e.b.z), z1 = Math.max(e.a.z, e.b.z);
             if (p.z < z0 || p.z > z1) continue;
-            const hw = e.w / 2 - r, cx = e.a.x;
+            const hw = e.w / 2 - r, cx = e.a.x, mid = r + 0.3;                 // (mid: a barreira de concreto entre os dois sentidos)
             if (p.x < cx - hw) { p.x = cx - hw; this.velocity.x = 0; }
             else if (p.x > cx + hw) { p.x = cx + hw; this.velocity.x = 0; }
+            else if (Math.abs(p.x - cx) < mid) { p.x = cx + (p.x < cx ? -mid : mid); this.velocity.x = 0; }
             return;
         }
     }

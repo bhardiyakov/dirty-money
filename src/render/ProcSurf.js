@@ -1,8 +1,6 @@
 // ============================================================================
 // ProcSurf — superfícies DESENHADAS NO SHADER, sem textura: nítidas de perto, sem chuvisco de longe (o detalhe some pela derivada), e
 // sem ocupar memória de vídeo. Cada uma é um plugin de material (StandardMaterial) que pinta a cor base pela UV da malha:
-//   calcadao   o calçadão da praia: as ondas largas de pedra portuguesa preta sobre a branca, com as pedrinhas e o rejunte
-//              (UV = metros/6 ao longo e de través, como a textura de antes: 512 × 768, ~2 MB)
 //   pitch      o gramado do estádio: as faixas do corte e as linhas do campo (UV 0..1 no campo, 640 × 480 "px" como o desenho de
 //              antes: ~1,6 MB)
 //   brick · zinc · plank · roof · glass · door   o BARRACO do protagonista por fora (world/HouseView.js; antes as texturas hs*): o bloco
@@ -17,7 +15,7 @@ const ProcSurf = {
         if (typeof location !== 'undefined' && /[?&]superficies=2d\b/.test(location.search)) return false;
         return !!(typeof Config !== 'undefined' && Config.art && Config.art.procSurf !== false);
     },
-    KIND: { calcadao: 1, pitch: 2, brick: 3, zinc: 4, plank: 5, roof: 6, glass: 7, door: 8 },
+    KIND: { pitch: 2, brick: 3, zinc: 4, plank: 5, roof: 6, glass: 7, door: 8 },
 
     // Liga o desenho `kind` no material (a cor difusa fica branca: o desenho é a cor base).
     apply(m, kind) {
@@ -63,29 +61,7 @@ vec3 psRust(vec2 p, vec3 c, float k) {
 `;
 
 ProcSurf.GLSL_MAIN = `
-#if PROCSURF == 1
-{
-    vec2 P = psUV * 6.0;
-    #if defined(WEBGL2) || defined(WEBGPU)
-    float aa = max(length(fwidth(P)), 0.002);
-    #else
-    float aa = 0.03;
-    #endif
-    float y = P.y - sin(P.x * 1.0471976) * 0.41 - 0.31;
-    float m = mod(y, 1.17);
-    float sd = m < 0.45 ? min(m, 0.45 - m) : -min(m - 0.45, 1.17 - m);
-    float dark = smoothstep(-aa, aa, sd);
-    vec2 st = floor(P / 0.055);
-    float hs = psH(st), det = 1.0 - smoothstep(0.004, 0.025, aa);
-    vec3 white = vec3(0.92, 0.9, 0.86) * (0.9 + 0.14 * hs), black = vec3(0.14, 0.14, 0.16) * (0.85 + 0.35 * hs);
-    vec3 c = mix(white, black, dark);
-    vec2 f = fract(P / 0.055);
-    float jn = 1.0 - smoothstep(0.0, 0.14, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-    c = mix(c, vec3(0.5, 0.48, 0.44), jn * 0.45 * det);
-    c = mix(mix(vec3(0.92, 0.9, 0.86), vec3(0.14, 0.14, 0.16), dark), c, 0.35 + 0.65 * det);
-    baseColor.rgb = c;
-}
-#elif PROCSURF == 2
+#if PROCSURF == 2
 {
     vec2 p = psUV * vec2(640.0, 480.0);
     #if defined(WEBGL2) || defined(WEBGPU)

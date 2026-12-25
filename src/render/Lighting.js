@@ -67,22 +67,24 @@ const Lighting = {
 			BABYLON.ShaderStore.ShadersStoreWGSL.luzCorFragmentShader = FilmPost.WGSL;
 			const wgsl = GfxBackend.webgpu ? [false, null, undefined, 'postprocess', undefined, false, undefined, BABYLON.ShaderLanguage.WGSL] : [];
 			const soft = !(typeof location !== 'undefined' && /[?&]suave=0\b/.test(location.search)) && !Config.perf.phone && !Config.perf.gradeLite;      // (gradeLite: Medium/Low — Graphics) (`?suave=0`: sem o desfoque, para comparar; celular modesto: sem — Graphics.PHONE)
-			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'warm', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat', 'film'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng, ...wgsl);
+			const t = this.grade = new BABYLON.PostProcess('luzCor', 'luzCor', ['contrast', 'saturation', 'texel', 'soften', 'bloom', 'lift', 'roll', 'vig', 'fx', 'crt', 'crtAb', 'screen', 'bloomK', 'hiT', 'loT', 'darkSat', 'film', 'balance', 'cut', 'fill', 'squeeze'], ['bloomSampler'], 1.0, cam, BABYLON.Texture.BILINEAR_SAMPLINGMODE, eng, ...wgsl);
 			t.onApply = (e) => {
 				// (a mesma passada faz a TV de tubo — render/CrtFilter.js —: uma passada de tela cheia a menos por quadro)
 				const C = this.crt, B = this.bloomFx, src = B ? B.ext : t;      // (com o brilho: a cena é a entrada dele)
 				if (C) { e.setFloat4('crt', C.curvature, C.scanlines, C.lineScale, C.vignette); e.setFloat('crtAb', C.aberration || 0); }
 				else { e.setFloat4('crt', -1, 0, 0, 0); e.setFloat('crtAb', 0); }
-				FilmPost.apply(e, this._night());
+				const night = this._night();
+				FilmPost.apply(e, night);
+				const photo = FilmPost.applyPhoto(e, night);                             // (the colours of a photo of Rio — gfx/FilmPost.ts)
 				e.setFloat2('screen', src.width, src.height);
 				const H = this.hourGrade();                                               // a cor da hora (manhã limpa, tarde dourada, noite fria)
-				e.setFloat('contrast', T.contrast * H.con); e.setFloat('saturation', T.saturation * H.sat);
+				e.setFloat('contrast', T.contrast * H.con); e.setFloat('saturation', T.saturation * H.sat * photo);
 				e.setFloat3('hiT', H.hi[0], H.hi[1], H.hi[2]); e.setFloat3('loT', H.lo[0], H.lo[1], H.lo[2]); e.setFloat('darkSat', H.dark);
 				e.setFloat2('texel', 1 / Math.max(1, src.width), 1 / Math.max(1, src.height));
 				e.setFloat('soften', soft ? T.soften : 0); e.setFloat('bloom', soft && !B ? T.bloom : 0);
 				if (B) { e.setTextureFromPostProcess('textureSampler', B.ext); e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', B.k); }
 				else { e.setTextureFromPostProcess('bloomSampler', t); e.setFloat('bloomK', 0); }
-				e.setFloat('lift', T.lift); e.setFloat('roll', T.roll); e.setFloat('warm', T.warm); e.setFloat('vig', T.vignette);
+				e.setFloat('lift', T.lift); e.setFloat('roll', T.roll); e.setFloat('vig', T.vignette);
 				if (wgsl.length) e.setFloat4('fx', 0, 0, 0, 0);
 				if (this._fxOn && typeof ScreenFx !== 'undefined') ScreenFx.apply(e);      // velocidade, impacto, vida baixa (render/ScreenFx.js)
 			};
@@ -198,15 +200,15 @@ const Lighting = {
 	//     horizonte ficam NÍTIDOS: o desfoque do alto da tela (a profundidade de campo da câmera alta de antes) e o do horizonte saíram —
 	//     lá longe há os prédios de verdade (lod/FarProxy.js), não um borrão
 	//   • BRILHO SUAVE (`bloom`): o que é claro vaza um pouco em volta (luz difusa do ar, não um halo)
-	//   • COR DE FILME: saturação abaixo de 1 (cores menos vivas), os pretos levantados (`lift`) e o alto em curva suave (`roll`: não
-	//     estoura), um toque quente (`warm`) e a vinheta discreta nas bordas (`vig`)
+	//   • COR DE FOTO (gfx/FilmPost.ts, Config.light.photo): o branco neutro, o verde e o amarelo contidos, a cor forte cede mais que a fraca
+	//   • COR DE FILME: os pretos levantados (`lift`), o alto em curva suave (`roll`: não estoura) e a vinheta discreta nas bordas (`vig`)
 	// (NUNCA ponto e vírgula no comentário de uma linha `uniform`: o processador de shaders do Babylon corta a linha nele e o shader
 	// não compila — a gradação saía da cadeia pela guarda.)
 	GRADE_FS: `
 		precision highp float;
 		varying vec2 vUV;
 		uniform sampler2D textureSampler;
-		uniform float contrast, saturation, soften, bloom, lift, roll, warm, vig;
+		uniform float contrast, saturation, soften, bloom, lift, roll, vig;
 		uniform vec3 hiT, loT;         // a cor da hora: tom do claro e do escuro (Lighting.hourGrade)
 		uniform float darkSat;         // quanto de cor sobra no escuro (1 de dia, menos de noite)
 		uniform vec2 texel;
@@ -219,6 +221,7 @@ const Lighting = {
 		uniform vec4 fx;
 		#endif
 		${FilmPost.GLSL_CURVE}
+		${FilmPost.GLSL_PHOTO}
 		void main(void) {
 			// (NENHUM desvio que varie de pixel para pixel em volta das leituras de textura - nem sair cedo: o Chrome no Windows
 			// traduz o shader para Direct3D, que recusa ler textura num laço dentro de um desvio assim, e a tela ficava só no azul do céu)
@@ -268,16 +271,15 @@ const Lighting = {
 				c.b = mix(c.b, texture2D(textureSampler, uv - o).b, 0.85);
 			}
 			#endif
-			c = filmCurve(c);                                                           // exposição e o alto que se dobra (gfx/FilmPost.ts)
-			c = (c - 0.5) * contrast + 0.5;
+			c = photoTint(filmCurve(c));                                                // exposição, o alto que se dobra e a cor de foto (gfx/FilmPost.ts)
 			float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 			float lk = smoothstep(0.04, 0.6, l);
-			c = mix(vec3(l), c, saturation * mix(darkSat, 1.0, lk));
+			c = mix(vec3(l), c, saturation * photoKeep(c) * mix(darkSat, 1.0, lk));
+			c = (c - 0.5) * contrast + 0.5;
 			c *= mix(loT, hiT, lk);                                                    // a cor da hora: o escuro e o claro com tons próprios
 			c = c + lift * (1.0 - c);                                                   // pretos levantados (sem preto chapado)
 			vec3 hi = max(c - 0.55, 0.0);
 			c -= hi * hi / 0.9 * roll;                                                  // o alto em curva (ombro suave: o branco vira ~0,93)
-			c *= vec3(1.0 + warm, 1.0 + warm * 0.35, 1.0 - warm * 0.6);
 			c *= 1.0 - vig * smoothstep(0.25, 0.75, rr * 2.0);
 			#ifdef FX
 			if (fx.z > 0.003) {                                                         // VIDA BAIXA: a cor some e as bordas escurecem pulsando
@@ -293,6 +295,7 @@ const Lighting = {
 				c *= 1.0 - crt.y * (1.0 - line);
 				c *= 1.0 - crt.w * smoothstep(0.35, 1.25, rr * 4.0);
 			}
+			c += dither(vUV * screen);
 			gl_FragColor = vec4(clamp(c, 0.0, 1.0) * inside, c0.a);
 		}`,
 

@@ -85,7 +85,7 @@ module.exports = {
 			for (const q of RoadPlan.edges) {
 				if (!(q.cls === 'ave' || q.cls === 'hwy' || q.cls === 'city') || q.layer || q.oneway || q.len < 60 || Math.hypot(q.a.x - q.b.x, q.a.z - q.b.z) / q.len < 0.995) continue;
 				for (const dir of [1, -1]) {
-					const p0 = RoadPlan.at(q, dir > 0 ? (q.cutA || 0) + 6 : q.len - (q.cutB || 0) - 6), tx = p0.tx * dir, tz = p0.tz * dir, ln = q.w / 4, x = p0.x + tz * ln, z = p0.z - tx * ln;
+					const p0 = RoadPlan.at(q, dir > 0 ? (q.cutA || 0) + 6 : q.len - (q.cutB || 0) - 6), tx = p0.tx * dir, tz = p0.tz * dir, ln = RoadNet.lane(q, dir > 0), x = p0.x + tz * ln, z = p0.z - tx * ln;
 					let Lc = 0;
 					for (let r = 0; r < 600; r += 5) { if (!RoadPlan.onAsphalt(x + tx * r, z + tz * r, 0.3)) break; Lc = r; }
 					if (Lc > best) { best = Lc; S = { x, z, tx, tz }; }

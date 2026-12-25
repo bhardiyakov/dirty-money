@@ -23,6 +23,15 @@ module.exports = {
         });
         c.ok(Math.abs(beach.s) < 0.1 && beach.sea > 20 && beach.land < -3, `a praia do teste (linha d'água em x = ${beach.x.toFixed(1)}, 30 u adiante s = ${beach.sea.toFixed(1)})`);
 
+        // ---- past the edge of the map it is open sea: a beach that meets the edge ends there, for the swimmer and for the shader alike
+        const edge = await page.evaluate(() => {
+            const W = Config.world, S = (x, z) => WaterMath.shoreDistance(x, z), rows = [];
+            for (let z = W.minZ + 4; z < W.maxZ - 4; z += 8) if (S(W.minX + 2, z) < 0) rows.push([S(W.minX - 6, z), S(W.minX - 40, z)]);
+            for (let x = W.minX + 4; x < W.maxX - 4; x += 8) if (S(x, W.minZ + 2) < 0) rows.push([S(x, W.minZ - 6), S(x, W.minZ - 40)]);
+            return { n: rows.length, near: Math.min(...rows.map((r) => r[0])), grows: rows.every((r) => r[1] > r[0]), glsl: /beyondMap/.test(WaterMath.beyondGlsl()) };
+        });
+        c.ok(edge.n > 5 && edge.near >= 5 && edge.grows && edge.glsl, `além da borda do mapa é mar aberto (${edge.n} pontos de terra na borda; a 6 m dela já são ${edge.near.toFixed(1)} m de mar)`);
+
         // ---- 1 e 2: o controlador, atravessando a praia a 1,2 m/s com o mar andando
         const walk = await page.evaluate(() => {
             const { x: X, z: Z } = __b, C = new AquaticLocomotionController(), log = [], mul = [], t0 = SeaWaves.time;

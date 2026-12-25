@@ -140,6 +140,23 @@ const SeaShading = {
             #endif
             }
             float seaFade(float L, float fp) { return 1.0 - smoothstep(0.2 * L, 0.5 * L, fp); }
+            vec3 seaHash(vec2 p) {
+                vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+                q += dot(q, q.yxz + 33.33);
+                return fract((q.xxy + q.yzz) * q.zyx);
+            }
+            vec3 seaNoise(vec2 p) {
+                vec2 i = floor(p), t = fract(p);
+                t = t * t * (3.0 - 2.0 * t);
+                return mix(mix(seaHash(i), seaHash(i + vec2(1.0, 0.0)), t.x), mix(seaHash(i + vec2(0.0, 1.0)), seaHash(i + 1.0), t.x), t.y);
+            }
+            // From afar the swell comes in groups, its crests wander and the ripples no pixel resolves blur what it mirrors. Without this the
+            // sum of a few waves is a cloth of straight ridges up to the horizon. Returns the point to read the waves at and how much is left of them.
+            vec3 seaAfar(vec2 p, float dist) {
+                float far = smoothstep(110.0, 420.0, dist);
+                vec3 a = seaNoise(p * 0.0095), b = seaNoise(p * 0.027 + 19.0);
+                return vec3(p + ((a.xy - 0.5) * 30.0 + (b.xy - 0.5) * 9.0) * far, mix(1.0, 0.12 + 0.5 * a.z + 0.25 * b.z, far));
+            }
             // normal analítica (T = ∂P/∂x, B = ∂P/∂z, N = B × T) e a altura, no ponto da GRADE p
             vec4 seaNormalH(vec2 p, float e, float fp) {
                 vec3 T = vec3(1.0, 0.0, 0.0), B = vec3(0.0, 0.0, 1.0);

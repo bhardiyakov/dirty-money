@@ -19,6 +19,7 @@ class TrafficManager {
         this.shadow = shadowGenerator;
 
         this.env = { obstacles: [], signals, grid: new SpatialHash(16) };       // grid: obstáculos por célula (a IA só olha a vizinhança)
+        signals.grid = this.env.grid;                                            // (o pedestre também: a brecha para atravessar onde não há semáforo)
         this._pool = [];          // objetos de obstáculo reaproveitados (sem lixo por frame)
         this.honks = 0;
         this.lastHonk = null;
@@ -38,7 +39,7 @@ class TrafficManager {
     _density(x, z) {
         const n = RoadPlan.nearestRoadPoint(x, z, 30);
         if (!n) return 0.2;
-        switch (n.edge.cls) { case 'city': case 'ave': return 1; case 'isl': return 0.8; case 'bridge': return 0.7; case 'fav': return 0.5; case 'hwy': return 0.45; case 'trail': return 0.1; default: return 0.25; }
+        switch (n.edge.cls) { case 'city': case 'ave': case 'exp': return 1; case 'isl': case 'via': return 0.8; case 'bridge': return 0.7; case 'ramp': case 'fav': return 0.5; case 'hwy': return 0.45; case 'trail': return 0.1; default: return 0.25; }
     }
 
     // Que carro aparece aqui: centro e ilha = carros de todo tipo (esportivos, SUVs, táxis); favela e estradas de terra =
@@ -159,7 +160,7 @@ class TrafficManager {
         return true;
     }
 
-    // Vaga no meio-fio, à direita do sentido de circulação (mão direita), longe de cruzamentos.
+    // Vaga na rua, onde a seção da via tem lugar para carro parado (RoadNet.stands), longe de cruzamentos e de pontos de ônibus.
     _randomCurbSlot(near = null) {
         const P = RoadPlan;
         let e;
@@ -171,10 +172,13 @@ class TrafficManager {
             e = c[Math.floor(Math.random() * c.length)];
         } else e = P.randomEdge();
         if (!e || e.len < 36 || e.cls === 'trail') return null;
-        const fav = e.cls === 'fav', fwd = Math.random() < 0.5, off = fav ? e.w / 2 + 0.8 : e.w / 2 - 0.1, t = 17 + Math.random() * (e.len - 34), p = P.at(e, t);
-        if (P.inTunnel(e, t)) return null;                                             // (no túnel o meio-fio é a parede)
-        const d = { dx: fwd ? p.tx : -p.tx, dz: fwd ? p.tz : -p.tz }, x = p.x + d.dz * off, z = p.z - d.dx * off;           // no meio-fio à direita de quem anda (rua do morro: fora da pista estreita)
-        if (fav && !Favelas.roomForCar(x, z, d.dx, d.dz)) return null;
+        const stands = RoadNet.stands(e), b = stands[Math.floor(Math.random() * stands.length)];
+        if (!b) return null;                                                           // (via onde não se estaciona)
+        const lo = Math.max(17, e.cutA + 8), t = lo + Math.random() * (e.len - Math.max(17, e.cutB + 8) - lo), p = P.at(e, t);
+        if (t < lo || P.inTunnel(e, t)) return null;                                             // (no túnel o meio-fio é a parede)
+        const d = { dx: p.tx * b.way, dz: p.tz * b.way }, x = p.x + p.tz * b.r, z = p.z - p.tx * b.r;                        // na faixa de estacionamento (rua do morro: fora da pista estreita)
+        if (e.cls === 'fav' && !Favelas.roomForCar(x, z, d.dx, d.dz)) return null;
+        if (StreetDetail.busStops && StreetDetail.busStops.some((s) => hypot(s.x - x, s.z - z) < 12)) return null;          // (CTB, art. 181, XIII: a 10 m do ponto de ônibus)
         if (ParkingZones.near(x, z, 30)) return null;                                 // (as vagas pintadas têm os carros delas)
         if (near) { const r = hypot(x - near.x, z - near.z); if (r < near.rMin || r > near.rMax) return null; }
         if (CityGrid.intersectionNear(x, z, 17)) return null;

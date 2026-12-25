@@ -100,8 +100,23 @@ class MeshBatch {
         this.idx.push(base, base + 1, base + 2);
     }
 
+    // A strip of ground: rows of points { p: [x, y, z], uv, tone (grey vertex colour) }, from left to right, each row joined to the next one.
+    sheet(rows) {
+        if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
+        const base = this._nv(), m = rows[0].length;
+        for (const row of rows) for (const { p, uv, tone, alpha = 1 } of row) { this.pos.push(p[0], p[1], p[2]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, alpha); this.uv.push(uv[0], uv[1]); }
+        this._anc(rows.length * m);
+        for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i + 1 < m; i++) { const a = base + k * m + i; this.idx.push(a, a + 1, a + m + 1, a, a + m + 1, a + m); }
+    }
+
     // Face de cima. uvFn(x, z) -> [u, v] (em unidades de tile).
-    top(x0, z0, x1, z1, y, uvFn, color) {
+    // turned: split from (x0, z0) to (x1, z1) instead of from (x0, z1) to (x1, z0).
+    top(x0, z0, x1, z1, y, uvFn, color, turned = false) {
+        if (turned) {
+            const c = color && Array.isArray(color[0]) ? [color[1], color[3], color[0], color[2]] : color;
+            this.quad([x1, y, z1], [x1, y, z0], [x0, y, z1], [x0, y, z0], [0, 1, 0], [uvFn(x1, z1), uvFn(x1, z0), uvFn(x0, z1), uvFn(x0, z0)], c);
+            return;
+        }
         this.quad(
             [x0, y, z1], [x1, y, z1], [x0, y, z0], [x1, y, z0], [0, 1, 0],
             [uvFn(x0, z1), uvFn(x1, z1), uvFn(x0, z0), uvFn(x1, z0)], color
@@ -154,6 +169,17 @@ class MeshBatch {
         for (const p of P) { this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]); this.col.push(color[0], color[1], color[2], color.length > 3 ? color[3] : 1); this.uv.push(0, 0); }
         this._anc(P.length);
         for (let i = 1; i < P.length - 1; i++) if (keep) this.idx.push(base, base + i, base + i + 1); else this.idx.push(base, base + i + 1, base + i);
+    }
+
+    // Polygon of ground at height y: the points P ([x, z]) once each and its triangles T (PolyKit.triangulate: all the same way round).
+    // tone: vertex colour (grey).
+    ground(P, T, y, uv, tone = 1) {
+        if (!T.length) return;
+        if (this.pos.length >= MeshBatch.SPILL * 3) this._spill();
+        const base = this._nv(), [a, b, c] = T[0].map((i) => P[i]), up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) <= 0;
+        for (const p of P) { const t = uv(p[0], p[1]); this.pos.push(p[0], y, p[1]); this.nor.push(0, 1, 0); this.col.push(tone, tone, tone, 1); this.uv.push(t[0], t[1]); }
+        this._anc(P.length);
+        for (const [i, j, k] of T) if (up) this.idx.push(base + i, base + j, base + k); else this.idx.push(base + i, base + k, base + j);
     }
 
     // Tubo (tronco de cone) de `a` a `b` ([x, y, z]), raio r0 → r1, `seg` faces (sem tampas): poste, braço curvo, haste.
@@ -285,7 +311,7 @@ class MeshBatch {
         this.idx = out;
     }
     // Sobe cada vértice a altura do chão (ou, numa construção ancorada, toda ela por igual — ver anchor).
-    // clamp(x, z, h) → h: ajusta a altura de cada vértice (o terreno, rente às pistas: TerrainBuilder.roadCut)
+    // clamp(x, z, h) → h: ajusta a altura de cada vértice (o terreno, embaixo das pistas: TerrainBuilder.underPavement)
     _relief(clamp = null, fine = false) {
         const steps = this._reliefSteps(clamp, Infinity, fine);
         while (!steps.next().done);
@@ -298,12 +324,14 @@ class MeshBatch {
         yield* this._reliefSteps(clamp, per);
     }
     *_reliefSteps(clamp, per, fine = false) {
-        const R = Relief, P = this.pos, A = this.anc;
+        const R = Relief, P = this.pos, A = this.anc, N = this.nor;
         this._tessellate(Config.relief.tess, fine);
         yield;
         for (let v = 0, n = P.length / 3; v < n; v++) {
             if (v && v % per === 0) yield;
-            let h = A && A[v] === A[v] ? A[v] : R.ground(P[v * 3], P[v * 3 + 2]);      // (só o terreno: o tabuleiro das pontes é construído na altura dele)
+            const fixed = A && A[v] === A[v];
+            let h = fixed ? A[v] : R.ground(P[v * 3], P[v * 3 + 2]);      // (só o terreno: o tabuleiro das pontes é construído na altura dele)
+            if (!fixed && N[v * 3 + 1] > 0.85) R.tilt(N, v * 3, P[v * 3], P[v * 3 + 2]);      // (what lies on the slope faces the sun as the slope does)
             if (clamp) h = clamp(P[v * 3], P[v * 3 + 2], h);
             P[v * 3 + 1] += h;
         }
@@ -316,7 +344,7 @@ class MeshBatch {
         this._unspill();
         if (relief && typeof Relief !== 'undefined' && Relief.on) this._relief(clamp, fine);
         this.anc = null;
-        if (typeof GroundLift !== 'undefined' && (name.startsWith('world_') || name === 'calcadao')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
+        if (typeof GroundLift !== 'undefined' && name.startsWith('world_')) GroundLift.stamp(name, this.pos, this.idx);      // (a altura do chão desenhado: Relief.floor)
         const mesh = new BABYLON.Mesh(name, scene);
         const vd = new BABYLON.VertexData();
         // Arrays tipados (Float32/Uint16|32): metade da memória dos arrays comuns de doubles, e a malha guarda ESTA cópia (o batch

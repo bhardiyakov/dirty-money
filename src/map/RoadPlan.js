@@ -1,22 +1,19 @@
 // ============================================================================
-// RoadPlan — a malha viária do MUNDO inteiro como um GRAFO de ruas retas (eixos N/S/L/O), esparso.
+// RoadPlan — a malha viária do MUNDO inteiro como um GRAFO de ruas.
 //
-// Entrada: segmentos retos (RoadPlan.addV / addH) com uma CLASSE de via (largura, superfície, tipo). Eles vêm de:
-//   • grades de distrito (cidade, ilha, favela): linhas regulares, só os trechos que cabem em terra firme;
-//   • pontes (cidade ↔ ilha) e rodovias/estradas de terra pelo continente.
-// build() corta os segmentos em todos os cruzamentos, cria os NÓS (cruzamentos, curvas) e os TRECHOS entre eles, poda
-// pontas-sem-saída e funde nós retos de 2 pernas. Na grade, cada nó tem até 4 pernas (N, S, L, O: nbr/edge[0..3]).
-// VIAS LIVRES (addPath: diagonais, curvas — polilinhas em qualquer ângulo) entram depois: cortam os trechos que cruzam e passam
-// pelos nós por onde passam. Todo nó tem `arms` (as pernas, em qualquer direção, em ordem anti-horária, com o corte = onde o
-// trecho reto começa e a fase do semáforo); todo trecho tem `pts`/`cum` (a polilinha do eixo) e cutA/cutB. Nó com perna livre
-// (`gen`) tem o polígono do cruzamento (`poly`).
+// As ruas, avenidas, rodovias, pontes e elevados vêm prontos do ATLAS (map/RoadAtlas.js: nós, trechos, faixas, sinais); por cima dele
+// entram as estradas de terra, as trilhas e a estrada do morro do Cristo (addPath: polilinhas), que cortam os trechos onde os encontram.
+// Trecho reto na direção N-S ou L-O = trecho de GRADE: liga as pernas N, S, L, O do nó (nbr/edge[0..3]); os outros são LIVRES (`free`,
+// com a polilinha do eixo). Todo nó tem `arms` (as pernas, em qualquer direção, em ordem anti-horária, com o corte = onde o trecho reto
+// começa e a fase do semáforo); todo trecho tem `pts`/`cum` (a polilinha), `sec` (a seção transversal: RoadAtlas.profile) e cutA/cutB.
+// Nó com perna livre (`gen`) tem o polígono do cruzamento (`poly`).
 //
 // Consultas (usadas por RoadNet, Gps, polícia, trânsito, mapa):
 //   nodeNear(x, z, r) · lineNear('v'|'h', coord) · roadSpan(axis, at, a, b) · nearestRoadPoint(x, z) · randomLanePoint()
 // ============================================================================
 
 const RoadPlan = {
-    // Classes de via: largura total do asfalto (u), faixa = w/4 do eixo, tipo e superfície.
+    // Classes de via: tipo, superfície e a largura do asfalto (u) fora do atlas (nele, a largura é a da seção: e.w).
     CLASS: {
         city:   { w: 10, kind: 'urban',  surface: 'asphalt', label: 'Rua' },
         isl:    { w: 10, kind: 'urban',  surface: 'asphalt', label: 'Rua' },
@@ -27,147 +24,30 @@ const RoadPlan = {
         trail:  { w: 5,  kind: 'rural',  surface: 'earth',   label: 'Caminho' },
         serra:  { w: 8,  kind: 'rural',  surface: 'asphalt', label: 'Estrada' },        // (Alto da Serra: asfalto estreito e sinuoso)
         bridge: { w: 12, kind: 'bridge', surface: 'asphalt', label: 'Ponte' },
-        via:    { w: 12, kind: 'urban',  surface: 'asphalt', label: 'Elevado' },
+        via:    { w: 12, kind: 'express', surface: 'asphalt', label: 'Elevado' },
+        exp:    { w: 16, kind: 'express', surface: 'asphalt', label: 'Via expressa' },
+        ramp:   { w: 5.5, kind: 'express', surface: 'asphalt', label: 'Acesso' },        // (agulha de entrada ou saída)
     },
     DIRS: [{ dx: 0, dz: 1 }, { dx: 0, dz: -1 }, { dx: 1, dz: 0 }, { dx: -1, dz: 0 }],      // N, S, L, O (mesma ordem do RoadNet.DIRS)
 
-    segs: [],
-    report: [],                                  // trechos descartados na validação (para ajuste manual do plano)
-    // Marcas de NÓ, por posição "x,z" (antes do build): { round: { R, r } } = ROTATÓRIA (disco de asfalto de raio R com ilha de raio
-    // r; mão direita: gira no sentido anti-horário visto de cima); { uturn: { gap } } = RETORNO no canteiro da avenida (vão de `gap` u).
-    // Um retorno no meio de um trecho reto vira nó de 2 pernas (o build não o funde) e o trecho é cortado ali.
-    marks: new Map(),
-    mark(x, z, data) { const k = x + ',' + z; this.marks.set(k, Object.assign(this.marks.get(k) || {}, data)); },
-    // Vias LIVRES: polilinha [[x, z], ...] (qualquer ângulo; curva = muitos pontos) com a classe. opts: { name }.
+    // Vias por cima do atlas: polilinha [[x, z], ...] (qualquer ângulo; curva = muitos pontos) com a classe. opts: { name }.
     paths: [],
-    addPath(pts, cls = 'city', opts = null) { if (pts.length >= 2) this.paths.push(Object.assign({ pts: pts.map((p) => [p[0], p[1]]), cls }, opts)); },
-
-    // opts: { layer: 1 = elevado (viaduto: cruza as outras vias SEM cruzamento), ramp: comprimento da rampa, elev: altura }
-    addV(x, z0, z1, cls = 'city', opts = null) { if (z1 > z0) this.segs.push(Object.assign({ v: true, at: x, a: z0, b: z1, cls, layer: 0 }, opts)); },
-    addH(z, x0, x1, cls = 'city', opts = null) { if (x1 > x0) this.segs.push(Object.assign({ v: false, at: z, a: x0, b: x1, cls, layer: 0 }, opts)); },
-
-    // Grade de distrito: linhas em xs (verticais) e zs (horizontais). Só entram os trechos unitários onde `ok(x, z)` vale nas
-    // duas pontas e no meio; trechos válidos consecutivos viram um segmento só. `only` limita quais linhas existem.
-    lattice(xs, zs, clsArg, ok, tag = '') {
-        const clsOf = (v, at) => (typeof clsArg === 'function' ? clsArg(v, at) : clsArg);
-        const run = (v, at, ls, cross) => {
-            let s = null;
-            for (let k = 0; k + 1 < ls.length; k++) {
-                const a = ls[k], b = ls[k + 1], m = (a + b) / 2;
-                const P = v ? [[at, a], [at, m], [at, b]] : [[a, at], [m, at], [b, at]];
-                const good = P.every(([x, z]) => ok(x, z));
-                if (good) { if (s === null) s = a; }
-                else { if (s !== null) { v ? this.addV(at, s, a, clsOf(v, at)) : this.addH(at, s, a, clsOf(v, at)); s = null; } this.report.push(`${tag} ${v ? 'V' : 'H'} ${at}: ${a}..${b} fora do terreno`); }
-            }
-            if (s !== null) { const e = ls[ls.length - 1]; v ? this.addV(at, s, e, clsOf(v, at)) : this.addH(at, s, e, clsOf(v, at)); }
-        };
-        for (const x of xs) run(true, x, zs);
-        for (const z of zs) run(false, z, xs);
-    },
-
-    // Validação para rodovias/estradas (segmento reto): corta em trechos de 24 u e descarta os que caem em água.
-    road(v, at, a, b, cls, margin = 6) {
-        const ok = (x, z) => WorldMap.buildable(x, z, margin);
-        let s = null;
-        for (let t = a; t < b; t += 24) {
-            const e = Math.min(b, t + 24), P = v ? [[at, t], [at, (t + e) / 2], [at, e]] : [[t, at], [(t + e) / 2, at], [e, at]];
-            if (P.every(([x, z]) => ok(x, z))) { if (s === null) s = t; }
-            else { if (s !== null) { v ? this.addV(at, s, t, cls) : this.addH(at, s, t, cls); s = null; } this.report.push(`${cls} ${v ? 'V' : 'H'} ${at}: ${t}..${e} fora do terreno`); }
-        }
-        if (s !== null) v ? this.addV(at, s, b, cls) : this.addH(at, s, b, cls);
-    },
+    addPath(pts, cls = 'dirt', opts = null) { if (pts.length >= 2) this.paths.push(Object.assign({ pts: PolyKit.unfold(pts.map((p) => [p[0], p[1]])), cls }, opts)); },
 
     // ================================================================= grafo
-    // Gera nós e trechos a partir de `segs`. Resultado em this.nodes / this.edges (+ índices de consulta).
+    // Resultado em this.nodes / this.edges (+ índices de consulta).
     build() {
-        const segs = this.segs;
-        const V = segs.filter((s) => s.v), H = segs.filter((s) => !s.v);
-        const markAt = [];                                                     // marcas como [x, z] (cortam o trecho que passa por elas)
-        for (const k of this.marks.keys()) markAt.push(k.split(',').map(Number));
-        const pieces = new Map();                                              // chave -> { v, at, a, b, cls }
-        const cutPieces = (v, others) => {
-            const own = v ? V : H;
-            for (const s of own) {
-                const cuts = new Set([s.a, s.b]);
-                const L0 = s.layer || 0;
-                // Vias de camadas diferentes (viaduto x rua) só se ligam onde uma TERMINA na outra; os cruzamentos "por cima" não geram nó.
-                for (const o of others) if (o.a <= s.at + 1e-6 && s.at <= o.b + 1e-6 && o.at >= s.a - 1e-6 && o.at <= s.b + 1e-6 && ((o.layer || 0) === L0 || o.a === s.at || o.b === s.at || s.a === o.at || s.b === o.at)) cuts.add(o.at);
-                for (const o of own) if (o !== s && o.at === s.at) { if (o.a > s.a && o.a < s.b) cuts.add(o.a); if (o.b > s.a && o.b < s.b) cuts.add(o.b); }
-                for (const [mx, mz] of markAt) { const at = v ? mx : mz, c = v ? mz : mx; if (at === s.at && c > s.a && c < s.b && !L0) cuts.add(c); }
-                const c = [...cuts].sort((p, q) => p - q);
-                for (let k = 0; k + 1 < c.length; k++) {
-                    if (c[k + 1] - c[k] < 1) continue;
-                    const key = (v ? 'V' : 'H') + (L0 ? 'L' : '') + '|' + s.at + '|' + c[k] + '|' + c[k + 1];
-                    const ex = pieces.get(key);
-                    if (!ex || RoadPlan.CLASS[s.cls].w > RoadPlan.CLASS[ex.cls].w) pieces.set(key, { v, at: s.at, a: c[k], b: c[k + 1], cls: s.cls, layer: L0, ramp: s.ramp || 0, elev: s.elev || 0 });
-                }
-            }
-        };
-        cutPieces(true, H); cutPieces(false, V);
-
-        // Nós e ligações.
-        const nodes = new Map();
+        const nodes = new Map(), edges = [];
         const node = (x, z) => {
             const k = x + ',' + z;
             let n = nodes.get(k);
             if (!n) nodes.set(k, n = { x, z, nbr: [null, null, null, null], edge: [null, null, null, null] });
             return n;
         };
-        const edges = [];
-        for (const p of pieces.values()) {
-            const A = p.v ? node(p.at, p.a) : node(p.a, p.at), B = p.v ? node(p.at, p.b) : node(p.b, p.at);
-            const e = { a: A, b: B, v: p.v, cls: p.cls, w: this.CLASS[p.cls].w, len: p.b - p.a, layer: p.layer || 0, ramp: p.ramp, elev: p.elev };
-            if (p.v) { A.nbr[0] = B; A.edge[0] = e; B.nbr[1] = A; B.edge[1] = e; }          // A é o de baixo: A.N = B
-            else { A.nbr[2] = B; A.edge[2] = e; B.nbr[3] = A; B.edge[3] = e; }               // A é o do oeste: A.L = B
-            edges.push(e);
-        }
-
-        const unlink = (n, d) => { const m = n.nbr[d], opp = d ^ 1; if (m) { m.nbr[opp] = null; m.edge[opp] = null; } n.nbr[d] = null; n.edge[d] = null; };
-        // Ponta de grade onde chega uma via livre "âncora" (as ruas da favela: a estrada de terra termina nelas) não é beco: fica.
-        const anchored = new Set();
-        for (const path of this.paths) {
-            if (!path.anchor) continue;
-            const P = path.pts, pl = [0];
-            for (let i = 1; i < P.length; i++) pl.push(pl[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-            const H = this._segHash(P);
-            for (const n of nodes.values()) if (this._projNear(P, pl, H, n.x, n.z, 2.5).d <= 2.5) anchored.add(n);
-        }
-        const deg = (n) => (n.nbr[0] ? 1 : 0) + (n.nbr[1] ? 1 : 0) + (n.nbr[2] ? 1 : 0) + (n.nbr[3] ? 1 : 0) + (anchored.has(n) ? 1 : 0);
-
-        // Poda pontas-sem-saída (a IA nunca pode parar num beco) e depois funde nós retos de 2 pernas.
-        let changed = true;
-        while (changed) {
-            changed = false;
-            for (const [k, n] of nodes) {
-                const d = deg(n);
-                if (d === 0) { nodes.delete(k); continue; }
-                if (d === 1) { for (let q = 0; q < 4; q++) if (n.nbr[q]) unlink(n, q); nodes.delete(k); changed = true; }
-            }
-        }
-        for (const [k, n] of [...nodes]) {
-            const NS = n.nbr[0] && n.nbr[1] && !n.nbr[2] && !n.nbr[3], EW = n.nbr[2] && n.nbr[3] && !n.nbr[0] && !n.nbr[1];
-            if (!NS && !EW) continue;
-            if (this.marks.has(k)) continue;                                    // retorno (ou outra marca): o nó fica
-            const [d1, d2] = NS ? [0, 1] : [2, 3];
-            if (n.edge[d1].cls !== n.edge[d2].cls) continue;                    // muda de classe aqui: mantém o nó (marca a transição)
-            const cls = n.edge[d1].cls, old1 = n.edge[d1], old2 = n.edge[d2];
-            // a = nó de "baixo/oeste" (vizinho pela perna S/O), b = de "cima/leste" (pela perna N/L)
-            const lo = n.nbr[d2], hi = n.nbr[d1];
-            const e = { a: lo, b: hi, v: NS, cls, w: this.CLASS[cls].w, len: old1.len + old2.len };
-            lo.nbr[d1] = hi; lo.edge[d1] = e; hi.nbr[d2] = lo; hi.edge[d2] = e;
-            nodes.delete(k);
-            edges.splice(edges.indexOf(old1), 1); edges.splice(edges.indexOf(old2), 1); edges.push(e);
-        }
-
+        RoadAtlas.graph(edges, node);
         this._insertPaths(nodes, edges, node);
-
         this.nodes = [...nodes.values()];
-        for (const n of this.nodes) {
-            const m = this.marks.get(n.x + ',' + n.z);
-            if (m && m.round) n.round = Object.assign({}, m.round);
-            if (m && m.uturn && n.nbr[0] && n.nbr[1] && !n.nbr[2] && !n.nbr[3] && n.edge[0].cls === 'ave' && n.edge[1].cls === 'ave') n.uturn = Object.assign({}, m.uturn);
-        }
-        this.edges = edges.filter((e) => e.free || e.a.nbr[e.v ? 0 : 2] === e.b);
+        this.edges = edges;
         this.nodes.forEach((n, i) => { n.id = i; });
         this.edges.forEach((e, i) => { e.id = i; });
         this._index();
@@ -218,7 +98,7 @@ const RoadPlan = {
                 if (cuts.some((c) => Math.abs(c.t - t) < 1.5)) continue;
                 for (const e of near) {
                     const E = e.pts || [[e.a.x, e.a.z], [e.b.x, e.b.z]], q = this._projPts(E, e.cum || [0, e.len], p[0], p[1]);
-                    if (q.d < 1.2 && hypot(q.x - e.a.x, q.z - e.a.z) > SNAP && hypot(q.x - e.b.x, q.z - e.b.z) > SNAP) { cuts.push({ t, x: q.x, z: q.z, rank: 2 }); break; }
+                    if (q.d < 3 && hypot(q.x - e.a.x, q.z - e.a.z) > SNAP && hypot(q.x - e.b.x, q.z - e.b.z) > SNAP) { cuts.push({ t, x: q.x, z: q.z, rank: 2 }); break; }
                 }
             }
             cuts.push({ t: 0, x: P[0][0], z: P[0][1], rank: 1 }, { t: L, x: P[P.length - 1][0], z: P[P.length - 1][1], rank: 1 });
@@ -230,29 +110,23 @@ const RoadPlan = {
                 if (c.rank === 2) c.n = this._splitAt(nodes, edges, node, c.x, c.z);
                 if (!c.n) c.n = node(r2(c.x), r2(c.z));
             }
+            // (points right next to a node are left out: the node may be up to SNAP u off the line, and the street would leave it backwards)
+            const clear = (n, p) => hypot(p[0] - n.x, p[1] - n.z) > 3.5;
             for (let k = 0; k + 1 < M.length; k++) {
                 const A = M[k].n, B = M[k + 1].n;
                 if (A === B) continue;
                 const pts = [[A.x, A.z]];
-                for (let i = 1; i + 1 < P.length; i++) if (pl[i] > M[k].t + 0.05 && pl[i] < M[k + 1].t - 0.05) pts.push([P[i][0], P[i][1]]);
+                for (let i = 1; i + 1 < P.length; i++) if (pl[i] > M[k].t + 0.05 && pl[i] < M[k + 1].t - 0.05 && clear(A, P[i]) && clear(B, P[i])) pts.push([P[i][0], P[i][1]]);
                 pts.push([B.x, B.z]);
                 edges.push(this._freeEdge(A, B, pts, path.cls, path));
             }
         }
-        const deg = (n) => (n.nbr[0] ? 1 : 0) + (n.nbr[1] ? 1 : 0) + (n.nbr[2] ? 1 : 0) + (n.nbr[3] ? 1 : 0) + (n.free ? n.free.length : 0);
-        for (let ch = true; ch;) {
-            ch = false;
+        for (let again = true; again;) {
+            again = false;
             for (const [k, n] of nodes) {
-                const d = deg(n);
-                if (d === 0) { nodes.delete(k); continue; }
-                if (d !== 1) continue;
-                if (n.free && n.free.length === 1) {
-                    const e = n.free[0], o = e.a === n ? e.b : e.a;
-                    o.free.splice(o.free.indexOf(e), 1); edges.splice(edges.indexOf(e), 1); nodes.delete(k); ch = true;
-                } else {                                                       // ponta de grade (âncora que a via livre não pegou)
-                    for (let q = 0; q < 4; q++) if (n.nbr[q]) { const m = n.nbr[q]; m.nbr[q ^ 1] = null; m.edge[q ^ 1] = null; n.nbr[q] = null; n.edge[q] = null; }      // (o trecho sai no filtro do fim)
-                    nodes.delete(k); ch = true;
-                }
+                if (n.src !== undefined || n.nbr.some(Boolean) || n.free.length > 1) continue;      // (a dead end of the atlas has its turning place)
+                for (const e of n.free) { const o = e.a === n ? e.b : e.a; o.free.splice(o.free.indexOf(e), 1); edges.splice(edges.indexOf(e), 1); }
+                nodes.delete(k); again = true;
             }
         }
     },
@@ -260,7 +134,8 @@ const RoadPlan = {
     _freeEdge(A, B, pts, cls, opts = {}) {
         const cum = [0];
         for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        const e = { a: A, b: B, free: true, pts, cum, cls, w: this.CLASS[cls].w, len: cum[cum.length - 1], layer: 0, name: opts.name || null, express: !!opts.express, line: opts.line || null };      // line: a linha da grade de origem (RioTraffic: a mão da rua)
+        const e = { a: A, b: B, free: true, pts, cum, cls, w: this.CLASS[cls].w, len: cum[cum.length - 1], layer: 0, name: opts.name || null, oneway: 0, sec: RoadAtlas.plain(cls) };
+        if (opts.src !== undefined) RoadAtlas.dress(e, opts.src);
         (A.free || (A.free = [])).push(e); (B.free || (B.free = [])).push(e);
         return e;
     },
@@ -384,37 +259,42 @@ const RoadPlan = {
         n.phases = Math.max(2, p);
     },
 
-    // Cortes de um nó com perna livre: cada par de pernas vizinhas (ângulo < 180°) se encontra onde os meios-fios se cruzam; o trecho
-    // reto de cada perna começa no maior desses pontos. `poly` = o cruzamento (anti-horário): por perna, canto direito e esquerdo na
-    // linha de corte, e o canto entre ela e a próxima (onde encosta a esquina do quarteirão).
+    // Cuts of a node with free arms: the kerbs of two neighbouring arms meet at a corner; the straight stretch of each arm starts at the
+    // farthest of its corners. `poly` = the junction, counter-clockwise: per arm, its right and left kerb at the cut, and the corner
+    // between it and the next one (where a block touches; on the outside of a bend, where the two outer kerbs meet).
     _genCuts(n) {
-        const A = n.arms, N = A.length;
+        const A = n.arms, N = A.length, corners = [];
         for (const a of A) a.cut = 0.5;
-        const corners = [];
         for (let i = 0; i < N && N > 1; i++) {
             const a = A[i], b = A[(i + 1) % N];
             let gap = b.ang - a.ang; if (gap <= 0) gap += Math.PI * 2;
-            if (gap >= Math.PI - 0.02) continue;
             const lx = -a.dz, lz = a.dx, rx = b.dz, rz = -b.dx, cx = b.hw * rx - a.hw * lx, cz = b.hw * rz - a.hw * lz;
             const det = -a.dx * b.dz + b.dx * a.dz;
             if (Math.abs(det) < 1e-6) continue;
-            const t = (-cx * b.dz + b.dx * cz) / det, u = (a.dx * cz - a.dz * cx) / det, CM = 6 * Math.max(a.hw, b.hw) + 8;
+            const t = (-cx * b.dz + b.dx * cz) / det, u = (a.dx * cz - a.dz * cx) / det, hw = Math.max(a.hw, b.hw);
+            const at = [n.x + a.hw * lx + t * a.dx, n.z + a.hw * lz + t * a.dz];
+            if (gap >= Math.PI - 0.02) { if (Math.max(Math.abs(t), Math.abs(u)) < 2.5 * hw) corners[i] = at; continue; }      // (hairpin: the corner would be far behind the node)
+            const CM = 6 * hw + 8;
             if (t > CM || u > CM) { a.cut = Math.max(a.cut, Math.min(t, CM)); b.cut = Math.max(b.cut, Math.min(u, CM)); continue; }      // (pernas quase juntas: sem quina no infinito)
             a.cut = Math.max(a.cut, t); b.cut = Math.max(b.cut, u);
-            corners[i] = [n.x + a.hw * lx + t * a.dx, n.z + a.hw * lz + t * a.dz];
+            corners[i] = at;
         }
-        const poly = [];
+        // (the asphalt of the streets runs from node to node: the polygon adds the outside of the bends. It stays near the node, where the
+        // streets are still straight)
+        const poly = [], NEAR = 2.2 * Math.max(...A.map((a) => a.hw));
         for (let i = 0; i < N; i++) {
-            const a = A[i];
-            poly.push([n.x + a.dx * a.cut + a.dz * a.hw, n.z + a.dz * a.cut - a.dx * a.hw]);
-            poly.push([n.x + a.dx * a.cut - a.dz * a.hw, n.z + a.dz * a.cut + a.dx * a.hw]);
-            if (corners[i]) poly.push(corners[i]);
+            const a = A[i], c = Math.min(a.cut, a.e.len, NEAR), q = corners[i];
+            poly.push([n.x + a.dx * c + a.dz * a.hw, n.z + a.dz * c - a.dx * a.hw]);
+            poly.push([n.x + a.dx * c - a.dz * a.hw, n.z + a.dz * c + a.dx * a.hw]);
+            if (q && hypot(q[0] - n.x, q[1] - n.z) < 1.6 * NEAR) poly.push(q);
         }
         n.poly = poly;
         n.hwNS = n.hwEW = Math.max(...A.map((a) => a.cut));
     },
 
-    // Larguras do cruzamento: a rua N-S (hwNS) e a L-O (hwEW), pela maior via que chega em cada eixo; faixa = w/4.
+    // Praça de retorno de uma rua sem saída: o raio dela até o meio-fio (0: o nó não é uma ponta).
+    headOf(n) { return n.arms.length === 1 ? n.head || 0 : 0; },
+    // Larguras do cruzamento: a rua N-S (hwNS) e a L-O (hwEW), pela maior via que chega em cada eixo.
     _widths(n) {
         const wNS = Math.max(n.edge[0] ? n.edge[0].w : 0, n.edge[1] ? n.edge[1].w : 0);
         const wEW = Math.max(n.edge[2] ? n.edge[2].w : 0, n.edge[3] ? n.edge[3].w : 0);
@@ -431,25 +311,15 @@ const RoadPlan = {
             const R0 = { hwy: 40, dirt: 22 }[cls] || 0, R = Math.min(R0, minLen / 2.3);
             if (R > Math.max(n.hwNS, n.hwEW) + 2) { n.turnR = R; n.hwNS = n.hwEW = R; }
         }
-        // ROTATÓRIA: o disco (raio R) fica no nó — ou, sem perna a oeste (leste), deslocado para o lado da perna, encostado no meio-fio
-        // da avenida do outro lado (não invade o quarteirão). A "caixa" do nó vai até a borda do disco: os trechos retos começam ali.
-        if (n.round) {
-            const R = n.round.R, side = n.nbr[3] ? (n.nbr[2] ? 0 : -1) : 1;
-            n.round.ox = side * Math.max(0, R - n.wNS / 2);
-            n.round.cx = n.x + n.round.ox; n.round.cz = n.z;
-            n.hwNS = R + Math.abs(n.round.ox); n.hwEW = R;
-        }
+        // ROTATÓRIA: o disco (raio R) fica no nó; a "caixa" do nó vai até a borda dele: os trechos retos começam ali.
+        if (n.round) { n.round.cx = n.x; n.round.cz = n.z; n.hwNS = n.hwEW = n.round.R; }
         // RETORNO: o asfalto segue contínuo (sem caixa de cruzamento); só o canteiro abre o vão.
         if (n.uturn) n.hwEW = 0;
-        // Corte de cada perna (onde o trecho reto começa): rotatória = onde a faixa toda sai do disco; nó com perna livre = encontro dos
-        // meios-fios; grade = a meia-largura da via que cruza.
-        if (n.round) {
-            const R = n.round;
-            for (const a of n.arms) {
-                const n0 = (n.x - R.cx) * a.dx + (n.z - R.cz) * a.dz, m0 = -(n.x - R.cx) * a.dz + (n.z - R.cz) * a.dx, lm = Math.max(0, Math.abs(m0) - a.hw);
-                a.cut = -n0 + Math.sqrt(Math.max(0, R.R * R.R - lm * lm));
-            }
-        } else if (n.gen) this._genCuts(n);
+        // Corte de cada perna (onde o trecho reto começa): rotatória = a borda do disco; nó com perna livre = encontro dos meios-fios;
+        // grade = a meia-largura da via que cruza.
+        if (n.round) for (const a of n.arms) a.cut = n.round.R;
+        else if (this.headOf(n)) n.arms[0].cut = Math.sqrt(n.head * n.head - n.arms[0].hw ** 2);
+        else if (n.gen) this._genCuts(n);
         else for (const a of n.arms) a.cut = a.q < 2 ? n.hwEW : n.hwNS;
     },
 
@@ -461,13 +331,13 @@ const RoadPlan = {
         for (const n of this.nodes) {
             this._arms(n);
             this._widths(n);
+            RoadAtlas.control(n);
             n.legs = n.arms.length;
             n.kinds = new Set();
             for (const a of n.arms) n.kinds.add(this.CLASS[a.e.cls].kind);
             if (n.nbr[0] || n.nbr[1]) { if (!this.vlines.has(n.x)) this.vlines.set(n.x, []); this.vlines.get(n.x).push(n); }
             if (n.nbr[2] || n.nbr[3]) { if (!this.hlines.has(n.z)) this.hlines.set(n.z, []); this.hlines.get(n.z).push(n); }
         }
-        for (const n of this.nodes) for (const a of n.arms) { if (a.e.a === n) a.e.cutA = a.cut; if (a.e.b === n) a.e.cutB = a.cut; }
         for (const l of this.vlines.values()) l.sort((p, q) => p.z - q.z);
         for (const l of this.hlines.values()) l.sort((p, q) => p.x - q.x);
         this.vkeys = [...this.vlines.keys()].sort((p, q) => p - q);
@@ -479,9 +349,9 @@ const RoadPlan = {
         const key = (i, j) => (i + 4096) * 8192 + (j + 4096);
         this._key = key;
         for (const e of this.edges) {
-            const seen = new Set();                                             // trecho livre: as células de cada segmento (com a largura)
+            const seen = new Set();                                             // as células de cada segmento, com a LARGURA da via (um eixo na divisa de duas células está nas duas)
             for (let p = 0; p + 1 < e.pts.length; p++) {
-                const m = e.free ? e.w / 2 + 1 : 0, A = e.pts[p], B = e.pts[p + 1];
+                const m = e.w / 2 + 1, A = e.pts[p], B = e.pts[p + 1];
                 const x0 = Math.min(A[0], B[0]) - m, x1 = Math.max(A[0], B[0]) + m, z0 = Math.min(A[1], B[1]) - m, z1 = Math.max(A[1], B[1]) + m;
                 for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) {
                     const k = key(i, j); if (seen.has(k)) continue; seen.add(k);
@@ -490,9 +360,51 @@ const RoadPlan = {
             }
         }
         for (const n of this.nodes) { const k = key(Math.floor(n.x / S), Math.floor(n.z / S)); let c = this._ng.get(k); if (!c) this._ng.set(k, c = []); c.push(n); }
+        this._clearCuts();
+        for (const n of this.nodes) if (n.arms.some((a) => a.e.layer)) this._deckEnd(n);
+        for (const n of this.nodes) for (const a of n.arms) { if (a.e.a === n) a.e.cutA = a.cut; if (a.e.b === n) a.e.cutB = a.cut; }
         // Comprimento total (sorteio de pontos de rua ponderado).
         this.totalLen = this.edges.reduce((s, e) => s + e.len, 0);
         this.viaducts = this.edges.filter((e) => e.layer);
+    },
+
+    // The node at the foot of a viaduct. The deck starts right there; where it splits into two needles, each one opens little by little from
+    // its own width to its half of the deck (n.fork: metres from the node to where the needles have their normal width).
+    FORK: 17,
+    _deckEnd(n) {
+        const A = n.arms, deck = A.find((a) => a.e.layer), poly = [];
+        deck.cut = 0;
+        if (A.length < 3) return;
+        n.fork = this.FORK;
+        for (const a of A) {
+            if (a !== deck) a.cut = Math.max(a.cut, Math.min(n.fork, a.e.len / 2));
+            const out = a.e.a === n, p = this.at(a.e, out ? a.cut : a.e.len - a.cut), k = out ? 1 : -1, tx = p.tx * k, tz = p.tz * k;
+            poly.push([p.x + tz * a.hw, p.z - tx * a.hw], [p.x - tz * a.hw, p.z + tx * a.hw]);
+        }
+        n.poly = poly;
+    },
+
+    // The straight stretch of an arm starts where its two kerbs are clear of every other street: beyond the corner when the street leaves at
+    // a sharp angle, or next to another junction.
+    _clearCuts() {
+        const STEP = 0.5, FREE = 3, FAR = 60;
+        for (const n of this.nodes) {
+            if (n.round || n.turnR || n.arms.length < 2) continue;
+            for (const a of n.arms) {
+                const e = a.e, out = e.a === n, hw = a.hw - 0.4, end = Math.min(e.len, FAR);
+                if (e.layer) continue;
+                for (let s = a.cut, free = 0; s < end && free < FREE; s += STEP) {
+                    const p = this.at(e, out ? s : e.len - s), busy = this._covered(e, p.x - p.tz * hw, p.z + p.tx * hw) || this._covered(e, p.x + p.tz * hw, p.z - p.tx * hw);
+                    if (busy) { a.cut = Math.min(e.len, s + STEP); free = 0; } else free += STEP;
+                }
+            }
+        }
+    },
+    // Is (x, z) on the asphalt of a street other than `e`?
+    _covered(e, x, z) {
+        const S = this.CELL;
+        for (const f of this._eg.get(this._key(Math.floor(x / S), Math.floor(z / S))) || []) if (f !== e && !f.layer && this._ptsWithin(f.pts, x, z, f.w / 2 - 0.05)) return true;
+        return false;
     },
 
     _near(arr, c) {                         // chave do array ordenado mais próxima de c
@@ -571,11 +483,16 @@ const RoadPlan = {
             if (x < x0 - hw || x > x1 + hw || z < z0 - hw || z > z1 + hw) continue;
             if (e.v ? Math.abs(x - e.a.x) > hw : Math.abs(z - e.a.z) > hw) continue;
             if (hx !== null && (e.v ? Math.abs(hz) < Math.abs(hx) : Math.abs(hx) < Math.abs(hz))) continue;
-            const s = e.v ? z - e.a.z : x - e.a.x, r = e.ramp || 50, H = e.elev || 6;
-            return Math.max(0, Math.min(H, s / r * H, (e.len - s) / r * H));
+            return this.rampH(e, e.v ? z - e.a.z : x - e.a.x);
         }
         return 0;
     },
+    // Height of the deck of the viaduct e, s u after its node a: a straight ramp at each end.
+    rampH(e, s) { return Math.max(0, Math.min(e.elev, s / e.ramp * e.elev, (e.len - s) / e.ramp * e.elev)); },
+    // The deck: width of a parapet, thickness of the slab, and the free height from which there is a way under it (before that, the ramp
+    // is solid ground). deckFoot: the length of the solid part and the half width of the deck, parapet included.
+    DECK: { parapet: 0.45, slab: 1, clear: 2.2 },
+    deckFoot(e) { const D = this.DECK; return { foot: (D.clear + D.slab) / e.elev * e.ramp, side: e.w / 2 + D.parapet }; },
 
     // ALTURA DAS PONTES (Relief.deck): o tabuleiro sobe em rampa (BRIDGE_RAMP u) a partir de onde a ÁGUA começa — a cabeceira em
     // terra fica no chão, a orla segue passando rente — até BRIDGE_H no vão (barcos passam por baixo). 0 fora do tabuleiro
@@ -587,7 +504,7 @@ const RoadPlan = {
         const out = [];
         for (const e of this.edges || []) {
             if (e.cls !== 'bridge' || e.v) continue;
-            const x0 = e.a.x + e.a.hwNS, x1 = e.b.x - e.b.hwNS, zm = e.a.z, half = e.w / 2 + 3 + 0.5;
+            const x0 = e.a.x + e.cutA, x1 = e.b.x - e.cutB, zm = e.a.z, half = e.w / 2 + 3 + 0.5;
             let w0 = x0, w1 = x1;
             while (w0 < x1 && WorldMap.isLand(w0, zm)) w0 += 1;
             while (w1 > w0 && WorldMap.isLand(w1, zm)) w1 -= 1;
@@ -621,8 +538,8 @@ const RoadPlan = {
     // calçadas dela) ou viaduto (e o chão sob ele) — ou a menos de `m` u dela? Regra do mundo: NENHUMA vegetação nisso.
     onPavement(x, z, m = 0) {
         if (!inWorld(x, z)) return false;
-        const S = this.CELL, key = this._key;
-        const i0 = Math.floor((x - m) / S), i1 = Math.floor((x + m) / S), j0 = Math.floor((z - m) / S), j1 = Math.floor((z + m) / S);
+        const S = this.CELL, key = this._key, r = Math.max(0, m);                    // (m < 0: a folga encolhe a via, mas a célula é a mesma)
+        const i0 = Math.floor((x - r) / S), i1 = Math.floor((x + r) / S), j0 = Math.floor((z - r) / S), j1 = Math.floor((z + r) / S);
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
             const c = this._eg.get(key(i, j)); if (!c) continue;
             for (const e of c) {
@@ -637,6 +554,7 @@ const RoadPlan = {
             const c = this._ng.get(key(i, j)); if (!c) continue;
             for (const n of c) {
                 if (n.round) { if (hypot(x - n.round.cx, z - n.round.cz) <= n.round.R + m) return true; continue; }      // (os braços são dos trechos)
+                if (this.headOf(n) && hypot(x - n.x, z - n.z) <= n.head + m) return true;
                 if (n.poly) { if (Math.abs(x - n.x) <= n.hwNS + n.hwEW + m && Math.abs(z - n.z) <= n.hwNS + n.hwEW + m && (this.inPoly(n.poly, x, z) || (m > 0 && this.polyDist(n.poly, x, z) <= m))) return true; continue; }
                 if (Math.abs(x - n.x) <= n.hwNS + m && Math.abs(z - n.z) <= n.hwEW + m) return true;
             }
@@ -648,8 +566,8 @@ const RoadPlan = {
     // as calçadas da ponte e o chão sob o viaduto não contam: é a pergunta de quem põe um poste ("isto fica no meio da rua?").
     onAsphalt(x, z, m = 0) {
         if (!inWorld(x, z)) return false;
-        const S = this.CELL, key = this._key;
-        const i0 = Math.floor((x - m) / S), i1 = Math.floor((x + m) / S), j0 = Math.floor((z - m) / S), j1 = Math.floor((z + m) / S);
+        const S = this.CELL, key = this._key, r = Math.max(0, m);                    // (m < 0: a folga encolhe a via, mas a célula é a mesma)
+        const i0 = Math.floor((x - r) / S), i1 = Math.floor((x + r) / S), j0 = Math.floor((z - r) / S), j1 = Math.floor((z + r) / S);
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
             const c = this._eg.get(key(i, j)); if (!c) continue;
             for (const e of c) {
@@ -664,6 +582,7 @@ const RoadPlan = {
             const c = this._ng.get(key(i, j)); if (!c) continue;
             for (const n of c) {
                 if (n.round) { if (hypot(x - n.round.cx, z - n.round.cz) <= n.round.R + m) return true; continue; }
+                if (this.headOf(n) && hypot(x - n.x, z - n.z) <= n.head + m) return true;
                 if (n.poly) { if (Math.abs(x - n.x) <= n.hwNS + n.hwEW + m && Math.abs(z - n.z) <= n.hwNS + n.hwEW + m && (this.inPoly(n.poly, x, z) || (m > 0 && this.polyDist(n.poly, x, z) <= m))) return true; continue; }
                 if (Math.abs(x - n.x) <= n.hwNS + m && Math.abs(z - n.z) <= n.hwEW + m) return true;
             }

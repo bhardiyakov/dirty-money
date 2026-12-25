@@ -404,7 +404,7 @@ class Combat {
         for (let d = 0.5; d <= 4.5; d += 0.4) {
             const x = hx + dx * d, z = hz + dz * d, gr = Combat.ground(x, z);
             for (const o of CityGrid.obstaclesNear(x, z)) {
-                if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && gr + hy < gr + o.h) {
+                if (o.h > 0.9 && !o.cliff && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && gr + hy < gr + o.h) {
                     const fake = { dirx: dx, dirz: dz, diry: 0 };
                     this._mark(fake, o, x, Math.max(0.4, hy), z, gr, 1, big);
                     return;
@@ -697,7 +697,10 @@ class Combat {
 
             b.px = b.x; b.pz = b.z; b.py = b.y;
             b.x += b.vx * dt; b.z += b.vz * dt;
-            if (b.follow) b.y = Combat.ground(b.x, b.z) + b.rel; else b.y += b.vy * dt;
+            if (b.follow) {                                                    // (along the relief; off the edge of a cliff, or into one, straight on)
+                const y = Combat.ground(b.x, b.z) + b.rel;
+                if (Math.abs(y - b.y) > hypot(b.vx, b.vz) * dt * Config.world.cliffSlope) b.follow = false; else b.y = y;
+            } else b.y += b.vy * dt;
             const step = hypot(b.vx * dt, b.vz * dt, b.y - b.py);
             b.left -= step;
 
@@ -786,7 +789,7 @@ class Combat {
                 const f = k / n, x = b.px + sx * f, z = b.pz + sz * f, y = b.py + sy * f, gr = Combat.ground(x, z);
                 if (y - gr > 40) continue;                                         // (bem acima de tudo)
                 for (const o of CityGrid.obstaclesNear(x, z)) {
-                    if (o.h > 0.9 && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) { stop = true; ix = x; iy = y - gr; iz = z; hitO = o; hitGr = gr; break; }
+                    if (o.h > 0.9 && !o.cliff && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && y < gr + o.h) { stop = true; ix = x; iy = y - gr; iz = z; hitO = o; hitGr = gr; break; }
                 }
                 if (!stop && y < gr - 0.02 && MapGeo.isLand(x, z)) { stop = true; ix = x; iy = 0.05; iz = z; hitGr = gr; }      // no chão
             }

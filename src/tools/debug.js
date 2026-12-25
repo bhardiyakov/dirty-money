@@ -112,31 +112,30 @@ const DebugTools = {
                 const inter = idx === undefined ? CityGrid.intersectionNear(p.x, p.z, 1e9) : CityGrid.intersections[idx];
                 const S = g.signals;
                 return {
-                    id: inter.id, at: [inter.x, inter.z],
-                    ns: S.vehicle(inter, 'ns'), ew: S.vehicle(inter, 'ew'),
-                    peds: inter.crosswalks.map((c) => [c.arm, S.ped(c).state, +S.ped(c).left.toFixed(1)]),
+                    id: inter.id, at: [inter.x, inter.z], ctl: inter.ctl,
+                    arms: inter.arms.map((a) => ({ street: a.e.name, give: a.give, light: inter.signal ? S.vehicle(inter, a.phase) : null })),
+                    peds: inter.crosswalks.map((c) => [c.armIdx, S.ped(c).state, +S.ped(c).left.toFixed(1)]),
                 };
             },
 
-            // Monta uma travessia: n pedestres começam na ponta A da faixa `arm` (0=N,1=S,2=E,3=O)
-            // do cruzamento `idx`, com destino na ponta B. Útil para ver espera no meio-fio.
-            crossTest(idx = 0, arm = 0, n = 3) {
-                const inter = CityGrid.intersections[idx];
-                const cw = inter.crosswalks[arm];
-                const ax = cw.axis === 'x';
-                const mid = ax ? (cw.z0 + cw.z1) / 2 : (cw.x0 + cw.x1) / 2;
-                const a0 = ax ? cw.x0 : cw.z0, a1 = ax ? cw.x1 : cw.z1;
-                const mk = (along, lat) => g.nav.closestPoint(new BABYLON.Vector3(ax ? along : lat, 0, ax ? lat : along));
+            // Monta uma travessia: n pedestres começam numa ponta da faixa `k` do cruzamento `idx`, com destino na outra. Útil para ver a
+            // espera no meio-fio.
+            crossTest(idx = 0, k = 0, n = 3) {
+                const cw = CityGrid.intersections[idx].crosswalks[k], ax = cw.axis === 'x', o = cw.axis === 'o';
+                // (o eixo por onde se atravessa, o centro e a metade do comprimento)
+                const ux = o ? cw.ux : ax ? 1 : 0, uz = o ? cw.uz : ax ? 0 : 1, cx = o ? cw.cx : (cw.x0 + cw.x1) / 2, cz = o ? cw.cz : (cw.z0 + cw.z1) / 2;
+                const h = o ? cw.hl : ax ? (cw.x1 - cw.x0) / 2 : (cw.z1 - cw.z0) / 2;
+                const mk = (along, lat) => g.nav.closestPoint(new BABYLON.Vector3(cx + ux * along - uz * lat, 0, cz + uz * along + ux * lat));
                 const npcs = g.npcManager.npcs.slice(0, n);
-                npcs.forEach((npc, k) => {
-                    g.nav.crowd.agentTeleport(npc.index, mk(a0 - 3 - k * 1.2, mid + (k - 1) * 0.6));
+                npcs.forEach((npc, i) => {
+                    g.nav.crowd.agentTeleport(npc.index, mk(-h - 3 - i * 1.2, (i - 1) * 0.6));
                     npc.toWander();
-                    npc.gotoTarget(mk(a1 + 4, mid));
+                    npc.gotoTarget(mk(h + 4, 0));
                     npc.fsm.current.timer = 999;
                     npc.waiting = null; npc.crossing = null;
                 });
-                this.tp(ax ? (a0 + a1) / 2 : mid + 6, ax ? mid + 6 : (a0 + a1) / 2);
-                return { cw: cw.arm, from: a0, to: a1, npcs: npcs.map((x) => x.id) };
+                this.tp(cx - uz * 6, cz + ux * 6);
+                return { cw: cw.id, from: [cx - ux * h, cz - uz * h], to: [cx + ux * h, cz + uz * h], npcs: npcs.map((x) => x.id) };
             },
 
             // Avança n frames de `dt` segundos. O Havok usa engine.getDeltaTime() (tempo real do

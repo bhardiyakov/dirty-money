@@ -1,12 +1,13 @@
 // ============================================================================
 // Parachute — o PARAQUEDAS (item da mochila: Items 'paraquedas', vendido no balcão do aeroporto e na loja de armas).
 //   SALTAR       F no ar, de avião (vehicle/Plane.js) ou de helicóptero (vehicle/Chopper.js), com o paraquedas na mochila e pelo menos
-//                ~25 m de altura. Sem paraquedas: a queda de sempre (Game._updateHeliFall — mortal em terra, a água salva).
+//                ~25 m de altura. Sem paraquedas: só a queda (Game._updateHeliFall; o que ela custa: combat/Falls.js).
 //   QUEDA LIVRE  até ~180 km/h. W/S/A/D deslizam (W: mergulho para a frente, A/D giram), o vento ruge; abaixo de 250 m o aviso pisca.
 //   ABRIR        ESPAÇO (ou F): o velame infla em ~1,4 s e a queda vira ~4,5 m/s.
 //   NO VELAME    A/D curva · W acelera (desce mais rápido) · S freia — frear perto do chão (o "flare") faz o pouso macio.
-//   POUSO        tocar o chão descendo devagar: em pé (o paraquedas fica no chão e some); rápido demais: machuca; sem abrir: morte. Na
-//                água: nada. Em telhado: desce pela escada (volta à rua). Cada salto gasta um paraquedas (é preciso dobrar de novo).
+//   POUSO        tocar o chão descendo devagar: em pé (o paraquedas fica no chão e some); rápido demais: machuca — ou mata — pela mesma
+//                conta das quedas; sem abrir: o corpo cai com a velocidade que tem. Na água: nada. Em telhado: desce pela escada (volta à
+//                rua). Cada salto gasta um paraquedas (é preciso dobrar de novo).
 // O SALTO DO CLUBE (balcão do aeroporto, Airport): o teco-teco do aeroclube te leva a ~650 m sobre o aeroporto; pouse no ALVO (o
 // círculo laranja na grama ao lado da pista): quanto mais perto, maior o prêmio.
 // ============================================================================
@@ -25,7 +26,7 @@ const Parachute = {
     // ---------------------------------------------------------------- saltar
     jump(game, x, z, y, vx = 0, vz = 0) {
         const pl = game.player;
-        this.s = { phase: 'free', x, z, y, vx, vz, vy: -2, heading: Math.atan2(vx || 0.001, vz || 1), t: 0, k: 0, warn: false };
+        this.s = { phase: 'free', x, z, y, y0: y, vx, vz, vy: -2, heading: Math.atan2(vx || 0.001, vz || 1), t: 0, k: 0, warn: false };
         this.stats.jumps++;
         pl.frozen = true; pl.velocity.setAll(0); pl.setVisible(true);
         pl.actor.play('flail', 'none', { restart: true });
@@ -73,7 +74,7 @@ const Parachute = {
         s.x += s.vx * dt; s.z += s.vz * dt; s.y += s.vy * dt;
         const W = Config.world; s.x = Math.max(W.minX + 5, Math.min(W.maxX - 5, s.x)); s.z = Math.max(W.minZ + 5, Math.min(W.maxZ - 5, s.z));
         const gy = this._ground(s.x, s.z);
-        if (s.y <= gy) { this._land(game, gy); return; }
+        if (s.y - gy <= (s.phase === 'free' ? Math.max(2, -s.vy * 0.12) : 0)) { this._land(game, gy); return; }      // (sem abrir: logo acima do chão, o corpo é da física)
         this._place(game);
         this._tickTarget(dt, game);
     },
@@ -104,26 +105,27 @@ const Parachute = {
         let pos = new BABYLON.Vector3(s.x, 0, s.z);
         if (roof > 0) { const q = game.nav && game.nav.closestPoint ? game.nav.closestPoint(pos, 40) : null; if (q) pos = new BABYLON.Vector3(q.x, 0, q.z); }
         const sink = -s.vy, opened = s.phase !== 'free';
-        if (opened) {
-            Items.take(game.inventory, 'paraquedas', 1);
-            this._drop(game, s, roof > 0 ? pos : null);
-        } else this._canopy(game).setEnabled(false);
+        if (!opened) {
+            this.stats.splat++;
+            this._canopy(game).setEnabled(false);
+            pl.setVisible(true);
+            pl.ragdoll({ kind: 'fall', dx: s.vx, dz: s.vz, power: Math.hypot(s.vx, s.vz), vel: { x: s.vx, y: s.vy, z: s.vz }, y0: s.y0 });
+            game._flash('O paraquedas não abriu…');
+            if (this.target) this._score(game, s, false);
+            return;
+        }
+        Items.take(game.inventory, 'paraquedas', 1);
+        this._drop(game, s, roof > 0 ? pos : null);
         pl.teleport(pos); pl.setVisible(true);
         if (water) {
             for (let i = 0; i < 6; i++) game.waterFx && game.waterFx.ripple(s.x + (Math.random() - 0.5) * 2, s.z + (Math.random() - 0.5) * 2, 0.8, 5, 1.4, 0.8);
-            AudioFX.splash && AudioFX.splash(s.x, s.z, !opened);
+            AudioFX.splash(s.x, s.z, false);
             this.stats.landed++;
-            game._flash(opened ? '🪂 Pousou na água — solte o velame e nade' : 'Caiu na água em queda livre… e sobreviveu!');
-        } else if (!opened) {
-            this.stats.splat++;
-            pl.hp = 0; pl.armor = 0;
-            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 12, kind: 'hit', lethal: true, vel: { x: s.vx || 0, y: 0, z: s.vz || 0 } });
-            AudioFX.thud(s.x, s.z); game.camera.shake(0.9);
-            game._flash('O paraquedas não abriu…');
+            game._flash('🪂 Pousou na água — solte o velame e nade');
         } else if (sink > 7.5) {
             this.stats.hard++;
-            pl.takeDamage(Math.min(pl.hp - 5, (sink - 7.5) * 14 + 10), true);
-            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 6, kind: 'bail', vel: { x: s.vx || 0, y: 0, z: s.vz || 0 } });
+            pl.takeDamage(Falls.toll({ v: sink, x: pos.x, z: pos.z, water: false }) * pl.maxHp, true, true);
+            pl.ragdoll({ dx: s.vx || 0.01, dz: s.vz || 0.01, power: 6, kind: 'bail', lethal: pl.hp <= 0, vel: { x: s.vx || 0, y: 0, z: s.vz || 0 } });
             AudioFX.thud(s.x, s.z);
             game._flash('🪂 Pouso duro! Freie (S) antes de tocar o chão');
         } else {
@@ -133,7 +135,7 @@ const Parachute = {
             game._flash(roof > 0 ? '🪂 Pousou no telhado e desceu pela escada' : soft ? '🪂 Pouso perfeito!' : '🪂 Pousou');
         }
         a.mesh.position.y = pl.baseY != null ? pl.baseY : 0.5;
-        if (this.target) this._score(game, s, opened && !water);
+        if (this.target) this._score(game, s, !water);
     },
 
     // ---------------------------------------------------------------- o velame (3D: células listradas em arco, as linhas até o arnês)

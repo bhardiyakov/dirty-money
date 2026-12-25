@@ -232,17 +232,33 @@ const Water = {
                 }
                 return 1.0 - smoothstep(0.0, 0.42, sqrt(d2) - sqrt(d1));
             }
-            float foamTex(vec2 q, float ph) { return 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0); }
+            // 1: the lace is smaller than the pixel, one sees its mean instead of a sparkle
+            float surfBlur(float foot) { return smoothstep(0.2, 0.9, foot); }
+            // The lace of the foam, 0..1 (mean FOAM_MEAN): bent strands made of smaller bubbles.
+            const float FOAM_MEAN = 0.35;
+            float foamTex(vec2 q, float ph) {
+                vec2 bend = vec2(wNoise(q * 1.7), wNoise(q * 1.7 + 19.0)) * 0.7;
+                float fine = wLace(q * 3.1 + 7.3, ph + 0.37);
+                return wLace(q * 0.85 + bend, ph) * (0.5 + 0.35 * fine) + 0.15 * fine;
+            }
+            // How much of the water a foam of density rho hides: thin, soft strands one sees through, which grow until they close into a white
+            // mass. pw: how soft their edge is.
+            float foamVeil(float rho, float tex, float pw) { return smoothstep(1.0 - pw - rho, 1.0 + pw - rho, tex) * mix(0.35, 1.0, smoothstep(0.1, 1.0, rho)); }
+            // The bubbles of the mass: how light it is at q.
+            float foamTone(vec2 q, float foot) { return 1.0 - 0.3 * mix(wNoise(q * 9.0) * wNoise(q * 3.7 + 5.0), 0.25, surfBlur(foot * 3.0)); }
+            // The torn edge of a front: how far (m) it runs ahead or stays behind at q.
+            float surfRag(vec2 q, float foot) { return ((wNoise(q * 2.1) - 0.5) * 0.36 + (wNoise(q * 6.3) - 0.5) * 0.14) * (1.0 - surfBlur(foot)); }
             vec3 surfWave(float ph, float which, float M) {
                 float Rm = (1.5 + 0.8 * min(M, 2.0)) * (0.78 + 0.42 * wHash(vec2(which, 3.1))), up = 0.3;
                 return vec3(Rm, ph < up ? Rm * (1.0 - (1.0 - ph / up) * (1.0 - ph / up)) : Rm * (1.0 - smoothstep(0.0, 1.0, (ph - up) / (1.0 - up))), 1.0 - smoothstep(up, up + 0.28, ph));
             }
-            float surfRho(vec2 q, float s, float ph, vec3 w, float M) {
-                float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0), rho = 0.0;
+            // foot: metres per pixel. A front thinner than the pixel is drawn as wide as it and that much paler, or seen from high up it broke into dots.
+            float surfRho(vec2 q, float s, float ph, vec3 w, float M, float foot) {
+                float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0), rho = 0.0, e = 0.7 * foot, rag = surfRag(q, foot);
                 for (int n = 0; n < 3; n++) {                                                     // as vagas da arrebentação
-                    float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos;
-                    float b = smoothstep(-0.07, 0.03, xk) * exp(-max(xk, 0.0) / (0.45 + 0.3 * fn));
-                    float edge = smoothstep(-0.08, 0.0, xk) * (1.0 - smoothstep(0.1, 0.24, xk)) * smoothstep(0.7, 0.84, brk);      // frente da vaga: branca e cheia
+                    float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos + rag;
+                    float b = smoothstep(-0.07 - e, 0.03 + e, xk) * exp(-max(xk, 0.0) / (0.8 + 0.3 * fn));
+                    float edge = smoothstep(-0.08 - e, e, xk) * (1.0 - smoothstep(0.1, 0.24 + e, xk)) * smoothstep(0.7, 0.84, brk) * 0.2 / (0.2 + e);      // frente da vaga: branca e cheia
                     rho = max(rho, (b * (1.15 - 0.2 * fn) + 1.6 * edge) * (1.0 - smoothstep(4.4, 7.3, pos)));
                 }
                 rho = max(rho, exp(-(s + w.y) / 0.55) * (0.3 + 0.95 * w.z));                   // o rabo da subida (a ponta já está na areia)
@@ -254,10 +270,10 @@ const Water = {
     // Para o shader da água: a espuma (0..1) a s u da beira.
     surfGlsl() {
         return `${this._foamGlsl()}
-            float surfFoam(vec2 q, float s, float ph, float which, float M) {
+            float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) {
                 if (s > 14.0) return 0.0;                                       // (além da última vaga)
-                float rho = surfRho(q, s, ph, surfWave(ph, which, M), M);
-                return rho > 0.004 ? smoothstep(0.93 - rho, 1.07 - rho, foamTex(q, ph)) * (0.8 + 0.2 * min(1.0, rho * 1.5)) : 0.0;
+                float rho = surfRho(q, s, ph, surfWave(ph, which, M), M, foot), blur = surfBlur(foot);
+                return rho > 0.004 ? foamVeil(rho, mix(foamTex(q, ph), FOAM_MEAN, blur), mix(0.2, 0.5, blur)) : 0.0;
             }`;
     },
 
@@ -267,7 +283,11 @@ const Water = {
         const n = (v) => v.toFixed(9), W = WaterMath, T = typeof TerrainSplat !== 'undefined' && TerrainSplat.glsl ? TerrainSplat : null;
         const HEAD = `
             uniform sampler2D bedTex;
-            vec2 bedAt(vec2 p) { return texture2D(bedTex, (p - vec2(${n(W.x0)}, ${n(W.z0)})) * vec2(${n(1 / (W.nx * W.cell))}, ${n(1 / (W.nz * W.cell))})).rg; }`;
+            ${W.beyondGlsl()}
+            vec2 bedAt(vec2 p) {
+                vec2 size = vec2(${n(W.nx * W.cell)}, ${n(W.nz * W.cell)}), uv = (p - vec2(${n(W.x0)}, ${n(W.z0)})) / size, b = texture2D(bedTex, uv).rg;
+                return vec2(beyondMap(b.r, uv, size), b.g);
+            }`;
         if (!this._bedCls) this._bedCls = class WaterBedPlugin extends BABYLON.MaterialPluginBase {
             constructor(m) { super(m, 'WaterBed', 310, { WATER_BED: false }); this._enable(true); }
             getClassName() { return 'WaterBedPlugin'; }
@@ -362,14 +382,26 @@ const Water = {
                 float on = wStep(0.8 - cap * 0.32, patchN, 0.03) * (0.6 + 0.4 * wStep(0.3, speck, 0.05));
                 return mix(col, vec3(0.92, 0.97, 0.98), cap * on * 0.9);
             }
-            float shoreDist(vec2 q) { return (texture2D(shoreField, (q - vec2(${K[0]}, ${K[1]})) * vec2(${K[2]}, ${K[3]})).r - 0.5) * 2.0 * ${R}; }
+            ${WaterMath.beyondGlsl()}
+            float shoreDist(vec2 q) {
+                vec2 k = vec2(${K[2]}, ${K[3]}), uv = (q - vec2(${K[0]}, ${K[1]})) * k;
+                return beyondMap((texture2D(shoreField, uv).r - 0.5) * 2.0 * ${R}, uv, 1.0 / k);
+            }
+            // a pegada do pixel no chão (m)
+            float wFoot(vec2 p) {
+            #if defined(WEBGL2) || defined(WEBGPU)
+                return length(fwidth(p));
+            #else
+                return 0.0;
+            #endif
+            }
             // água doce (lago) e aterro (a Lagoa), 0..1
             vec2 shoreLake(vec2 q) { return texture2D(shoreField, (q - vec2(${K[0]}, ${K[1]})) * vec2(${K[2]}, ${K[3]})).gb; }
             // A água do LAGO: verde-azulada, parada (sem ondulação nem espuma), mais clara e esverdeada no raso. No lago natural a beira
             // é de lama (barrenta), na Lagoa a beira é a mureta do aterro (a água chega funda até ela). Uns reflexos de sol bem leves.
             vec3 lakeColor(vec3 base, vec2 q, float sb, float at) {
                 vec4 clk = texture2D(shoreClock, vec2(0.1, 0.5));
-                vec3 deep = vec3(0.15, 0.35, 0.37), mid = vec3(0.22, 0.46, 0.45), near = vec3(0.32, 0.56, 0.48);
+                vec3 deep = vec3(0.17, 0.32, 0.34), mid = vec3(0.24, 0.42, 0.42), near = vec3(0.34, 0.51, 0.45);
                 float t = smoothstep(0.5, 10.0, sb);
                 vec3 col = mix(mix(near, mid, smoothstep(0.0, 0.4, t)), deep, smoothstep(0.35, 1.0, t));
                 col = mix(near * 0.9, col, max(at, smoothstep(0.0, 3.0, sb)));
@@ -399,12 +431,12 @@ const Water = {
             // paralelas e juntas); a renda e a força (mais cheia aqui, mais rala ali) é que variam de lugar para lugar.
             vec3 shoreColor(vec3 sea, vec3 ground, vec2 q, float s, float sb) {
                 vec4 clk = texture2D(shoreClock, vec2(0.1, 0.5)), c1 = texture2D(shoreClock, vec2(0.3, 0.5));
-                vec3 shallow = vec3(0.373, 0.769, 0.753), mid = vec3(0.243, 0.624, 0.706), foamC = vec3(0.98, 0.995, 1.0);
+                vec3 shallow = vec3(0.37, 0.62, 0.60), mid = vec3(0.25, 0.51, 0.57), foamC = vec3(0.98, 0.995, 1.0);
                 float M = c1.b * 2.5, ph = clk.r;
                 vec3 w = surfWave(ph, floor(clk.b * 255.0 + 0.5), M);
                 float Rm = w.x, reach = w.y, upk = w.z, up = 0.3;
                 float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0);
-                float pw = 0.07;
+                float foot = wSmooth > 0.5 ? wFoot(q) : 0.0, blur = surfBlur(foot);
                 float rho = 0.0;
                 vec3 col;
                 if (sb <= 0.0) {
@@ -413,7 +445,7 @@ const Water = {
                     vec3 g = ground * (1.0 - ${S3 ? '0.18' : '0.25'} * wet * wet);
                     float a = 1.0 - smoothstep(reach - 0.6, reach + 0.04, Lb);                        // lâmina d'água: some (transparente) na ponta
                     col = mix(g, ${S3 ? 'g * vec3(0.90, 0.97, 0.95) + 0.01' : 'shallow'}, min(1.0, a * (1.0 - 0.38 * smoothstep(0.0, Rm, Lb)) + 0.15 * (1.0 - smoothstep(0.0, 0.8, Lb))));    // (= o lado do mar em s = 0)
-                    float x = reach - L;                                                              // > 0: atrás da ponta, dentro d'água
+                    float x = reach - L + surfRag(q, foot) * 0.5;                                     // > 0: atrás da ponta, dentro d'água
                     rho = smoothstep(-0.06, 0.04, x) * exp(-max(x, 0.0) / 0.55) * (0.3 + 0.95 * upk);
                     rho += 1.6 * upk * smoothstep(-0.06, 0.0, x) * (1.0 - smoothstep(0.08, 0.2, x)) * smoothstep(0.7, 0.84, brk);      // a borda da ponta, cheia (com falhas)
                     float pk = 1.0 - smoothstep(0.0, 0.17, abs(L - Rm * 0.97));                       // o fio do ponto mais alto
@@ -424,12 +456,11 @@ const Water = {
                     float k = 1.0 - smoothstep(-0.5, 8.0, sb); k = k * k * (3.0 - 2.0 * k);           // raso: some mar adentro em degradê suave
                     vec3 sh = mix(shallow, mid, smoothstep(0.5, 4.5, sb));
                     col = mix(sea, sh, min(1.0, k * 0.85 + 0.15 * (1.0 - smoothstep(0.0, 0.8, sb))));
-                    rho = surfRho(q, s, ph, w, M);
+                    rho = surfRho(q, s, ph, w, M, foot);
                 }
-                float tex = rho > 0.004 ? foamTex(q, ph) : 0.0;
-                float foam = wStep(1.0 - rho, tex, pw) * (0.8 + 0.2 * min(1.0, rho * 1.5));         // rala = só os fios mais fortes da renda
-                wFoam = clamp(foam, 0.0, 1.0) * 0.97;
-                return mix(col, foamC, wFoam);
+                float tex = rho > 0.004 ? mix(foamTex(q, ph), FOAM_MEAN, blur) : 0.0;
+                wFoam = foamVeil(rho, tex, wSmooth > 0.5 ? mix(0.2, 0.5, blur) : 0.001) * 0.97;       // rala = só os fios mais fortes da renda
+                return mix(col, foamC * (wFoam > 0.0 ? foamTone(q, foot) : 1.0), wFoam);
             }`;
         return class WaterPlugin extends BABYLON.MaterialPluginBase {
             constructor(material, mode) {
@@ -548,7 +579,8 @@ const Water = {
                             float wN = smoothstep(0.05, 0.45, seaM) * (1.0 - wFoam);
                             if (wN > 0.0) {
                                 vec2 sp = vPositionW.xz;
-                                vec4 nh = seaNormalH(sp, seaM, seaFootprint(sp));
+                                vec3 afar = seaAfar(sp, length(vEyePosition.xyz - vPositionW));
+                                vec4 nh = seaNormalH(afar.xy, seaM * afar.z, seaFootprint(sp));
                                 color.rgb = mix(color.rgb, seaColorAt(nh.xyz, normalize(vEyePosition.xyz - vPositionW), nh.w), wN);
                             }
                             wWater *= 1.0 - smoothstep(0.0, 0.05, seaM);

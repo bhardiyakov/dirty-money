@@ -1,109 +1,88 @@
 // ============================================================================
-// TrafficSignals — semáforos de todos os cruzamentos.
+// TrafficSignals — os semáforos (só nos cruzamentos em que o atlas viário manda: inter.signal) e a vez de quem atravessa a pé.
 //
-// Cada cruzamento tem um ciclo próprio (fase aleatória, para a cidade não piscar em
-// uníssono): verde N-S -> amarelo N-S -> tudo vermelho -> verde L-O -> amarelo L-O ->
-// tudo vermelho. Com diagonais (RoadPlan: nó com perna livre), cada par de pernas opostas
-// é uma fase e o ciclo tem 3 (ou mais) delas. As luzes são brilhos (GlowBatch) nos postes:
-//   grade: 4 cantos, 2 lentes de veículo por poste (eixo N-S e eixo L-O) + 2 lâmpadas de pedestre;
-//   nó com diagonal: 1 poste por perna (lente da fase dela + lâmpada da faixa dela).
+// Cada cruzamento tem um ciclo próprio (deslocamento aleatório, para a cidade não piscar em uníssono; os vizinhos colados andam juntos —
+// Junctions._coordinate). Cada ESTÁGIO: verde -> amarelo -> tudo vermelho. São dois (as pernas opostas abrem juntas) ou três
+// (`inter.phases`), quando duas ruas de mão dupla se encontram em T: cada uma tem a sua vez e ninguém corta a frente de ninguém.
+// As luzes são cúpulas acesas (LensGrid) nos postes (Junctions.poles): a caixa dos carros sobre a faixa de quem chega e uma caixinha de
+// pedestre por travessia que começa na esquina.
 //
 // API para a IA:
-//   vehicle(inter, phase) -> { color: 'green'|'yellow'|'red', left }   (phase = 0, 1, 2... ou 'ns' | 'ew')
+//   vehicle(inter, phase) -> { color: 'green'|'yellow'|'red', left }   (phase = 0, 1, 2...: arm.phase)
 //   ped(crosswalk)        -> { state: 'walk'|'flash'|'wait', left }
-// O pedestre atravessa a rua 'ns' enquanto o trânsito 'ew' está verde (e vice-versa); na faixa de uma perna
-// com diagonal, enquanto a fase daquela perna está no vermelho.
+// Com semáforo, o pedestre anda enquanto estão no vermelho os estágios que passam pela faixa (cw.phases). Sem semáforo, na brecha (_gap).
 // ============================================================================
 
 class TrafficSignals {
     constructor(scene) {
-        const S = Config.signals;
+        const S = Config.signals, SF = StreetFurniture;
         this.G = S.green; this.Y = S.yellow; this.A = S.allRed;
-        this.half = this.G + this.Y + this.A;          // duração de uma fase (um eixo)
-        this.cycle = this.half * 2;
+        this.half = this.G + this.Y + this.A;          // duração de um estágio
         this.time = 0;
+        this.grid = null;                              // os carros por perto (TrafficManager.env.grid)
         this._visTimer = 0;
 
-        // Brilhos: por poste 2 lentes de veículo (y alto) + 2 lâmpadas de pedestre (y baixo).
-        const inters = CityGrid.intersections.filter((n) => n.visible);      // (só os cruzamentos urbanos têm poste e luz)
-        const xzs = [];
-        for (const inter of inters) for (const p of inter.poles) for (let k = 0; k < (inter.gen ? 2 : 4); k++) xzs.push([p.x, p.z]);
         // As lentes acesas em 3D (render/LensGrid: uma cúpula na cor do sinal, saindo da frente da caixa), por região: só as da
-        // vizinhança vão para a GPU. (Antes: um quadrado de brilho em pé — chapado, de lado virava um risco.)
-        this.glow = new LensGrid(scene, 'signalGlow', xzs);
-        this._slots = [];      // por cruzamento: [{ lensNS, lensEW, pedNS, pedEW } x4 postes] | nó com diagonal: [{ lens, ped, phase, cw }]
-        // (as posições das lentes saem do desenho do poste — StreetFurniture.heads: a caixa no fim do braço projetado e as de pedestre)
-        const SF = StreetFurniture;
-        // (relevo: o poste é RÍGIDO, na altura do pé dele — WorldBuilder._signalPoles; o brilho soma a altura do chão sob a lente: dy corrige)
+        // vizinhança vão para a GPU. (Antes: um quadrado de brilho em pé — chapado, de lado virava um risco.) As posições saem do desenho
+        // do poste (StreetFurniture.heads: a caixa no fim do braço projetado e as de pedestre).
         // (a lente do pedestre: no GLB o ponto já é a face da caixinha; no desenho de antes a face fica 0,11 m à frente do ponto)
-        const P = (h) => (SF.glbSig ? h : { x: h.x + h.fx * 0.11, z: h.z + h.fz * 0.11, fx: h.fx, fz: h.fz, dy: h.dy });
-        const R = typeof Relief !== 'undefined' && Relief.on, fix = (p, list) => { for (const h of list) h.dy = R ? Relief.at(p.x, p.z) - Relief.at(h.x + (h.fx || 0) * 0.11, h.z + (h.fz || 0) * 0.11) : 0; return list; };
-        for (const inter of inters) {
-            if (inter.gen) {
-                this._slots.push(inter.poles.map((p) => {
-                    const [v, pd] = fix(p, SF.heads(p, true)), s = { lens: this.glow.alloc(p.x, p.z), ped: this.glow.alloc(p.x, p.z), phase: p.phase, cw: p.cw, hv: v, c: null };
-                    this._face(s.lens, v, SF.LENS_Y.red, TrafficSignals.LENS);
-                    this._face(s.ped, P(pd), SF.pedY('p'), TrafficSignals.PED);
-                    return s;
-                }));
-                continue;
-            }
-            const poles = inter.poles.map((p) => {
-                const H = fix(p, SF.heads(p, false)), at = (k) => H.find((h) => h.key === k);
-                const s = {
-                    lensNS: this.glow.alloc(p.x, p.z), lensEW: this.glow.alloc(p.x, p.z),
-                    pedNS: this.glow.alloc(p.x, p.z), pedEW: this.glow.alloc(p.x, p.z),
-                    hNS: at('NS'), hEW: at('EW'), cNS: null, cEW: null,
-                };
-                // Lentes na frente da caixa pendurada no braço (a altura muda com a cor: _lens); pedestre nas caixinhas do poste.
-                this._face(s.lensNS, s.hNS, SF.LENS_Y.red, TrafficSignals.LENS);
-                this._face(s.lensEW, s.hEW, SF.LENS_Y.red, TrafficSignals.LENS);
-                const pn = at('pNS'), pe = at('pEW');
-                this._face(s.pedNS, P(pn), SF.pedY('pNS'), TrafficSignals.PED);
-                this._face(s.pedEW, P(pe), SF.pedY('pEW'), TrafficSignals.PED);
-                return s;
-            });
-            this._slots.push(poles);
+        const face = (h) => (SF.glbSig || !h.cw ? h : Object.assign({}, h, { x: h.x + h.fx * 0.11, z: h.z + h.fz * 0.11 }));
+        // (relevo: o poste é RÍGIDO, na altura do pé dele — WorldBuilder._signalPoles; o brilho soma a altura do chão sob a lente: dy corrige)
+        const R = typeof Relief !== 'undefined' && Relief.on, dy = (p, h) => (R ? Relief.at(p.x, p.z) - Relief.at(h.x + h.fx * 0.11, h.z + h.fz * 0.11) : 0);
+        this._lit = CityGrid.intersections.filter((n) => n.signal);
+        const lamps = this._lit.map((inter) => inter.poles.flatMap((p) => SF.heads(p).map((h) => ({ h: Object.assign(face(h), { dy: dy(p, h) }), x: p.x, z: p.z, phase: p.phase, cw: h.cw || null, c: null }))));
+        this.glow = new LensGrid(scene, 'signalGlow', lamps.flat().map((l) => [l.x, l.z]));
+        this._slots = lamps;                           // por cruzamento: [{ slot, h, phase, cw (só as de pedestre), c (a cor de agora) }]
+        for (const l of lamps.flat()) {
+            l.slot = this.glow.alloc(l.x, l.z);
+            if (l.cw) this._face(l.slot, l.h, SF.pedY(l.h.key), TrafficSignals.PED);
+            else this._face(l.slot, l.h, SF.LENS_Y.red, TrafficSignals.LENS);
         }
-        this._refreshVisuals(true);
+        this._refreshVisuals();
         this.glow.seal();
     }
 
-    // Posição (s) dentro do ciclo do cruzamento.
-    _u(inter) {
-        return (this.time + inter.offset) % this.cycle;
-    }
-
-    // Estado do trânsito de uma fase (0, 1, 2... | 'ns' = 0, 'ew' = 1) no cruzamento. Ciclo = fases × (verde + amarelo + tudo vermelho).
+    // Estado do trânsito de um estágio (0, 1, 2...) no cruzamento. Ciclo = estágios × (verde + amarelo + tudo vermelho).
     vehicle(inter, phase) {
-        if (!inter.signal) return { color: 'green', left: 99 };          // curva ou via reta: não há conflito, ninguém para
-        const ph = phase === 'ns' ? 0 : (phase === 'ew' ? 1 : (phase || 0)), cycle = this.half * (inter.phases || 2);
-        let u = (this.time + inter.offset) % cycle;
-        u = (u - ph * this.half + cycle) % cycle;
-        // Agora u mede o ciclo do ponto de vista da fase pedida: 0..half = a vez dela.
+        if (!inter.signal) return { color: 'green', left: 99 };          // sem semáforo: quem espera é decidido na esquina (TrafficCar)
+        const cycle = this.half * inter.phases, u = (((this.time + inter.offset) % cycle) - (phase || 0) * this.half + cycle) % cycle;
+        // u mede o ciclo do ponto de vista do estágio pedido: 0..half = a vez dele.
         if (u < this.G) return { color: 'green', left: this.G - u };
         if (u < this.G + this.Y) return { color: 'yellow', left: this.G + this.Y - u };
         return { color: 'red', left: cycle - u };
     }
 
-    // Sinal de pedestre da faixa: anda quando o trânsito PARALELO à travessia está verde (faixa de perna com diagonal: quando a fase
-    // da perna atravessada está no vermelho, menos o tempo de piscar).
+    // A vez do pedestre na travessia. Com semáforo: anda depois do "tudo vermelho" dos estágios que passam por ela, menos o tempo de piscar.
     ped(cw) {
-        if (cw.phase !== undefined) {
-            const v = this.vehicle(cw.inter, cw.phase), F = Config.signals.pedFlash, A = this.A;
-            if (v.color !== 'red') return { state: 'wait', left: v.left };
-            if (v.left > F + A) return { state: 'walk', left: v.left - F - A };
-            return v.left > A ? { state: 'flash', left: v.left - A } : { state: 'wait', left: v.left };
+        if (!cw.inter.signal) return this._gap(cw);
+        const F = Config.signals.pedFlash, A = this.A, cycle = this.half * cw.inter.phases;
+        let left = Infinity;
+        for (const phase of cw.phases) {
+            const v = this.vehicle(cw.inter, phase);
+            if (v.color !== 'red' || v.left > cycle - this.half) return { state: 'wait', left: v.left };
+            left = Math.min(left, v.left);
         }
-        const parallel = cw.crosses === 'ns' ? 'ew' : 'ns';
-        const v = this.vehicle(cw.inter, parallel);
-        if (v.color === 'green') {
-            return v.left > Config.signals.pedFlash
-                ? { state: 'walk', left: v.left - Config.signals.pedFlash }
-                : { state: 'flash', left: v.left };
-        }
-        if (v.color === 'yellow') return { state: 'flash', left: v.left };
-        return { state: 'wait', left: v.left };
+        if (left > F + A) return { state: 'walk', left: left - F - A };
+        return left > A ? { state: 'flash', left: left - A } : { state: 'wait', left };
+    }
+
+    // Sem semáforo. Na faixa pintada a preferência é do pedestre (CTB, art. 70): espera só o carro que já não consegue parar. Na esquina sem
+    // faixa ele olha para os dois lados e passa quando ninguém chega antes de ele acabar de atravessar (art. 69).
+    _gap(cw) {
+        const G = TrafficSignals;
+        if (!this.grid || (cw._seen !== undefined && this.time - cw._seen < 0.2 && this.time >= cw._seen)) return cw._free === false ? G.WAIT : G.GO;
+        cw._seen = this.time;
+        const o = cw.axis === 'o', x = cw.axis === 'x', cx = (cw.x0 + cw.x1) / 2, cz = (cw.z0 + cw.z1) / 2, ux = o ? cw.ux : x ? 1 : 0, uz = o ? cw.uz : x ? 0 : 1;
+        const half = o ? cw.hl : (x ? cw.x1 - cw.x0 : cw.z1 - cw.z0) / 2, deep = o ? cw.hd : (x ? cw.z1 - cw.z0 : cw.x1 - cw.x0) / 2, need = Math.min(5, 2 * half / 1.6 + 0.6);
+        cw._free = !this.grid.query(cx, cz, 45, G._near).some((c) => {
+            if (c.kind !== 'car' || c.layer) return false;
+            const rx = c.x - cx, rz = c.z - cz, d = rx * -uz + rz * ux, v = c.vx * -uz + c.vz * ux, gap = Math.abs(d) - deep - c.half;
+            if (Math.abs(rx * ux + rz * uz) > half + 1.5) return false;
+            const speed = d > 0 ? -v : v;                                      // (> 0: vem para a faixa)
+            if (gap < 0.3) return Math.abs(v) > 1;
+            return speed > 1.5 && gap < (cw.bare ? speed * need : speed * 0.7 + speed * speed / 9);
+        });
+        return cw._free ? G.GO : G.WAIT;
     }
 
     // focus: o ponto que a câmera olha (o jogador/veículo) — as luzes de todos os cruzamentos à vista são atualizadas
@@ -113,7 +92,7 @@ class TrafficSignals {
         this._visTimer -= dt;
         if (this._visTimer <= 0) {
             this._visTimer = 0.1;
-            this._refreshVisuals(false);
+            this._refreshVisuals();
         }
     }
 
@@ -124,10 +103,10 @@ class TrafficSignals {
     }
 
     // A lente acesa: cor e altura (vermelho em cima, amarelo no meio, verde embaixo — só reposiciona quando a cor muda).
-    _lens(s, key, slot, h, color) {
+    _lens(l, color) {
         const c = TrafficSignals._lensColor(color);
-        if (s[key] !== color) { s[key] = color; this._face(slot, h, StreetFurniture.LENS_Y[color] || StreetFurniture.LENS_Y.red, TrafficSignals.LENS); }
-        this.glow.color(slot, c[0], c[1], c[2], 1);
+        if (l.c !== color) { l.c = color; this._face(l.slot, l.h, StreetFurniture.LENS_Y[color] || StreetFurniture.LENS_Y.red, TrafficSignals.LENS); }
+        this.glow.color(l.slot, c[0], c[1], c[2], 1);
     }
     // A lente acesa: a cúpula com a base na face da caixa (h: o ponto da frente da caixa — StreetFurniture.heads), virada para quem
     // chega (h.fx, h.fz), na altura da lente (y) — o relevo soma a altura do chão sob o poste (dy corrige).
@@ -138,37 +117,17 @@ class TrafficSignals {
     }
 
     _refreshVisuals() {
-        const g = this.glow;
-        const blink = Math.floor(performance.now() / 350) % 2 === 0;
-        const inters = this._visible || (this._visible = CityGrid.intersections.filter((n) => n.visible));
-        for (let k = 0; k < inters.length; k++) {
-            const inter = inters[k];
+        const g = this.glow, T = TrafficSignals, blink = Math.floor(performance.now() / 350) % 2 === 0, F = this._focus;
+        this._lit.forEach((inter, k) => {
             // os cruzamentos À VISTA: a câmera em 3ª pessoa vê ~125 m à frente — a bolha das Zones (40 m) deixava os de longe com a cor
             // VELHA (o semáforo verde com os carros parados, e a cor pulando quando o jogador chegava perto)
-            const F = this._focus;
-            if (F ? Math.abs(inter.x - F.x) > 175 || Math.abs(inter.z - F.z) > 175 : !Zones.near(inter.x, inter.z, 40)) continue;
-            if (inter.gen) {
-                for (const s of this._slots[k]) {
-                    this._lens(s, 'c', s.lens, s.hv, this.vehicle(inter, s.phase).color);
-                    const st = s.cw ? this.ped(s.cw).state : 'wait', pc = st === 'walk' ? TrafficSignals.C_WALK : (st === 'flash' ? (blink ? TrafficSignals.C_FLASH : TrafficSignals.C_OFF) : TrafficSignals.C_WAIT);
-                    g.color(s.ped, pc[0], pc[1], pc[2], pc[0] + pc[1] + pc[2] > 0 ? 1 : 0);
-                }
-                continue;
+            if (F ? Math.abs(inter.x - F.x) > 175 || Math.abs(inter.z - F.z) > 175 : !Zones.near(inter.x, inter.z, 40)) return;
+            for (const l of this._slots[k]) {
+                if (!l.cw) { this._lens(l, this.vehicle(inter, l.phase).color); continue; }
+                const st = this.ped(l.cw).state, c = st === 'walk' ? T.C_WALK : (st === 'flash' ? (blink ? T.C_FLASH : T.C_OFF) : T.C_WAIT);
+                g.color(l.slot, c[0], c[1], c[2], c[0] + c[1] + c[2] > 0 ? 1 : 0);
             }
-            const ns = this.vehicle(inter, 'ns').color, ew = this.vehicle(inter, 'ew').color;
-            // Pedestre: N/S atravessam a rua 'ns' (cw.crosses === 'ns'); L/O a rua 'ew'.
-            const cwNs = inter.crosswalks.find((q) => q.crosses === 'ns'), cwEw = inter.crosswalks.find((q) => q.crosses === 'ew');
-            const pedNs = cwNs ? this.ped(cwNs).state : 'wait';
-            const pedEw = cwEw ? this.ped(cwEw).state : 'wait';
-            const pc = (s) => s === 'walk' ? TrafficSignals.C_WALK : (s === 'flash' ? (blink ? TrafficSignals.C_FLASH : TrafficSignals.C_OFF) : TrafficSignals.C_WAIT);
-            const cNs = pc(pedNs), cEw = pc(pedEw);
-            for (const s of this._slots[k]) {
-                this._lens(s, 'cNS', s.lensNS, s.hNS, ns);
-                this._lens(s, 'cEW', s.lensEW, s.hEW, ew);
-                g.color(s.pedNS, cNs[0], cNs[1], cNs[2], cNs[0] + cNs[1] + cNs[2] > 0 ? 1 : 0);
-                g.color(s.pedEW, cEw[0], cEw[1], cEw[2], cEw[0] + cEw[1] + cEw[2] > 0 ? 1 : 0);
-            }
-        }
+        });
         g.flush();
     }
 }
@@ -178,3 +137,5 @@ TrafficSignals.GAIN = 1;
 TrafficSignals.C_GREEN = [0.04, 1.0, 0.3]; TrafficSignals.C_YELLOW = [1.0, 0.62, 0.02]; TrafficSignals.C_RED = [1.0, 0.05, 0.03];
 TrafficSignals.C_WALK = [0.15, 1.0, 0.45]; TrafficSignals.C_FLASH = [1.0, 0.6, 0.05]; TrafficSignals.C_OFF = [0, 0, 0]; TrafficSignals.C_WAIT = [1.0, 0.06, 0.03];
 for (const k of ['C_GREEN', 'C_YELLOW', 'C_RED', 'C_WALK', 'C_FLASH', 'C_WAIT']) TrafficSignals[k] = TrafficSignals[k].map((v) => v * TrafficSignals.GAIN);
+// (respostas prontas e a lista de consulta do _gap: sem lixo por pedestre por quadro)
+TrafficSignals.GO = { state: 'walk', left: 99 }; TrafficSignals.WAIT = { state: 'wait', left: 1 }; TrafficSignals._near = [];

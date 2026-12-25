@@ -41,7 +41,7 @@ declare const Corcovado: { C: { x: number; z: number }; CABLE: { a: Rect }; W(x:
 declare const Landmarks: { BONDE: { a: Rect }; kiosks: { x: number; z: number }[]; beach?: { strips: { inner: Rect[]; outer: Rect[] }[] } | null };
 declare const Standing: { inFavela(x: number, z: number): boolean; territoryAt(x: number, z: number): { id: string } | null };
 declare const Bairros: { zoneAt(x: number, z: number): string | null };
-declare const Suburbios: { zoneAt(x: number, z: number): { id: string } | null; _bosque(x: number, z: number): boolean };
+declare const Suburbios: { zoneAt(x: number, z: number): { id: string } | null; isWoods(x: number, z: number): boolean };
 
 // ---------------------------------------------------------------- city life
 interface StreetSeat { x: number; z: number; h: number; kind: string; by: Pedestrian | null }

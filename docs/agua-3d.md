@@ -69,6 +69,11 @@ x += dir.x · a · cos f      y += a · sin f      z += dir.z · a · cos f
 - **Longe** (a mais de 1 km, ou sem água a 350 u) o plano antigo do mundo (`WaterPlugin`) desenha as mesmas ondas, com o mesmo GLSL em
   modo "assado": as ondas como constantes e o tempo, a luz, o céu e o centro da malha por uma textura 8×1 (`SeaClock`), porque o
   material é congelado. Ele se descarta dentro da malha.
+- **Ondas ao longe** (`seaAfar`, nas duas malhas): dali de cima, a soma de quatro ondas era um tecido de cristas retas até o horizonte.
+  De 110 a 420 m da câmera o ponto lido serpenteia (até 15 m) e a onda vem em grupos, com 12% a 87% da altura. É só na normal: a malha
+  já é plana a essa distância e o empuxo não muda.
+- **Além da borda do mapa** é mar aberto, cada vez mais longe da praia (`WaterMath.shoreDistance` na CPU, `beyondMap` nos shaders). As
+  texturas da orla repetem o último texel, e uma praia que encosta na borda seguia até o horizonte como listras de espuma.
 
 ## O fundo
 

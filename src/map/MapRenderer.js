@@ -25,8 +25,8 @@ const MapRenderer = {
     },
     // Ruas por classe (RoadPlan.CLASS): [preenchimento, meio-fio/borda]. Rodovias e a Via Expressa: laranja, como nos mapas.
     ROAD: {
-        city: ['#50545b', '#2c2f35'], isl: ['#50545b', '#2c2f35'], ave: ['#5c6068', '#2c2f35'], via: ['#666a72', '#2a2d33'],
-        hwy: ['#f0a032', '#9a4f14'], express: ['#f0a032', '#9a4f14'], serra: ['#6a6d73', '#3a3c40'],
+        city: ['#50545b', '#2c2f35'], isl: ['#50545b', '#2c2f35'], ave: ['#5c6068', '#2c2f35'], via: ['#f0a032', '#5c2f0b'],
+        hwy: ['#f0a032', '#9a4f14'], exp: ['#f0a032', '#9a4f14'], ramp: ['#f0a032', '#9a4f14'], serra: ['#6a6d73', '#3a3c40'],
         fav: ['#b9976c', '#5a4430'], dirt: ['#c4703f', '#7d3e22'], trail: ['#c9ab80', '#8a6e4c'], bridge: ['#5b5f66', '#d3d6da'],
     },
     // O que falta pintar do terreno (ladrilhos): quem chama redesenha no próximo quadro.
@@ -34,11 +34,12 @@ const MapRenderer = {
 
     // Cor do prédio pelo prefixo do estilo de fachada (quando não há telhado conhecido).
     lotColor(facade) {
-        if (facade.startsWith('office')) return '#7b9bb5';
-        if (facade.startsWith('brick')) return '#a0614c';
+        if (facade.startsWith('office')) return '#8c9aa5';
+        if (facade.startsWith('brick')) return '#97796a';
+        if (facade.startsWith('orla')) return '#dcd6c8';
         if (facade.startsWith('house')) return '#d8c9a0';
         if (facade.startsWith('metal')) return '#8b97a3';
-        if (facade.startsWith('vid')) return { vid0: '#e98ab0', vid1: '#f2cf4a', vid2: '#4cc3c0', vid3: '#f08a3c', vid4: '#a98ad8', vid5: '#7fc46a' }[facade] || '#e98ab0';
+        if (facade.startsWith('vid')) return { vid0: '#cf9aad', vid1: '#d8c27c', vid2: '#83b5b2', vid3: '#cc9a72', vid4: '#a898bf', vid5: '#93b387' }[facade] || '#cf9aad';
         if (facade.startsWith('caipira') || facade.startsWith('taipa')) return '#e8dcc0';
         if (facade.startsWith('chalet')) return '#c9a27a';
         if (facade.startsWith('stone')) return '#a49a8a';
@@ -64,7 +65,7 @@ const MapRenderer = {
         return c;
     },
     // Cor de uma rua (e a da borda).
-    roadStyle(e) { return this.ROAD[e.express ? 'express' : e.cls] || this.ROAD.city; },
+    roadStyle(e) { return this.ROAD[e.cls] || this.ROAD.city; },
 
     // Compatibilidade: o mundo inteiro pintado (MapPaint, 0,5 px/u). Chamado para assar de antemão (GPS, pausa).
     drawWorld() { return { canvas: MapPaint.world(), ppu: MapPaint.WORLD_PPU }; },
@@ -118,12 +119,7 @@ const MapRenderer = {
 
         yield;
         // 3) Chão da cidade: calçadas de borda, quarteirões (parques, praças, o pátio de cada quarteirão).
-        for (const p of CityGrid.perimeter) if (vis(p.x0, p.z0, p.x1, p.z1)) rect(p.x0, p.z0, p.x1, p.z1, C.sidewalk);
         for (const st of CityGrid.perimeterStrips || []) { const c = st.inner[st.inner.length >> 1]; if (vis(c[0] - 60, c[1] - 60, c[0] + 60, c[1] + 60)) poly(st.poly, C.sidewalk); }
-        for (const ap of CityGrid.roundAprons || []) {                      // anel de calçada das rotatórias
-            const pts = ap.inner.concat(ap.outer.slice().reverse());
-            if (vis(pts[0][0] - 20, pts[0][1] - 20, pts[0][0] + 20, pts[0][1] + 20)) poly(pts, C.sidewalk);
-        }
         const blocks = [];
         for (const b of CityGrid.blocks.concat(CityGrid.extraBlocks || [])) {
             const s = b.slab;
@@ -150,7 +146,7 @@ const MapRenderer = {
         };
         // (o cruzamento tem a cor da rua comum que passa por ele; a Via Expressa é redesenhada por cima, contínua — sem a escadinha
         //  laranja de cada cruzamento em esquadro)
-        const nodeStyle = (n) => { let best = null; for (const a of n.arms) if (!a.e.express && (!best || a.e.w > best.w || (a.e.cls === 'hwy' && best.cls !== 'hwy'))) best = a.e; return best ? this.roadStyle(best) : this.ROAD.express; };
+        const nodeStyle = (n) => { let best = null; for (const a of n.arms) if (a.e.cls !== 'exp' && (!best || a.e.w > best.w || (a.e.cls === 'hwy' && best.cls !== 'hwy'))) best = a.e; return best ? this.roadStyle(best) : this.ROAD.exp; };
         const turnArc = (n) => {
             const sv = n.nbr[0] ? 1 : -1, sh = n.nbr[2] ? 1 : -1, R = n.turnR, cx0 = n.x + sh * R, cz0 = n.z + sv * R, a0 = Math.atan2(0, -sh), a1 = Math.atan2(-sv, 0);
             let dd = a1 - a0; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI;
@@ -185,6 +181,10 @@ const MapRenderer = {
                     if (pass) { ctx.fillStyle = C.grass; ctx.beginPath(); ctx.arc(X(R.cx), Y(R.cz), Math.max(1, R.r * k), 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#d9dbde'; ctx.lineWidth = Math.max(1, 0.5 * k); ctx.stroke(); }
                     continue;
                 }
+                if (P.headOf(n)) {                                          // praça de retorno da rua sem saída
+                    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(n.x), Y(n.z), (n.head + g) * k, 0, Math.PI * 2); ctx.fill();
+                    continue;
+                }
                 if (n.poly) {                                               // nó com perna livre: o polígono do cruzamento
                     if (pass) poly(n.poly, col); else { ctx.strokeStyle = col; ctx.lineWidth = 2 * g * k; ctx.lineJoin = 'round'; path(n.poly); ctx.closePath(); ctx.stroke(); }
                     continue;
@@ -196,13 +196,13 @@ const MapRenderer = {
                 if (pass) rect(n.x - n.hwNS, n.z - n.hwEW, n.x + n.hwNS, n.z + n.hwEW, col);
             }
         }
-        // A VIA EXPRESSA por cima dos cruzamentos (borda e pista), uma faixa contínua.
-        for (const pass of [0, 1]) {
+        // A VIA EXPRESSA por cima dos cruzamentos (borda e pista), uma faixa contínua: a pista no chão e, por cima dela, os viadutos.
+        for (const cls of ['exp', 'via']) for (const pass of [0, 1]) {
             if (pass === 0 && !cw) continue;
-            const st = this.ROAD.express;
-            ctx.strokeStyle = st[pass ? 0 : 1]; ctx.lineCap = 'round'; ctx.lineJoin = 'round';      // (pontas redondas: sem a costura entre os trechos)
+            const st = this.ROAD[cls];
+            ctx.strokeStyle = st[pass ? 0 : 1]; ctx.lineCap = cls === 'via' ? 'butt' : 'round'; ctx.lineJoin = 'round';      // (pontas redondas: sem a costura entre os trechos)
             for (const e of edges) {
-                if (!e.express || !e.free) continue;
+                if (e.cls !== cls) continue;
                 ctx.lineWidth = Math.max(1, (e.w + (pass ? 0 : 2 * cw)) * k);
                 path(e.pts); ctx.stroke();
             }
@@ -215,7 +215,7 @@ const MapRenderer = {
                 ctx.beginPath();
                 for (const e of edges) {
                     if (e.cls === 'fav' || e.cls === 'dirt' || e.cls === 'trail') continue;
-                    if ((e.cls === 'hwy' || e.express) !== hwyPass) continue;
+                    if ((e.cls === 'hwy' || e.cls === 'exp' || e.cls === 'via') !== hwyPass) continue;
                     if (e.free) {
                         const A = RoadPlan.at(e, e.cutA || 0); ctx.moveTo(X(A.x), Y(A.z));
                         for (let i = 1; i + 1 < e.pts.length; i++) if (e.cum[i] > (e.cutA || 0) && e.cum[i] < e.len - (e.cutB || 0)) ctx.lineTo(X(e.pts[i][0]), Y(e.pts[i][1]));

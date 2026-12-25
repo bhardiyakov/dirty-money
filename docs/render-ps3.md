@@ -155,11 +155,6 @@ Todas tratadas em `GfxBackend.ts`, salvo indicação. Servem de lista para quem 
 **O que ainda perde no WebGPU:** as luzes da cidade ao longe têm 1 pixel (a API não tem ponto maior). Na troca de cena, um quadro pode usar
 uma textura já descartada: a placa recusa só aquele quadro.
 
-### Correção que vale para as duas APIs
-
-Na divisa entre dois tipos de calçada aparecia uma tira de ondas pretas e hexágonos que não eram de nenhum dos dois: o número do tipo
-passava pelo filtro da textura e virava os números do meio. Agora ele vem do centro da célula (`GroundVariety`).
-
 ## Sombra do sol e ar (dezembro de 2026)
 
 ### Premissas

@@ -5,7 +5,8 @@
 //   mid   vegetação (a da cidade e a do terreno), pátios, degradês do chão
 //   big   paredes, telhados, ruas, calçadas, o chão do terreno e as copas de longe (o "manto" da mata) — além dela, o mapa de longe
 //         (lod/FarProxy.js)
-//   far   os marcos que SÃO o horizonte (o Cristo, o morro dele, o Pão de Açúcar, o autódromo): até o fim da névoa
+//   far   os marcos que SÃO o horizonte (o Cristo, o morro dele, o Pão de Açúcar, as pontes: o mapa de longe não tem nada sobre o mar):
+//         até o fim da névoa
 // A distância é do OLHO até a caixa da malha (3D: lá do alto o que está bem embaixo também está longe). Esconder é pela MÁSCARA DE
 // CAMADA (layerMask 0: nenhuma câmera desenha), não por setEnabled/isVisible — os donos das malhas (os brilhos que acendem à noite,
 // os interiores que escondem a cidade, o recorte do telhado) continuam mexendo nelas sem briga; a malha escondida nem entra na
@@ -18,21 +19,22 @@
 
 class DetailCuller {
 	static RULES = [
-		['far', /^(cristoRedentor|corcovadoHill|paoDeAcucar)/],
+		['far', /^(cristoRedentor|corcovadoHill|paoDeAcucar|world_(broad|bsidewalk|btrim)(?=@|$))/],
 		// (the speedway is ~140k triangles in 64 m pieces: track and stands live in the mid ring, its small parts in the near one —
 		// past the mid ring the FarProxy relief stands in for it; it used to be drawn up to the horizon)
 		['mid', /^speedway_(crowd|ads|checker|logo|signs)/],
 		['big', /^speedway_/],
 		['big', /_manto$/],
-		['fine', /^world_(trim|xtrim|btrim|curb|xcurb|bcurb|shop3|shopglass|shoptext|shop|decal|signs|ao|zebra|hide_top|machtop|machside|fav_)/],
+		['fine', /^world_(trim|curb|gutter|xcurb|bcurb|shop3|shopglass|shoptext|shoproom|shop|decal|signs|ao|zebra|hide_top|machtop|machside|fav_)/],
 		['fine', /^(pontoOnibus|wires|signalGlow|signalsG|favGlow|lamps|signs|signf|shopGlow|world_fav|powerBoxes)/],
 		// (as POÇAS e o brilho dos postes têm faixa própria: no voo elas saem todas de uma vez — lod/AirLod.js, R.glow — e os pontos do
 		// CityLights seguram os postes do mapa inteiro; antes acendiam pedaço a pedaço na faixa da vegetação, conforme o avião avançava)
 		['glow', /^(lampGlow|bairroGlow)/],
-		['mid', /^world_(veg_|open_|yard_|blend_|roca_)/],
+		['mid', /^(world_(veg_|open_|yard_|blend_|roca_)|sign_)/],
 		['big', /^terr_-?\d+_-?\d+_ground/],
 		['mid', /^terr_/],
-		['big', /^world_(walls_|roof_|asphalt|road|xroad|sidewalk|ground)/],
+		// (xtrim: the beams, parapets and pillars of the viaducts, the canopies of the filling stations, the hangar)
+		['big', /^world_(walls_|roof_|asphalt|sett|road|xroad|xtrim|sidewalk|ground)/],
 	];
 	static FAR = [];                                      // malhas da faixa far (o RenderCuller as põe entre as candidatas sempre)
 

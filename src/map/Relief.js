@@ -39,6 +39,14 @@ const Relief = {
 		o._gl = o._gl === undefined ? t : o._gl + (t - o._gl) * k;
 		return o._gl;
 	},
+	// Writes the normal of the terrain at (x, z) into N[o..o+2] (left as it is where the ground is level): the light of the sun on the hills.
+	tilt(N, o, x, z) {
+		if (!this.on || !WorldMap.inWorld(x, z)) return;
+		const g = WorldMap.gradient(x, z);
+		if (!g) return;
+		const k = Config.relief.scale, gx = g[0] * k, gz = g[1] * k, l = 1 / Math.hypot(gx, 1, gz);
+		N[o] = -gx * l; N[o + 1] = l; N[o + 2] = -gz * l;
+	},
 	slope(x, z, dx, dz) {
 		if (!this.on) return 0;
 		const e = 1.5;
@@ -55,12 +63,12 @@ const Relief = {
 // ============================================================================
 const GroundLift = {
 	CELL: 1, g: null, nx: 0, nz: 0, x0: 0, z0: 0,
-	RE: /^(world_(sidewalk|open_|blend_|road|asphalt)|calcadao)/,
+	RE: /^world_(sidewalk|open_|blend_|road|asphalt|sett)/,
 	// ESTRUTURAS onde se pisa (o pé não afunda em nada — só no mar): meio-fio, acabamentos (degraus, lombadas, decks, plataformas,
 	// canteiros baixos), lajes e pisos dos prédios, quintais, faixas. Delas só entram as faces viradas para CIMA e baixas o bastante para
 	// subir andando (STEP acima do terreno): o telhado, a copa e o que fica acima da cabeça não viram chão. Água, vegetação e lavoura,
 	// não (o mar e o lago seguem molhando o pé).
-	STRUCT: /^world_(curb|trim|xtrim|btrim|broad|bsidewalk|yard_|xroad|zebra|shop\d*@|walls_|decal)/,
+	STRUCT: /^world_(curb|trim|xtrim|btrim|broad|bsidewalk|yard_|xroad|gutter|shop\d*@|walls_|decal)/,
 	STEP: 0.6,
 	_init() {
 		const W = Config.world; this.x0 = W.minX; this.z0 = W.minZ;

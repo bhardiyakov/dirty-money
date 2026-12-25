@@ -51,7 +51,7 @@ async function webgl(ctx, c) {
         const std = game.scene.materials.filter((m) => m.getClassName() === 'StandardMaterial');
         const without = std.filter((m) => !m.pluginManager || !m.pluginManager.getPlugin('SurfaceLook')).length;
         const F = SurfaceLook.frame, on = [], W = (n) => SurfaceLook.family(n);
-        for (const n of ['road', 'blend_road', 'terrain', 'blend_earth', 'earth']) on.push([n, W(n).gloss]);
+        for (const n of ['asphalt', 'blend_asphalt', 'terrain', 'blend_earth', 'earth']) on.push([n, W(n).gloss]);
         return { n: std.length, without, sun: F.sunColor.x, sky: F.sunColor.w, wet: F.zenith.w, on, night: FilmPost.exposure(1), day: FilmPost.exposure(0) };
     });
     c.ok(s.without === 0, `todo material padrão tem o mesmo bloco de uniforms (${s.n} materiais)`);
