@@ -1,4 +1,4 @@
-// GERADO de src/water/waterShader.ts (sha1 68c643863e92e25eb75e732087e954468872f6c1) por `npm run build:water`. Não edite: mude o .ts e recompile.
+// GERADO de src/water/waterShader.ts (sha1 9d7f81c74091052f74f8cc2ea2c482be2c5c6c04) por `npm run build:water`. Não edite: mude o .ts e recompile.
 // ============================================================================
 // WaterShader: o GLSL da água perto da câmera (a malha do WaterSystem). Mar, orla e água doce no mesmo material.
 //
@@ -81,7 +81,7 @@ const WaterShader = {
             ${SeaShading.mask(M)}${SeaShading.waves('uniform')}
             ${WaterMath.profileGlsl()}
             ${WaterMath.beyondGlsl()}
-            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) { return 0.0; } float surfBlur(float foot) { return 0.0; }'}
+            ${typeof Water !== 'undefined' ? Water.surfGlsl() : 'float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) { return 0.0; } float surfBlur(float foot) { return 0.0; } float foamTone(vec2 q, float foot) { return 1.0; }'}
             // marolas curtas: inclinação (x, z) de cinco ondinhas, com o passo entortado por ruído para não virar grade
             vec2 ripples(vec2 p, float fp) {
                 vec2 r = vec2(0.0);
@@ -153,7 +153,7 @@ const WaterShader = {
                 float froth = max(contact * 0.8, crest * 0.8);
                 if (froth > 0.01) foam = max(foam, froth * smoothstep(1.0 - froth, 1.3 - froth, mix(0.6 * wLace(vPos.xz * 2.1, surf.x) + 0.6 * wNoise(vPos.xz * 7.0), 0.56, surfBlur(fp))));
                 foam = clamp(foam * optics.z, 0.0, 1.0);
-                vec3 foamC = vec3(0.96, 0.98, 0.98) * seaLight.rgb;
+                vec3 foamC = vec3(0.96, 0.98, 0.98) * seaLight.rgb * (foam > 0.0 ? foamTone(vPos.xz, fp) : 1.0);
 
                 vec3 night = vec3(0.0);
                 if (nightP.w > 0.0) {                                             // postes, janelas e faróis num rastro para a câmera

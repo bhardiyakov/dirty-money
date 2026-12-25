@@ -234,17 +234,30 @@ const Water = {
             }
             // 1: the lace is smaller than the pixel, one sees its mean instead of a sparkle
             float surfBlur(float foot) { return smoothstep(0.2, 0.9, foot); }
-            float foamTex(vec2 q, float ph) { return 0.55 * wLace(q * 0.85, ph) + 0.3 * wLace(q * 2.4 + 7.3, ph + 0.37) + 0.15 * wNoise(q * 6.0); }
+            // The lace of the foam, 0..1 (mean FOAM_MEAN): bent strands made of smaller bubbles.
+            const float FOAM_MEAN = 0.35;
+            float foamTex(vec2 q, float ph) {
+                vec2 bend = vec2(wNoise(q * 1.7), wNoise(q * 1.7 + 19.0)) * 0.7;
+                float fine = wLace(q * 3.1 + 7.3, ph + 0.37);
+                return wLace(q * 0.85 + bend, ph) * (0.5 + 0.35 * fine) + 0.15 * fine;
+            }
+            // How much of the water a foam of density rho hides: thin, soft strands one sees through, which grow until they close into a white
+            // mass. pw: how soft their edge is.
+            float foamVeil(float rho, float tex, float pw) { return smoothstep(1.0 - pw - rho, 1.0 + pw - rho, tex) * mix(0.35, 1.0, smoothstep(0.1, 1.0, rho)); }
+            // The bubbles of the mass: how light it is at q.
+            float foamTone(vec2 q, float foot) { return 1.0 - 0.3 * mix(wNoise(q * 9.0) * wNoise(q * 3.7 + 5.0), 0.25, surfBlur(foot * 3.0)); }
+            // The torn edge of a front: how far (m) it runs ahead or stays behind at q.
+            float surfRag(vec2 q, float foot) { return ((wNoise(q * 2.1) - 0.5) * 0.36 + (wNoise(q * 6.3) - 0.5) * 0.14) * (1.0 - surfBlur(foot)); }
             vec3 surfWave(float ph, float which, float M) {
                 float Rm = (1.5 + 0.8 * min(M, 2.0)) * (0.78 + 0.42 * wHash(vec2(which, 3.1))), up = 0.3;
                 return vec3(Rm, ph < up ? Rm * (1.0 - (1.0 - ph / up) * (1.0 - ph / up)) : Rm * (1.0 - smoothstep(0.0, 1.0, (ph - up) / (1.0 - up))), 1.0 - smoothstep(up, up + 0.28, ph));
             }
             // foot: metres per pixel. A front thinner than the pixel is drawn as wide as it and that much paler, or seen from high up it broke into dots.
             float surfRho(vec2 q, float s, float ph, vec3 w, float M, float foot) {
-                float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0), rho = 0.0, e = 0.7 * foot;
+                float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0), rho = 0.0, e = 0.7 * foot, rag = surfRag(q, foot);
                 for (int n = 0; n < 3; n++) {                                                     // as vagas da arrebentação
-                    float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos;
-                    float b = smoothstep(-0.07 - e, 0.03 + e, xk) * exp(-max(xk, 0.0) / (0.45 + 0.3 * fn));
+                    float fn = float(n), pos = (fn + 1.0 - ph) * 2.4, xk = s - pos + rag;
+                    float b = smoothstep(-0.07 - e, 0.03 + e, xk) * exp(-max(xk, 0.0) / (0.8 + 0.3 * fn));
                     float edge = smoothstep(-0.08 - e, e, xk) * (1.0 - smoothstep(0.1, 0.24 + e, xk)) * smoothstep(0.7, 0.84, brk) * 0.2 / (0.2 + e);      // frente da vaga: branca e cheia
                     rho = max(rho, (b * (1.15 - 0.2 * fn) + 1.6 * edge) * (1.0 - smoothstep(4.4, 7.3, pos)));
                 }
@@ -259,8 +272,8 @@ const Water = {
         return `${this._foamGlsl()}
             float surfFoam(vec2 q, float s, float ph, float which, float M, float foot) {
                 if (s > 14.0) return 0.0;                                       // (além da última vaga)
-                float rho = surfRho(q, s, ph, surfWave(ph, which, M), M, foot), blur = surfBlur(foot), pw = mix(0.07, 0.5, blur);
-                return rho > 0.004 ? smoothstep(1.0 - pw - rho, 1.0 + pw - rho, mix(foamTex(q, ph), 0.447, blur)) * (0.8 + 0.2 * min(1.0, rho * 1.5)) : 0.0;
+                float rho = surfRho(q, s, ph, surfWave(ph, which, M), M, foot), blur = surfBlur(foot);
+                return rho > 0.004 ? foamVeil(rho, mix(foamTex(q, ph), FOAM_MEAN, blur), mix(0.2, 0.5, blur)) : 0.0;
             }`;
     },
 
@@ -423,7 +436,7 @@ const Water = {
                 vec3 w = surfWave(ph, floor(clk.b * 255.0 + 0.5), M);
                 float Rm = w.x, reach = w.y, upk = w.z, up = 0.3;
                 float brk = 0.68 + 0.32 * wNoise(q * 0.09 + 3.0);
-                float foot = wSmooth > 0.5 ? wFoot(q) : 0.0, blur = surfBlur(foot), pw = mix(0.07, 0.5, blur);
+                float foot = wSmooth > 0.5 ? wFoot(q) : 0.0, blur = surfBlur(foot);
                 float rho = 0.0;
                 vec3 col;
                 if (sb <= 0.0) {
@@ -432,7 +445,7 @@ const Water = {
                     vec3 g = ground * (1.0 - ${S3 ? '0.18' : '0.25'} * wet * wet);
                     float a = 1.0 - smoothstep(reach - 0.6, reach + 0.04, Lb);                        // lâmina d'água: some (transparente) na ponta
                     col = mix(g, ${S3 ? 'g * vec3(0.90, 0.97, 0.95) + 0.01' : 'shallow'}, min(1.0, a * (1.0 - 0.38 * smoothstep(0.0, Rm, Lb)) + 0.15 * (1.0 - smoothstep(0.0, 0.8, Lb))));    // (= o lado do mar em s = 0)
-                    float x = reach - L;                                                              // > 0: atrás da ponta, dentro d'água
+                    float x = reach - L + surfRag(q, foot) * 0.5;                                     // > 0: atrás da ponta, dentro d'água
                     rho = smoothstep(-0.06, 0.04, x) * exp(-max(x, 0.0) / 0.55) * (0.3 + 0.95 * upk);
                     rho += 1.6 * upk * smoothstep(-0.06, 0.0, x) * (1.0 - smoothstep(0.08, 0.2, x)) * smoothstep(0.7, 0.84, brk);      // a borda da ponta, cheia (com falhas)
                     float pk = 1.0 - smoothstep(0.0, 0.17, abs(L - Rm * 0.97));                       // o fio do ponto mais alto
@@ -445,10 +458,9 @@ const Water = {
                     col = mix(sea, sh, min(1.0, k * 0.85 + 0.15 * (1.0 - smoothstep(0.0, 0.8, sb))));
                     rho = surfRho(q, s, ph, w, M, foot);
                 }
-                float tex = rho > 0.004 ? mix(foamTex(q, ph), 0.447, blur) : 0.0;
-                float foam = wStep(1.0 - rho, tex, pw) * (0.8 + 0.2 * min(1.0, rho * 1.5));         // rala = só os fios mais fortes da renda
-                wFoam = clamp(foam, 0.0, 1.0) * 0.97;
-                return mix(col, foamC, wFoam);
+                float tex = rho > 0.004 ? mix(foamTex(q, ph), FOAM_MEAN, blur) : 0.0;
+                wFoam = foamVeil(rho, tex, wSmooth > 0.5 ? mix(0.2, 0.5, blur) : 0.001) * 0.97;       // rala = só os fios mais fortes da renda
+                return mix(col, foamC * (wFoam > 0.0 ? foamTone(q, foot) : 1.0), wFoam);
             }`;
         return class WaterPlugin extends BABYLON.MaterialPluginBase {
             constructor(material, mode) {
