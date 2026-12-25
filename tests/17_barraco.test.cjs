@@ -14,7 +14,7 @@ module.exports = {
                 inside: !!(Interiors.active && Interiors.active.shop.safehouse), area: S.W * S.D, inRoom,
                 cash: inv.cash, clean: inv.clean, bank: Banks.account,
                 guns: Object.keys(inv.weapons).filter((k) => k !== 'fists' && inv.weapons[k].owned),
-                fridge: game.stash.boxes.fridge, spare: Outfit.STARTER.filter((id) => Outfit.owned.has(id) && !Object.values(Outfit.worn).includes(id)).length,
+                fridge: game.stash.boxes.fridge, spare: [...Outfit.owned].filter((id) => !Object.values(Outfit.worn).includes(id)).length,
                 uses: S.furniture.filter((q) => q.use).map((q) => q.use).sort().join(','), wardrobe: !!f('wardrobe'),
             };
         });
