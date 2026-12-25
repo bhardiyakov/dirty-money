@@ -120,7 +120,9 @@ que está bem embaixo também está longe), escalados pelo nível gráfico (0,75
   próxima varredura (a cada 2 s, só se a lista da cena mudou de tamanho).
 - **Sem *pop-in* duro**: o mapa de longe fica escondido **dentro** do detalhe — o chão 2,6 m abaixo do de verdade, a caixa do prédio
   0,6 m para dentro das paredes e 0,5 m abaixo do telhado. Onde o detalhe está à mostra ele cobre a caixa (sem z-fighting), onde saiu
-  a caixa já estava lá. O pedaço do mapa de longe liga um pouco antes (98% do raio) de o detalhe sair. Toda borda tem histerese de 8%.
+  a caixa já estava lá. (A menos de metade do raio das camadas grandes, onde o prédio de verdade está sempre desenhado, a caixa sai do
+  caminho: vista exatamente de lado, uma parede dela virava uma lâmina de 2 pixels que vazava pelo muro da frente, um fio claro tracejado.)
+  O pedaço do mapa de longe liga um pouco antes (98% do raio) de o detalhe sair. Toda borda tem histerese de 8%.
   Na distância da troca a névoa já está pela metade.
 - **Montado em fatias** logo depois da carga (`Config.lod.buildMs` = 3 ms por quadro — o horizonte do chão também usa o mapa de longe,
   ver `docs/camera-perspectiva.md`); enquanto não fica pronto, a camada média não sai (o raio "big" fica infinito).

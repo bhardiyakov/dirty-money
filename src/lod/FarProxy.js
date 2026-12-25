@@ -409,7 +409,9 @@ class FarProxy {
 					return {
 						CUSTOM_VERTEX_DEFINITIONS: '#ifdef FARFAC\nattribute vec4 ffA;\nvarying vec4 vFfA;\n#endif',
 						// o chão grosso além do terreno carregado: do mínimo da vizinhança (escondido) até o relevo de verdade
-						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\nif (ffA.w < -11.5 && ffA.w > -12.5 && ffA.z < 0.5) positionUpdated.xz += ffA.xy * smoothstep(ffP.w * 0.85, ffP.w, length(positionUpdated.xz - ffL.xz));\n#endif',
+						// (a building close by, where the real one is drawn for certain: out of the way. Inside the walls it could still be seen: a side of it that
+						// lines up with the eye is a sliver two pixels wide, whose depth between the samples falls in front of the wall)
+						CUSTOM_VERTEX_UPDATE_POSITION: '#ifdef FARFAC\nif ((ffA.w > 0.5 || ffA.w < -10.5) && length(positionUpdated.xz - ffL.xz) < ffP.w * 0.5) positionUpdated.y -= 5000.0;\nif (ffA.w < -0.5 && ffA.w > -5.0) positionUpdated.y += (ffA.x + (ffA.w > -1.5 ? ffA.z : 0.0)) * smoothstep(ffL.w, ffL.w * 1.35, length(positionUpdated.xz - ffL.xz));\nif (ffA.w < -11.5 && ffA.w > -12.5 && ffA.z < 0.5) positionUpdated.xz += ffA.xy * smoothstep(ffP.w * 0.85, ffP.w, length(positionUpdated.xz - ffL.xz));\n#endif',
 						CUSTOM_VERTEX_MAIN_END: '#ifdef FARFAC\nvFfA = ffA;\n#endif',
 					};
 				}
