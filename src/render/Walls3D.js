@@ -94,11 +94,12 @@ const Walls3D = {
         house3:   { fam: 'plaster', win: 'shut', gr: 'door', w: [0.32, 0.68, 0.3, 0.8], pal: ['#b4d0ae', '#bcd6b6', '#aac8a4'], trim: '#f6faf0', acc: '#7a3b3b', flower: 0.12, wear: 0.3 },
         modern0:  { fam: 'plaster', win: 'slide', gr: 'garage', bay: 3.5, w: [0.1, 0.9, 0.26, 0.82], pal: ['#f4f4f2', '#ecebe6', '#e6e8ea'], trim: '#3a3c40', acc: '#8a6a48', ac: 0.15, wear: 0.15, sill: 0, brise: 1, pipe: 0, canopy: 0.6 },
         modern1:  { fam: 'plaster', win: 'slide', gr: 'garage', bay: 3.5, w: [0.1, 0.9, 0.26, 0.82], pal: ['#4a4d52', '#56595e', '#3f4246'], trim: '#1e2024', acc: '#9a7650', ac: 0.15, wear: 0.12, sill: 0, brise: 2, pipe: 0, canopy: 0.6 },
-        // LAGOA: o residencial de luxo (janelão do piso ao teto e a sacada em todo andar)
-        lux0:     { fam: 'plaster', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.07, 0.93, 0.06, 0.94], pal: ['#f2efe8', '#efebe2'], trim: '#5a6670', glass: '#3a5a72', balc: 1, rail: 'glass', depth: 1.2, sill: 0, wear: 0.08, slab: 1, pipe: 0, canopy: 0 },
-        lux1:     { fam: 'granite', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.07, 0.93, 0.06, 0.94], pal: ['#cbbfa8', '#c2b59c'], trim: '#4a4c50', glass: '#2f4a5e', balc: 1, rail: 'glass', depth: 1.2, sill: 0, wear: 0.06, pipe: 0, canopy: 0 },
-        lux2:     { fam: 'plaster', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.07, 0.93, 0.06, 0.94], pal: ['#d9dcdf', '#d2d6da'], trim: '#5a646e', glass: '#354b5c', balc: 1, rail: 'glass', depth: 1.2, sill: 0, wear: 0.08, slab: 1, pipe: 0, canopy: 0 },
-        lux3:     { fam: 'granite', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.07, 0.93, 0.06, 0.94], pal: ['#7d746a', '#867c70'], trim: '#3a3c40', glass: '#2b3d4c', balc: 1, rail: 'iron', depth: 1.2, sill: 0, wear: 0.06, pipe: 0, canopy: 0 },
+        // LAGOA: the ring of towers round it. White, cream and sand, as in the photos of the Lagoa (one dark tower in twenty): the veranda all
+        // along each floor behind a masonry parapet (the seventies) or a glass one (now), or windows in a wall of tiles or stone and a column of verandas
+        lux0:     { fam: 'plaster', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.14, 0.86, 0.06, 0.84], pal: ['#f0ece2', '#e9e4d8', '#e3e3de'], trim: '#8a9094', glass: '#3c4b57', balc: 1, rail: 'wall', depth: 1.2, sill: 0, wear: 0.14, slab: 1, pipe: 0, canopy: 0 },
+        lux1:     { fam: 'pastilha', win: 'slide', gr: 'block', bay: 3, w: [0.16, 0.84, 0.3, 0.8], pal: ['#ddd0b8', '#d2c3a8', '#e4dac6'], acc: '#a8967a', trim: '#e2dccf', glass: '#3a4854', balc: 0.34, rail: 'glass', depth: 1.1, sill: 1, wear: 0.16, slab: 1, ac: 0.1, pipe: 0, canopy: 0, pod: 1 },
+        lux2:     { fam: 'plaster', win: 'tall', gr: 'lobby', bay: 3.2, w: [0.14, 0.86, 0.06, 0.84], pal: ['#e7e7e3', '#dcdedd', '#ece8de'], trim: '#6a737a', glass: '#40505c', balc: 1, rail: 'glass', depth: 1.2, sill: 0, wear: 0.08, slab: 1, pipe: 0, canopy: 0 },
+        lux3:     { fam: 'granite', win: 'slide', gr: 'block', bay: 3.2, w: [0.14, 0.86, 0.3, 0.82], pal: ['#cfc2ad', '#c2b39c', '#d8cebc', '#c9c4ba', '#857a6d'], acc: '#6e655a', trim: '#5a5650', glass: '#33414c', balc: 0.34, rail: 'wall', depth: 1, sill: 0, wear: 0.06, pipe: 0, canopy: 0, pod: 1 },
         // GALPÕES: chapa ondulada (também o celeiro e a madeira do campo)
         metal0:   { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#8d9aa6', '#84919d', '#96a2ad'], trim: '#4a5560', glass: '#27323d', occ: 'office', sill: 0, wear: 0.5, pipe: 0.2, canopy: 0 },
         metal1:   { fam: 'metal', win: 'shed', gr: 'garage', w: [0.06, 0.94, 0.62, 0.86], pal: ['#b9a98e', '#b0a086', '#c2b296'], trim: '#5a5040', glass: '#27323d', occ: 'office', sill: 0, wear: 0.6, pipe: 0.2, canopy: 0 },
@@ -154,7 +155,7 @@ const Walls3D = {
 
     // as chaves de compilação de um estilo (o que o shader dele inclui)
     FLAGS0: { W3WG: false, W3WB: false, W3WW: false, W3WS: false, W3WO: false, W3WT: false, W3WC: false, W3WL: false, W3WR: false, W3WH: false, W3WK: false, W3WX: false, W3WD: false,
-        W3MIX: false, W3D1: false, W3D2: false, W3D3: false, W3D4: false, W3D5: false, W3PIL: false, W3TAG: false, W3AC: false, W3SILL: false, W3LINT: false, W3OFF: false, W3POD: false, W3SLAB: false },
+        W3MIX: false, W3D1: false, W3D2: false, W3D3: false, W3D4: false, W3D5: false, W3PIL: false, W3TAG: false, W3AC: false, W3SILL: false, W3LINT: false, W3OFF: false, W3POD: false, W3SLAB: false, W3BALC: false },
     flags(st) {
         const W = st.winId === 12 ? [1, 2, 3, 8, 14] : [st.winId], N = { 1: 'W3WG', 2: 'W3WB', 3: 'W3WW', 4: 'W3WS', 5: 'W3WO', 6: 'W3WT', 7: 'W3WC', 8: 'W3WL', 9: 'W3WR', 10: 'W3WH', 11: 'W3WK', 13: 'W3WX', 14: 'W3WD' };
         const D = { 0: [], 1: [1], 2: [2], 3: [4], 4: [5, 1], 5: [1, 3, 2], 6: [4, 5] }[st.grId] || [], F = {};
@@ -162,7 +163,7 @@ const Walls3D = {
         for (const k of D) F['W3D' + k] = true;
         F.W3MIX = st.winId === 12; F.W3PIL = !!st.pil && (st.famId === 2 || st.famId === 3); F.W3TAG = st.tag > 0; F.W3AC = st.ac > 0;
         F.W3SILL = !!st.sill; F.W3LINT = !!st.lintel; F.W3OFF = st.occ === 'office';
-        F.W3POD = !!st.pod; F.W3SLAB = !!st.slab && (st.famId === 1 || st.famId === 11);
+        F.W3POD = !!st.pod; F.W3SLAB = !!st.slab && (st.famId === 1 || st.famId === 11); F.W3BALC = st.balc > 0;
         return F;
     },
     style(key) {
@@ -384,6 +385,7 @@ const Walls3D = {
         if (!force && B.last && hypot(P.x - B.last.x, P.y - B.last.y, P.z - B.last.z) < 2.5 && (cut === B.last.cut || Math.abs(cut - B.last.cut) < 4)) return;
         B.last = { x: P.x, y: P.y, z: P.z, cut };
         const k = this.lodScale, NEAR = this.LOD.near * k, MID = this.LOD.mid * k, FAR = Math.min(this.LOD.far * k, cut), R = this.BUCKET * 0.72;
+        this.reach = this.minimal || Config.perf.minimal ? 0 : FAR;
         let changed = force;
         for (const b of B.buckets) {
             const yc = Math.max(b.y0, Math.min(b.y1, P.y)), d = Math.max(0, hypot(b.cx - P.x, yc - P.y, b.cz - P.z) - R);
@@ -459,11 +461,17 @@ const Walls3D = {
         if (st.brise === 2) for (let i = 0; i <= F.n; i++) put('box', this._mx(F, i * bw, yb + F.H / 2, 0, 0.12 * T, F.H, 0.55), thin(st.accRGB), 0);
         if (st.brise === 1) for (let j = 0; j < F.floors; j++) if (j >= (F.hid[0] || 0)) put('box', this._mx(F, F.L / 2, yb + j * FH + st.w[3] * FH + 0.12, 0, F.L, 0.07 * T, 0.7), thin(st.accRGB), 0);
         // sacada em todo andar (luxo): a laje e o guarda-corpo correm o lado inteiro
-        const fullBalc = st.balc >= 1, D = st.depth;
+        const fullBalc = st.balc >= 1, D = st.depth, whole = band === 2 && st.rail !== 'iron';
         if (fullBalc) for (let j = 1; j < F.floors; j++) {
             const y = yb + j * FH;
+            if (whole) { this._tray(F, F.L / 2, F.L, y, D, st, put); continue; }
             put('box', this._mx(F, F.L / 2, y - 0.08 * T, 0, F.L, 0.16 * T, D), thin(white), 0);
             this._rail(F, F.L / 2, F.L, y, D, st, put, band);
+        }
+        if (whole && !fullBalc && st.balc > 0) for (let i = 0; i < F.n; i++) {
+            if (ih(i + 7, 36, k + 5) >= st.balc) continue;
+            const s = (i + (st.w[0] + st.w[1]) / 2) * bw, w = Math.min(bw - 0.1, (st.w[1] - st.w[0]) * bw + 1);
+            for (let j = Math.max(1, F.hid[i]); j < F.floors; j++) this._tray(F, s, w, yb + j * FH, D, st, put);
         }
         if (band === 2) return;
         // cano de descida (um por lado, numa junta de baias)
@@ -517,15 +525,19 @@ const Walls3D = {
             }
         }
     },
+    // The colour of a parapet, by kind (the shader paints the same ones on the wall beyond the reach of the pieces).
+    RAIL: { glass: [0.66, 0.71, 0.71], wall: [0.86, 0.84, 0.8], iron: [0.16, 0.16, 0.17] },
+    // From afar a whole balcony is one piece, from the bottom of its slab to the top of its parapet.
+    _tray(F, s, w, y, D, st, put) { put('tray', this._mx(F, s, y + 0.42, 0, w, 1.12, D), this.RAIL[st.rail], st.rail === 'glass' ? 4 : 0); },
     // o guarda-corpo da sacada: frente e os dois lados (vidro, grade de ferro ou mureta de alvenaria)
     _rail(F, s, w, y, D, st, put, band) {
         // (o ferro da faixa do meio em diante: barras de 2 cm não cabem no pixel — fica o corrimão, que é o que se vê)
         if (st.rail === 'iron' && band > 0) {
-            if (band === 1) put('box', this._mx(F, s, y + 1.0, D - 0.05, w, 0.05, 0.05), [0.16, 0.16, 0.17], 0);
+            if (band === 1) put('box', this._mx(F, s, y + 1.0, D - 0.05, w, 0.05, 0.05), this.RAIL.iron, 0);
             return;
         }
         const kind = st.rail === 'iron' ? 'grid' : 'panel', code = st.rail === 'glass' ? 4 : st.rail === 'iron' ? 6 : 0;
-        const col = st.rail === 'glass' ? [0.66, 0.71, 0.71] : st.rail === 'iron' ? [0.16, 0.16, 0.17] : [0.86, 0.84, 0.8];
+        const col = this.RAIL[st.rail];
         const t = st.rail === 'wall' ? 0.12 : 0.035, hh = st.rail === 'wall' ? 0.95 : 1.0;
         put(kind, this._mx(F, s, y + hh / 2, D - t / 2, w, hh, t), col, code);
         for (const sx of [-1, 1]) put(kind, this._mxSide(F, s + sx * (w / 2 - t / 2), y + hh / 2, D / 2, D, hh, t), col, code);
@@ -584,6 +596,11 @@ const Walls3D = {
         },
         // caixa encostada na parede (peitoril, verga, veneziana, laje da sacada, marquise, brise, floreira…): z de -1 (frente) a 0
         box(g, W) { W._box(g, -0.5, -0.5, -1, 0.5, 0.5, 0, [1, 1, 1], 'ftblr'); },
+        // a balcony in one piece: the outside of the parapet and of the slab, and the floor inside, in the shade
+        tray(g, W) {
+            W._box(g, -0.5, -0.5, -1, 0.5, 0.5, 0, [1, 1, 1], 'fblr');
+            W._q(g, [-0.5, -0.375, -1], [0.5, -0.375, -1], [0.5, -0.375, 0], [-0.5, -0.375, 0], [0, 1, 0], [0.8, 0.8, 0.8]);
+        },
         // placa solta (guarda-corpo de vidro ou mureta): os dois lados
         panel(g, W) { W._box(g, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, [1, 1, 1], 'fktlr'); },
         // grade de ferro (o shader recorta as barras)
@@ -719,6 +736,7 @@ const Walls3D = {
         P.set([...st.mat2RGB, st.cover], 20);
         P.set([st.slab, st.pil, st.half, st.occ === 'office' ? 1 : 0], 24);
         P.set([st.sill, st.lintel, st.acFloor, st.tag], 28);
+        P.set([st.balc, st.depth, st.rail === 'glass' ? 2 : st.rail === 'wall' ? 1 : 0], 32);
         new this._cls(m, P, st);
         return m;
     },
@@ -839,7 +857,7 @@ const Walls3D = {
                 d.W3NOWIN = !!(Walls3D._dbgOff && Walls3D._dbgOff.includes('W3NOWIN'));
             }
             getUniforms() {
-                const N = ['wfA', 'wfW', 'wfT', 'wfG', 'wfS', 'wfM', 'wfP', 'wfQ', 'wfK'];
+                const N = ['wfA', 'wfW', 'wfT', 'wfG', 'wfS', 'wfM', 'wfP', 'wfQ', 'wfR', 'wfK'];
                 return { ubo: N.map((name) => ({ name, size: 4, type: 'vec4' })), fragment: N.map((n) => `uniform vec4 ${n};`).join('\n') };
             }
             bindForSubMesh(ub) {
@@ -848,6 +866,7 @@ const Walls3D = {
                 ub.updateFloat4('wfT', P[8], P[9], P[10], P[11]); ub.updateFloat4('wfG', P[12], P[13], P[14], P[15]);
                 ub.updateFloat4('wfS', P[16], P[17], P[18], P[19]); ub.updateFloat4('wfM', P[20], P[21], P[22], P[23]);
                 ub.updateFloat4('wfP', P[24], P[25], P[26], P[27]); ub.updateFloat4('wfQ', P[28], P[29], P[30], P[31]);
+                ub.updateFloat4('wfR', P[32], P[33], P[34], Walls3D.reach || 0);
                 ub.updateFloat4('wfK', s[0], s[1], 0, s[3] + 10 * Walls3D.shade);      // (z livre: o relógio aqui fazia todo material de fachada reenviar o bloco inteiro por quadro)
                 ub.setTexture('w3At', Walls3D._at);
             }
@@ -884,7 +903,10 @@ const Walls3D = {
 // (sem ponto e vírgula em comentário GLSL: o Babylon corta a linha ali — os comentários daqui ficam fora das strings)
 // wfA (material, janela, térreo, baia) · wfW (a janela) · wfT (moldura, desgaste) · wfG (vidro, ar) · wfS (2ª cor, grade) ·
 // wfM (argamassa/tijolo/viga, reboco) · wfP (laje, pilar, meia-parede, escritório) · wfQ (peitoril, verga, 1º andar do ar, pichação) ·
+// wfR (balconies: share of the columns, 1 = the whole floor; depth; parapet 0 iron, 1 masonry, 2 glass; how far their pieces are drawn) ·
 // wfK (noite, casas acesas, livre, escritórios acesos + 10·shade)
+// The balconies in the wall: the slab above shades what is behind it. Beyond the reach of the pieces the front of the parapet is painted
+// where the eye would see it: from the wall to the eye, the ray crosses the plane of the parapet at the point S.
 Walls3D.GLSL_DEFS = `
 #ifdef WALL3D
 varying vec2 wlUV;
@@ -1307,7 +1329,27 @@ if (wfK.w > 5.0) {
     }
     #endif
 #endif
+#if defined(W3BALC)
+    float hidden = 0.0;
+    {
+        float whole = step(0.99, wfR.x), x0 = 0.5 * (BAY - min(BAY - 0.1, (wfW.y - wfW.x) * BAY + 1.0));
+        float own = max(whole, step(w3i(ix + 7.0, 36.0, kk + 5.0), wfR.x) * w3cov(p.x, x0, BAY - x0, fa.x));
+        float shade = 1.0 - 0.36 * wfR.y * own * (1.0 - smoothstep(0.0, 1.9, 2.86 - p.y));
+        ao *= shade;
+        w3R *= shade;
+        float gone = wfR.z > 0.5 ? smoothstep(wfR.w - 14.0, wfR.w, length(vPositionW.xz - vEyePosition.xz)) : 0.0;
+        if (gone > 0.0) {
+            vec2 to = vec2(dot(viewDirectionW.xz, vec2(-normalW.z, normalW.x)), viewDirectionW.y);
+            vec2 S = U + to * wfR.y / (max(dot(normalW, viewDirectionW), 0.1) * sc);
+            float at = max(whole, step(w3i(floor(S.x) - kk * 128.0 + 7.0, 36.0, kk + 5.0), wfR.x) * w3cov(fract(S.x) * BAY, x0, BAY - x0, fa.x));
+            hidden = gone * at * step(0.95, S.y) * w3Box(S.y + 0.0467, 0.0, 0.3733, fa.y / 6.0);
+        }
+    }
+    baseColor.rgb = mix(col * ao, wfR.z > 1.5 ? vec3(0.65, 0.7, 0.7) : vec3(0.86, 0.84, 0.8), hidden);
+    w3R *= 1.0 - hidden;
+#else
     baseColor.rgb = col * ao;
+#endif
     w3E = w3R * (1.0 - wfK.x) * 0.6;
 
 #ifndef W3NONIGHT
@@ -1355,6 +1397,9 @@ if (wfK.w > 5.0) {
             float r = length(p - lp);
             w3N += vec3(1.0, 0.74, 0.42) * (2.2 * (1.0 - smoothstep(0.035, 0.06, r)) + 0.35 * exp(-r * r * 4.0));
         }
+#endif
+#if defined(W3BALC)
+        w3N *= 1.0 - hidden;
 #endif
         w3E += w3N * wfK.x;
     }

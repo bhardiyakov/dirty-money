@@ -64,6 +64,18 @@ module.exports = {
         const b2 = await bands();
         c.ok(b2.nearBad === 0 && b2.farBad === 0 && b2.nk !== b1.nk && b2.nearOk + b2.farOk > 20, `depois de andar, as faixas acompanham (${b2.nearOk} perto, ${b2.farOk} longe, ${b2.goneOk} além; os baldes de perto mudaram)`);
 
+        // de longe cada sacada é uma peça só (e o shader pinta a mureta além do alcance das peças)
+        const balc = await page.evaluate(() => {
+            const out = { n: 0, bad: 0, reach: Walls3D.reach, far: Walls3D.LOD.far * Walls3D.lodScale };
+            for (const b of Walls3D._built.buckets.filter((q) => q.faces.some((F) => F.st.balc > 0 && F.st.rail !== 'iron')).slice(0, 60)) {
+                const near = Walls3D._gen(b, 1).panel, far = Walls3D._gen(b, 2).tray, n = near ? near.n / 3 : 0;      // (de perto: a frente e os dois lados do guarda-corpo)
+                out.n += n; if (n !== (far ? far.n : 0)) out.bad++;
+            }
+            return out;
+        });
+        c.ok(balc.n > 100 && balc.bad === 0, `de longe as mesmas sacadas de perto, uma peça cada (${balc.n} sacadas, ${balc.bad} baldes diferentes)`);
+        c.ok(balc.reach > 0 && balc.reach <= balc.far, `o shader sabe até onde vão as peças (${balc.reach.toFixed(0)} de ${balc.far.toFixed(0)} u)`);
+
         // à noite as janelas acendem: o mesmo quadro com e sem a luz das janelas (a câmera de frente para um prédio do centro)
         const lum = await page.evaluate(() => {
             game.dayNight.hour = 21; game.dayNight.apply();
