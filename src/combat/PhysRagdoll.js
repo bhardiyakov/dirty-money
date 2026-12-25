@@ -35,6 +35,7 @@ const PhysRagdoll = {
 	RAG: 64,                        // bit de colisão dos pedaços (os carros usam 1 e 2, os barcos 4, as muretas 8, o chão do mar 16)
 	WORLD: 32,                      // o retalho de chão e os muros de cada corpo: só ele bate neles
 	live: new Set(),
+	now: 0,                                                                 // seconds played (Game._update)
 	stats: { started: 0, ended: 0, skipped: 0, maxLive: 0, lastWhy: '' },
 
 	// O boneco 3D deste ator (jogador ou NPC), se está à mostra com pose.
@@ -51,9 +52,9 @@ const PhysRagdoll = {
 		if (!this.on) return 'desligado';
 		const g = typeof Char3D !== 'undefined' && Char3D._game, scene = g && g.scene;
 		if (!g || !g.physics || !g.physics.ready || !scene || !scene.getPhysicsEngine || !scene.getPhysicsEngine()) return 'sem Havok';
-		// (corpos órfãos — o dono sumiu do mundo no meio do voo e ninguém mais chama o update —: fora, para não ocupar vaga nem simular à toa)
-		const now = performance.now();
-		for (const L of [...this.live]) if (now - L.lastT > 1500) L.dispose();
+		// (corpos órfãos — o dono sumiu do mundo no meio do voo e ninguém mais chama o update —: fora, para não ocupar vaga nem simular à toa.
+		//  Counted in time of the game: by the clock on the wall, a pause or a frame of 1.5 s took away a body that was still falling)
+		for (const L of [...this.live]) if (this.now - L.lastT > 1.5) L.dispose();
 		const C = this.C, low = (typeof Graphics !== 'undefined' && (Graphics.minimal || Graphics.level === 'low')) || (typeof TouchControls !== 'undefined' && TouchControls.active);
 		if (this.live.size >= (low ? C.maxLow || 2 : C.max || 6)) return 'orçamento';
 		if (!this.char3dOf(actor)) return 'sem boneco 3D';
@@ -272,7 +273,7 @@ PhysRagdoll.MASS_KEY = { pelvis: 'pelvis', torso: 'torso', head: 'head', uarmR: 
 class PhysRagdollInst {
 	constructor(scene, C3, rag) {
 		this.scene = scene; this.C3 = C3; this.rag = rag; this.actor = C3.actor;
-		this.t = 0; this.still = 0; this.grounded = false; this.done = false; this.lastT = performance.now();
+		this.t = 0; this.still = 0; this.grounded = false; this.done = false; this.lastT = PhysRagdoll.now;
 		this.hold = rag.kind === 'held'; this.pins = new Map();
 		const C = PhysRagdoll.C, B = C3._B, V3 = BABYLON.Vector3, Q = BABYLON.Quaternion, H = C.held || {};
 		const raw = (b) => C3.bodyPt(B[b * 12 + 3], B[b * 12 + 7], B[b * 12 + 11], new V3());
@@ -618,7 +619,7 @@ class PhysRagdollInst {
 	// A cada quadro (Ragdoll.update): o tempo, o chão, se parou. Devolve true quando terminou.
 	update(dt) {
 		if (this.done) return true;
-		this.t += dt; this.lastT = performance.now();
+		this.t += dt; this.lastT = PhysRagdoll.now;
 		const C = PhysRagdoll.C, pel = this.parts[0].node.position;
 		if (this.t > (C.carDelay || 0.15) && !this._cars) { this._cars = true; this._masks(); }
 		if (this.skipV && this.t > 0.5) this._unignore();

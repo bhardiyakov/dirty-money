@@ -62,6 +62,23 @@ module.exports = {
         c.ok(r.det, 'os ossos continuam rotações puras durante a física');
         c.ok(r.minGap > -0.05, `nenhuma peça entra no chão (folga mínima ${r.minGap.toFixed(2)} m)`);
 
+        // ------------------------------------------------------------------ o jogo congela no meio da queda
+        // (a pause, another tab, a frame of 2 s: with somebody else hit in it, the body in use was taken for an orphan and every frame after that failed)
+        const hang = await page.evaluate(() => {
+            const P = game.player, bodyOf = () => (P.rag && P.rag.phys ? P.rag.phys.parts.length : 0);
+            P.ragdoll({ dx: 1, dz: 0.3, power: 9 });
+            const before = bodyOf(), t0 = performance.now();
+            while (performance.now() - t0 < 1700);
+            PhysRagdoll.why(P.actor, P.position);
+            return { before, after: bodyOf() };
+        });
+        c.ok(hang.before > 0 && hang.after === hang.before, `um quadro de 1,7 s não tira o corpo de quem está caindo (${hang.before} → ${hang.after} peças)`);
+        // …and if the body does go away, he falls the rest of the way without one, and gets up
+        const lost = await page.evaluate(() => { const R = game.player.rag; if (!R || !R.phys) return false; R.phys.dispose(); return true; });
+        let up = false;
+        for (let i = 0; i < 40 && !up; i++) { await gameWait(page, 0.25, 100000); up = await page.evaluate(() => !game.player.rag); }
+        c.ok(lost && up, 'sem o corpo físico, ele termina a queda e levanta');
+
         // ------------------------------------------------------------------ um pedestre atropelado e morto
         // (os pedestres 3D ficam longe do centro: o jogador vai até o mais próximo)
         await page.evaluate(() => {

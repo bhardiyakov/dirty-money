@@ -153,6 +153,7 @@ class Ragdoll {
         if (this.done) return;
         const a = this.av.actor;
         this.t += dt;
+        if (this.phys && !this.phys.parts.length) this._lost();
         if (this.phys) {
             if (!this.landed && this.phys.grounded) this._touch();
             const end = this.phys.update(dt), pel = this.phys.pelvis(), hit = this.phys.blow;
@@ -234,6 +235,15 @@ class Ragdoll {
         this._applyVisual();
         const C3 = typeof PhysRagdoll !== 'undefined' && PhysRagdoll.char3dOf(a);
         if (C3) { C3._hd = this.heading; C3._hv = 0; }                     // (o boneco vai direto ao rumo novo, sem a mola do giro)
+    }
+
+    // The physical body was taken away while he was still in it: he falls the rest of the way, straight down, as who never had one.
+    _lost() {
+        const p = this.av.pos;
+        this.phys = null;
+        this.y = Relief.at(p.x, p.z) + this.h;
+        this.vx = this.vy = this.vz = 0;
+        this._drop(true);
     }
 
     _finish(dead) {

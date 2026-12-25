@@ -787,6 +787,7 @@ class Game {
 		this._slowTick();
 		AutoSave.update(this, dt);                                              // salvamento automático, quando der (player/AutoSave.js)
 		this._dt = dt;
+		PhysRagdoll.now += dt;
 		Rush.update(dt, this);
 		this._pollInput();
 		this.input.sprintTick(dt);                                              // impulso do sprint (a pé, nadando, pedalando): InputManager
