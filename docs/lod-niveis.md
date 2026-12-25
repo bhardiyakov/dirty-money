@@ -21,6 +21,9 @@ Os módulos são:
 - `src/lod/LodChunkGrid.js` é a grade da câmera: quadrados de 16 m com folga de 3 m. Cada vez que a câmera troca de quadrado, o `stamp` aumenta. Só então as separações por instância são refeitas. Com a câmera parada, nada é refeito.
 - `src/lod/ThinLodSplitter.js` separa as thin instances de um grupo por nível, uma a uma. Guarda o nível anterior de cada instância para a histerese. Escreve em buffers do chamador, reaproveitados entre separações, sem alocar nada.
 - `src/lod/ImpostorBank.js` cuida dos impostores. Cada tipo de asset tem uma foto (uma RenderTargetTexture renderizada uma vez), um material com `alphaCutOff` e uma malha de quads cruzados com thin instances. Isso dá um desenho por tipo no mundo inteiro.
+  - A luz do jogo cai por igual no impostor inteiro. Por isso a sombra que a planta faz nela mesma já vai na foto (`Trees3D._selfShade`): copa clara em cima e escura embaixo, tronco na sombra da copa. Sem ela a mata a 150 m tinha troncos creme e copas chapadas.
+  - As cópias menores da foto (mipmaps) são feitas em `_smaller`. Um tronco mais fino que o texel ocupa um texel inteiro, senão as copas ficam soltas no ar no alto dos morros. A média das cores é da luz, não do código da cor.
+  - O quad visto de lado some aos poucos. Ele aparecia como uma barra escura no meio da copa que o outro quad já mostra.
 
 ## Quem usa o quê
 
@@ -74,7 +77,8 @@ Quem segura a cidade acesa por igual são os pontos de luz de todos os postes (`
 
 As janelas acesas seguem uma curva própria em metros, igual em qualquer nível gráfico (não usa `LodLevels.scale`). Até `near` (45 m) a janela brilha inteira e nítida. De lá até `far` (1100 m) ela cai suavemente até `dim` (×0,32 do brilho) e ganha desfoque até `blur` (0,42). Assim as camadas de distância se separam: a quadra da frente brilha, a do meio fica mais suave e o fundo vira um brilho morno.
 
-- **Prédios de perto** (`WindowLights`, uniforme `winL`): a textura das janelas é lida com 5 amostras em cruz, que se abrem com a distância. Perto de `near` sai uma amostra só (custo zero).
+- **Prédios e lojas de perto** (`Walls3D`, `Shops3D`): o brilho das janelas e dos letreiros é multiplicado por `winFall(distância)`, a mesma curva escrita no shader por `WindowLights.fallGlsl()`.
+- **Fachadas pintadas** (`WindowLights`, uniforme `winL`, só com `?fachadas=2d` ou `?lojas=2d`): a textura das janelas é lida com 5 amostras em cruz, que se abrem com a distância. Perto de `near` sai uma amostra só (custo zero).
 - **Prédios distantes** (`FarWindows` em `CityLights`, uniforme `fwL`): as bordas das janelas procedurais deixam de ser `step` e viram `smoothstep`, com largura que cresce com a distância. O brilho cai com a mesma curva, então a troca do prédio de perto para a caixa distante não salta.
 
 Configurado em `Config.light.windowsLod`. `?janelalod=0` desliga para comparar.
