@@ -43,6 +43,11 @@ module.exports = {
             const styles = [...new Set(CityGrid.blocks.flatMap((b) => (b.lots || []).map((l) => l.roof)))].filter((k) => TileFactory.roofStyles[k]);
             out.roofs = styles.map((k) => { const a = FarProxy.roofLook(k), b = Roofs3D.colorOf(k); return { k, kind: a[1], d: Math.max(...a[0].map((v, i) => Math.abs(v - b[i]))) }; });
 
+            // THE GROUND: each kind of soil has the mean colour of the photo it is drawn with up close, the bare earth of the favelas too
+            const near2far = { sand: 'SAND', grass: 'GRASS', rock: 'ROCK', scrub: 'SCRUB', earth: 'FAVELA' }, favela = CityGrid.blocks.find((q) => q.district === 'favela');
+            out.soil = TerrainSplat.MEAN ? Object.entries(near2far).filter(([k, id]) => FarProxy.BIOME[WorldMap.B[id]].some((v, i) => Math.abs(v - TerrainSplat.MEAN[k][i]) > 0.01)).map(([k]) => k) : ['sem foto'];
+            if (favela && FarProxy.groundColor(favela).some((v, i) => Math.abs(v - TerrainSplat.MEAN.earth[i]) > 0.01)) out.soil.push('quadra da favela');
+
             // AS ÁRVORES: a mesma vista com 3 s de diferença, e com a malha trocada pelo impostor
             const W = E.getRenderWidth(), H = E.getRenderHeight(), real = performance.now.bind(performance), t0 = real(); let off = 0;
             const at = () => { cam.position.set(-1400, 3 + Relief.at(-1400, 370), 370); cam.setTarget(new BABYLON.Vector3(-1400, 6 + Relief.at(-1400, 462), 462)); };
@@ -66,6 +71,7 @@ module.exports = {
         c.ok(r.woods.woods > 20000 && r.woods.astray === 0, `a mata de longe só cresce onde há floresta, fora das ruas (${r.woods.woods} triângulos, ${r.woods.astray} fora do lugar)`);
         c.ok(r.coast.sea > 100 && r.coast.dry === 0, `depois da linha d'água o chão de longe segue por baixo do mar (${r.coast.sea} triângulos, ${r.coast.dry} à mostra)`);
         c.ok(r.roofs.length > 5 && r.roofs.every((k) => k.d < 0.001) && new Set(r.roofs.map((k) => k.kind)).size >= 3, `telhados de longe na cor dos de perto (${r.roofs.length} estilos)`);
+        c.ok(!r.soil.length, `o chão de longe tem a cor média da foto do de perto ${r.soil.join(', ')}`);
         c.ok(r.still.px > 2000 && r.still.moved <= r.still.px * 0.002, `árvores paradas: ${r.still.moved} de ${r.still.px} pixels mudaram em 3 s`);
         c.ok(Math.abs(r.near.lum - r.far.lum) < r.near.lum * 0.2, `o impostor tem o tom da árvore de perto (${r.near.lum.toFixed(0)} e ${r.far.lum.toFixed(0)})`);
         c.noErrors(errors, 'mapa de longe');

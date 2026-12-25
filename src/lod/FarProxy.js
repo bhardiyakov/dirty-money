@@ -106,7 +106,7 @@ class FarProxy {
 		// (com o chão de foto: a cor média da foto de cada tipo — de longe para perto o morro não muda de cor. A mata fica na cor das copas:
 		// de longe é delas que se vê, não do chão de folha seca)
 		const M = typeof TerrainSplat !== 'undefined' && TerrainSplat.MEAN;
-		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; }
+		if (M) { T[B.SAND] = M.sand; T[B.GRASS] = M.grass; T[B.ROCK] = M.rock; T[B.FAVELA] = M.earth; }
 		T[B.SCRUB] = M ? M.scrub : [0.5, 0.51, 0.3]; T[B.CITY] = [0.31, 0.32, 0.34]; T[B.RESORT] = M ? M.grass : [0.44, 0.58, 0.3];      // (TerrainBuilder._idFor: the lawns of the island are grass)
 	}
 	// O telhado de um estilo (TileFactory.roofStyles, a mesma cor de Roofs3D de perto — a do lote, se vier): [cor, KIND]
@@ -127,7 +127,7 @@ class FarProxy {
 		}
 	}
 	static groundColor(blk) {
-		if (blk.district === 'favela') return [0.55, 0.43, 0.32];
+		if (blk.district === 'favela') return FarProxy.BIOME ? FarProxy.BIOME[WorldMap.B.FAVELA] : [0.55, 0.43, 0.32];
 		if (!blk.open) return blk.ground === 'grass' ? [0.44, 0.52, 0.33] : [0.6, 0.59, 0.56];      // (calçada e gramado | calçada e pátio)
 		const g = String(blk.ground || '');
 		if (/praia|areia|sand/.test(g)) return [0.86, 0.79, 0.6];
