@@ -37,7 +37,7 @@ const GraphicsMenu = {
 			{ k: 'bloom', icon: '✨', label: 'Brilho das luzes', hint: 'o halo de faróis, postes e do sol (3 passadas a mais na tela)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().bloom, live: true,
 				apply: (v) => { Config.perf.bloom = v; if (typeof Lighting !== 'undefined' && Lighting.setBloom) Lighting.setBloom(v); } },
-			{ k: 'photo', icon: '📷', label: 'Cor de foto', hint: 'as cores de uma foto de rua do Rio: cinza neutro, verde apagado, céu claro — desligado, a cidade fica mais colorida (não pesa)',
+			{ k: 'photo', icon: '📸', label: 'Cor de foto', hint: 'as cores de uma foto de rua do Rio: cinza neutro, verde apagado, céu claro — desligado, a cidade fica mais colorida (não pesa)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().photo, live: true, apply: (v) => { Config.perf.photo = v; } },
 			typeof Sea !== 'undefined' && Sea.on ? { k: 'water', icon: '🌊', label: 'Refração da água', hint: 'o fundo e o corpo entortados pelas ondas (redesenha só o que está na água, em meia resolução)',
 				C: () => ['auto', true, false], name: onoff, base: () => B().waterRefract, live: true,
