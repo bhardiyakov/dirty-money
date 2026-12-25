@@ -50,9 +50,11 @@ module.exports = {
         c.eq(q.car, null, 'atropelamento/explosão: ninguém revida');
 
         // 3) no jogo: o jogador bate e o pedestre revida com o que tem
+        // (only who is drawn with these weapons: the shop clerks have no knife, bat or gun, and fight with their hands)
+        await page.evaluate(() => { window.__arms = (m) => Temper.has(m, 'knife') && Temper.has(m, Temper.of(m).sex === 'f' ? 'bat' : 'pistol'); });
         const scene = (rr, ww, kind, sex = 'm') => page.evaluate(([rr, ww, kind, sex]) => {
             const pl = game.player, P = pl.position;
-            const n = game.npcManager.npcs.find((m) => m.alive && !m.rag && !m.free && m.index >= 0 && !m._rage && m.state === 'WANDER' && Temper.typeOf(m) && Temper.of(m).sex === sex && !Temper.of(m).old && !m.__used);
+            const n = game.npcManager.npcs.find((m) => m.alive && !m.rag && !m.free && m.index >= 0 && !m._rage && m.state === 'WANDER' && Temper.typeOf(m) && Temper.of(m).sex === sex && !Temper.of(m).old && !m.__used && __arms(m));
             if (!n) return null;
             n.__used = true;
             const p = game.nav.closestPoint(new BABYLON.Vector3(P.x + 1.6, 0, P.z));
@@ -75,7 +77,7 @@ module.exports = {
         }
         if (r.menWeapons) {                                                      // atirou NA DIREÇÃO dele (sem acertar): também é ataque com arma
             const sh = await page.evaluate(() => {
-                const P = game.player.position, n = game.npcManager.npcs.find((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER' && Temper.typeOf(m) && Temper.of(m).sex === 'm' && !Temper.of(m).old && !m.__used);
+                const P = game.player.position, n = game.npcManager.npcs.find((m) => m.alive && !m.rag && !m.free && m.index >= 0 && m.state === 'WANDER' && Temper.typeOf(m) && Temper.of(m).sex === 'm' && !Temper.of(m).old && !m.__used && __arms(m));
                 if (!n) return null;
                 n.__used = true;
                 const p = game.nav.closestPoint(new BABYLON.Vector3(P.x + 5, 0, P.z)); game.nav.crowd.agentTeleport(n.index, p); n.transform.position.copyFrom(p);
@@ -138,6 +140,7 @@ module.exports = {
             let s1 = await S1();
             for (let k = 0; k < 8 && !s1.some((p) => p.npc && p.st === 'RAGE' && p.free); k++) { await gameWait(page, 1); s1 = await S1(); }      // (CI lento: o motorista desce alguns segundos depois)
             c.ok(s1.some((p) => p.npc && p.st === 'RAGE' && p.free), `um motorista desceu para a pista (${JSON.stringify(s1)})`);
+            c.ok(await page.evaluate(() => __inc.parties.every((P) => !P.npc || !P.veh.parkBrake)), 'e deixou o freio solto (quem roubar o carro sai andando)');
             let seen = new Set(), done = false;
             for (let k = 0; k < 24 && !done; k++) {                                 // (CI lento: até 72 s de jogo)
                 await gameWait(page, 3);

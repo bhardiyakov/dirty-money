@@ -173,6 +173,7 @@ const RoadRage = {
                 const v = P.veh;
                 if (!this.vehOk(game, v)) { P.done = true; continue; }
                 if ((P.wait -= dt) > 0 || v.speed > 1) continue;                    // desce quando o carro parou
+                v.parkBrake = false;                                                // (stopped: whoever steals it now drives away at once)
                 this._spawn(game, inc, P);
             }
             if (inc.t > Config.roadRage.life) for (const P of inc.parties) if (P.state && /^(approach|argue|fight)$/.test(P.state.phase)) P.state.toBack();
