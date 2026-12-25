@@ -224,6 +224,11 @@ const PhysRagdoll = {
 		// (o que estava na mão some enquanto o corpo é da física: a arma não fica boiando)
 		if (C3.props) for (const [, P] of C3.props) if (P && P.mesh && P.mesh.isEnabled()) P.mesh.setEnabled(false);
 	},
+	// How far bone `b` is bent from bone `a`, around the X of `a` (rad, 0 = straight): the elbow bends to +, the knee to −.
+	bend(B, a, b) {
+		const A = a * 12, C = b * 12;
+		return Math.atan2(B[A + 2] * B[C + 1] + B[A + 6] * B[C + 5] + B[A + 10] * B[C + 9], B[A + 1] * B[C + 1] + B[A + 5] * B[C + 5] + B[A + 9] * B[C + 9]);
+	},
 	// As linhas de C3._B (a pose de agora) → os 4 pontos de cada osso no mundo.
 	bonesToPoints(C3, W) {
 		const B = C3._B, AX = this.AX, p = this._p || (this._p = new BABYLON.Vector3());
@@ -286,6 +291,11 @@ class PhysRagdollInst {
 		if (qp) fwd.rotateByQuaternionToRef(qp, fwd);
 		if (rag.car) this._clear(raw, rag.car, off);
 		const J = (b) => xf(raw(b));
+		const boneX = (b) => {
+			const d = b * 12, v = C3.bodyPt(B[d + 3] + B[d], B[d + 7] + B[d + 4], B[d + 11] + B[d + 8], new V3()).subtract(raw(b)).normalize();
+			if (qp) v.rotateByQuaternionToRef(qp, v);
+			return v;
+		};
 		this.parts = [];
 		this.nodes = [];
 		const TN = C.tone || {}, MS = TN.mass || {};
@@ -310,7 +320,8 @@ class PhysRagdollInst {
 			shape.filterCollideMask = ~Buoyancy.FLOOR & (rag.car || rag.from ? ~0 : ~(1 | 2));   // (sem carro na história: nasce sem bater em carro — pode estar encostado num; o chão é o retalho, e não o plano do mundo: no mar ele afunda)
 			body.shape = shape;
 			const mp = body.computeMassProperties();                                             // (a inércia da forma, na massa do pedaço)
-			body.setMassProperties({ mass, inertia: mp.inertia.scale(mass / mp.mass) });
+			const I = mp.inertia.scale(mass / mp.mass), least = (TN.inertiaFloor || 0) * Math.max(I.x, I.y, I.z);
+			body.setMassProperties({ mass, inertia: new V3(Math.max(I.x, least), Math.max(I.y, least), Math.max(I.z, least)) });
 			body.setLinearDamping(this.hold ? H.linDamp || 0.25 : C.linDamp || 0.05);
 			body.setAngularDamping(this.hold ? H.angDamp || 2.5 : C.angDamp || 0.8);
 			this.parts.push({ name, node, body, shape, mass, half: b1 === null ? 0 : half, p0: node.position.clone(), q0: node.rotationQuaternion.clone() });
@@ -332,13 +343,15 @@ class PhysRagdollInst {
 			// (o batente macio: só com limK > 0 — senão o limite é rígido, como o Havok faz por padrão)
 			const soft = (o) => { if (G.limK > 0) { o.stiffness = G.limK; o.damping = G.limD || 0; } return o; };
 			const s = lim[0] === 'knee' ? K : -K;
-			let th0 = 0, rest = null;
+			let th0 = 0, rest = null, axis = side, perp = fwd;
 			if (hinge) {
 				// dobra só num eixo, para um lado (o joelho para trás, o cotovelo para a frente). A amplitude é ABSOLUTA (do membro reto):
 				// o quanto já estava dobrado na montagem (th0, dos ossos) sai do limite — senão quem caiu de joelho dobrado não esticava mais.
-				const ba = PhysRagdoll.PARTS[ia][1], bb = PhysRagdoll.PARTS[ib][2];
-				const d1 = P.subtract(J(ba)), d2 = J(bb).subtract(P);
-				th0 = d1.length() > 1e-4 && d2.length() > 1e-4 ? Math.acos(Math.max(-1, Math.min(1, V3.Dot(d1.normalize(), d2.normalize())))) : 0;
+				// The axis is the one the limb bends around (the X of the bone above), not the trunk's: with the phone at the ear or an arm
+				// waving the two are 50 to 86 degrees apart, and the forearm would bend sideways.
+				const ba = PhysRagdoll.PARTS[ia][1];
+				axis = boneX(ba); perp = V3.Cross(P.subtract(J(ba)), axis).normalize();
+				th0 = (lim[0] === 'knee' ? -1 : 1) * PhysRagdoll.bend(B, ba, bj);
 				const fl = R && R.flex > 0 ? R.flex : 2.3, hy = R && R.hyper >= 0 ? R.hyper : 0.15, tw = R && R.twist >= 0 ? R.twist : 0.12;
 				const lo = -hy - th0, hi = Math.max(0.05, fl - th0);
 				L.push(soft({ axis: AXIS.ANGULAR_X, minLimit: s > 0 ? lo : -hi, maxLimit: s > 0 ? hi : -lo }), { axis: AXIS.ANGULAR_Y, minLimit: 0, maxLimit: 0 }, soft({ axis: AXIS.ANGULAR_Z, minLimit: -tw, maxLimit: tw }));
@@ -353,7 +366,7 @@ class PhysRagdollInst {
 				if (d) rest = { flex: -Math.atan2(V3.Dot(d, fwd), -V3.Dot(d, V3.Cross(fwd, side))), side: Math.asin(Math.max(-1, Math.min(1, V3.Dot(d, side)))), out: Math.sign(V3.Dot(P.subtract(A.node.position), side)) };
 			}
 			const cn = new BABYLON.Physics6DoFConstraint({
-				pivotA: loc(A, P), pivotB: loc(Bq, P), axisA: loc(A, side, true), axisB: loc(Bq, side, true), perpAxisA: loc(A, fwd, true), perpAxisB: loc(Bq, fwd, true),
+				pivotA: loc(A, P), pivotB: loc(Bq, P), axisA: loc(A, axis, true), axisB: loc(Bq, axis, true), perpAxisA: loc(A, perp, true), perpAxisB: loc(Bq, perp, true),
 			}, L, scene);
 			A.body.addConstraint(Bq.body, cn);
 			this.joints.push(cn);
